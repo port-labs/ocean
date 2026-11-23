@@ -257,16 +257,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self, options: ExporterOptionsT
     ) -> Optional[RAW_ITEM]:
-<<<<<<< HEAD
-        repo_name, organization, params = parse_github_options(dict(options))
-=======
         options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
         include_comments = bool(options_dict.pop("include_comments", False))
         repo_name, organization, params = parse_github_options(options_dict)
->>>>>>> 76041d12e ([Integration][GitHub] Attach pull request comments inside the exporter)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
         pr_gql_options = PullRequestGraphQLOptions(**params)
@@ -331,16 +324,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-<<<<<<< HEAD
-        _, organization, extras = parse_github_options(dict(options))
-=======
         options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
         _, organization, extras = parse_github_options(options_dict)
         include_comments = bool(extras.pop("include_comments", False))
->>>>>>> 76041d12e ([Integration][GitHub] Attach pull request comments inside the exporter)
         states = extras["states"]
         max_results = extras["max_results"]
         incremental_cursor = extras.pop("incremental_cursor", None)
