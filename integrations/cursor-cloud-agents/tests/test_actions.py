@@ -18,9 +18,9 @@ from cursor_cloud_agents.actions.create_agent.v1_handler import (
 )
 from cursor_cloud_agents.actions.create_agent_executor import CreateAgentExecutor
 from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
-from cursor_cloud_agents.actions.trigger_agent_executor import (
+from cursor_cloud_agents.actions.trigger_agent import TriggerAgentExecutor
+from cursor_cloud_agents.actions.trigger_agent.executor import (
     FOLLOW_UP_SENT_STATUS_LABEL,
-    TriggerAgentExecutor,
 )
 
 T = TypeVar("T", bound=AbstractCursorExecutor)
@@ -772,7 +772,7 @@ async def test_trigger_agent_executor_uses_v1_by_default() -> None:
     mock_ocean = _build_mock_ocean()
     mock_ocean.port_client.report_run_completed = AsyncMock()
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent_executor.ocean"
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
     )
     _apply(patches)
     try:
@@ -821,7 +821,7 @@ async def test_trigger_agent_executor_tracked_agent_uses_v1_then_waits_for_webho
     mock_ocean.port_client.update_run_started = AsyncMock()
     mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=MagicMock())
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent_executor.ocean"
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
     )
     _apply(patches)
     try:
@@ -860,7 +860,7 @@ async def test_trigger_agent_executor_untracked_agent_completes_immediately() ->
     mock_ocean.port_client.report_run_completed = AsyncMock()
     mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=None)
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent_executor.ocean"
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
     )
     _apply(patches)
     try:
@@ -906,7 +906,7 @@ async def test_trigger_agent_executor_allows_prompt_in_config_only() -> None:
     mock_ocean = _build_mock_ocean()
     mock_ocean.port_client.report_run_completed = AsyncMock()
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent_executor.ocean"
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
     )
     _apply(patches)
     try:
@@ -938,9 +938,7 @@ async def test_trigger_agent_executor_rejects_non_dict_config() -> None:
         "prompt": "go",
         "config": "nope",
     }
-    with pytest.raises(
-        InvalidActionParametersException, match="config must be an object"
-    ):
+    with pytest.raises(InvalidActionParametersException, match="config"):
         await executor.execute(run)
 
 
@@ -962,7 +960,7 @@ async def test_trigger_agent_executor_allows_unknown_config_keys() -> None:
     mock_ocean = _build_mock_ocean()
     mock_ocean.port_client.report_run_completed = AsyncMock()
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent_executor.ocean"
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
     )
     _apply(patches)
     try:

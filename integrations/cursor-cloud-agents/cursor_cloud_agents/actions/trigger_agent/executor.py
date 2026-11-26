@@ -5,7 +5,7 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.request_bodies import parse_v1_run_body
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from cursor_cloud_agents.actions.trigger_agent.models import TriggerAgentInputs
 from cursor_cloud_agents.actions.utils import (
     WEBHOOK_PATH,
     build_agent_link,
@@ -49,19 +49,11 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
         return agent_id if isinstance(agent_id, str) else None
 
     async def execute(self, run: IntegrationRun) -> None:
-        props = run.execution_properties
-        agent_id = props.get("agentId")
-        if not isinstance(agent_id, str) or not agent_id:
-            raise InvalidActionParametersException("agentId is required")
+        inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
+        agent_id = inputs.agentId
+        report_completion = inputs.reportCompletion
 
-        report_completion = bool(props.get("reportCompletion", False))
-        config = props.get("config")
-        if config is None:
-            config = {}
-        elif not isinstance(config, dict):
-            raise InvalidActionParametersException("config must be an object")
-
-        body = build_v1_run_body(prompt=props.get("prompt"), config=config)
+        body = build_v1_run_body(prompt=inputs.prompt, config=inputs.config or {})
         parse_v1_run_body(body)
 
         await ocean.port_client.post_run_log(
