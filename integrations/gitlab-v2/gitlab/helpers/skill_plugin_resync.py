@@ -8,9 +8,7 @@ from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.skill_folder import (
-    attach_skill_folder_files,
-)
+from gitlab.helpers.skill_folder import attach_skill_folder_files
 from gitlab.helpers.skill_plugin import (
     PLUGIN_MANIFEST_PATHS,
     PluginProvider,
@@ -150,8 +148,6 @@ async def resync_plugins(
     selector: GitLabPluginSelector,
     project_params: dict[str, Any] | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    # Projects are processed one page at a time and dropped once yielded, instead
-    # of holding every project of the org until the last search path completes.
     async for projects_batch in iter_projects(client, selector.repos, project_params):
         batch = await plugins_for_projects(client, projects_batch, selector.providers)
         if batch:
@@ -167,8 +163,6 @@ async def plugins_for_projects(
     projects_by_id = {str(project["id"]): project for project in projects}
     accumulated: dict[str, dict[str, Any]] = {}
 
-    # A plugin aggregates manifests spread over several paths (e.g. claude's
-    # plugin.json and marketplace.json), so manifests are accumulated per project.
     async for files_batch in client.search_files_matching_patterns(
         plugin_search_paths(providers),
         skip_parsing=False,
