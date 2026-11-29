@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.63.2 (2026-11-29)
+
+
+### Bug Fixes
+
+- Reject non-positive concurrency in process_in_queue instead of hanging
+
+
 ## 0.63.1 (2026-11-26)
 
 
