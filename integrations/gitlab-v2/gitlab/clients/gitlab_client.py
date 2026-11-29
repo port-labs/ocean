@@ -27,6 +27,7 @@ from gitlab.helpers.utils import (
     SearchQuery,
     is_bot_member,
     is_branch_push_to,
+    is_bulk_push,
     tree_match_pattern,
 )
 
@@ -177,9 +178,9 @@ class GitLabClient:
 
         The base is the branch tip before the first push to ``ref`` after ``since``, taken
         from the push event. No push to ``ref`` after ``since`` means nothing changed. A full
-        listing is needed when the push feed does not reach back to ``since``, the base is a
-        root commit or unreadable, GitLab reports a compare timeout or overflow, or an API
-        call fails.
+        listing is needed when the push feed does not reach back to ``since``, it holds a
+        bulk push (no ref, so it may have hit ``ref``), the base is a root commit or
+        unreadable, GitLab reports a compare timeout or overflow, or an API call fails.
 
         Cached by project, ``since`` and ``ref``, so kinds and selectors that diff the same
         project (files, folders, skills, plugins) share one set of API calls.
@@ -200,6 +201,12 @@ class GitLabClient:
         events = await self._push_events_since(project_path, since)
         if events is None:
             return None
+        if any(is_bulk_push(event) for event in events):
+            # A bulk push has no ref, so it may have hit ``ref``; we cannot tell.
+            logger.warning(
+                f"Bulk push event in {project_path} since {since.isoformat()}, full listing needed"
+            )
+            return None
         ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
         if not ref_pushes:
             return []
@@ -208,16 +215,15 @@ class GitLabClient:
         if base_sha is None:
             return None
         compare = await self.compare_repository(project_path, base_sha, ref)
-        # A 403/404 on a GET comes back as {} (see base_client), which has no diffs.
-        # That, a timeout and an overflow are untrusted, not "nothing changed".
+        # An unreadable project comes back as {} (no "diffs"); a timeout or overflow
+        # means the diff is partial. Neither is "nothing changed".
         if (
             "diffs" not in compare
             or compare.get("compare_timeout")
             or compare.get("overflow")
         ):
             logger.warning(
-                f"Compare for {project_path} is not usable (unreadable, timeout or overflow), "
-                "full listing needed"
+                f"Compare for {project_path} is not usable, full listing needed"
             )
             return None
         return [
@@ -241,14 +247,10 @@ class GitLabClient:
             "GET",
             f"projects/{quote(project_path, safe='')}/repository/commits/{base_sha}",
         )
-        if not base:
+        # Unreadable ({}), or a root commit with no parent, cannot be a diff base.
+        if not base or not base.get("parent_ids"):
             logger.warning(
-                f"Base commit {base_sha} in {project_path} is not readable, full listing needed"
-            )
-            return None
-        if not base.get("parent_ids"):
-            logger.debug(
-                f"Base commit {base_sha} in {project_path} is a root commit, full listing needed"
+                f"Base commit {base_sha} in {project_path} is not usable, full listing needed"
             )
             return None
         return base_sha

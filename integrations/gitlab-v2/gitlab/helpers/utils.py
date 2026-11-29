@@ -213,6 +213,11 @@ def changed_folders(path: str, changed_paths: list[str]) -> set[str]:
     }
 
 
+def is_bulk_push(event: dict[str, Any]) -> bool:
+    """True for a bulk push event: many refs in one push, so GitLab reports no ``ref``."""
+    return (event.get("push_data") or {}).get("ref") is None
+
+
 def is_branch_push_to(event: dict[str, Any], ref: str) -> bool:
     """True when a project event is a push to branch ``ref``."""
     push = event.get("push_data") or {}

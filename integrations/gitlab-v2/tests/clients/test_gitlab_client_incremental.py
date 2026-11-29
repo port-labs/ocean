@@ -564,6 +564,21 @@ async def test_changed_paths_are_shared_between_lookups(
     assert client._push_events_since.await_count == 1  # type: ignore[attr-defined]
 
 
+async def test_bulk_push_needs_full_listing(client: GitLabClient) -> None:
+    """A bulk push has ``ref: null``, so it may have hit the branch: never ``[]``."""
+    bulk = {
+        "created_at": "2026-10-18T11:00:00Z",
+        "push_data": {"ref": None, "ref_type": None, "ref_count": 5},
+    }
+    _mock_rest(client, [bulk], {})
+    client.compare_repository = AsyncMock()  # type: ignore[method-assign]
+
+    result = await client.changed_paths_since("group/repo", SINCE, "main")
+
+    assert result is None
+    client.compare_repository.assert_not_awaited()
+
+
 async def test_push_feed_is_shared_when_the_branch_itself_did_not_change(
     client: GitLabClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
