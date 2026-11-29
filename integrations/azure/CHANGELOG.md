@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.7.4 (2026-11-29)
+
+
+### Improvements
+
+- >
+    Optional foundry-agent selector enrichToolbox (default false) copies toolbox extra
+    fields (__skillNames, __mcpUrls, __a2aSubagents) onto agent rows; agent rows
+    include __foundryPortalAgentUrl for the Foundry portal build UI.
+    cancel_response requires agentId and accepts conversationId or responseId; when
+    conversationId is set, every non-terminal response in that session is cancelled on
+    the agent OpenAI protocol endpoint (responseId still cancels a single run when
+    provided).
+
+
 ## 0.7.3 (2026-11-29)
 
 
