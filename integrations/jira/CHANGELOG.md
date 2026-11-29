@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.18.3 (2026-11-29)
+
+
+### Bug Fixes
+
+- >-
+    Pass the required siteId query parameter when calling the Atlassian Teams API
+    so the team kind can sync after Atlassian's SITE_ID_REQUIRED_FOR_TEAM_API change.
+
+
 ## 0.18.2 (2026-11-29)
 
 
