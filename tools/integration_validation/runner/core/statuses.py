@@ -38,3 +38,4 @@ class ComparisonStatus(StrEnum):
 class ValidationAggregateStatus(StrEnum):
     FAILED = "failed"
     PASSED = "passed"
+    ERROR = "error"
