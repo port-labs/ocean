@@ -12,7 +12,7 @@ from port_ocean.utils.async_iterators import (
     semaphore_async_iterator,
     stream_async_iterators_tasks,
 )
-from port_ocean.utils.cache import cache_iterator_result
+from port_ocean.utils.cache import cache_coroutine_result, cache_iterator_result
 from port_ocean.utils.time import convert_str_to_utc_datetime
 from urllib.parse import quote
 from wcmatch import glob
@@ -170,6 +170,7 @@ class GitLabClient:
             params={"from": from_sha, "to": to_sha},
         )
 
+    @cache_coroutine_result()
     async def changed_paths_since(
         self, project_path: str, since: datetime, ref: str
     ) -> ChangedPaths:
@@ -180,6 +181,9 @@ class GitLabClient:
         listing is needed when the push feed does not reach back to ``since``, the base is a
         root commit or unreadable, GitLab reports a compare timeout or overflow, or an API
         call fails.
+
+        Cached for the running event by project, ``since`` and ``ref``, so kinds that diff
+        the same project (files, folders, skills, plugins) share one set of API calls.
         """
         try:
             events = await self._push_events_since(project_path, since)
