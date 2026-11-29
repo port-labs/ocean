@@ -1,0 +1,5 @@
+bump: minor
+changelog-type: breaking
+changelog: >-
+  Ocean no longer loads integration specs from `.port/spec.yaml` or `spec.yml`.
+  Use `spec.json` only.
