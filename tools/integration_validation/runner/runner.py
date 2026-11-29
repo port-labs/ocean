@@ -16,16 +16,26 @@ from tools.integration_validation.runner.results.collect import (
     ScenarioCollection,
     collect_scenario,
 )
-from tools.integration_validation.runner.core.errors import ValidationSetupError
+from tools.integration_validation.runner.results.evaluate import (
+    ScenarioComparison,
+    evaluate_scenario,
+)
+from tools.integration_validation.runner.results.expected import resolve_expected_dir
+from tools.integration_validation.runner.core.errors import (
+    ValidationCliError,
+    ValidationSetupError,
+)
 from tools.integration_validation.runner.scenarios.loader import (
     load_blueprints_file,
     load_port_app_config_file,
     load_scenarios_document,
+    load_unverified_route_ids,
     resolve_integration_resource_path,
     resolve_scenario_blueprints_path,
     resolve_validation_paths,
 )
 from tools.integration_validation.runner.core.models import (
+    ScenarioExpect,
     ScenariosDocument,
     ValidationPaths,
 )
@@ -53,6 +63,7 @@ from tools.integration_validation.runner.scenarios.preflight import (
     select_scenario_names,
 )
 from tools.integration_validation.runner.core.statuses import (
+    ResyncStatus,
     ScenarioIntegrationStatus,
     ValidationAggregateStatus,
 )
@@ -72,10 +83,45 @@ class ValidateOptions:
 @dataclass(frozen=True)
 class ScenarioRun:
     plan: ScenarioPortPlan
+    expect: ScenarioExpect
+    unverified_route_ids: list[str]
     cleanup_leftovers: list[str]
     cleaned_up: bool
     integration: IntegrationRunResult
     collection: ScenarioCollection
+    comparison: ScenarioComparison
+
+    @property
+    def unmatched_requests_failed(self) -> bool:
+        return self.expect.unmatched_requests == "none" and bool(
+            self.collection.mock.unmatched_requests
+        )
+
+    @property
+    def passed(self) -> bool:
+        return (
+            self.integration.integration_status() == ScenarioIntegrationStatus.COMPLETED
+            and self.comparison.passed
+            and not self.unmatched_requests_failed
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.plan.scenario_name,
+            "status": self.integration.integration_status(),
+            "passed": self.passed,
+            "kinds": self.plan.kinds,
+            "unverified_routes": self.unverified_route_ids,
+            "port": {
+                "integration_identifier": self.plan.integration_identifier,
+                "blueprints": self.plan.blueprint_renames,
+                "cleaned_up": self.cleaned_up,
+                "cleanup_leftovers": self.cleanup_leftovers,
+            },
+            "integration": self.integration.report_dict(),
+            "collection": self.collection.to_dict(),
+            "comparison": self.comparison.model_dump(mode="json"),
+        }
 
 
 @dataclass(frozen=True)
@@ -83,6 +129,25 @@ class ValidateResult:
     paths: ValidationPaths
     options: ValidateOptions
     scenario_runs: list[ScenarioRun]
+
+    @property
+    def passed(self) -> bool:
+        return bool(self.scenario_runs) and all(
+            run.passed for run in self.scenario_runs
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        passed = sum(run.passed for run in self.scenario_runs)
+        return {
+            "integration": self.paths.integration_name,
+            "status": (
+                ValidationAggregateStatus.PASSED
+                if self.passed
+                else ValidationAggregateStatus.FAILED
+            ),
+            "totals": {"passed": passed, "failed": len(self.scenario_runs) - passed},
+            "scenarios": [run.to_dict() for run in self.scenario_runs],
+        }
 
 
 def run_validate(options: ValidateOptions) -> ValidateResult:
@@ -100,8 +165,21 @@ def run_validate(options: ValidateOptions) -> ValidateResult:
 
     result = ValidateResult(paths=paths, options=options, scenario_runs=scenario_runs)
     if options.report_path is not None:
-        _write_report(result, options.report_path)
+        _write_report(result.to_dict(), options.report_path)
     return result
+
+
+def write_error_report(options: ValidateOptions, error: ValidationCliError) -> None:
+    """Report a setup or Port error that stopped the run, so it is never silent."""
+    if options.report_path is None:
+        return
+    report = {
+        "integration": options.integration_path.resolve().name,
+        "status": ValidationAggregateStatus.ERROR,
+        "error": f"{error.prefix}: {error.message}",
+        "scenarios": [],
+    }
+    _write_report(report, options.report_path)
 
 
 def _plan_scenarios(
@@ -160,6 +238,8 @@ async def _run_scenario(
     integration_type: str,
     options: ValidateOptions,
 ) -> ScenarioRun:
+    scenario = scenarios.scenarios[plan.scenario_name]
+    unverified_route_ids = load_unverified_route_ids(paths, scenario)
     client = create_port_client(plan.integration_identifier, integration_type)
     logger.info(
         f"Preparing Port for scenario '{plan.scenario_name}' "
@@ -173,7 +253,6 @@ async def _run_scenario(
         await prepare_scenario_port(client, plan)
         prepared = True
 
-        scenario = scenarios.scenarios[plan.scenario_name]
         integration_config = merge_scenario_integration_config(
             scenarios.defaults.integration_config,
             scenario.integration_config,
@@ -192,12 +271,27 @@ async def _run_scenario(
         if prepared:
             leftovers = await _teardown_scenario(client, plan, options)
 
+    comparison = evaluate_scenario(
+        collection.entities,
+        expected_dir=resolve_expected_dir(paths, plan.scenario_name, scenario),
+        ignore_fields=scenarios.defaults.ignore_fields,
+        update_expected=options.update_expected,
+        resync_succeeded=(
+            integration_result.integration_status()
+            == ScenarioIntegrationStatus.COMPLETED
+            and collection.resync_status == ResyncStatus.COMPLETED
+        ),
+    )
+
     return ScenarioRun(
         plan=plan,
+        expect=scenario.expect,
+        unverified_route_ids=unverified_route_ids,
         cleanup_leftovers=leftovers,
         cleaned_up=prepared and not options.skip_cleanup and not leftovers,
         integration=integration_result,
         collection=collection,
+        comparison=comparison,
     )
 
 
@@ -217,46 +311,11 @@ async def _teardown_scenario(
     return leftovers
 
 
-def _write_report(result: ValidateResult, report_path: Path) -> None:
-    # Placeholder report until full report.json schema is implemented.
-    payload = {
-        "integration": result.paths.integration_name,
-        "status": _aggregate_status(result),
-        "scenarios": [_scenario_report(run) for run in result.scenario_runs],
-        "options": {
-            "update_expected": result.options.update_expected,
-            "skip_cleanup": result.options.skip_cleanup,
-        },
-    }
+def _write_report(report: dict[str, Any], report_path: Path) -> None:
     try:
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
         raise ValidationSetupError(
             f"Could not write report to {report_path}: {exc}"
         ) from exc
-
-
-def _scenario_report(run: ScenarioRun) -> dict[str, Any]:
-    return {
-        "name": run.plan.scenario_name,
-        "status": run.integration.integration_status(),
-        "kinds": run.plan.kinds,
-        "port": {
-            "integration_identifier": run.plan.integration_identifier,
-            "blueprints": run.plan.blueprint_renames,
-            "cleaned_up": run.cleaned_up,
-            "cleanup_leftovers": run.cleanup_leftovers,
-        },
-        "integration": run.integration.report_dict(),
-        "collection": run.collection.to_dict(),
-    }
-
-
-def _aggregate_status(result: ValidateResult) -> ValidationAggregateStatus:
-    if all(
-        run.integration.integration_status() == ScenarioIntegrationStatus.COMPLETED
-        for run in result.scenario_runs
-    ):
-        return ValidationAggregateStatus.PASSED
-    return ValidationAggregateStatus.FAILED
