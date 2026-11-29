@@ -42,6 +42,14 @@ def test_thread_fields_selection_includes_every_value_field() -> None:
         assert expected_fields in normalized
 
 
+def test_thread_queries_select_status_detail() -> None:
+    for query in (LIST_THREADS, GET_THREAD):
+        normalized = " ".join(query.split())
+        assert "statusChangedAt { iso8601 }" in normalized
+        assert "statusDetail { __typename }" in normalized
+        assert "firstOutboundMessageInfo { timestamp { iso8601 } }" in normalized
+
+
 def test_thread_kind_is_registered_in_spec() -> None:
     assert "thread" in exporter_kinds()
 

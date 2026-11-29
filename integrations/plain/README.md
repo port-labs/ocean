@@ -24,6 +24,29 @@ Mappings live in `.port/resources/port-app-config.yml`. Blueprints are `plainCom
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
 
+## Thread status
+
+Plain's API returns a coarse `status` (`TODO`, `SNOOZED`, `DONE`) and a `statusDetail` union. The Plain UI shows a finer status derived from both. The default thread mapping keeps `status` as is and adds:
+
+| Property | Source |
+|----------|--------|
+| `uiStatus` | Derived label, as shown in the Plain UI (table below) |
+| `statusDetail` | `.statusDetail.__typename`, for example `ThreadStatusDetailNewReply` |
+| `statusChangedAt` | `.statusChangedAt.iso8601` |
+
+| `uiStatus` | `status` | `statusDetail.__typename` |
+|------------|----------|---------------------------|
+| Needs first response | `TODO` | `ThreadStatusDetailCreated` |
+| Needs next response | `TODO` | `ThreadStatusDetailNewReply` |
+| Investigating | `TODO` | `ThreadStatusDetailInProgress` |
+| Close the loop | `TODO` | `ThreadStatusDetailThreadLinkUpdated`, `ThreadStatusDetailThreadDiscussionResolved` (or deprecated `ThreadStatusDetailLinearUpdated`) |
+| Waiting for customer | `SNOOZED` | `ThreadStatusDetailWaitingForCustomer` |
+| Paused for later | `SNOOZED` | `ThreadStatusDetailWaitingForDuration`, `ThreadStatusDetailWaitingIndefinitely`, or any other snoozed detail |
+| Done | `DONE` | `ThreadStatusDetailDoneManuallySet`, `ThreadStatusDetailDoneAutomaticallySet`, or any other done detail |
+| Ignored | `DONE` | `ThreadStatusDetailIgnored` |
+
+For a `TODO` thread with a missing, deprecated or unrecognised `statusDetail`, `uiStatus` falls back to `firstOutboundMessageInfo`: no outbound message means "Needs first response", otherwise "Needs next response". Ignored threads have `status: DONE`, so `excludeDoneThreads: true` skips them too. Existing installations keep their saved mapping and blueprint; add the three properties to the `plainThread` blueprint and the thread mapping to start syncing them.
+
 ## Install configuration
 
 | Spec name | Required | Default | Purpose |

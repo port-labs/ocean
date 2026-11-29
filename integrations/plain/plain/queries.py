@@ -190,6 +190,17 @@ externalId
 title
 description
 status
+statusChangedAt {
+  iso8601
+}
+statusDetail {
+  __typename
+}
+firstOutboundMessageInfo {
+  timestamp {
+    iso8601
+  }
+}
 priority
 customer {
   id

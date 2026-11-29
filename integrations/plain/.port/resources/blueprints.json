@@ -209,6 +209,41 @@
                     "title": "Status",
                     "enum": ["TODO", "SNOOZED", "DONE"]
                 },
+                "uiStatus": {
+                    "type": "string",
+                    "title": "Status (Plain UI)",
+                    "description": "Thread status as shown in the Plain UI, derived from status and statusDetail",
+                    "enum": [
+                        "Needs first response",
+                        "Needs next response",
+                        "Investigating",
+                        "Close the loop",
+                        "Waiting for customer",
+                        "Paused for later",
+                        "Done",
+                        "Ignored"
+                    ],
+                    "enumColors": {
+                        "Needs first response": "red",
+                        "Needs next response": "orange",
+                        "Investigating": "blue",
+                        "Close the loop": "purple",
+                        "Waiting for customer": "yellow",
+                        "Paused for later": "lightGray",
+                        "Done": "green",
+                        "Ignored": "darkGray"
+                    }
+                },
+                "statusDetail": {
+                    "type": "string",
+                    "title": "Status detail",
+                    "description": "Plain statusDetail type name, for example ThreadStatusDetailNewReply"
+                },
+                "statusChangedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "title": "Status changed at"
+                },
                 "priority": {
                     "type": "number",
                     "title": "Priority"
