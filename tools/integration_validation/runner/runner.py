@@ -105,6 +105,24 @@ class ScenarioRun:
             and not self.unmatched_requests_failed
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.plan.scenario_name,
+            "status": self.integration.integration_status(),
+            "passed": self.passed,
+            "kinds": self.plan.kinds,
+            "unverified_routes": self.unverified_route_ids,
+            "port": {
+                "integration_identifier": self.plan.integration_identifier,
+                "blueprints": self.plan.blueprint_renames,
+                "cleaned_up": self.cleaned_up,
+                "cleanup_leftovers": self.cleanup_leftovers,
+            },
+            "integration": self.integration.report_dict(),
+            "collection": self.collection.to_dict(),
+            "comparison": self.comparison.model_dump(mode="json"),
+        }
+
 
 @dataclass(frozen=True)
 class ValidateResult:
@@ -117,6 +135,19 @@ class ValidateResult:
         return bool(self.scenario_runs) and all(
             run.passed for run in self.scenario_runs
         )
+
+    def to_dict(self) -> dict[str, Any]:
+        passed = sum(run.passed for run in self.scenario_runs)
+        return {
+            "integration": self.paths.integration_name,
+            "status": (
+                ValidationAggregateStatus.PASSED
+                if self.passed
+                else ValidationAggregateStatus.FAILED
+            ),
+            "totals": {"passed": passed, "failed": len(self.scenario_runs) - passed},
+            "scenarios": [run.to_dict() for run in self.scenario_runs],
+        }
 
 
 def run_validate(options: ValidateOptions) -> ValidateResult:
@@ -134,7 +165,7 @@ def run_validate(options: ValidateOptions) -> ValidateResult:
 
     result = ValidateResult(paths=paths, options=options, scenario_runs=scenario_runs)
     if options.report_path is not None:
-        _write_report(_report(result), options.report_path)
+        _write_report(result.to_dict(), options.report_path)
     return result
 
 
@@ -147,7 +178,6 @@ def write_error_report(options: ValidateOptions, error: ValidationCliError) -> N
         "status": ValidationAggregateStatus.ERROR,
         "error": f"{error.prefix}: {error.message}",
         "scenarios": [],
-        "options": _options_report(options),
     }
     _write_report(report, options.report_path)
 
@@ -281,28 +311,6 @@ async def _teardown_scenario(
     return leftovers
 
 
-def _report(result: ValidateResult) -> dict[str, Any]:
-    passed = sum(run.passed for run in result.scenario_runs)
-    return {
-        "integration": result.paths.integration_name,
-        "status": (
-            ValidationAggregateStatus.PASSED
-            if result.passed
-            else ValidationAggregateStatus.FAILED
-        ),
-        "totals": {"passed": passed, "failed": len(result.scenario_runs) - passed},
-        "scenarios": [_scenario_report(run) for run in result.scenario_runs],
-        "options": _options_report(result.options),
-    }
-
-
-def _options_report(options: ValidateOptions) -> dict[str, Any]:
-    return {
-        "update_expected": options.update_expected,
-        "skip_cleanup": options.skip_cleanup,
-    }
-
-
 def _write_report(report: dict[str, Any], report_path: Path) -> None:
     try:
         report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -311,22 +319,3 @@ def _write_report(report: dict[str, Any], report_path: Path) -> None:
         raise ValidationSetupError(
             f"Could not write report to {report_path}: {exc}"
         ) from exc
-
-
-def _scenario_report(run: ScenarioRun) -> dict[str, Any]:
-    return {
-        "name": run.plan.scenario_name,
-        "status": run.integration.integration_status(),
-        "passed": run.passed,
-        "kinds": run.plan.kinds,
-        "unverified_routes": run.unverified_route_ids,
-        "port": {
-            "integration_identifier": run.plan.integration_identifier,
-            "blueprints": run.plan.blueprint_renames,
-            "cleaned_up": run.cleaned_up,
-            "cleanup_leftovers": run.cleanup_leftovers,
-        },
-        "integration": run.integration.report_dict(),
-        "collection": run.collection.to_dict(),
-        "comparison": run.comparison.model_dump(mode="json"),
-    }
