@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from cursor_cloud_agents.actions.abstract_action_input import AbstractCursorActionInput
 from cursor_cloud_agents.actions.cursor_models import V1AgentRun
 
 
 class TriggerAgentInputs(AbstractCursorActionInput):
-    agentId: str = Field(min_length=1)
+    agentId: str | None = None
     reportCompletion: bool = False
     prompt: str | None = None
     config: dict[str, Any] | None = None
