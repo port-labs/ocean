@@ -185,17 +185,7 @@ class GitLabClient:
         project (files, folders, skills, plugins) share one set of API calls.
         """
         try:
-            events = await self._push_events_since(project_path, since)
-            if events is None:
-                return None
-            ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
-            if not ref_pushes:
-                return []
-            # Events come newest first, so the last one is the first push after ``since``.
-            base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
-            if base_sha is None:
-                return None
-            compare = await self.compare_repository(project_path, base_sha, ref)
+            return await self._diff_paths(project_path, since, ref)
         except httpx.HTTPError as err:
             logger.warning(
                 f"Failed to compare '{ref}' in {project_path} since {since.isoformat()}, "
@@ -203,25 +193,38 @@ class GitLabClient:
             )
             return None
 
+    async def _diff_paths(
+        self, project_path: str, since: datetime, ref: str
+    ) -> list[str] | None:
+        """The compare behind ``changed_paths_since``; ``None`` when a full listing is needed."""
+        events = await self._push_events_since(project_path, since)
+        if events is None:
+            return None
+        ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
+        if not ref_pushes:
+            return []
+        # Events come newest first, so the last one is the first push after ``since``.
+        base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
+        if base_sha is None:
+            return None
+        compare = await self.compare_repository(project_path, base_sha, ref)
         # A 403/404 on a GET comes back as {} (see base_client), which has no diffs.
-        # Treat that as an untrusted compare, not as "nothing changed".
-        if "diffs" not in compare:
+        # That, a timeout and an overflow are untrusted, not "nothing changed".
+        if (
+            "diffs" not in compare
+            or compare.get("compare_timeout")
+            or compare.get("overflow")
+        ):
             logger.warning(
-                f"Compare for {project_path} returned no diffs (not readable or not found), full listing needed"
+                f"Compare for {project_path} is not usable (unreadable, timeout or overflow), "
+                "full listing needed"
             )
             return None
-        if compare.get("compare_timeout") or compare.get("overflow"):
-            logger.warning(
-                f"Compare incomplete for {project_path} (timeout or overflow), full listing needed"
-            )
-            return None
-
-        paths = [
+        return [
             diff["new_path"]
             for diff in compare["diffs"]
             if not diff.get("deleted_file")
         ]
-        return paths
 
     async def _push_base_sha(
         self, project_path: str, push: dict[str, Any], ref: str
