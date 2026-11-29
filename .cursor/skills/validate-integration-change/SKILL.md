@@ -1,6 +1,6 @@
 ---
 name: validate-integration-change
-description: Validate an Ocean integration with mock-backed scenarios against Port, and create those scenarios when they don't exist yet (validation/ folder with response models, mock routes, scenarios.yaml and expected entities). Use when the developer asks to validate, verify, trust local runs or check an integration change, or to add validation, mock scenarios or validation fixtures to an integration. Requires the integration name (folder under integrations/).
+description: Validate an Ocean integration with mock-backed scenarios against Port, and create those scenarios when they don't exist yet (validation/ folder with response models, mock routes, scenarios.yaml and expected entities). Use when the developer asks to validate, verify, trust local runs or check an integration change, or to add validation, mock scenarios or validation fixtures to an integration. Requires the integration name (folder under integrations/). Stop first if unsupported—see references/unsupported-integrations.md.
 ---
 
 # Validate Integration Change
@@ -29,6 +29,7 @@ write expected entities and when to leave them frozen is described in
 | Flag snapshot files the runner writes on a scenario's first successful resync | Copy actual results into snapshots to make a scenario pass, or commit `validation/expected/` without the developer's review |
 | Report Port leftovers | Delete Port resources by hand |
 | Run each selected scenario once per validation request | Rerun `make run-mock-validation` after editing fixtures or mocks without the developer asking |
+| Stop if [unsupported](references/unsupported-integrations.md) | Bootstrap or run mock for those folders |
 
 ## Modes (per kind)
 
@@ -46,7 +47,8 @@ Declare the mode for each kind in step 1 before preflight or runs.
 
 ### 1. Scope
 
-Determine the integration name (`integrations/<name>/`).
+Determine the integration name (`integrations/<name>/`). If it is
+[unsupported](references/unsupported-integrations.md), stop.
 
 **No validation yet:** If `integrations/<name>/validation/scenarios.yaml` or
 `validation/mock/` is missing, or the developer asked to add validation, follow
