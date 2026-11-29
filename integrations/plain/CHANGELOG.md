@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.15-beta (2026-11-29)
+
+
+### Improvements
+
+- >-
+    Batch per-thread fetches for thread-message, discussion and discussion-message kinds:
+    one call per thread becomes one call per batch of up to 100 threads.
+
+
 ## 0.3.14-beta (2026-11-29)
 
 
