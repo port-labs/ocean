@@ -7,6 +7,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.64.0 (2026-11-29)
+
+
+### Features
+
+- >-
+    Add ``AbstractActionInput`` and ``InvalidActionParametersError`` in core so
+    integrations can share action input validation from execution properties.
+
+
 ## 0.63.2 (2026-11-29)
 
 
