@@ -69,17 +69,23 @@ Write `validation/scenarios.yaml`. Put the fake credentials and `{{mock_base_url
 Load routes for **prerequisite** vendor calls in the same scenario (e.g. tenant info before
 teams list with `siteId`).
 
-## 5. First run
+## 5. Expected entities, then first run
 
-Run every scenario with the loop in [running-validation.md](running-validation.md). When
-`validation/expected/<scenario>/` does not exist yet and Port reports a completed resync, the
-runner writes snapshots from that run, then compares them—`comparison.status` is
-`matched` if the diff is empty (always right after seeding). Have the developer review
-`validation/expected/<scenario>/` before committing; a passing first run only proves the mock
-and resync worked, not that the mapping is correct forever.
+For **each** scenario, write `validation/expected/<scenario>/<blueprint>.json` by hand before
+any `make run-mock-validation`—same rules as [expected-entities.md](expected-entities.md)
+(evaluate JQ from mock success bodies and `port-app-config.yaml`, including client
+transformations). One file per blueprint the scenario's kinds map to.
 
-Do not use `--update-expected` to paper over a run that failed because the client returned
-vendor 4xx; fix the client or declare vendor-contract **expected FAIL**.
+Do **not** run validation with an empty `validation/expected/<scenario>/` to "discover" what
+Port returns. The runner may auto-seed missing snapshots and report `matched`, which does not
+prove the mapping was reasoned about.
 
-Fix unmatched requests (a missing or wrong route) when you can without guessing vendor behavior,
-then report which scenarios still need a run.
+Then run every scenario with the loop in [running-validation.md](running-validation.md)
+**without** `--update-expected` to compare hand-written expected vs the integration.
+
+`--update-expected` is **not** used for bootstrap. It is for **regression baseline capture** on
+pre-change code when the developer asked for a regression check and baselines are not already in
+the repo ([expected-entities.md](expected-entities.md)).
+
+Fix unmatched requests (a missing or wrong route) when you can without guessing vendor
+behavior, then report which scenarios still need a run.

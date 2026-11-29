@@ -95,6 +95,10 @@ All `make` commands run from `integrations/<name>/`. Complete **Mock port select
       make run-mock-validation ARGS="--scenario happy_path --mock-base-url $MOCK_BASE_URL --report /tmp/validate-<name>-happy_path.json"
       ```
 
+      Default: **no** `--update-expected` (hand-written expected, or regression compare on the PR
+      branch). Add `--update-expected` only for **regression baseline capture** on pre-change code,
+      or an explicit re-baseline (skill *Summary*).
+
 3. **Stop the mock** you started when done, also after a failure.
 
 Exit codes: `0` passed, `1` validation failed, `2` setup error (the report's `error` says why).
@@ -117,7 +121,10 @@ The report is written on every exit, including setup errors.
 | `scenarios[].unverified_routes` | Routes marked `verified: false` |
 | `scenarios[].port.cleanup_leftovers` | Port resources the run could not delete |
 
-When `validation/expected/<scenario>/` is missing and the resync completes, the runner writes snapshots from the collected entities, then compares—so the first successful run usually shows `comparison.status: matched`, not a separate “new” status. That is only acceptable right after bootstrapping; for regression checks the baseline must exist before the run, and for intended changes the agent writes it by hand ([expected-entities.md](expected-entities.md)). With `--update-expected`, snapshots are overwritten the same way before the diff.
+Populate `validation/expected/` before a compare run: **hand-written** for bootstrap, validate,
+and intended change; **regression** = committed baselines or `--update-expected` on pre-change
+code first, then compare on the PR branch without the flag ([expected-entities.md](expected-entities.md)).
+Do not rely on the runner auto-seeding empty `expected/`.
 
 ## Known limits
 
@@ -125,6 +132,8 @@ When `validation/expected/<scenario>/` is missing and the resync completes, the 
   `{param}` path parameters in `body_file` names. An integration that follows absolute
   "next page" URLs from the response cannot be paginated against the mock yet. Say so
   instead of working around it.
-- `--update-expected` overwrites `validation/expected/<scenario>/` with what the run
-  produced, so it can't catch a wrong mapping. Only run it when the developer explicitly asks
-  for it, never as a way to make an intended change or a regression check pass.
+- `--update-expected` overwrites `validation/expected/<scenario>/` from a successful resync.
+  - **Use** on **pre-change** code when capturing a regression baseline (regression-check workflow).
+  - **Optional** when the developer explicitly asks to re-baseline after an intentional entity change.
+  - **Never** on bootstrap/validate/intended-change compare runs, on the PR regression compare run,
+    or to paper over vendor-contract 4xx / 0-entity failures.

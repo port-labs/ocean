@@ -1,75 +1,47 @@
 # Expected entities
 
-How the agent treats `validation/expected/<scenario>/` depends on what the change is meant to
-do. The skill defines modes in *Modes (per kind)*; declare them in step 1 (Scope) before
-running anything.
+Declare modes in the skill (*Modes (per kind)*) before running. Snapshot format:
+`tools/integration_validation/runner/README.md` (*Expected entities*).
 
-Snapshot format and comparison rules are in `tools/integration_validation/runner/README.md`
-(*Expected entities*).
+## Two ways to get `validation/expected/`
+
+| Case | How expectations are produced |
+| --- | --- |
+| Developer asks for a **regression check** | **Pre-change:** run with `--update-expected` on base/main if baselines are missing or they want a fresh capture. **Or** use JSON already in the repo. **Then** compare on their branch **without** the flag. |
+| **All other work** (bootstrap, validate, intended change, vendor contract) | Agent writes `validation/expected/<scenario>/*.json` **by hand** from mocks + mapping + client code—**before** `make run-mock-validation`, never via `--update-expected`. |
 
 ## Picking modes from the diff
 
-A diff can be both: intended change for the kinds it touches, regression for every other
-kind. Infer the mode from `git diff` (`.port/resources/blueprints.json`,
-`.port/resources/port-app-config.yaml` and new kinds in `main.py` point to intended change;
-`clients/` and exporters alone point to regression). If a client change also changes the
-data a mapping reads (a new field fetched, a renamed key), treat the affected kinds as
-intended change. When unclear, ask the developer which kinds are expected to change.
+Intended change: `.port/resources/port-app-config.yaml`, blueprints, new kinds in `main.py`.
+Regression: `clients/`, exporters, auth, pagination, refactors. When unclear, ask.
 
 ### Vendor contract
 
-Use when mocks model vendor requirements (mandatory params, prerequisite calls) and
-expectations describe entities after a **successful** fetch. On a branch where the client
-does not yet comply, a run may collect **0 entities** and `comparison.status: different` —
-that is often correct. Do not delete or empty snapshots to match 0 entities; keep success
-expectations and report that the scenario should pass after the client fix.
+Hand-write expectations for the **success** path after the client complies. Unfixed branch may
+collect 0 entities—that is often correct. Do not empty snapshots to match 0.
 
-## Intended change: writing the expectation
+## Hand-written expectations (required outside regression baseline capture)
 
-The point is an independent prediction: work out what Port should contain from the mock
-data and the mapping, **without** looking at what the integration produced.
-
-1. For each affected kind, read the mapping in `port-app-config.yaml` (plus the scenario's
-   `port_app_config_overrides`) and the mock bodies the scenario's routes serve.
-2. Evaluate the JQ by hand for every item the mock returns: `identifier`, `title`,
-   `properties.*`, `relations.*`, `team` if mapped. Apply the client's transformations too
-   (enrichment, field renames, filters) by reading the client and exporter code.
-3. Edit `validation/expected/<scenario>/<blueprint>.json` (real blueprint identifier, not
-   the suffixed one):
-   - A new kind: create the file with every entity the scenario should produce.
-   - A new or changed property: change only that field on each entity; leave every other
-     field as it is.
-   - A removed property: remove that key from each entity.
-   - Match the shape of the existing snapshots: keys sorted, `relations: {}` when there are
-     none, and an explicit `null` where the JQ yields `null` (a missing key is not `null`).
-4. If the mock bodies lack the vendor fields the new mapping reads, add them to the bodies
-   and the response model first (bootstrapping reference, steps 2 and 3).
-5. Don't touch snapshots of kinds that are in regression mode.
-
-Writing the files before the run also stops the runner from seeding snapshots from the
-run itself.
+1. Read mapping (`port-app-config.yaml`, scenario `port_app_config_overrides`) and mock success bodies.
+2. Evaluate JQ and client transforms for each entity: `identifier`, `properties.*`, `relations.*`, `team`.
+3. Write `validation/expected/<scenario>/<blueprint>.json` (real blueprint id, sorted keys,
+   explicit `null` where needed).
+4. Don't touch snapshots for kinds in regression mode on the same PR unless re-baselining.
 
 ### When the run differs from the prediction
 
-For each `entity_diff` entry, decide which side is wrong by re-reading the mapping and the
-mock data:
-- **Your prediction is wrong** (a JQ misread, a missed transformation): fix the snapshot and
-  tell the developer what you misread.
-- **The integration is wrong**: report it as a bug with the field, the expected and actual
-  values, and the mapping line. Don't change the snapshot to match.
+Fix a wrong snapshot after re-reading mapping/mocks, or report an integration bug. Do not use
+`--update-expected` for intended change or bootstrap.
 
-Never copy the actual values into the snapshot just to make the scenario pass, and don't use
-`--update-expected` in this mode.
+## Regression check (“did I break anything?”)
 
-## Regression: frozen snapshots
+1. Ensure a baseline: committed `validation/expected/` **or** capture on pre-change code with
+   `--update-expected` (successful resync; developer reviews JSON).
+2. On the branch with changes, run **without** `--update-expected`. `matched` = no regression.
+3. `different` → explain diffs; do not overwrite on that run.
+4. Intentional entity change → hand-edit or `--update-expected` only when they ask to re-baseline.
 
-1. Before the run, check that `validation/expected/<scenario>/` has at least one `*.json`
-   file for every scenario you'll run. If it doesn't, the runner would seed snapshots from
-   this run and report `matched`, which proves nothing. Stop, and tell the developer that
-   regression can't be checked for that scenario until a reviewed baseline exists (seeded
-   from the base branch, or written by hand as in intended change).
-2. Run the scenarios. `comparison.status: matched` means no regression for those kinds.
-3. Any `different` is a regression until proven otherwise. Explain each `entity_diff` entry
-   and point at the code change that likely caused it. Don't edit the snapshots and don't
-   run `--update-expected`. If the developer says the change was intended after all, switch
-   those kinds to intended change and write the expectation by hand.
+## Bootstrap and new scenarios
+
+After mocks and `scenarios.yaml`, hand-write full expected for each scenario before the first
+compare run. Commit after developer reviews your reasoning—not from an unrequested run capture.
