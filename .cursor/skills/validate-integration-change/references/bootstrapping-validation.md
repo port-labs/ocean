@@ -12,8 +12,7 @@ Formats are defined in `tools/integration_validation/runner/README.md` and
 
 Read `.port/spec.json`, `.port/resources/port-app-config.yaml`,
 `.port/resources/blueprints.json`, the client and the exporters. Write down:
-- The config key that sets the vendor base URL. If there is none, stop: the integration
-  cannot be pointed at the mock. Tell the developer it needs a configurable base URL.
+- The config key that sets the vendor base URL (for `integration_config` in scenarios).
 - Auth: which headers or query parameters the client sends.
 - Per kind: the endpoints called, pagination style, and selector options.
 

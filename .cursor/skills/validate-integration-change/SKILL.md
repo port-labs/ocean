@@ -51,8 +51,7 @@ Determine the integration name (`integrations/<name>/`).
 **No validation yet:** If `integrations/<name>/validation/scenarios.yaml` or
 `validation/mock/` is missing, or the developer asked to add validation, follow
 [references/bootstrapping-validation.md](references/bootstrapping-validation.md), then
-continue with step 2. Stop only where that reference says to (for example, no configurable
-vendor base URL), and tell the developer what integration change is needed first.
+continue with step 2.
 
 **Scenario selection:** Read `git diff` for the integration when present. Note which kinds,
 endpoints and mappings changed, then pick the scenarios whose `kinds` or `routes` cover them.
