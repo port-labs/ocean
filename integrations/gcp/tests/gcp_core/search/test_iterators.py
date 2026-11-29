@@ -126,6 +126,46 @@ async def test_empty_projects_returns_nothing() -> None:
 
 
 @pytest.mark.asyncio
+async def test_an_empty_project_list_fetches_nothing_and_never_discovers() -> None:
+    """An incremental run where nothing changed narrows to no projects.
+
+    Narrowing to nothing means fetching nothing, so neither the per-project callable
+    nor the project listing may run - discovering them would fetch everything.
+    """
+    from gcp_core.search.iterators import resolve_project_iterator
+
+    called = False
+    searched = False
+
+    async def mock_callable(
+        project: dict[str, Any], **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal called
+        called = True
+        yield [project]
+
+    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal searched
+        searched = True
+        yield [{"name": "projects/every-project"}]
+
+    with patch(
+        "gcp_core.search.iterators.search_all_projects",
+        new=mock_search_all_projects,
+    ):
+        batches = [
+            batch
+            async for batch in resolve_project_iterator(
+                mock_callable, asset_type="compute.googleapis.com/Instance", projects=[]
+            )
+        ]
+
+    assert batches == []
+    assert called is False
+    assert searched is False
+
+
+@pytest.mark.asyncio
 async def test_failing_project_does_not_stop_other_projects() -> None:
     """
     If one project's callable raises, the other projects' results must still be
@@ -241,3 +281,41 @@ async def test_kwargs_passed_through_to_callable() -> None:
 
     assert received_kwargs["asset_type"] == "compute.googleapis.com/Instance"
     assert "max_concurrent_projects" not in received_kwargs
+
+
+@pytest.mark.asyncio
+async def test_given_projects_replace_the_listing_and_are_not_forwarded() -> None:
+    """`projects` is a declared parameter rather than one of `kwargs`, because `kwargs`
+    reaches the per-project callable verbatim."""
+    from gcp_core.search.iterators import resolve_project_iterator
+
+    received_kwargs: dict[str, Any] = {}
+    searched = False
+
+    async def mock_callable(
+        project: dict[str, Any], **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        received_kwargs.update(kwargs)
+        yield [project]
+
+    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal searched
+        searched = True
+        yield [{"name": "projects/every-project"}]
+
+    changed = [{"name": "projects/385573848890", "project_id": "sendbox-go"}]
+    batches = []
+    with patch(
+        "gcp_core.search.iterators.search_all_projects",
+        new=mock_search_all_projects,
+    ):
+        async for batch in resolve_project_iterator(
+            mock_callable,
+            asset_type="compute.googleapis.com/Instance",
+            projects=changed,
+        ):
+            batches.append(batch)
+
+    assert batches == [changed]
+    assert searched is False
+    assert "projects" not in received_kwargs
