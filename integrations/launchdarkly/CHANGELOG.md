@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-11-29)
+
+
+### Features
+
+- Added the `includeEnvironmentConfig` selector option to the `flag` kind (default false). When enabled, flags are fetched with `summary=0` and all project environments so per-environment targeting (on, rules, targets, contextTargets, prerequisites, fallthrough, offVariation) can be mapped
+
+
 ## 0.3.171 (2026-11-29)
 
 
