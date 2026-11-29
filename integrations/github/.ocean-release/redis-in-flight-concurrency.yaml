@@ -1,3 +1,3 @@
 bump: patch
-changelog-type: bugfix
-changelog: Restore the REST and GraphQL in-flight caps while the Redis rate limiter is on.
+changelog-type: feature
+changelog: Added the in-flight concurrency hooks to the GitHub rate limit wrapper, so the REST and GraphQL in-flight caps apply while the Redis rate limiter is on.
