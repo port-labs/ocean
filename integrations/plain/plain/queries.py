@@ -195,17 +195,6 @@ statusChangedAt {
 }
 statusDetail {
   __typename
-  ... on ThreadStatusDetailWaitingForDuration {
-    waitingUntil {
-      iso8601
-    }
-  }
-  ... on ThreadStatusDetailThreadLinkUpdated {
-    linearIssueId
-  }
-  ... on ThreadStatusDetailThreadDiscussionResolved {
-    threadDiscussionId
-  }
 }
 firstOutboundMessageInfo {
   timestamp {

@@ -382,6 +382,34 @@ def _thread_status(
         (_thread_status("TODO", None, replied=True), "Needs next response"),
         (_thread_status("SNOOZED", None), "Paused for later"),
         (_thread_status("DONE", None), "Done"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailWaitingForCustomer"),
+            "Needs first response",
+        ),
+        (
+            _thread_status(
+                "TODO", "ThreadStatusDetailWaitingForCustomer", replied=True
+            ),
+            "Needs next response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailReplied"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailReplied", replied=True),
+            "Needs next response",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailUnsnoozed"),
+            "Needs first response",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailUnsnoozed", replied=True),
+            "Needs next response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailFuture"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailFuture", replied=True),
+            "Needs next response",
+        ),
     ],
 )
 def test_thread_ui_status_mapping(thread: dict[str, Any], expected: str) -> None:
@@ -395,7 +423,16 @@ def test_thread_ui_status_enum_matches_plain_ui_labels() -> None:
     properties = thread["schema"]["properties"]
     assert properties["status"]["enum"] == ["TODO", "SNOOZED", "DONE"]
     assert properties["uiStatus"]["enum"] == UI_STATUS_LABELS
-    assert set(properties["uiStatus"]["enumColors"]) == set(UI_STATUS_LABELS)
+    assert properties["uiStatus"]["enumColors"] == {
+        "Needs first response": "red",
+        "Needs next response": "orange",
+        "Investigating": "blue",
+        "Close the loop": "purple",
+        "Waiting for customer": "yellow",
+        "Paused for later": "lightGray",
+        "Done": "green",
+        "Ignored": "darkGray",
+    }
     assert properties["statusDetail"]["type"] == "string"
     assert "enum" not in properties["statusDetail"]
     assert properties["statusChangedAt"]["format"] == "date-time"

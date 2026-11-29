@@ -46,8 +46,7 @@ def test_thread_queries_select_status_detail() -> None:
     for query in (LIST_THREADS, GET_THREAD):
         normalized = " ".join(query.split())
         assert "statusChangedAt { iso8601 }" in normalized
-        assert "statusDetail { __typename" in normalized
-        assert "... on ThreadStatusDetailWaitingForDuration" in normalized
+        assert "statusDetail { __typename }" in normalized
         assert "firstOutboundMessageInfo { timestamp { iso8601 } }" in normalized
 
 

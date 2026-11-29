@@ -45,7 +45,7 @@ Plain's API returns a coarse `status` (`TODO`, `SNOOZED`, `DONE`) and a `statusD
 | Done | `DONE` | `ThreadStatusDetailDoneManuallySet`, `ThreadStatusDetailDoneAutomaticallySet`, or any other done detail |
 | Ignored | `DONE` | `ThreadStatusDetailIgnored` |
 
-For a `TODO` thread with a missing or deprecated `statusDetail`, `uiStatus` falls back to `firstOutboundMessageInfo`: no outbound message means "Needs first response", otherwise "Needs next response". Ignored threads have `status: DONE`, so `excludeDoneThreads: true` skips them too. Existing installations keep their saved mapping and blueprint; add the three properties to the `plainThread` blueprint and the thread mapping to start syncing them.
+For a `TODO` thread with a missing, deprecated or unrecognised `statusDetail`, `uiStatus` falls back to `firstOutboundMessageInfo`: no outbound message means "Needs first response", otherwise "Needs next response". Ignored threads have `status: DONE`, so `excludeDoneThreads: true` skips them too. Existing installations keep their saved mapping and blueprint; add the three properties to the `plainThread` blueprint and the thread mapping to start syncing them.
 
 ## Install configuration
 
