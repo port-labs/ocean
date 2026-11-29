@@ -2,7 +2,10 @@ import pytest
 from unittest.mock import MagicMock
 
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
-from cursor_cloud_agents.actions.trigger_agent.models import TriggerAgentInputs
+from cursor_cloud_agents.actions.trigger_agent.models import (
+    TriggerAgentInputs,
+    TriggerAgentResponse,
+)
 from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
 from cursor_cloud_agents.actions.request_bodies import (
     parse_v0_create_body,
@@ -342,3 +345,9 @@ def test_trigger_agent_inputs_rejects_non_dict_config() -> None:
         TriggerAgentInputs.from_execution_properties(
             {"agentId": "bc-1", "config": "nope"}
         )
+
+
+def test_trigger_agent_response_parses_run_id() -> None:
+    response = TriggerAgentResponse.model_validate({"run": {"id": "run-2"}})
+    assert response.run is not None
+    assert response.run.id == "run-2"

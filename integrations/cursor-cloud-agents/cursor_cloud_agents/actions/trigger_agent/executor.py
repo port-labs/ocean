@@ -5,7 +5,10 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.request_bodies import parse_v1_run_body
-from cursor_cloud_agents.actions.trigger_agent.models import TriggerAgentInputs
+from cursor_cloud_agents.actions.trigger_agent.models import (
+    TriggerAgentInputs,
+    TriggerAgentResponse,
+)
 from cursor_cloud_agents.actions.utils import (
     WEBHOOK_PATH,
     build_agent_link,
@@ -73,22 +76,21 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
                 status_label=TRIGGER_FAILED_STATUS_LABEL,
             ) from error
 
-        run_obj = response.get("run") or {}
-        run_id = run_obj.get("id")
+        parsed_response = TriggerAgentResponse.model_validate(response)
+        run_id = parsed_response.run.id if parsed_response.run is not None else None
+        output = {"agentId": agent_id, "runId": run_id}
 
         logger.info(
             f"Triggered Cursor agent {agent_id} via run {run_id} (v1 follow-up) "
             f"for Port run {run.id}"
         )
 
-        if run_id:
-            run_raw = dict(run_obj)
-            run_raw.setdefault("agentId", agent_id)
+        if run_id and parsed_response.run is not None:
+            run_raw = {**parsed_response.run.model_dump(), "agentId": agent_id}
             await self.register_entity(ObjectKind.RUN, run_raw, run)
 
         if isinstance(run, WorkflowNodeRun):
-            run.output["agentId"] = agent_id
-            run.output["runId"] = run_id
+            run.output.update(output)
 
         if report_completion and await self._agent_has_registered_webhook(agent_id):
             if not run_id:
@@ -100,7 +102,7 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
                 run,
                 build_agent_link(self.client.get_console_host(), agent_id),
                 run_id,
-                extra_output={"agentId": agent_id, "runId": run_id},
+                extra_output=output,
                 status_label=AGENT_RUNNING_STATUS_LABEL,
             )
         else:
