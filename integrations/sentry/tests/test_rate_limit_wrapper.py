@@ -61,14 +61,10 @@ def test_response_without_rate_limit_headers_is_not_published() -> None:
     assert _parse(_wrapper(), response) is None
 
 
-def test_normal_response_publishes_the_real_quota() -> None:
-    state = _parse(_wrapper(), _response())
-
-    assert state is not None
-    assert state.limit == 40
-    assert state.remaining == 12
-    assert state.reset_at == NOW + 5
-    assert state.blocked_until is None
+def test_successful_response_is_not_published() -> None:
+    # Sentry's quota is per endpoint. A success carries one endpoint's numbers,
+    # and publishing it would clear another endpoint's 429 hold in the pool.
+    assert _parse(_wrapper(), _response()) is None
 
 
 def test_429_blocks_until_retry_after() -> None:
@@ -77,10 +73,17 @@ def test_429_blocks_until_retry_after() -> None:
     state = _parse(wrapper, response)
 
     assert state is not None
-    assert state.remaining == 0
-    assert state.limit == 40
     assert state.blocked_until == NOW + 3
     assert wrapper._centralized_is_rate_limited(response) is True
+
+
+def test_429_publishes_only_the_block() -> None:
+    state = _parse(_wrapper(), _response(429, remaining="0", retry_after="3"))
+
+    assert state is not None
+    assert state.remaining is None
+    assert state.limit is None
+    assert state.reset_at is None
 
 
 def test_429_without_retry_after_blocks_until_the_window_reset() -> None:
@@ -95,9 +98,36 @@ def test_429_without_any_headers_uses_the_fallback_cooldown() -> None:
     state = _parse(_wrapper(), response)
 
     assert state is not None
-    assert state.remaining == 0
+    assert state.remaining is None
     assert state.limit is None
     assert state.blocked_until == NOW + 30
+
+
+@pytest.mark.asyncio
+async def test_success_after_a_429_does_not_touch_the_shared_block() -> None:
+    wrapper = _wrapper()
+    with (
+        patch(
+            "port_ocean.rate_limiting.rate_limit_wrapper.ocean",
+            SimpleNamespace(centralized_rate_limiter=object()),
+        ),
+        patch(
+            "port_ocean.rate_limiting.rate_limit_wrapper.record_centralized_rate_limit",
+            new_callable=AsyncMock,
+        ) as record,
+    ):
+        await wrapper.record_rate_limit_response(
+            _response(429, remaining="0", retry_after="3")
+        )
+        await wrapper.record_rate_limit_response(_response())
+
+    record.assert_awaited_once()
+    call = record.await_args
+    assert call is not None
+    pool, state = call.args
+    assert pool == POOL
+    assert state.blocked_until is not None
+    assert call.kwargs == {"is_rate_limited": True}
 
 
 @pytest.mark.asyncio

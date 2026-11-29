@@ -11,8 +11,6 @@ from port_ocean.rate_limiting.rate_limit_wrapper import RateLimitWrapper
 
 from .rate_limiter import SentryRateLimiter
 
-LIMIT_HEADER = "X-Sentry-Rate-Limit-Limit"
-REMAINING_HEADER = "X-Sentry-Rate-Limit-Remaining"
 RESET_HEADER = "X-Sentry-Rate-Limit-Reset"
 RETRY_AFTER_HEADER = "Retry-After"
 DEFAULT_429_COOLDOWN_SECONDS = 60.0
@@ -127,26 +125,12 @@ class SentryRateLimitWrapper(RateLimitWrapper):
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
     ) -> Optional[CentralizedRateLimitState]:
-        headers = response.headers
-        limit = _parse_float(headers.get(LIMIT_HEADER))
-        remaining = _parse_float(headers.get(REMAINING_HEADER))
-        reset_at = _parse_float(headers.get(RESET_HEADER))
-        is_limited = self._centralized_is_rate_limited(response)
-        if limit is None and remaining is None and reset_at is None and not is_limited:
+        if not self._centralized_is_rate_limited(response):
             return None
-
-        state_limit = int(limit) if limit is not None else None
-        if is_limited:
-            return CentralizedRateLimitState(
-                remaining=0,
-                limit=state_limit,
-                reset_at=reset_at,
-                blocked_until=self._blocked_until(headers, reset_at, time.time()),
-            )
+        headers = response.headers
+        reset_at = _parse_float(headers.get(RESET_HEADER))
         return CentralizedRateLimitState(
-            remaining=int(remaining) if remaining is not None else None,
-            limit=state_limit,
-            reset_at=reset_at,
+            blocked_until=self._blocked_until(headers, reset_at, time.time())
         )
 
     def _blocked_until(
