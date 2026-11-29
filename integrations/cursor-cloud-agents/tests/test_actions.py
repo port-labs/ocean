@@ -930,6 +930,14 @@ async def test_trigger_agent_partition_key_is_agent_id() -> None:
 
 
 @pytest.mark.asyncio
+async def test_trigger_agent_partition_key_strips_agent_id() -> None:
+    executor = _build_executor(TriggerAgentExecutor, MagicMock())
+    run = MagicMock()
+    run.execution_properties = {"agentId": "  bc-1  "}
+    assert await executor._get_partition_key(run) == "bc-1"
+
+
+@pytest.mark.asyncio
 async def test_trigger_agent_partition_key_is_none_when_creating() -> None:
     executor = _build_executor(TriggerAgentExecutor, MagicMock())
     run = MagicMock()

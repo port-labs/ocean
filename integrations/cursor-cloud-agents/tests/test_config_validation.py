@@ -355,7 +355,7 @@ def test_trigger_agent_inputs_parses_launch_fields() -> None:
             "config": {"env": {"type": "cloud", "name": "dev"}},
         }
     )
-    assert inputs.agentId is None
+    assert inputs.agentId == ""
     assert inputs.apiVersion == "v1"
     assert inputs.repository == "https://github.com/org/repo"
     assert inputs.ref == "main"

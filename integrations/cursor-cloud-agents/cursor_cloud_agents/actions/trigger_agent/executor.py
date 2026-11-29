@@ -47,14 +47,12 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
     WEBHOOK_PATH = WEBHOOK_PATH
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        agent_id = run.execution_properties.get("agentId")
-        if isinstance(agent_id, str) and agent_id.strip():
-            return agent_id
-        return None
+        agent_id = (run.execution_properties.get("agentId") or "").strip()
+        return agent_id or None
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
-        agent_id = inputs.agentId.strip() if inputs.agentId else None
+        agent_id = inputs.agentId.strip()
         if not agent_id:
             ctx = CreateAgentContext.from_run(run)
             await get_handler(ctx.api_version).execute(self, ctx)
