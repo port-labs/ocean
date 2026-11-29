@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0-beta (2026-11-29)
+
+
+### Features
+
+- >-
+    Add `uiStatus`, `statusDetail` and `statusChangedAt` to the thread kind. `uiStatus` holds the
+    thread status as shown in the Plain UI (Needs first response, Needs next response, Investigating,
+    Close the loop, Waiting for customer, Paused for later, Done, Ignored). The raw `status`
+    property is unchanged.
+
+
 ## 0.3.15-beta (2026-11-29)
 
 
