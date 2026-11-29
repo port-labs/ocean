@@ -96,6 +96,9 @@
           "kind": "AWS::EKS::Nodegroup"
         },
         {
+          "kind": "AWS::Bedrock::Agent"
+        },
+        {
           "kind": "AWS::BedrockAgentCore::Runtime"
         }
       ]

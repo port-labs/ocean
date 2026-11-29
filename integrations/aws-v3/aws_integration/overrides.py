@@ -438,6 +438,17 @@ class AWSEKSNodegroupResourceConfig(AWSResourceConfig):
     )
 
 
+class AWSBedrockAgentResourceConfig(AWSResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "bedrock:ListAgents",
+        "bedrock:GetAgent",
+    )
+    kind: Literal["AWS::Bedrock::Agent"] = Field(
+        title="AWS Bedrock Agent",
+        description="AWS Bedrock Agent resource kind.",
+    )
+
+
 class AWSBedrockAgentCoreRuntimeResourceConfig(AWSResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "bedrock-agentcore:ListAgentRuntimes",
@@ -532,6 +543,7 @@ class AWSPortAppConfig(PortAppConfig):
         | AWSSESConfigurationSetResourceConfig
         | AWSSNSTopicResourceConfig
         | AWSEKSNodegroupResourceConfig
+        | AWSBedrockAgentResourceConfig
         | AWSBedrockAgentCoreRuntimeResourceConfig
         | AWSCustomKindResourceConfig
     ] = Field(
