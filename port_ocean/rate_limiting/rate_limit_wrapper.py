@@ -153,15 +153,14 @@ class RateLimitWrapper(ABC):
 
     async def _local_release_concurrency(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        _exc_type: Optional[type[BaseException]],
+        _exc_val: Optional[BaseException],
+        _exc_tb: Optional[TracebackType],
     ) -> None:
         """Release the in-flight slot. Override alongside acquire.
 
         The default is a no-op so Redis mode does not run ``_local_release``.
         """
-        del exc_type, exc_val, exc_tb
 
     @abstractmethod
     async def _local_ingest_response(
