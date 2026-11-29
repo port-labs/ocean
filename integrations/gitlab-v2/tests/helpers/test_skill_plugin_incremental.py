@@ -8,7 +8,6 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.utils import ChangedPaths
 from gitlab.helpers import incremental
 
 pytestmark = pytest.mark.asyncio
@@ -61,14 +60,14 @@ def _selector(
 
 
 async def test_plugin_changed_when_compare_unavailable(client: GitLabClient) -> None:
-    client.changed_paths_since = AsyncMock(return_value=ChangedPaths(paths=None))  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     assert await incremental._plugin_changed(client, PROJECT, SINCE, ["claude"]) is True
 
 
 async def test_plugin_changed_on_manifest_change(client: GitLabClient) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["README.md", ".claude-plugin/plugin.json"])
+        return_value=["README.md", ".claude-plugin/plugin.json"]
     )
 
     assert await incremental._plugin_changed(client, PROJECT, SINCE, ["claude"]) is True
@@ -76,7 +75,7 @@ async def test_plugin_changed_on_manifest_change(client: GitLabClient) -> None:
 
 async def test_plugin_unchanged_for_unrelated_paths(client: GitLabClient) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["src/app.py"])
+        return_value=["src/app.py"]
     )
 
     assert (
@@ -98,12 +97,10 @@ async def test_plugin_incremental_rebuilds_only_touched_projects(
         "default_branch": "main",
     }
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        side_effect=lambda project_path, *_: ChangedPaths(
-            paths=(
-                [".claude-plugin/plugin.json"]
-                if project_path == touched["path_with_namespace"]
-                else ["src/app.py"]
-            )
+        side_effect=lambda project_path, *_: (
+            [".claude-plugin/plugin.json"]
+            if project_path == touched["path_with_namespace"]
+            else ["src/app.py"]
         )
     )
     rebuilt = [{"plugin": {"name": "p"}, "repo": touched, "__branch": "main"}]
@@ -135,7 +132,7 @@ async def test_skill_incremental_fetches_only_changed_skill_md(
     client: GitLabClient,
 ) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["skills/foo/SKILL.md", "README.md"])
+        return_value=["skills/foo/SKILL.md", "README.md"]
     )
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
@@ -152,7 +149,7 @@ async def test_skill_incremental_fetches_only_changed_skill_md(
 
 async def test_skill_incremental_skips_unrelated_changes(client: GitLabClient) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["README.md"])
+        return_value=["README.md"]
     )
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
@@ -169,7 +166,7 @@ async def test_skill_incremental_skips_unrelated_changes(client: GitLabClient) -
 async def test_skill_incremental_falls_back_to_full_search_per_project(
     client: GitLabClient,
 ) -> None:
-    client.changed_paths_since = AsyncMock(return_value=ChangedPaths(paths=None))  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
     client.search_files_matching_patterns = MagicMock(  # type: ignore[method-assign]
         side_effect=lambda *a, **k: _gen([])
     )
@@ -190,7 +187,7 @@ async def test_skill_incremental_adds_owner_for_bundle_file(
     client: GitLabClient,
 ) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["skills/foo/scripts/run.py"])
+        return_value=["skills/foo/scripts/run.py"]
     )
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
@@ -218,7 +215,7 @@ async def test_bundle_file_ignored_without_include_skill_folder(
     client: GitLabClient,
 ) -> None:
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["skills/foo/scripts/run.py"])
+        return_value=["skills/foo/scripts/run.py"]
     )
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
@@ -241,7 +238,7 @@ async def test_skill_incremental_ignores_paths_full_resync_skips(
 ) -> None:
     """The full resync's tree search is case-sensitive, so these never become skills."""
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=[changed_path])
+        return_value=[changed_path]
     )
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 

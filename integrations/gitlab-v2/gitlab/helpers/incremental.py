@@ -206,17 +206,17 @@ async def _skill_files_to_rebuild(
     files affected by the diff. When the compare fails or is partial there is
     no reliable diff, so it falls back to the full per-project search.
     """
-    changes = await client.changed_paths_since(
+    changed = await client.changed_paths_since(
         project["path_with_namespace"], since, ref
     )
-    if changes.paths is None:
+    if changed is None:
         async for files_batch in client.search_files_matching_patterns(
             patterns, skip_parsing=True, repositories=[project]
         ):
             yield files_batch
     else:
         files = await _fetch_changed_skill_files(
-            client, project, ref, changes.paths, patterns, include_skill_folder
+            client, project, ref, changed, patterns, include_skill_folder
         )
         if files:
             yield files
@@ -292,9 +292,9 @@ async def _plugin_changed(
     ref = client._project_tree_ref(project)
     if not ref:
         return False
-    changes = await client.changed_paths_since(
+    changed = await client.changed_paths_since(
         project["path_with_namespace"], since, ref
     )
-    return changes.paths is None or any(
-        path_touches_plugin(path, providers) for path in changes.paths
+    return changed is None or any(
+        path_touches_plugin(path, providers) for path in changed
     )

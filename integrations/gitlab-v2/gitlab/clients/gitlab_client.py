@@ -19,7 +19,6 @@ from wcmatch import glob
 
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
-    ChangedPaths,
     build_search_query,
     changed_files,
     changed_folders,
@@ -173,8 +172,8 @@ class GitLabClient:
     @cache_coroutine_result()
     async def changed_paths_since(
         self, project_path: str, since: datetime, ref: str
-    ) -> ChangedPaths:
-        """Paths changed on ``ref`` since ``since``; ``paths`` is None when a full listing is needed.
+    ) -> list[str] | None:
+        """Paths changed on ``ref`` since ``since``; ``None`` when a full listing is needed.
 
         The base is the branch tip before the first push to ``ref`` after ``since``, taken
         from the push event. No push to ``ref`` after ``since`` means nothing changed. A full
@@ -188,21 +187,21 @@ class GitLabClient:
         try:
             events = await self._push_events_since(project_path, since)
             if events is None:
-                return ChangedPaths(paths=None)
+                return None
             ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
             if not ref_pushes:
-                return ChangedPaths(paths=[])
+                return []
             # Events come newest first, so the last one is the first push after ``since``.
             base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
             if base_sha is None:
-                return ChangedPaths(paths=None)
+                return None
             compare = await self.compare_repository(project_path, base_sha, ref)
         except httpx.HTTPError as err:
             logger.warning(
                 f"Failed to compare '{ref}' in {project_path} since {since.isoformat()}, "
                 f"full listing needed: {err}"
             )
-            return ChangedPaths(paths=None)
+            return None
 
         # A 403/404 on a GET comes back as {} (see base_client), which has no diffs.
         # Treat that as an untrusted compare, not as "nothing changed".
@@ -210,12 +209,12 @@ class GitLabClient:
             logger.warning(
                 f"Compare for {project_path} returned no diffs (not readable or not found), full listing needed"
             )
-            return ChangedPaths(paths=None)
+            return None
         if compare.get("compare_timeout") or compare.get("overflow"):
             logger.warning(
                 f"Compare incomplete for {project_path} (timeout or overflow), full listing needed"
             )
-            return ChangedPaths(paths=None)
+            return None
 
         paths = [
             diff["new_path"]
@@ -223,7 +222,7 @@ class GitLabClient:
             if not diff.get("deleted_file")
         ]
         logger.info(f"Found {len(paths)} changed paths in {project_path}")
-        return ChangedPaths(paths=paths)
+        return paths
 
     async def _push_base_sha(
         self, project_path: str, push: dict[str, Any], ref: str
@@ -1133,9 +1132,9 @@ class GitLabClient:
         """Folders under ``path`` with a change since ``since``; ``None`` when the diff can't be trusted."""
         repository = project["path_with_namespace"]
         changed = await self.changed_paths_since(repository, since, branch)
-        if changed.paths is None:
+        if changed is None:
             return None
-        changed_dirs = changed_folders(path, changed.paths)
+        changed_dirs = changed_folders(path, changed)
         if not changed_dirs:
             logger.info(f"No changed folders under '{path}' in {repository}")
             return changed_dirs
@@ -1533,9 +1532,9 @@ class GitLabClient:
         """Files matching ``query`` with a change since ``since``; ``None`` when the diff can't be trusted."""
         repository = project["path_with_namespace"]
         changed = await self.changed_paths_since(repository, since, branch)
-        if changed.paths is None:
+        if changed is None:
             return None
-        changed_paths = changed_files(query, changed.paths)
+        changed_paths = changed_files(query, changed)
         if not changed_paths:
             logger.info(f"No changed files matching '{query.path}' in {repository}")
             return changed_paths

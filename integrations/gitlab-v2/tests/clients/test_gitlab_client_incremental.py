@@ -8,7 +8,6 @@ from port_ocean.context.ocean import initialize_port_ocean_context, ocean
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.utils import ChangedPaths
 from gitlab.clients.rest_client import RestClient
 from gitlab.helpers.utils import build_search_query
 
@@ -103,9 +102,9 @@ async def test_changed_paths_compares_from_branch_tip_before_first_push(
         }
     )
 
-    result = (
-        await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths
+    result = await client.changed_paths_since(
+        PROJECT["path_with_namespace"], SINCE, "main"
+    )
 
     assert result == ["a.yaml"]
     client.compare_repository.assert_awaited_once_with("group/repo", "C0", "main")
@@ -127,9 +126,9 @@ async def test_late_pushed_commit_is_not_skipped(client: GitLabClient) -> None:
         return_value={"diffs": [{"new_path": "late.yaml", "deleted_file": False}]}
     )
 
-    assert (
-        await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths == ["late.yaml"]
+    assert await client.changed_paths_since(
+        PROJECT["path_with_namespace"], SINCE, "main"
+    ) == ["late.yaml"]
     assert client.compare_repository.call_args.args[1] == "C0"
 
 
@@ -139,7 +138,8 @@ async def test_pushes_to_other_refs_are_ignored(client: GitLabClient) -> None:
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths == []
+        == []
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -159,11 +159,9 @@ async def test_pushes_are_read_across_pages_until_cursor(client: GitLabClient) -
     )
 
     with patch.object(RestClient, "DEFAULT_PAGE_SIZE", 2):
-        assert (
-            await client.changed_paths_since(
-                PROJECT["path_with_namespace"], SINCE, "main"
-            )
-        ).paths == ["a.yaml"]
+        assert await client.changed_paths_since(
+            PROJECT["path_with_namespace"], SINCE, "main"
+        ) == ["a.yaml"]
 
     client.compare_repository.assert_awaited_once_with("group/repo", "C1", "main")
     event_calls = [
@@ -183,7 +181,8 @@ async def test_unreadable_push_events_need_full_listing(client: GitLabClient) ->
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -214,7 +213,8 @@ async def test_no_push_after_cursor_is_unchanged(client: GitLabClient) -> None:
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths == []
+        == []
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -228,7 +228,8 @@ async def test_branch_created_after_cursor_needs_full_listing(
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -242,7 +243,8 @@ async def test_changed_paths_none_for_root_base_commit(client: GitLabClient) -> 
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -258,7 +260,8 @@ async def test_changed_paths_none_on_compare_timeout(client: GitLabClient) -> No
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
 
 
 async def test_compare_without_diffs_needs_full_listing(client: GitLabClient) -> None:
@@ -272,7 +275,8 @@ async def test_compare_without_diffs_needs_full_listing(client: GitLabClient) ->
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
 
 
 async def test_unreadable_base_commit_needs_full_listing(client: GitLabClient) -> None:
@@ -281,7 +285,8 @@ async def test_unreadable_base_commit_needs_full_listing(client: GitLabClient) -
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -297,7 +302,8 @@ async def test_feed_ending_before_cursor_needs_full_listing(
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
     client.compare_repository.assert_not_awaited()
 
 
@@ -313,12 +319,13 @@ async def test_changed_paths_none_on_http_error(client: GitLabClient) -> None:
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
 
 
 async def test_changed_files_fall_back_to_tree_walk(client: GitLabClient) -> None:
     query = build_search_query("**/*.yaml")
-    client.changed_paths_since = AsyncMock(return_value=ChangedPaths(paths=None))  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
     )
@@ -342,7 +349,7 @@ async def test_changed_files_fall_back_to_tree_walk(client: GitLabClient) -> Non
 async def test_changed_files_filtered_by_pattern(client: GitLabClient) -> None:
     query = build_search_query("**/*.yaml")
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["a/b/app.yaml", "README.md"])
+        return_value=["a/b/app.yaml", "README.md"]
     )
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
@@ -366,7 +373,7 @@ async def test_changed_files_none_matching_yields_nothing(
 ) -> None:
     query = build_search_query("**/*.yaml")
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["README.md"])
+        return_value=["README.md"]
     )
     client._process_file_batch = AsyncMock()  # type: ignore[method-assign]
     client._match_files_with_repository_tree = MagicMock()  # type: ignore[method-assign]
@@ -411,9 +418,7 @@ async def test_changed_folders_yield_only_changed_children(
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(
-            paths=["docs/api/v1/openapi.yaml", "docs/readme.md", "other/x.txt"]
-        )
+        return_value=["docs/api/v1/openapi.yaml", "docs/readme.md", "other/x.txt"]
     )
     tree_items = [
         {"type": "tree", "path": "docs/api"},
@@ -457,7 +462,7 @@ async def test_changed_folders_fall_back_to_full_listing(
     client: GitLabClient,
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(return_value=ChangedPaths(paths=None))  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
     tree_items = [
         {"type": "tree", "path": "docs/api"},
         {"type": "tree", "path": "docs/unchanged"},
@@ -481,7 +486,7 @@ async def test_changed_folders_none_changed_yields_nothing(
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
     client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=ChangedPaths(paths=["other/x.txt"])
+        return_value=["other/x.txt"]
     )
     client.get_repository_tree = MagicMock()  # type: ignore[method-assign]
 
@@ -504,9 +509,9 @@ async def test_force_push_compares_from_the_old_tip(client: GitLabClient) -> Non
         return_value={"diffs": [{"new_path": "a.yaml", "deleted_file": False}]}
     )
 
-    assert (
-        await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths == ["a.yaml"]
+    assert await client.changed_paths_since(
+        PROJECT["path_with_namespace"], SINCE, "main"
+    ) == ["a.yaml"]
     client.compare_repository.assert_awaited_once_with("group/repo", "C1", "main")
 
 
@@ -528,4 +533,5 @@ async def test_deleted_branch_needs_full_listing(client: GitLabClient) -> None:
 
     assert (
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
-    ).paths is None
+        is None
+    )
