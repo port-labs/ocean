@@ -1,17 +1,13 @@
 # Expected entities
 
 How the agent treats `validation/expected/<scenario>/` depends on what the change is meant to
-do. Pick the mode in step 1 of the skill, per kind, before running anything.
+do. The skill defines modes in *Modes (per kind)*; declare them in step 1 (Scope) before
+running anything.
 
 Snapshot format and comparison rules are in `tools/integration_validation/runner/README.md`
 (*Expected entities*).
 
-## Modes
-
-| Mode | When | Expected snapshots |
-| --- | --- | --- |
-| **Intended change** | The change is meant to alter entities: a new kind, a new or changed blueprint property or relation, a mapping change in `port-app-config.yaml`, a new selector option | The agent writes the new expectation by hand **before** the run, only for the affected blueprints and fields |
-| **Regression** | The change must not alter entities: client, auth, pagination, retries, refactors, dependency bumps | Frozen. The agent does not create, edit or regenerate any snapshot file |
+## Picking modes from the diff
 
 A diff can be both: intended change for the kinds it touches, regression for every other
 kind. Infer the mode from `git diff` (`.port/resources/blueprints.json`,

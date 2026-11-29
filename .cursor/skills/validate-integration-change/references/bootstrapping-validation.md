@@ -60,5 +60,5 @@ runner writes snapshots from that run, then compares them—`comparison.status` 
 `validation/expected/<scenario>/` before committing; a passing first run only proves the mock
 and resync worked, not that the mapping is correct forever.
 
-Fix unmatched requests (a missing or wrong route) and rerun until every scenario reports
-`scenarios[].passed: true`.
+Fix unmatched requests (a missing or wrong route) when you can without guessing vendor behavior,
+then report which scenarios still need a run.
