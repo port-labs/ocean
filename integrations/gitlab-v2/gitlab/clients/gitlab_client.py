@@ -221,7 +221,6 @@ class GitLabClient:
             for diff in compare["diffs"]
             if not diff.get("deleted_file")
         ]
-        logger.info(f"Found {len(paths)} changed paths in {project_path}")
         return paths
 
     async def _push_base_sha(
@@ -231,7 +230,7 @@ class GitLabClient:
         push_data = push["push_data"]
         base_sha = push_data.get("commit_from")
         if push_data.get("action") == "created" or not base_sha:
-            logger.info(
+            logger.debug(
                 f"Branch '{ref}' in {project_path} was created after the compared time, full listing needed"
             )
             return None
@@ -245,7 +244,7 @@ class GitLabClient:
             )
             return None
         if not base.get("parent_ids"):
-            logger.info(
+            logger.debug(
                 f"Base commit {base_sha} in {project_path} is a root commit, full listing needed"
             )
             return None
@@ -286,7 +285,7 @@ class GitLabClient:
                     return newer
                 newer.append(event)
             if len(events) < page_size:
-                logger.warning(
+                logger.debug(
                     f"Push events for {project_path} end before {since.isoformat()}, full listing needed"
                 )
                 return None
@@ -1144,18 +1143,10 @@ class GitLabClient:
         since: datetime,
     ) -> set[str] | None:
         """Folders under ``path`` with a change since ``since``; ``None`` when the diff can't be trusted."""
-        repository = project["path_with_namespace"]
-        changed = await self.changed_paths_since(repository, since, branch)
-        if changed is None:
-            return None
-        changed_dirs = changed_folders(path, changed)
-        if not changed_dirs:
-            logger.info(f"No changed folders under '{path}' in {repository}")
-            return changed_dirs
-        logger.info(
-            f"Found {len(changed_dirs)} changed folders under '{path}' in {repository}"
+        changed = await self.changed_paths_since(
+            project["path_with_namespace"], since, branch
         )
-        return changed_dirs
+        return None if changed is None else changed_folders(path, changed)
 
     async def _get_folders_by_path(
         self,
@@ -1544,18 +1535,10 @@ class GitLabClient:
         since: datetime,
     ) -> list[str] | None:
         """Files matching ``query`` with a change since ``since``; ``None`` when the diff can't be trusted."""
-        repository = project["path_with_namespace"]
-        changed = await self.changed_paths_since(repository, since, branch)
-        if changed is None:
-            return None
-        changed_paths = changed_files(query, changed)
-        if not changed_paths:
-            logger.info(f"No changed files matching '{query.path}' in {repository}")
-            return changed_paths
-        logger.info(
-            f"Found {len(changed_paths)} changed files matching '{query.path}' in {repository}"
+        changed = await self.changed_paths_since(
+            project["path_with_namespace"], since, branch
         )
-        return changed_paths
+        return None if changed is None else changed_files(query, changed)
 
     async def _get_files_by_path(
         self,
