@@ -1,7 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Add `uiStatus`, `statusDetail` and `statusChangedAt` to the thread kind. `uiStatus` holds the
-  thread status as shown in the Plain UI (Needs first response, Needs next response, Investigating,
-  Close the loop, Waiting for customer, Paused for later, Done, Ignored). The raw `status`
-  property is unchanged.
