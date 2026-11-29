@@ -144,3 +144,33 @@ async def test_case_variant_skill_md_is_not_an_owner() -> None:
     )
 
     assert owners == {".cursor/skills/billing/SKILL.md"}
+
+
+async def test_changed_nested_skill_md_is_owned_by_parent_skill() -> None:
+    """A nested SKILL.md leaves the parent's bundle, so the parent skill is rebuilt."""
+    client = FakeFolderListingClient(TREE)
+
+    owners = await find_owning_skill_md_paths(
+        client,  # type: ignore[arg-type]
+        PROJECT,
+        "main",
+        {".cursor/skills/billing/refund/SKILL.md"},
+        GLOBS,
+    )
+
+    assert owners == {".cursor/skills/billing/SKILL.md"}
+    assert client.tree_calls == [(".cursor/skills/billing", False)]
+
+
+async def test_changed_top_level_skill_md_has_no_owner() -> None:
+    client = FakeFolderListingClient(TREE)
+
+    owners = await find_owning_skill_md_paths(
+        client,  # type: ignore[arg-type]
+        PROJECT,
+        "main",
+        {"tools/lint/SKILL.md"},
+        GLOBS,
+    )
+
+    assert owners == set()
