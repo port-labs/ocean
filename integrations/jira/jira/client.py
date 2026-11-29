@@ -259,7 +259,6 @@ class JiraClient(OAuthClient):
         tenant_info = await self._send_api_request(
             "GET",
             f"{self.jira_url.rstrip('/')}/_edge/tenant_info",
-            skip_retry=True,
         )
         cloud_id = tenant_info.get("cloudId") if isinstance(tenant_info, dict) else None
         if not cloud_id:

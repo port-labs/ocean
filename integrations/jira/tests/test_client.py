@@ -1680,7 +1680,6 @@ async def test_get_site_id_resolves_from_tenant_info(
     mock_request.assert_awaited_once_with(
         "GET",
         "https://example.atlassian.net/_edge/tenant_info",
-        skip_retry=True,
     )
 
 
