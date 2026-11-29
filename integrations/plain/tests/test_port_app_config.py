@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import jq  # type: ignore[import-not-found]
+import pytest
 import yaml  # type: ignore[import-untyped]
 
 from integration import (
@@ -315,4 +316,101 @@ def test_mappings_handle_null_lists() -> None:
     assert _apply(mappings["thread"]["properties"]["fields"], thread_no_fields) == ""
     assert (
         _apply(mappings["thread"]["properties"]["productArea"], thread_no_fields) == ""
+    )
+
+
+UI_STATUS_LABELS = [
+    "Needs first response",
+    "Needs next response",
+    "Investigating",
+    "Close the loop",
+    "Waiting for customer",
+    "Paused for later",
+    "Done",
+    "Ignored",
+]
+
+
+def _thread_status(
+    status: str, detail: str | None, replied: bool = False
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "statusDetail": {"__typename": detail} if detail else None,
+        "firstOutboundMessageInfo": (
+            {"timestamp": {"iso8601": "2026-01-01T00:00:00Z"}} if replied else None
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("thread", "expected"),
+    [
+        (_thread_status("TODO", "ThreadStatusDetailCreated"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailCreated", replied=True),
+            "Needs first response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailNewReply"), "Needs next response"),
+        (_thread_status("TODO", "ThreadStatusDetailInProgress"), "Investigating"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailThreadLinkUpdated"),
+            "Close the loop",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailThreadDiscussionResolved"),
+            "Close the loop",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailLinearUpdated"), "Close the loop"),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingForCustomer"),
+            "Waiting for customer",
+        ),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingForDuration"),
+            "Paused for later",
+        ),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingIndefinitely"),
+            "Paused for later",
+        ),
+        (_thread_status("SNOOZED", "ThreadStatusDetailSnoozed"), "Paused for later"),
+        (_thread_status("DONE", "ThreadStatusDetailDoneManuallySet"), "Done"),
+        (_thread_status("DONE", "ThreadStatusDetailDoneAutomaticallySet"), "Done"),
+        (_thread_status("DONE", "ThreadStatusDetailIgnored"), "Ignored"),
+        (_thread_status("TODO", None), "Needs first response"),
+        (_thread_status("TODO", None, replied=True), "Needs next response"),
+        (_thread_status("SNOOZED", None), "Paused for later"),
+        (_thread_status("DONE", None), "Done"),
+    ],
+)
+def test_thread_ui_status_mapping(thread: dict[str, Any], expected: str) -> None:
+    expression = _mappings()["thread"]["properties"]["uiStatus"]
+    assert _apply(expression, thread) == expected
+
+
+def test_thread_ui_status_enum_matches_plain_ui_labels() -> None:
+    blueprints = _load_json(RESOURCES / "blueprints.json")
+    thread = next(bp for bp in blueprints if bp["identifier"] == "plainThread")
+    properties = thread["schema"]["properties"]
+    assert properties["status"]["enum"] == ["TODO", "SNOOZED", "DONE"]
+    assert properties["uiStatus"]["enum"] == UI_STATUS_LABELS
+    assert set(properties["uiStatus"]["enumColors"]) == set(UI_STATUS_LABELS)
+    assert properties["statusDetail"]["type"] == "string"
+    assert "enum" not in properties["statusDetail"]
+    assert properties["statusChangedAt"]["format"] == "date-time"
+
+
+def test_thread_status_detail_properties_from_fixtures() -> None:
+    mappings = _mappings()["thread"]["properties"]
+    thread = _load_json(FIXTURES / "thread.json")
+    machine_thread = _load_json(FIXTURES / "thread_machine_user.json")
+
+    assert _apply(mappings["status"], thread) == "TODO"
+    assert _apply(mappings["uiStatus"], thread) == "Needs next response"
+    assert _apply(mappings["statusDetail"], thread) == "ThreadStatusDetailNewReply"
+    assert _apply(mappings["statusChangedAt"], thread) == "2026-01-02T00:00:00Z"
+    assert _apply(mappings["uiStatus"], machine_thread) == "Ignored"
+    assert _apply(mappings["statusDetail"], machine_thread) == (
+        "ThreadStatusDetailIgnored"
     )

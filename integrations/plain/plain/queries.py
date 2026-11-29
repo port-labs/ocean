@@ -190,6 +190,28 @@ externalId
 title
 description
 status
+statusChangedAt {
+  iso8601
+}
+statusDetail {
+  __typename
+  ... on ThreadStatusDetailWaitingForDuration {
+    waitingUntil {
+      iso8601
+    }
+  }
+  ... on ThreadStatusDetailThreadLinkUpdated {
+    linearIssueId
+  }
+  ... on ThreadStatusDetailThreadDiscussionResolved {
+    threadDiscussionId
+  }
+}
+firstOutboundMessageInfo {
+  timestamp {
+    iso8601
+  }
+}
 priority
 customer {
   id

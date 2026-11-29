@@ -114,6 +114,8 @@ threads(filters: ThreadsFilter, sortBy: ThreadsSort, first: Int, after: String, 
 
 `ThreadsFilter.statuses` is `[ThreadStatus!]`. Status enum: `TODO`, `SNOOZED`, `DONE`. Resync passes that from the thread selector (`excludeDoneThreads` or optional `threadStatuses`).
 
+`Thread.statusDetail` is the union `ThreadStatusDetail` (`ThreadStatusDetailCreated`, `NewReply`, `InProgress`, `ThreadLinkUpdated`, `ThreadDiscussionResolved`, `WaitingForCustomer`, `WaitingForDuration`, `WaitingIndefinitely`, `Ignored`, `DoneManuallySet`, `DoneAutomaticallySet`, plus deprecated `Replied`, `Snoozed`, `Unsnoozed`, `LinearUpdated`). Every member has `statusChangedAt`; `Thread.statusChangedAt` is also available. The thread query selects `statusDetail { __typename }` (with `waitingUntil`, `linearIssueId` and `threadDiscussionId` fragments), `statusChangedAt { iso8601 }` and `firstOutboundMessageInfo { timestamp { iso8601 } }`. The mapping derives `uiStatus` from `status` and `__typename` (see README "Thread status"). `firstOutboundMessageInfo` is only a fallback: it stays `null` for threads whose replies are custom timeline entries, so `Created` vs `NewReply` decides first vs next response.
+
 ### Field corrections vs the implementation plan
 
 These matter when writing queries. Several plan field names do not exist on the schema.
