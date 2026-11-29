@@ -214,9 +214,10 @@ async def test_webhook_failed_response_sets_message() -> None:
         await complete_invoke_run_from_webhook(
             run, event_type="response.failed", response_id="resp_fail"
         )
-    assert mock_ocean.port_client.report_run_completed.await_args.kwargs[
-        "message"
-    ] == "model overloaded"
+    assert (
+        mock_ocean.port_client.report_run_completed.await_args.kwargs["message"]
+        == "model overloaded"
+    )
 
 
 @pytest.mark.asyncio
@@ -270,7 +271,9 @@ async def test_catalog_sync_skips_missing_conversation_and_stamps_agent() -> Non
     ):
         conv_exporter.return_value.get_resource = get_conv
         await sync_invoke_catalog_for_run(
-            run, response_id="resp_1", response_body={"id": "resp_1", "status": "completed"}
+            run,
+            response_id="resp_1",
+            response_body={"id": "resp_1", "status": "completed"},
         )
     mock_ocean.register_raw.assert_awaited_once()
     kind, rows = mock_ocean.register_raw.await_args.args

@@ -7,7 +7,9 @@ from port_ocean.core.models import (
 from azure_integration.foundry.actions.utils import invoke_scope_from_run
 
 
-def _run(*, output: dict, execution: dict | None = None) -> WorkflowNodeRun:
+def _run(
+    *, output: dict[str, object], execution: dict[str, object] | None = None
+) -> WorkflowNodeRun:
     return WorkflowNodeRun(
         id="run",
         status=WorkflowNodeRunStatus.IN_PROGRESS,
