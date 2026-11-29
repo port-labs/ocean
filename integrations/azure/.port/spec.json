@@ -456,6 +456,42 @@
           "description": "Optional Foundry conversation ID to continue multi-turn chat history. When omitted, a new conversation is created for the invoke."
         }
       ]
+    },
+    {
+      "name": "cancel_response",
+      "icon": "Azure",
+      "description": "Cancel a background Foundry Responses API invocation started by invoke_agent or invoke_model. Only responses created with background=true can be cancelled.",
+      "allowedExecutionIdentities": ["service_account"],
+      "inputs": [
+        {
+          "name": "projectArmId",
+          "title": "Foundry project ARM ID",
+          "type": "string",
+          "required": true,
+          "description": "ARM resource id for the project that owns the response."
+        },
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "required": true,
+          "description": "Foundry agent id; cancel and response listing use the agent OpenAI protocol endpoint."
+        },
+        {
+          "name": "responseId",
+          "title": "Response ID",
+          "type": "string",
+          "required": false,
+          "description": "The Foundry response id returned when the invoke was submitted (for example resp_…). Omit when conversationId and agentId are set (factory cancel)."
+        },
+        {
+          "name": "conversationId",
+          "title": "Conversation ID",
+          "type": "string",
+          "required": false,
+          "description": "Foundry conversation id; cancels every non-terminal response in that session (responseId wins when set)."
+        }
+      ]
     }
   ]
 }

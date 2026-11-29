@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.18.3 (2026-11-29)
+
+
+### Bug Fixes
+
+- >-
+    Pass the required siteId query parameter when calling the Atlassian Teams API
+    so the team kind can sync after Atlassian's SITE_ID_REQUIRED_FOR_TEAM_API change.
+
+
+## 0.18.2 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.18.1 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 0.18.0 (2026-11-26)
+
+
+### Features
+
+- Wire Jira into the centralized rate limiter. The integration credential has one Redis pool per Jira site, admission runs before each retry, and the local limiter stays as the fallback.
+
+
+## 0.17.10 (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 0.17.9 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 0.17.8 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
 ## 0.17.7 (2026-11-23)
 
 
