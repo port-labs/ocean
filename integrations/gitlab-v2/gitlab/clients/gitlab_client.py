@@ -181,8 +181,8 @@ class GitLabClient:
         root commit or unreadable, GitLab reports a compare timeout or overflow, or an API
         call fails.
 
-        Cached for the running event by project, ``since`` and ``ref``, so kinds that diff
-        the same project (files, folders, skills, plugins) share one set of API calls.
+        Cached by project, ``since`` and ``ref``, so kinds and selectors that diff the same
+        project (files, folders, skills, plugins) share one set of API calls.
         """
         try:
             events = await self._push_events_since(project_path, since)
@@ -251,12 +251,17 @@ class GitLabClient:
             return None
         return base_sha
 
+    @cache_coroutine_result()
     async def _push_events_since(
         self, project_path: str, since: datetime
     ) -> list[dict[str, Any]] | None:
         """Push events newer than ``since``, newest first, for every branch and tag.
 
         Pages through the events feed until an event at or before ``since`` shows up.
+        Cached by project and ``since``: a project with no change on ``ref`` still shares
+        the feed when it has pushes elsewhere (other branches, tags), which the cache keeps
+        because the list is not empty.
+
         Returns None, with a warning, when the feed cannot be read (a 403/404 comes back
         as ``{}``) or ends before reaching ``since``: pushes after ``since`` may then be
         missing, so the caller needs a full listing.

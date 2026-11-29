@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from port_ocean.cache.memory import InMemoryCacheProvider
 from port_ocean.context.ocean import initialize_port_ocean_context, ocean
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
@@ -535,3 +536,49 @@ async def test_deleted_branch_needs_full_listing(client: GitLabClient) -> None:
         await client.changed_paths_since(PROJECT["path_with_namespace"], SINCE, "main")
         is None
     )
+
+
+def _stub_diff(
+    client: GitLabClient, events: list[dict[str, Any]] | None, compare: dict[str, Any]
+) -> None:
+    client._push_events_since = AsyncMock(return_value=events)  # type: ignore[method-assign]
+    client._push_base_sha = AsyncMock(return_value="base")  # type: ignore[method-assign]
+    client.compare_repository = AsyncMock(return_value=compare)  # type: ignore[method-assign]
+
+
+async def test_changed_paths_are_shared_between_lookups(
+    client: GitLabClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ocean.app, "cache_provider", InMemoryCacheProvider())
+    _stub_diff(
+        client,
+        [_push("2026-06-02T00:00:00Z", "base")],
+        {"diffs": [{"new_path": "a.yaml"}]},
+    )
+
+    results = [
+        await client.changed_paths_since("group/repo", SINCE, "main") for _ in range(3)
+    ]
+
+    assert results == [["a.yaml"]] * 3
+    assert client._push_events_since.await_count == 1  # type: ignore[attr-defined]
+
+
+async def test_push_feed_is_shared_when_the_branch_itself_did_not_change(
+    client: GitLabClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``[]`` is not cached, but a feed holding pushes to other branches is."""
+    monkeypatch.setattr(ocean.app, "cache_provider", InMemoryCacheProvider())
+    _mock_rest(client, [_push("2026-10-18T11:00:00Z", "C1", ref="dev")], {})
+
+    results = [
+        await client.changed_paths_since("group/repo", SINCE, "main") for _ in range(3)
+    ]
+
+    assert results == [[]] * 3
+    feed_requests = [
+        call
+        for call in client.rest.send_api_request.await_args_list  # type: ignore[attr-defined]
+        if call.args[1].endswith("/events")
+    ]
+    assert len(feed_requests) == 1
