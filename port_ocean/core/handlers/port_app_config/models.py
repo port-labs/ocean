@@ -123,6 +123,16 @@ class ResourceConfig(BaseModel):
         ),
         extra={"ui_schema": {"hidden": True}},
     )
+    system_blueprint: bool = Field(
+        alias="systemBlueprint",
+        default=False,
+        title="System blueprint",
+        description=(
+            "Port-owned mapping. A resync exports this resource only when it is started "
+            "with systemBlueprint true. The mapping sent to the DSP sets enableDelete "
+            "false, so reconciliation leaves the blueprints it writes in place."
+        ),
+    )
     enable_delete: bool = Field(
         alias="enableDelete",
         default=True,
@@ -227,6 +237,10 @@ class PortAppConfig(BaseModel):
             mappings = entity.get("mappings")
             if mappings is not None and not isinstance(mappings, list):
                 entity["mappings"] = [mappings]
+            # Released DSP already skips deletes for enableDelete false. The
+            # systemBlueprint flag is forwarded as well, and is not required for that.
+            if resource.get("systemBlueprint") is True:
+                resource["enableDelete"] = False
         return mapping
 
     class Config:

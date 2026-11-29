@@ -67,3 +67,21 @@ def test_enable_delete_rejects_null() -> None:
     resource["enableDelete"] = None
     with pytest.raises(ValidationError):
         PortAppConfig.parse_obj({"resources": [resource]})
+
+
+def test_system_blueprint_round_trips_and_disables_delete() -> None:
+    resource = _resource()
+    resource["systemBlueprint"] = True
+    config = PortAppConfig.parse_obj({"resources": [resource]})
+    assert config.resources[0].system_blueprint is True
+    mapping = config.to_dsp_lifecycle_mapping()
+    assert mapping["resources"][0]["systemBlueprint"] is True
+    assert mapping["resources"][0]["enableDelete"] is False
+
+
+def test_system_blueprint_omitted_when_absent() -> None:
+    config = PortAppConfig.parse_obj({"resources": [_resource()]})
+    assert config.resources[0].system_blueprint is False
+    resource = config.to_dsp_lifecycle_mapping()["resources"][0]
+    assert "systemBlueprint" not in resource
+    assert "enableDelete" not in resource
