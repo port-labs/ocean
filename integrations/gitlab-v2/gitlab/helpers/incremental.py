@@ -292,9 +292,9 @@ async def _plugin_changed(
     ref = client._project_tree_ref(project)
     if not ref:
         return False
-    changed = await client.changed_paths_since(
+    changes = await client.changed_paths_since(
         project["path_with_namespace"], since, ref
     )
-    if changed.paths is None:
-        return True
-    return any(path_touches_plugin(path, providers) for path in changed.paths)
+    return changes.paths is None or any(
+        path_touches_plugin(path, providers) for path in changes.paths
+    )
