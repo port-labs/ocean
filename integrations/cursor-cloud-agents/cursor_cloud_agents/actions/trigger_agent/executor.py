@@ -85,7 +85,7 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
             f"for Port run {run.id}"
         )
 
-        if run_id and parsed_response.run is not None:
+        if run_id:
             run_raw = {**parsed_response.run.model_dump(), "agentId": agent_id}
             await self.register_entity(ObjectKind.RUN, run_raw, run)
 

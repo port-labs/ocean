@@ -115,7 +115,7 @@ async def test_create_agent_executor_uses_v1_by_default() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:
@@ -180,7 +180,7 @@ async def test_create_agent_executor_v0_tracked_with_webhook() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([{"id": "run-1", "status": "CREATING"}]))
     _apply(patches)
@@ -249,7 +249,7 @@ async def test_create_agent_executor_v0_without_tracking_completes_immediately()
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([{"id": "run-1", "status": "CREATING"}]))
     _apply(patches)
@@ -299,7 +299,7 @@ async def test_create_agent_executor_v0_tracked_requires_base_url() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:
@@ -336,7 +336,7 @@ async def test_create_agent_executor_v0_tracked_works_without_webhook_signing_se
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([{"id": "run-1", "status": "CREATING"}]))
     _apply(patches)
@@ -374,7 +374,7 @@ async def test_create_agent_executor_allows_v1_config_on_v0() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([]))
     _apply(patches)
@@ -420,7 +420,7 @@ async def test_create_agent_executor_allows_prompt_in_config_only() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:
@@ -455,7 +455,7 @@ async def test_create_agent_executor_v0_allows_missing_source() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([]))
     _apply(patches)
@@ -490,7 +490,7 @@ async def test_create_agent_executor_v0_uses_model_id_string_from_config() -> No
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([]))
     _apply(patches)
@@ -531,7 +531,7 @@ async def test_create_agent_executor_v0_uses_model_object_from_config() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([]))
     _apply(patches)
@@ -573,7 +573,7 @@ async def test_create_agent_executor_v0_uses_webhook_from_config() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     patches.append(_patch_v0_runs_exporter([]))
     _apply(patches)
@@ -662,7 +662,7 @@ async def test_create_agent_executor_v1_allows_env_config_without_repository() -
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:
@@ -719,7 +719,7 @@ async def test_create_agent_executor_reports_cursor_api_error_on_v1_failure() ->
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:
@@ -748,7 +748,7 @@ async def test_create_agent_executor_reports_failure_on_v1_error() -> None:
     patches = _patch_common(
         mock_ocean,
         "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
-        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
     )
     _apply(patches)
     try:

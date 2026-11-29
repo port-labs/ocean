@@ -2,6 +2,7 @@ import pytest
 from unittest.mock import MagicMock
 
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
+from cursor_cloud_agents.actions.create_agent.models import CreateAgentV1Response
 from cursor_cloud_agents.actions.trigger_agent.models import (
     TriggerAgentInputs,
     TriggerAgentResponse,
@@ -351,3 +352,16 @@ def test_trigger_agent_response_parses_run_id() -> None:
     response = TriggerAgentResponse.model_validate({"run": {"id": "run-2"}})
     assert response.run is not None
     assert response.run.id == "run-2"
+
+
+def test_create_agent_v1_response_parses_agent_and_run() -> None:
+    response = CreateAgentV1Response.model_validate(
+        {
+            "agent": {"id": "bc-1", "url": "https://cursor.com/agents/bc-1"},
+            "run": {"id": "run-1"},
+        }
+    )
+    assert response.agent is not None
+    assert response.agent.id == "bc-1"
+    assert response.run is not None
+    assert response.run.id == "run-1"
