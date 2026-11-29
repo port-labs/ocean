@@ -4,6 +4,8 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
+from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
+from cursor_cloud_agents.actions.create_agent.handlers import get_handler
 from cursor_cloud_agents.actions.request_bodies import parse_v1_run_body
 from cursor_cloud_agents.actions.trigger_agent.models import (
     TriggerAgentInputs,
@@ -29,18 +31,15 @@ FOLLOW_UP_SENT_STATUS_LABEL = "Follow-up sent"
 class TriggerAgentExecutor(AbstractCursorExecutor):
     """Executor for the `trigger_agent` action.
 
-    Sends a follow-up prompt to an existing Cursor cloud agent via the v1
-    Create Run API so `config` (`mcpServers`, `mode`, `prompt.images`) always
-    applies,
-    even when the agent was originally created via v0. Cursor only allows one
-    active run per agent at a time, so runs targeting the same agent are
-    serialized via `PARTITION_KEY`.
+    Without ``agentId``, launches a new Cursor cloud agent (same inputs and
+    handlers as ``create_agent``). With ``agentId``, sends a follow-up via the
+    v1 Create Run API so ``config`` always applies, even when the agent was
+    originally created via v0. Runs targeting the same agent are serialized via
+    ``PARTITION_KEY``.
 
-    When `reportCompletion` is set and the agent already has a webhook
-    registered (only possible when originally created via v0 create with
-    `reportCompletion` and a reachable public URL), leaves the Port run
-    `IN_PROGRESS` and waits for `CursorAgentWebhookProcessor`. Otherwise
-    completes the Port run immediately after the follow-up HTTP call succeeds.
+    On follow-up, when ``reportCompletion`` is set and the agent already has a
+    webhook registered (v0 create with tracking), leaves the Port run
+    ``IN_PROGRESS`` until ``CursorAgentWebhookProcessor`` concludes it.
     """
 
     ACTION_NAME = "trigger_agent"
@@ -49,11 +48,22 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         agent_id = run.execution_properties.get("agentId")
-        return agent_id if isinstance(agent_id, str) else None
+        if isinstance(agent_id, str) and agent_id.strip():
+            return agent_id
+        return None
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
-        agent_id = inputs.agentId
+        agent_id = inputs.agentId.strip() if inputs.agentId else None
+        if not agent_id:
+            ctx = CreateAgentContext.from_run(run)
+            await get_handler(ctx.api_version).execute(self, ctx)
+            return
+        await self._execute_follow_up(run, inputs, agent_id)
+
+    async def _execute_follow_up(
+        self, run: IntegrationRun, inputs: TriggerAgentInputs, agent_id: str
+    ) -> None:
         report_completion = inputs.reportCompletion
 
         body = build_v1_run_body(prompt=inputs.prompt, config=inputs.config or {})

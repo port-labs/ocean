@@ -336,9 +336,11 @@ def test_trigger_agent_inputs_parses_execution_properties() -> None:
     assert inputs.config == {"mode": "plan"}
 
 
-def test_trigger_agent_inputs_requires_agent_id() -> None:
-    with pytest.raises(InvalidActionParametersException, match="agentId"):
-        TriggerAgentInputs.from_execution_properties({"prompt": "go"})
+def test_trigger_agent_inputs_preserves_blank_agent_id_on_model() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {"agentId": "  ", "prompt": "go", "repository": "https://github.com/o/r"}
+    )
+    assert inputs.agentId == "  "
 
 
 def test_trigger_agent_inputs_rejects_non_dict_config() -> None:

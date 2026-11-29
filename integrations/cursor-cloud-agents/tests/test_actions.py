@@ -930,6 +930,99 @@ async def test_trigger_agent_partition_key_is_agent_id() -> None:
 
 
 @pytest.mark.asyncio
+async def test_trigger_agent_partition_key_is_none_when_creating() -> None:
+    executor = _build_executor(TriggerAgentExecutor, MagicMock())
+    run = MagicMock()
+    run.execution_properties = {
+        "prompt": "go",
+        "repository": "https://github.com/org/repo",
+    }
+    assert await executor._get_partition_key(run) is None
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_executor_launches_when_agent_id_blank() -> None:
+    client_mock = MagicMock()
+    client_mock.send_api_request = AsyncMock(
+        return_value={"agent": {"id": "bc-1"}, "run": {"id": "run-1"}}
+    )
+    executor = _build_executor(TriggerAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "agentId": "   ",
+        "prompt": "go",
+        "repository": "https://github.com/org/repo",
+        "apiVersion": "v1",
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    patches = _patch_common(
+        mock_ocean,
+        "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    client_mock.send_api_request.assert_awaited_once()
+    assert client_mock.send_api_request.await_args.args[1] == "/v1/agents"
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_executor_creates_v1_when_agent_id_omitted() -> None:
+    client_mock = MagicMock()
+    client_mock.send_api_request = AsyncMock(
+        return_value={
+            "agent": {"id": "bc-1", "url": "https://cursor.com/agents/bc-1"},
+            "run": {"id": "run-1"},
+        }
+    )
+    executor = _build_executor(TriggerAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "prompt": "Add a README",
+        "repository": "https://github.com/org/repo",
+        "apiVersion": "v1",
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    patches = _patch_common(
+        mock_ocean,
+        "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_launch.ocean",
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    client_mock.send_api_request.assert_awaited_once_with(
+        "POST",
+        "/v1/agents",
+        json_body={
+            "prompt": {"text": "Add a README"},
+            "repos": [{"url": "https://github.com/org/repo"}],
+        },
+    )
+    assert run.output["agentId"] == "bc-1"
+    mock_ocean.port_client.report_run_completed.assert_awaited_once_with(
+        run, True, "Created agent bc-1", status_label=AGENT_CREATED_STATUS_LABEL
+    )
+
+
+@pytest.mark.asyncio
 async def test_trigger_agent_executor_rejects_non_dict_config() -> None:
     executor = _build_executor(TriggerAgentExecutor, MagicMock())
     run = MagicMock()
