@@ -772,6 +772,7 @@ class TestGitLabClient:
             {"path": "test.json", "project_id": "123", "content": {"key": "value"}}
         ]
         repos = ["group/project"]
+        project = {"id": 1, "path_with_namespace": "group/project"}
         scope = "blobs"
         query = build_search_query("test.json")
         with patch.object(
@@ -779,8 +780,11 @@ class TestGitLabClient:
             "_search_files_in_repository",
             return_value=async_mock_generator([processed_files]),
         ) as mock_search_repo:
-            with patch.object(
-                client, "get_file_content", return_value='{"key": "value"}'
+            with (
+                patch.object(client, "get_project", return_value=project),
+                patch.object(
+                    client, "get_file_content", return_value='{"key": "value"}'
+                ),
             ):
                 results = []
                 async for batch in client.search_files(
@@ -791,7 +795,7 @@ class TestGitLabClient:
                 assert results[0]["path"] == "test.json"
                 assert results[0]["content"] == {"key": "value"}
                 mock_search_repo.assert_called_once_with(
-                    "group/project",
+                    project,
                     "blobs",
                     query,
                     False,
@@ -805,11 +809,22 @@ class TestGitLabClient:
         since = datetime(2026, 10, 18, tzinfo=timezone.utc)
         query = build_search_query("**/*.json")
         changed = [{"path": "a.json", "project_id": "123"}]
-        with patch.object(
-            client,
-            "_search_files_in_repository",
-            side_effect=lambda *args, **kwargs: async_mock_generator([changed]),
-        ) as mock_search:
+        project_a = {"id": 1, "path_with_namespace": "group/a"}
+        project_b = {"id": 2, "path_with_namespace": "group/b"}
+        with (
+            patch.object(
+                client,
+                "get_project",
+                side_effect=lambda path: {"group/a": project_a, "group/b": project_b}[
+                    path
+                ],
+            ),
+            patch.object(
+                client,
+                "_search_files_in_repository",
+                side_effect=lambda *args, **kwargs: async_mock_generator([changed]),
+            ) as mock_search,
+        ):
             results = [
                 batch
                 async for batch in client.search_files(
@@ -823,9 +838,42 @@ class TestGitLabClient:
 
         assert results == [changed, changed]
         assert mock_search.call_args_list == [
-            call("group/a", "blobs", query, False, should_use_tree=True, since=since),
-            call("group/b", "blobs", query, False, should_use_tree=True, since=since),
+            call(project_a, "blobs", query, False, should_use_tree=True, since=since),
+            call(project_b, "blobs", query, False, should_use_tree=True, since=since),
         ]
+
+    async def test_search_files_skips_repository_that_cannot_be_read(
+        self, client: GitLabClient
+    ) -> None:
+        """A listed repo whose project GET comes back empty is skipped, the rest still run."""
+        readable = {"id": 1, "path_with_namespace": "group/a"}
+        query = build_search_query("**/*.json")
+        found = [{"path": "a.json", "project_id": "1"}]
+        with (
+            patch.object(
+                client,
+                "get_project",
+                side_effect=lambda path: readable if path == "group/a" else {},
+            ),
+            patch.object(
+                client,
+                "_search_files_in_repository",
+                side_effect=lambda *args, **kwargs: async_mock_generator([found]),
+            ) as mock_search,
+        ):
+            results = [
+                batch
+                async for batch in client.search_files(
+                    "blobs",
+                    query,
+                    repositories=["group/a", "group/missing"],
+                    strategy="repositoryTree",
+                )
+            ]
+
+        assert results == [found]
+        assert mock_search.call_count == 1
+        assert mock_search.call_args.args[0] == readable
 
     async def test_changed_files_search_respects_max_concurrent(
         self, client: GitLabClient

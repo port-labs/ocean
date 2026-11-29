@@ -1008,13 +1008,13 @@ class GitLabClient:
         semaphore = asyncio.BoundedSemaphore(max_concurrent)
 
         def _search_project(
-            repo: str | dict[str, Any],
+            project: dict[str, Any],
         ) -> AsyncIterator[list[dict[str, Any]]]:
             return semaphore_async_iterator(
                 semaphore,
                 partial(
                     self._search_files_in_repository,
-                    repo,
+                    project,
                     scope,
                     query,
                     skip_parsing,
@@ -1027,7 +1027,16 @@ class GitLabClient:
             logger.info(
                 f"Searching for {query.path} across {len(repositories)} specific repositories"
             )
-            tasks = [_search_project(repo) for repo in repositories]
+
+            resolved = await asyncio.gather(
+                *(self.get_project(repo) for repo in repositories)
+            )
+            projects = [project for project in resolved if project]
+            if len(projects) < len(repositories):
+                logger.warning(
+                    f"Skipping {len(repositories) - len(projects)} repositories that could not be read"
+                )
+            tasks = [_search_project(project) for project in projects]
             async for batch in stream_async_iterators_tasks(*tasks):
                 yield batch
         else:
