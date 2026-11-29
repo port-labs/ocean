@@ -10,7 +10,7 @@ Source of truth for formats and behavior:
 
 ## Prerequisites
 
-Complete **mandatory environment** checks first. Do not start the mock or run `make validate`
+Complete **mandatory environment** checks first. Do not start the mock or run `make run-mock-validation`
 until they pass (or the developer explicitly asks to continue despite a warning).
 
 ### Mandatory environment
@@ -38,8 +38,8 @@ mandatory.
    current environment; inspect only key names and presence — **never** read, log, echo, or
    repeat secret values in chat.
 3. If anything is missing, **stop** and tell the developer exactly which **key names** to add
-   and where (`integrations/<name>/.env`). Do not start `validate-mock`, probe port 9000, or
-   run `make validate` until they confirm the file is ready (unless they explicitly override).
+   and where (`integrations/<name>/.env`). Do not start `run-mock-server`, probe port 9000, or
+   run `make run-mock-validation` until they confirm the file is ready (unless they explicitly override).
 4. When reporting success, you may say all mandatory keys are present; do not list values.
 
 Safe check from `integrations/<name>/` using the repo root venv (prints only missing key
@@ -94,13 +94,13 @@ Never ask for 3rd-party vendor credentials for validation runs.
 ## Mock port selection
 
 Default mock port is **9000**. Something else may already bind it (a stale mock, another
-app). The agent must pick a working port before loading scenarios and running `make validate`.
+app). The agent must pick a working port before loading scenarios and running `make run-mock-validation`.
 
 1. From `integrations/<name>/`, try ports in order **9000, 9001, 9002, …** up to **9010**
    (or until one succeeds):
 
    ```bash
-   PORT=9000 make validate-mock   # background; default PORT is 9000 when omitted
+   PORT=9000 make run-mock-server   # background; default PORT is 9000 when omitted
    ```
 
 2. After a short wait, probe the admin API:
@@ -114,11 +114,11 @@ app). The agent must pick a working port before loading scenarios and running `m
      port. If the Makefile process failed immediately with **address already in use** /
      `errno 48`, do not assume something on that port is *this* mock — try the next port.
    - If another mock is already healthy on 9000 (journal returns JSON), you may reuse it;
-     still pass `--mock-base-url http://127.0.0.1:9000` on `make validate` so the runner
+     still pass `--mock-base-url http://127.0.0.1:9000` on `make run-mock-validation` so the runner
      matches the integration subprocess.
 
 3. Set `MOCK_BASE_URL=http://127.0.0.1:<MOCK_PORT>` and use it for every admin `curl` and
-   for `make validate ARGS="... --mock-base-url $MOCK_BASE_URL"`.
+   for `make run-mock-validation ARGS="... --mock-base-url $MOCK_BASE_URL"`.
 
 4. When stopping the mock at the end, kill only the process you started on `MOCK_PORT`
    (for example `lsof -ti :$MOCK_PORT`), not every listener on 9000, unless you started on
@@ -149,7 +149,7 @@ All `make` commands run from `integrations/<name>/`. Complete **Mock port select
    c. Run the scenario with an absolute report path and the same mock base URL:
 
       ```bash
-      make validate ARGS="--scenario happy_path --mock-base-url $MOCK_BASE_URL --report /tmp/validate-<name>-happy_path.json"
+      make run-mock-validation ARGS="--scenario happy_path --mock-base-url $MOCK_BASE_URL --report /tmp/validate-<name>-happy_path.json"
       ```
 
 3. **Stop the mock** you started when done, also after a failure.

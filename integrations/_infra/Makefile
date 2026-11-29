@@ -43,7 +43,7 @@ define deactivate_virtualenv
     fi
 endef
 
-.SILENT: install install/prod install/local-core lint lint/fix run test test/integration clean seed validate validate-mock
+.SILENT: install install/prod install/local-core lint lint/fix run test test/integration clean seed run-mock-server run-mock-validation
 
 # Validation tooling lives in tools/integration_validation and runs from the repo root venv.
 INTEGRATION_NAME := $(notdir $(CURDIR))
@@ -79,11 +79,11 @@ test:
 test/integration:
 	$(ACTIVATE) && poetry run pytest integration_tests/ -xvs -o "addopts="
 
-validate-mock:
+run-mock-server:
 	cd ../.. && .venv/bin/python -m tools.integration_validation.mock_server.main \
 		--fixture-root integrations/$(INTEGRATION_NAME)/validation/mock --port $(or $(PORT),9000)
 
-validate:
+run-mock-validation:
 	cd ../.. && .venv/bin/python -m tools.integration_validation.runner \
 		integrations/$(INTEGRATION_NAME) $(ARGS)
 

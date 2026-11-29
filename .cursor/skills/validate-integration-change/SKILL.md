@@ -24,7 +24,7 @@ write expected entities and when to leave them frozen is described in
 | Write files under `integrations/<name>/validation/` | Change integration code to make validation pass, or without telling the developer why |
 | Mark every route it writes `verified: false` | Present made-up fixtures as recorded vendor responses |
 | Run the mock and the scenarios, and explain entity diffs | Run `--update-expected` without the developer's approval |
-| Preflight mandatory `OCEAN__*` env keys (names only) before the mock | Start `validate-mock` or `make validate` when Port env is incomplete |
+| Preflight mandatory `OCEAN__*` env keys (names only) before the mock | Start `run-mock-server` or `make run-mock-validation` when Port env is incomplete |
 | Write expected entities by hand, from the mapping and mock data, for kinds the change is meant to alter | Touch `validation/expected/` for kinds in regression mode |
 | Flag snapshot files the runner writes on a scenario's first successful resync | Copy actual results into snapshots to make a scenario pass, or commit `validation/expected/` without the developer's review |
 | Report Port leftovers | Delete Port resources by hand |
@@ -54,7 +54,7 @@ mode you picked for each kind, and ask when the diff doesn't make it clear.
 
 ### 2. Preflight
 
-Run this **before** mock port selection, `validate-mock`, or `make validate`.
+Run this **before** mock port selection, `run-mock-server`, or `make run-mock-validation`.
 
 1. **Mandatory environment** — follow
    [references/running-validation.md](references/running-validation.md) (*Mandatory
@@ -83,7 +83,7 @@ not from a run. Skip this step when every kind is in regression mode.
 
 Run the loop from the reference, one scenario at a time. If port 9000 is busy, start the
 mock on the next free port (9001, 9002, …) per the reference, pass `--mock-base-url` on
-every `make validate`, and use that base URL for admin `curl`s. Always stop the mock process
+every `make run-mock-validation`, and use that base URL for admin `curl`s. Always stop the mock process
 you started at the end.
 
 ### 5. Act on each report

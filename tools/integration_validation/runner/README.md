@@ -31,7 +31,7 @@ python -m tools.integration_validation.runner integrations/datadog \
   --report /tmp/validate-report.json
 ```
 
-Or from the integration directory: `make validate-mock` (mock on `PORT`, default 9000) and `make validate ARGS="--scenario happy_path"`. Both use the repo root venv.
+Or from the integration directory: `make run-mock-server` (mock on `PORT`, default 9000) and `make run-mock-validation ARGS="--scenario happy_path"`. Both use the repo root venv.
 
 Options: `--scenario NAME` (repeatable), `--update-expected`, `--skip-cleanup`, `--report PATH`, `--mock-base-url URL` (default `http://127.0.0.1:9000`; the runner does not start the mock), `--integration-timeout SECONDS` (subprocess limit, default 180).
 
