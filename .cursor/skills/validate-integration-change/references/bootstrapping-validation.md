@@ -38,20 +38,8 @@ Include only fields the mappings or the client read, plus `id`-like fields.
   the response body, tell the developer that pagination can't be mocked yet, and mock a
   single page instead.
 
-### Mandatory vendor parameters
-
-When docs require a query, body, or header (including newly mandatory params):
-
-1. Add an **error** route for the same method/path when the param is missing (documented
-   status, e.g. 400).
-2. Add a **success** route with matchers for the required param values the scenario uses.
-3. Order routes so **success with required params is last** on that path/method (mock server:
-   last match wins). **Do not** add a path-only success route after an error route.
-
-See the pattern in [vendor-route-checklist.md](vendor-route-checklist.md).
-
-The same rules apply when adding a route for an `unmatched_requests` entry on an existing
-`validation/`.
+Mandatory params, error routes, and route ordering: [vendor-route-checklist.md](vendor-route-checklist.md).
+Same when fixing `unmatched_requests` on existing validation.
 
 ## 4. Scenarios
 
@@ -66,26 +54,11 @@ Write `validation/scenarios.yaml`. Put the fake credentials and `{{mock_base_url
 | `<kind>_empty` | An empty list; no entities and no errors |
 | `<kind>_<selector>` | A selector variant via `port_app_config_overrides` |
 
-Load routes for **prerequisite** vendor calls in the same scenario (e.g. tenant info before
-teams list with `siteId`).
+Include prerequisite routes in the same scenario when the client needs them.
 
 ## 5. Expected entities, then first run
 
-For **each** scenario, write `validation/expected/<scenario>/<blueprint>.json` by hand before
-any `make run-mock-validation`—same rules as [expected-entities.md](expected-entities.md)
-(evaluate JQ from mock success bodies and `port-app-config.yaml`, including client
-transformations). One file per blueprint the scenario's kinds map to.
+Hand-write `validation/expected/` per [expected-entities.md](expected-entities.md), then run
+scenarios per [running-validation.md](running-validation.md) (no `--update-expected` on bootstrap).
 
-Do **not** run validation with an empty `validation/expected/<scenario>/` to "discover" what
-Port returns. The runner may auto-seed missing snapshots and report `matched`, which does not
-prove the mapping was reasoned about.
-
-Then run every scenario with the loop in [running-validation.md](running-validation.md)
-**without** `--update-expected` to compare hand-written expected vs the integration.
-
-`--update-expected` is **not** used for bootstrap. It is for **regression baseline capture** on
-pre-change code when the developer asked for a regression check and baselines are not already in
-the repo ([expected-entities.md](expected-entities.md)).
-
-Fix unmatched requests (a missing or wrong route) when you can without guessing vendor
-behavior, then report which scenarios still need a run.
+Fix unmatched requests when you can without guessing vendor behavior.

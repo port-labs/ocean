@@ -1,149 +1,85 @@
 ---
 name: validate-integration-change
-description: Validate an Ocean integration with mock-backed scenarios against Port, and create those scenarios when they don't exist yet (validation/ folder with response models, mock routes, scenarios.yaml and expected entities). Use when the developer asks to validate, verify, trust local runs, regression-check, or check an integration change, or to add validation fixtures. Regression checks use --update-expected on the pre-change baseline then compare without the flag on their branch; all other cases use hand-written validation/expected before running. Requires the integration name (folder under integrations/). Stop first if unsupported—see references/unsupported-integrations.md.
+description: Validate an Ocean integration with mock-backed scenarios against Port, and bootstrap validation/ when missing. Regression checks capture baseline on pre-change code with --update-expected then compare on the branch without the flag; other work uses hand-written validation/expected before running. Requires integrations/<name>/. See references/unsupported-integrations.md if unsupported.
 ---
 
 # Validate Integration Change
 
-Run an integration's validation scenarios against the mock vendor API and a real Port
-org, then tell the developer what changed and what to do about it. If the integration has
-no validation yet, build it first.
+Mock-backed scenarios, real Port org, report pass/fail and entity diffs. No `validation/` yet →
+[bootstrap](references/bootstrapping-validation.md) first.
 
-Running the scenarios is described in
-[references/running-validation.md](references/running-validation.md). Read it first.
-Building `validation/` from scratch is described in
-[references/bootstrapping-validation.md](references/bootstrapping-validation.md). When to
-write expected entities and when to leave them frozen is in
-[references/expected-entities.md](references/expected-entities.md).
-Mock routes must follow vendor docs first:
-[references/vendor-route-checklist.md](references/vendor-route-checklist.md).
-
-## Summary: expectations and `--update-expected`
-
-| Developer intent | Expectations (`validation/expected/`) | Runs |
-| --- | --- | --- |
-| **Regression check** (“did I break anything?”) | Capture from Port on **pre-change** code (main/base), **or** use snapshots already committed in the repo | **1)** `make run-mock-validation … --update-expected` on base **if** baselines are missing or they asked to refresh baseline from main. **2)** `make run-mock-validation …` **without** the flag on **their branch** with changes—real validation / compare. |
-| **Everything else** (bootstrap, new scenario, intended mapping change, vendor contract, validate / verify) | Agent **writes JSON by hand** from mocks + mapping + client transforms **before** any compare run | Always **without** `--update-expected` (prove prediction vs integration; never seed from run). |
-
-Never use `--update-expected` on the same run that compares the PR against a baseline it would
-overwrite. Never use the flag to hide 4xx, 0-entity failures, or mapping bugs.
-
-If the runner auto-seeds when `expected/` is empty, treat that as invalid for the agent: hand-write
-or complete the regression **step 1** capture on base instead.
-
-## Execution boundaries
-
-| Agent does | Agent does NOT |
+| Topic | Reference |
 | --- | --- |
-| Read vendor API docs **then** the integration client for each mocked endpoint | Define mock success conditions from client code alone when docs require more |
-| Align mock matchers with [vendor-route-checklist.md](references/vendor-route-checklist.md) | Add fallback routes (e.g. path-only 200 after a 400 route) so the unfixed client passes |
-| Read the integration code and the vendor API docs | Ask for or use 3rd-party vendor credentials |
-| Write files under `integrations/<name>/validation/` | Change integration code to make validation pass, or without telling the developer why |
-| Mark every route it writes `verified: false` | Present made-up fixtures as recorded vendor responses |
-| **Regression check:** baseline with `--update-expected` on pre-change code when needed, then compare on their branch without the flag | Use `--update-expected` on the PR compare run |
-| **Other cases:** hand-write all `validation/expected/` before running | Run compare with empty `expected/` or use `--update-expected` outside regression baseline capture |
-| Use the validation report's `error` for setup failures | Read, log, or paste Port or vendor secret values from `.env` or tool output |
-| Tell the developer which snapshot fields you predicted and why (non-regression) | Copy run output into snapshots to make a scenario pass without their review |
-| Report Port leftovers | Delete Port resources by hand |
-| Run each selected scenario once per validation request | Rerun `make run-mock-validation` to work around 4xx/0-entity contract failures or DSP flakiness without the developer asking |
-| Treat an expected **FAIL** on the base branch (vendor contract mode) as a successful harness check | Call that failure a "mock bug" and loosen routes to get green |
-| Stop if [unsupported](references/unsupported-integrations.md) | Bootstrap or run mock for those folders |
+| Run mock + runner | [running-validation.md](references/running-validation.md) |
+| Hand-write snapshots | [expected-entities.md](references/expected-entities.md) |
+| Mock routes | [vendor-route-checklist.md](references/vendor-route-checklist.md) |
+
+## Expectations and `--update-expected`
+
+| Developer intent | `validation/expected/` | Runs |
+| --- | --- | --- |
+| **Regression check** (no behavior change) | Committed snapshots, **or** capture on **pre-change** revision | (1) `--update-expected` on base if baselines missing (2) **no flag** on their branch — compare only |
+| **Everything else** (bootstrap, validate a change, mapping/blueprint work, vendor contract) | Agent **hand-writes** JSON from mocks + mapping + client logic **before** compare | **No flag** |
+
+Rules: never `--update-expected` on the PR compare run; never to hide 4xx / 0 entities / mapping bugs. If `expected/` is empty, do not treat runner auto-seed as validation—hand-write or capture baseline on pre-change first.
+
+**Regression flow:** baseline (repo or step 1) → compare on branch → re-baseline with flag or hand-edit only if they explicitly ask after an intentional diff.
 
 ## Modes (per kind)
 
-Validation is per **kind**, not per PR. A single change can mix modes. Details in
-[references/expected-entities.md](references/expected-entities.md).
+Declare in step 1. A PR can mix modes. Hand-write details: [expected-entities.md](references/expected-entities.md).
 
-| Mode | When | `validation/expected/` |
+| Mode | Typical diff signal | Snapshots |
 | --- | --- | --- |
-| **Intended change** | New/changed mapping, blueprint property, kind, selector | Hand-written **before** run (no `--update-expected`) |
-| **Regression** | Client, auth, pagination, retries, refactors, deps—entities should stay the same | Baseline via **regression workflow** (committed files or `--update-expected` on pre-change); compare on PR **without** the flag |
-| **Vendor contract** | Mocks enforce vendor rules; client may not comply yet | Hand-written success path **before** run; unfixed branch may **fail**—do not loosen mocks |
+| **Intended** | Mapping, blueprints, new kinds | Hand-write affected fields before run |
+| **Regression** | Client, auth, pagination, refactors | Frozen; use regression table above |
+| **Vendor contract** | Mocks enforce API rules | Hand-write success path; unfixed client may fail — do not loosen mocks |
 
-Declare the mode for each kind in step 1 before preflight or runs.
+## Boundaries
 
-## Regression check workflow
-
-When the developer asks for a **regression check** (or “did I break anything?”):
-
-1. **Baseline**
-   - If `validation/expected/<scenario>/` already has reviewed JSON in the repo for each
-     scenario you will run, use it—**skip** to step 2.
-   - Otherwise run on **pre-change** code (e.g. `main` or their named base revision): mock +
-     `make run-mock-validation … --update-expected` per scenario after a **successful** resync.
-     Have them review written files before treating them as baseline (commit optional).
-2. **Compare on their branch** (current changes): mock + `make run-mock-validation …`
-   **without** `--update-expected`. Report `matched` or explain each `entity_diff`.
-3. If they later say the diff is **intentional**, hand-edit snapshots or run **with**
-   `--update-expected` on that branch only when they explicitly ask to **re-baseline**.
+| Do | Don't |
+| --- | --- |
+| Docs first, then client; [vendor-route-checklist](references/vendor-route-checklist.md) | Permissive mock routes to green an unfixed client |
+| Write `validation/` fixtures; `verified: false` on new routes | Change integration code to pass validation without saying why |
+| One scenario run per request unless they ask to retry | Rerun to work around 4xx or DSP flakiness |
+| Use report `error` for setup failures | Expose Port/vendor secrets from `.env` or logs |
+| Stop if [unsupported](references/unsupported-integrations.md) | Run mock for unsupported integrations |
 
 ## Steps
 
 ### 1. Scope
 
-Determine the integration name (`integrations/<name>/`). If it is
-[unsupported](references/unsupported-integrations.md), stop.
+Integration under `integrations/<name>/`. Missing `validation/scenarios.yaml` or `validation/mock/` → [bootstrapping-validation.md](references/bootstrapping-validation.md).
 
-**No validation yet:** If `integrations/<name>/validation/scenarios.yaml` or
-`validation/mock/` is missing, or the developer asked to add validation, follow
-[references/bootstrapping-validation.md](references/bootstrapping-validation.md), then
-continue with step 2.
+From `git diff`, pick scenarios and per-kind modes. Broad change or fresh bootstrap → run all scenarios.
 
-**Scenario selection:** Read `git diff` for the integration when present. Pick scenarios whose
-`kinds` or `routes` cover the change. Run all when the change is broad or validation was just
-bootstrapped.
+### 2. Vendor docs + mocks
 
-**Mode per kind** and **regression vs hand-write:** Use the [Summary](#summary-expectations-and---update-expected) table. If they asked only for regression check, skip hand-write unless baseline already exists.
-
-### 2. Validate routes against vendor docs
-
-Before writing or changing mock routes, complete
-[references/vendor-route-checklist.md](references/vendor-route-checklist.md) for every
-endpoint in the scenario (including prerequisite calls).
+When routes or client HTTP behavior changed: [vendor-route-checklist.md](references/vendor-route-checklist.md).
 
 ### 3. Preflight
 
-Run this **before** mock port selection, `run-mock-server`, or `make run-mock-validation`.
+Tooling: repo `.venv/` and integration venv. Expectations per [Expectations and `--update-expected`](#expectations-and---update-expected). Happy-path client calls match doc-correct routes on the current branch.
 
-1. **Tooling** — repo root `.venv/` and integration venv (`make install`).
-2. **Expectations ready**
-   - **Regression check:** baseline exists (committed) **or** plan step 1 capture on pre-change
-     with `--update-expected`.
-   - **All other requests:** hand-written `validation/expected/<scenario>/*.json` for every
-     scenario you will run (step 4). Do not start compare runs with empty `expected/`.
-3. **Client–mock alignment** — happy-path calls on the **current branch** match doc-correct
-   routes only.
+### 4. Write expected (when not regression-only)
 
-### 4. Write the expectation (non-regression and vendor contract)
-
-Skip when the request is **regression-only** and baselines already exist or will come from
-pre-change `--update-expected`.
-
-Otherwise create or edit `validation/expected/<scenario>/<blueprint>.json` **before** running:
-bootstrap, new scenario, intended change, vendor-contract success path—per
-[references/expected-entities.md](references/expected-entities.md).
+Per [expected-entities.md](references/expected-entities.md). Skip file edits when baselines already exist or will be captured on pre-change code only.
 
 ### 5. Run
 
-[running-validation.md](references/running-validation.md) (*The loop*): mock up, one scenario at a time.
+[running-validation.md](references/running-validation.md). Flag usage per [Expectations and `--update-expected`](#expectations-and---update-expected).
 
-- **Regression compare (step 2):** no `--update-expected`.
-- **Regression baseline capture (step 1):** `--update-expected` after successful resync on
-  pre-change code only.
-- **All other validation:** no `--update-expected`.
+### 6. Report
 
-### 6. Act on each report
-
-| Report says | Do |
+| Outcome | Action |
 | --- | --- |
-| `status: error` | Setup problem. Show `error` and stop. |
-| `comparison.status: matched` on regression compare | No entity regression for that scenario. |
-| `comparison.status: different` on regression compare | Explain `entity_diff`; don't overwrite on that run. |
-| `comparison.status: different` on intended-change / hand-written expected | Fix wrong prediction or report integration bug. |
-| Vendor contract + unfixed client + 4xx / 0 entities | Expected FAIL; report harness success. |
-| No snapshots before compare; `matched` after empty `expected/` | Invalid; hand-write or regression baseline capture, rerun compare. |
+| `status: error` | Show `error`; stop |
+| `matched` (regression compare) | No entity regression |
+| `different` (regression) | Explain `entity_diff`; don't overwrite |
+| `different` (hand-written expected) | Fix prediction or report integration bug |
+| Vendor contract + 4xx / 0 entities on unfixed client | Expected FAIL |
+| Compare with empty `expected/` and false `matched` | Invalid run — fix expectations, rerun |
 
 ### 7. Summarize
 
-One line per scenario; modes per kind; for hand-written expected, what you predicted; for
-regression, whether baseline was repo vs captured on pre-change; Port leftovers if any.
+Per scenario pass/fail; modes; what was hand-written or where baseline came from; Port leftovers if any.
