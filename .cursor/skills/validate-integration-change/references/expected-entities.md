@@ -16,6 +16,14 @@ kind. Infer the mode from `git diff` (`.port/resources/blueprints.json`,
 data a mapping reads (a new field fetched, a renamed key), treat the affected kinds as
 intended change. When unclear, ask the developer which kinds are expected to change.
 
+### Vendor contract
+
+Use when mocks model vendor requirements (mandatory params, prerequisite calls) and
+expectations describe entities after a **successful** fetch. On a branch where the client
+does not yet comply, a run may collect **0 entities** and `comparison.status: different` —
+that is often correct. Do not delete or empty snapshots to match 0 entities; keep success
+expectations and report that the scenario should pass after the client fix.
+
 ## Intended change: writing the expectation
 
 The point is an independent prediction: work out what Port should contain from the mock

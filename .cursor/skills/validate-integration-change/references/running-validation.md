@@ -18,6 +18,22 @@ Source of truth for formats and behavior:
 
 Never ask for 3rd-party vendor credentials for validation runs.
 
+## One run, honest outcomes
+
+Run each scenario **once** per validation request unless the developer asks to retry after
+you change fixtures or they ask to re-verify.
+
+Do **not** re-run to obtain `comparison.status: matched` when:
+- Sail logs show **4xx** responses from the mock base URL and **0 raw results** (vendor
+  contract failure — fix client or report expected FAIL, do not loosen mocks).
+- The only change between runs is hoping DSP will materialize catalog entities.
+
+If resync completed, mocks matched, sail log shows **DSP mode** and **0 entities** with no
+4xx, entity comparison may be inconclusive on DSP orgs. Report that once. Use
+`OCEAN__PROCESSING_MODE=ocean-core` and `OCEAN__LAKEHOUSE_ENABLED=false` in the subprocess
+environment only when the developer explicitly wants catalog assertions — not to hide 4xx
+fetch failures.
+
 ## Mock port selection
 
 Default mock port is **9000**. Something else may already bind it (a stale mock, another
