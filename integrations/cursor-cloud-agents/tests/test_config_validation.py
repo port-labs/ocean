@@ -343,6 +343,36 @@ def test_trigger_agent_inputs_preserves_blank_agent_id_on_model() -> None:
     assert inputs.agentId == "  "
 
 
+def test_trigger_agent_inputs_parses_launch_fields() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {
+            "prompt": "go",
+            "apiVersion": "v1",
+            "repository": "https://github.com/org/repo",
+            "ref": "main",
+            "prUrl": "https://github.com/org/repo/pull/1",
+            "model": {"id": "composer-2.5"},
+            "autoCreatePr": True,
+            "config": {"env": {"type": "cloud", "name": "dev"}},
+        }
+    )
+    assert inputs.agentId is None
+    assert inputs.apiVersion == "v1"
+    assert inputs.repository == "https://github.com/org/repo"
+    assert inputs.ref == "main"
+    assert inputs.prUrl == "https://github.com/org/repo/pull/1"
+    assert inputs.model == {"id": "composer-2.5"}
+    assert inputs.autoCreatePr is True
+    assert inputs.config == {"env": {"type": "cloud", "name": "dev"}}
+
+
+def test_trigger_agent_inputs_api_version_defaults_to_v1() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {"prompt": "go", "repository": "https://github.com/org/repo"}
+    )
+    assert inputs.apiVersion == "v1"
+
+
 def test_trigger_agent_inputs_rejects_non_dict_config() -> None:
     with pytest.raises(InvalidActionParametersException, match="config"):
         TriggerAgentInputs.from_execution_properties(

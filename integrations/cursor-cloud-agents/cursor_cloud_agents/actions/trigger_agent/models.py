@@ -9,9 +9,17 @@ from cursor_cloud_agents.actions.cursor_models import V1AgentRun
 
 
 class TriggerAgentInputs(AbstractCursorActionInput):
+    """Port inputs for ``trigger_agent`` (launch when ``agentId`` is absent, else follow-up)."""
+
     agentId: str | None = None
-    reportCompletion: bool = False
+    apiVersion: str = "v1"
     prompt: str | None = None
+    repository: str | None = None
+    ref: str | None = None
+    prUrl: str | None = None
+    model: object | None = None
+    autoCreatePr: bool | None = None
+    reportCompletion: bool = False
     config: dict[str, Any] | None = None
 
 
