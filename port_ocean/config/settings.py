@@ -420,6 +420,8 @@ class IntegrationConfiguration(BaseOceanSettings):
     upsert_entities_batch_max_length: int = 20
     upsert_entities_batch_max_size_in_bytes: int = 1024 * 1024
     lakehouse_enabled: bool = True
+    # Export resources marked systemBlueprint. Set with OCEAN__SYSTEM_MAPPING.
+    system_mapping: bool = False
     disable_ip_outbound_blocker: bool | None = None
     lakehouse_buffer_interval_seconds: float = 10.0
     lakehouse_buffer_max_count: int = 50

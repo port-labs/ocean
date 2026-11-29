@@ -118,20 +118,15 @@ def _log_kind_fetch_failure(kind_identifier: str, errors: list[Exception]) -> No
         logger.error(f"Fetch failed: {message}")
 
 
-def system_blueprint_requested(resync_args: dict[Any, Any] | None) -> bool:
-    """A resync exports system-blueprint resources only when it asks for them."""
-    if not resync_args:
-        return False
-    value = resync_args.get(
-        "systemBlueprint", resync_args.get("system_blueprint", False)
-    )
-    return value is True
+def system_mapping_enabled() -> bool:
+    """System-blueprint resources are exported when OCEAN__SYSTEM_MAPPING is true."""
+    return ocean.config.system_mapping is True
 
 
 def resources_for_resync(
     resources: list[Any], system_blueprint: bool
 ) -> list[tuple[int, Any]]:
-    """Config slots to export. systemBlueprint resources stay out unless this resync asked."""
+    """Config slots to export. systemBlueprint resources stay out unless system mapping is on."""
     return [
         (index, resource)
         for index, resource in enumerate(resources)
@@ -1329,7 +1324,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 exported = {
                     index
                     for index, _resource in resources_for_resync(
-                        app_config.resources, system_blueprint=False
+                        app_config.resources, system_mapping_enabled()
                     )
                 }
                 incremental_units = [
@@ -1514,8 +1509,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         and state updates.
 
         Args:
-            _ (dict[Any, Any] | None): Resync arguments. systemBlueprint resources
-                are exported only when this contains systemBlueprint true.
+            _ (dict[Any, Any] | None): Unused parameter.
             trigger_type (TriggerType): The type of trigger for the synchronization.
             user_agent_type (UserAgentType): The type of user agent.
             silent (bool): Whether to raise exceptions or handle them silently.
@@ -1583,11 +1577,10 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
             # In DSP mode a grouped resource is fetched once, under its head block's slot.
-            export_system_blueprints = system_blueprint_requested(_)
             exported = {
                 index
                 for index, _resource in resources_for_resync(
-                    app_config.resources, export_system_blueprints
+                    app_config.resources, system_mapping_enabled()
                 )
             }
             fetch_units = [

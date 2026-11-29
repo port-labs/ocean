@@ -128,9 +128,9 @@ class ResourceConfig(BaseModel):
         default=False,
         title="System blueprint",
         description=(
-            "Port-owned mapping. A resync exports this resource only when it is started "
-            "with systemBlueprint true. The mapping sent to the DSP sets enableDelete "
-            "false, so reconciliation leaves the blueprints it writes in place."
+            "Port-owned mapping. A resync exports this resource only when "
+            "OCEAN__SYSTEM_MAPPING is true. The mapping sent to the DSP sets "
+            "enableDelete false, so reconciliation leaves the blueprints it writes in place."
         ),
     )
     enable_delete: bool = Field(
