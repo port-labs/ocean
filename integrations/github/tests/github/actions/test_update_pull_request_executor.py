@@ -133,9 +133,7 @@ class TestUpdatePullRequestExecutor:
                 "prNumber": 42,
             }
         )
-        with pytest.raises(
-            InvalidActionParametersError, match="At least one field"
-        ):
+        with pytest.raises(InvalidActionParametersError, match="At least one field"):
             await executor.execute(run)
 
     @pytest.mark.asyncio

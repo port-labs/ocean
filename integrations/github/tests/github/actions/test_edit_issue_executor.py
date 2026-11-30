@@ -158,9 +158,7 @@ class TestEditIssueExecutor:
     ) -> None:
         run = make_run({"org": "port-labs", "repo": "ocean", "issueNumber": 7})
 
-        with pytest.raises(
-            InvalidActionParametersError, match="At least one field"
-        ):
+        with pytest.raises(InvalidActionParametersError, match="At least one field"):
             with patch("github.actions.edit_issue_executor.ocean") as mock_ocean:
                 mock_ocean.port_client = mock_port_client
                 await executor.execute(run)

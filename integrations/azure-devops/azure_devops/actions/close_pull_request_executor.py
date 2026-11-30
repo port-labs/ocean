@@ -13,7 +13,6 @@ from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
-
 class ClosePullRequestInputs(AbstractActionInput):
     model_config = ConfigDict(strict=True)
 

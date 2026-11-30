@@ -303,9 +303,7 @@ async def test_create_agent_executor_v0_tracked_requires_base_url() -> None:
     )
     _apply(patches)
     try:
-        with pytest.raises(
-            InvalidActionParametersError, match="reachable public URL"
-        ):
+        with pytest.raises(InvalidActionParametersError, match="reachable public URL"):
             await executor.execute(run)
     finally:
         _stop(patches)
