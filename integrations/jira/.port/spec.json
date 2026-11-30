@@ -71,6 +71,13 @@
       "type": "string",
       "description": "To sync teams and team members your Atlassian Organization ID is required . Read <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirakb/what-it-is-the-organization-id-and-where-to-find-it-1207189876.html\">How to find your Atlassian Organization ID</a>",
       "sensitive": false
+    },
+    {
+      "name": "atlassianSiteId",
+      "required": false,
+      "type": "string",
+      "description": "Atlassian cloud site ID (siteId) for the Teams API. Usually resolved automatically from your Jira site; set this only if automatic resolution fails.",
+      "sensitive": false
     }
   ],
   "actionsProcessingEnabled": true,
