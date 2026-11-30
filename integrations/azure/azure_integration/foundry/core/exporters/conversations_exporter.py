@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any
 
 from loguru import logger
@@ -90,11 +90,15 @@ class ConversationsExporter(
                     conversation, index.get(str(conversation.get("id") or ""))
                 )
             return
+
+        def bind(conversation: dict[str, Any]) -> Callable[[], Awaitable[None]]:
+            async def run() -> None:
+                await self._fetch_and_attach(conversation, options)
+
+            return run
+
         await throttle_batch_operation(
-            [
-                partial(self._fetch_and_attach, conversation, options)
-                for conversation in conversations
-            ],
+            [bind(conversation) for conversation in conversations],
             concurrency=5,
         )
 

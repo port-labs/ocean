@@ -15,6 +15,7 @@ from azure_integration.foundry.core.exporters.responses_exporter import (
 )
 from azure_integration.foundry.core.options import (
     EndpointScope,
+    EndpointScopedOptions,
     ListConversationsOptions,
 )
 from azure_integration.foundry.models.responses import Response
@@ -25,6 +26,15 @@ OPTIONS = ListConversationsOptions(
     project_id="p",
     endpoint_scopes=[EndpointScope.PROJECT],
 )
+
+
+def test_include_latest_response_not_dumped_as_query_param() -> None:
+    dumped = OPTIONS.model_dump(
+        exclude=set(EndpointScopedOptions.model_fields),
+        exclude_none=True,
+    )
+    assert OPTIONS.include_latest_response is True
+    assert "include_latest_response" not in dumped
 
 
 @pytest.mark.asyncio

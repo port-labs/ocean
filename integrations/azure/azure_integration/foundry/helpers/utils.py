@@ -123,11 +123,6 @@ def _coerce_created_at(item: dict[str, Any]) -> None:
         item["created_at"] = iso
 
 
-def normalize_foundry_item_timestamps(item: dict[str, Any]) -> None:
-    """Normalize Foundry timestamp fields on a single API object (e.g. nested __latestResponse)."""
-    _coerce_created_at(item)
-
-
 def effective_conversation_cutoff(
     incremental_cursor: datetime | None,
     *,

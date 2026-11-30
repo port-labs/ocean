@@ -7,8 +7,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from azure_integration.foundry.helpers.utils import (
-    normalize_foundry_item_timestamps,
     parse_foundry_timestamp,
+    timestamp_to_iso,
 )
 from azure_integration.foundry.models.base import FoundryModel
 
@@ -71,7 +71,9 @@ class Response(FoundryModel):
 
     def to_raw(self) -> dict[str, Any]:
         snapshot = dict(self.model_dump(by_alias=False))
-        normalize_foundry_item_timestamps(snapshot)
+        iso = timestamp_to_iso(snapshot.get("created_at") or snapshot.get("createdAt"))
+        if iso is not None:
+            snapshot["created_at"] = iso
         return snapshot
 
     @classmethod
