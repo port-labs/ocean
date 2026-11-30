@@ -245,11 +245,9 @@ async def get_projects_in_scope(cursor: datetime | None) -> ASYNC_GENERATOR_RESY
     legitimately be empty: nothing changed means nothing to fetch, which is not the same
     as fetching everything.
 
-    The cursor is an argument rather than something read here, as it is in every other
-    incremental integration, so the scope is a function of what the handler was handed.
-    The sweep behind it is cached per cursor in `event.attributes` (`gcp_core/cache.py`),
-    which lives exactly as long as the one `event_context` a run opens, so every kind of
-    one run shares a single sweep.
+    The sweep is cached per cursor in `event.attributes` (`gcp_core/cache.py`), which
+    lives exactly as long as the one `event_context` a run opens, so every kind of one
+    run shares a single sweep.
     """
     if cursor is not None:
         yield await get_changed_projects(cursor)

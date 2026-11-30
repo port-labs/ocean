@@ -45,10 +45,8 @@ async def _resolve_resync_method_for_resource(
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Which API this kind is fetched from, over the projects `cursor` puts in scope.
 
-    `cursor` is `None` on a full resync, which puts every listable project in scope, and
-    an instant on an incremental run, which narrows to the projects that changed since
-    it. So a kind has one fetch rather than one per run type, and the narrowing is
-    decided in one place instead of at each call site.
+    The folder and organization arms have no project dimension, so they ignore the
+    cursor and re-read in full on every run.
     """
     match kind:
         case AssetTypesWithSpecialHandling.TOPIC:
