@@ -1,4 +1,3 @@
-from pydantic import ConfigDict
 import httpx
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun

@@ -8,7 +8,6 @@ from port_ocean.core.models import (
     WorkflowNodeRunStatus,
 )
 from port_ocean.exceptions.execution_manager import (
-    ActionExecutionError,
     InvalidActionParametersError,
 )
 

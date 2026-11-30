@@ -16,7 +16,6 @@ from jira.actions.change_issue_status_executor import (
 )
 from jira.actions.exceptions import (
     ChangeIssueStatusError,
-    MissingExecutionPropertyError,
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from jira.api_models import (

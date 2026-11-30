@@ -11,7 +11,7 @@ from port_ocean.core.models import (
 )
 
 from jira.actions.add_comment_executor import AddCommentExecutor, AddCommentInput
-from jira.actions.exceptions import AddCommentError, MissingExecutionPropertyError
+from jira.actions.exceptions import AddCommentError
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from jira.api_models import JiraIssueComment
 

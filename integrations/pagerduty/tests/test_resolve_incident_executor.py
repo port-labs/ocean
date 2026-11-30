@@ -9,7 +9,7 @@ from port_ocean.core.models import (
     RunStatus,
 )
 
-from actions.exceptions import MissingExecutionPropertyError, UpdateIncidentError
+from actions.exceptions import UpdateIncidentError
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.resolve_incident_executor import (
     ResolveIncidentExecutor,

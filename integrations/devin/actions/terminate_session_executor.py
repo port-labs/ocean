@@ -1,4 +1,3 @@
-from pydantic import ConfigDict
 import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean

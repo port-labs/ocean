@@ -11,7 +11,7 @@ from port_ocean.core.models import (
 )
 
 from jira.actions.create_issue_executor import CreateIssueExecutor, CreateIssueInput
-from jira.actions.exceptions import CreateIssueError, MissingExecutionPropertyError
+from jira.actions.exceptions import CreateIssueError
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 CREATE_ISSUE_RESPONSE = {

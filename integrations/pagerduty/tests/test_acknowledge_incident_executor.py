@@ -13,7 +13,7 @@ from actions.acknowledge_incident_executor import (
     AcknowledgeIncidentExecutor,
     AcknowledgeIncidentInput,
 )
-from actions.exceptions import MissingExecutionPropertyError, UpdateIncidentError
+from actions.exceptions import UpdateIncidentError
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 INCIDENT_RESPONSE = {

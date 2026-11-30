@@ -10,7 +10,7 @@ from port_ocean.core.models import (
 )
 
 from jira.actions.delete_issue_executor import DeleteIssueExecutor, DeleteIssueInput
-from jira.actions.exceptions import DeleteIssueError, MissingExecutionPropertyError
+from jira.actions.exceptions import DeleteIssueError
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
