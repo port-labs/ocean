@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,7 +9,6 @@ from port_ocean.context.ocean import initialize_port_ocean_context, ocean
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.clients.rest_client import RestClient
 from gitlab.helpers.utils import build_search_query
 
 pytestmark = pytest.mark.asyncio
@@ -66,7 +65,6 @@ def _mock_rest(
     commits: dict[str, dict[str, Any]],
     tip_committed_date: str | None = "2026-10-01T00:00:00+00:00",
 ) -> None:
-    client.rest = MagicMock()
     # The real feed keeps older pushes too, so it reaches back past the cursor.
     feed = [*events, _push("2026-10-18T08:00:00Z", "BEFORE_CURSOR")]
 
@@ -82,7 +80,7 @@ def _mock_rest(
             return {"committed_date": tip_committed_date}
         return commits[sha]
 
-    client.rest.send_api_request = AsyncMock(side_effect=send_api_request)
+    client.rest.send_api_request = AsyncMock(side_effect=send_api_request)  # type: ignore[method-assign]
 
 
 async def test_changed_paths_compares_from_branch_tip_before_first_push(
@@ -145,26 +143,24 @@ async def test_pushes_to_other_refs_are_ignored(client: GitLabClient) -> None:
 
 
 async def test_pushes_are_read_across_pages_until_cursor(client: GitLabClient) -> None:
-    """Events are newest first; paging stops at the first event at or before the cursor."""
-    _mock_rest(
-        client,
-        [
-            _push("2026-10-18T12:00:00Z", "C2"),
-            _push("2026-10-18T11:00:00Z", "C1"),
-            _push("2026-10-18T08:00:00Z", "C0"),
-        ],
-        {"C1": {"id": "C1", "parent_ids": ["C0"]}},
-    )
+    """Events are newest first; paging stops at the page holding the cursor."""
+    base = datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc)
+    # More than one page (100) of pushes to main, all after the cursor, newest first.
+    pushes = [
+        _push((base - timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ"), f"C{i}")
+        for i in range(101)
+    ]
+    _mock_rest(client, pushes, {"C100": {"id": "C100", "parent_ids": ["C99"]}})
     client.compare_repository = AsyncMock(  # type: ignore[method-assign]
         return_value={"diffs": [{"new_path": "a.yaml", "deleted_file": False}]}
     )
 
-    with patch.object(RestClient, "DEFAULT_PAGE_SIZE", 2):
-        assert await client.changed_paths_since(
-            PROJECT["path_with_namespace"], SINCE, "main"
-        ) == ["a.yaml"]
+    assert await client.changed_paths_since(
+        PROJECT["path_with_namespace"], SINCE, "main"
+    ) == ["a.yaml"]
 
-    client.compare_repository.assert_awaited_once_with("group/repo", "C1", "main")
+    # The oldest push after the cursor is the one whose parent state is the base.
+    client.compare_repository.assert_awaited_once_with("group/repo", "C100", "main")
     event_calls = [
         call.kwargs["params"]
         for call in client.rest.send_api_request.call_args_list  # type: ignore[attr-defined]
@@ -176,8 +172,7 @@ async def test_pushes_are_read_across_pages_until_cursor(client: GitLabClient) -
 
 async def test_unreadable_push_events_need_full_listing(client: GitLabClient) -> None:
     """A GET 403/404 on the events comes back as {}; that must not read as "no pushes"."""
-    client.rest = MagicMock()
-    client.rest.send_api_request = AsyncMock(return_value={})
+    client.rest.send_api_request = AsyncMock(return_value={})  # type: ignore[method-assign]
     client.compare_repository = AsyncMock()  # type: ignore[method-assign]
 
     assert (
@@ -295,8 +290,7 @@ async def test_feed_ending_before_cursor_needs_full_listing(
     client: GitLabClient,
 ) -> None:
     """The feed runs out before reaching the cursor, so a push after it may be missing."""
-    client.rest = MagicMock()
-    client.rest.send_api_request = AsyncMock(
+    client.rest.send_api_request = AsyncMock(  # type: ignore[method-assign]
         return_value=[_push("2026-10-18T11:00:00Z", "C1")]
     )
     client.compare_repository = AsyncMock()  # type: ignore[method-assign]

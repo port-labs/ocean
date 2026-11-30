@@ -117,35 +117,29 @@ class IncrementalClientMixin:
         if events is None:
             return None
         if any(is_bulk_push(event) for event in events):
-            # A bulk push has no ref, so it may have hit ``ref``; we cannot tell.
             logger.warning(
                 f"Bulk push event in {project_path} since {since.isoformat()}, full listing needed"
             )
             return None
         ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
-        if not ref_pushes:
-            return []
-        # Events come newest first, so the last one is the first push after ``since``.
-        base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
-        if base_sha is None:
-            return None
-        compare = await self.compare_repository(project_path, base_sha, ref)
-        # An unreadable project comes back as {} (no "diffs"); a timeout or overflow
-        # means the diff is partial. Neither is "nothing changed".
-        if (
-            "diffs" not in compare
-            or compare.get("compare_timeout")
-            or compare.get("overflow")
-        ):
-            logger.warning(
-                f"Compare for {project_path} is not usable, full listing needed"
-            )
-            return None
-        return [
-            diff["new_path"]
-            for diff in compare["diffs"]
-            if not diff.get("deleted_file")
-        ]
+        diffs: list[dict[str, Any]] = []
+        if ref_pushes:
+            # Events come newest first, so the last one is the first push after ``since``.
+            base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
+            if base_sha is None:
+                return None
+            compare = await self.compare_repository(project_path, base_sha, ref)
+            if (
+                "diffs" not in compare
+                or compare.get("compare_timeout")
+                or compare.get("overflow")
+            ):
+                logger.warning(
+                    f"Compare for {project_path} is not usable, full listing needed"
+                )
+                return None
+            diffs = compare["diffs"]
+        return [diff["new_path"] for diff in diffs if not diff.get("deleted_file")]
 
     async def _push_base_sha(
         self, project_path: str, push: dict[str, Any], ref: str
@@ -181,37 +175,23 @@ class IncrementalClientMixin:
         the feed when it has pushes elsewhere (other branches, tags), which the cache keeps
         because the list is not empty.
 
-        Returns None, with a warning, when the feed cannot be read (a 403/404 comes back
-        as ``{}``) or ends before reaching ``since``: pushes after ``since`` may then be
-        missing, so the caller needs a full listing.
+        Returns None when the feed cannot be read (a 403/404 reads as empty) or ends
+        before reaching ``since``: pushes after ``since`` may then be missing, so the
+        caller needs a full listing.
         """
-        encoded_path = quote(project_path, safe="")
-        page_size = RestClient.DEFAULT_PAGE_SIZE
         newer: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            events = await self.rest.send_api_request(
-                "GET",
-                f"projects/{encoded_path}/events",
-                params={"action": "pushed", "per_page": page_size, "page": page},
-            )
-            if not isinstance(events, list):
-                logger.warning(
-                    f"Push events for {project_path} are not readable, full listing needed"
-                )
-                return None
-            for event in events:
+        async for batch in self.rest.get_paginated_project_resource(
+            project_path, "events", params={"action": "pushed", "sort": "desc"}
+        ):
+            for event in batch:
                 if convert_str_to_utc_datetime(event["created_at"]) <= since:
                     return newer
                 newer.append(event)
-            if len(events) < page_size:
-                logger.debug(
-                    f"Push events for {project_path} end before {since.isoformat()}, full listing needed"
-                )
-                return None
-            page += 1
-
-    # --- Files ---
+        logger.debug(
+            f"Push events for {project_path} are unreadable or end before "
+            f"{since.isoformat()}, full listing needed"
+        )
+        return None
 
     async def search_changed_files(
         self,
