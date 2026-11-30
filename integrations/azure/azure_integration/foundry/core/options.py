@@ -40,7 +40,7 @@ class EndpointScopedOptions(ProjectIdentifier):
 
 
 class ListConversationsOptions(EndpointScopedOptions):
-    pass
+    include_latest_response: bool = True
 
 
 class ListResponsesOptions(EndpointScopedOptions):

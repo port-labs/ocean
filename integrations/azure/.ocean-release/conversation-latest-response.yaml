@@ -1,0 +1,6 @@
+bump: minor
+changelog-type: feature
+changelog: >-
+  foundry-conversation sync attaches the newest listable response as
+  __latestResponse (one GET per conversation). Toggle with includeLatestResponse.
+  Status reflects only the latest response by created_at.
