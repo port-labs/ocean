@@ -1,7 +1,5 @@
 import asyncio
-from datetime import datetime
 from functools import partial
-from itertools import batched
 from typing import Any, AsyncIterator, Callable, Optional, Awaitable, Sequence, Union
 
 import anyio
@@ -12,26 +10,21 @@ from port_ocean.utils.async_iterators import (
     semaphore_async_iterator,
     stream_async_iterators_tasks,
 )
-from port_ocean.utils.cache import cache_coroutine_result, cache_iterator_result
-from port_ocean.utils.time import convert_str_to_utc_datetime
+from port_ocean.utils.cache import cache_iterator_result
 from urllib.parse import quote
 from wcmatch import glob
 
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
     build_search_query,
-    changed_files,
-    changed_folders,
     is_wildcard_path,
-    parent_dir,
     parse_file_content,
     SearchQuery,
     is_bot_member,
-    is_branch_push_to,
-    is_bulk_push,
     tree_match_pattern,
 )
 
+from gitlab.clients.incremental_client import IncrementalClientMixin
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
 from gitlab.clients.rest_client import RestClient
 
@@ -113,7 +106,7 @@ def _minimize_tree_roots(roots: set[str]) -> list[str]:
     return kept
 
 
-class GitLabClient:
+class GitLabClient(IncrementalClientMixin):
     DEFAULT_PARAMS: dict[str, Any] = {
         "all_available": True,  # Fetch all resources accessible to the user
     }
@@ -170,132 +163,6 @@ class GitLabClient:
             f"projects/{encoded_path}/repository/compare",
             params={"from": from_sha, "to": to_sha},
         )
-
-    @cache_coroutine_result()
-    async def changed_paths_since(
-        self, project_path: str, since: datetime, ref: str
-    ) -> list[str] | None:
-        """Paths changed on ``ref`` since ``since``; ``None`` when a full listing is needed.
-
-        The base is the branch tip before the first push to ``ref`` after ``since``, taken
-        from the push event. No push to ``ref`` after ``since`` means nothing changed. A full
-        listing is needed when the push feed does not reach back to ``since``, it holds a
-        bulk push (no ref, so it may have hit ``ref``), the base is a root commit or
-        unreadable, GitLab reports a compare timeout or overflow, or an API call fails.
-
-        Cached by project, ``since`` and ``ref``, so kinds and selectors that diff the same
-        project (files, folders, skills, plugins) share one set of API calls.
-        """
-        try:
-            return await self._diff_paths(project_path, since, ref)
-        except httpx.HTTPError as err:
-            logger.warning(
-                f"Failed to compare '{ref}' in {project_path} since {since.isoformat()}, "
-                f"full listing needed: {err}"
-            )
-            return None
-
-    async def _diff_paths(
-        self, project_path: str, since: datetime, ref: str
-    ) -> list[str] | None:
-        """The compare behind ``changed_paths_since``; ``None`` when a full listing is needed."""
-        events = await self._push_events_since(project_path, since)
-        if events is None:
-            return None
-        if any(is_bulk_push(event) for event in events):
-            # A bulk push has no ref, so it may have hit ``ref``; we cannot tell.
-            logger.warning(
-                f"Bulk push event in {project_path} since {since.isoformat()}, full listing needed"
-            )
-            return None
-        ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
-        if not ref_pushes:
-            return []
-        # Events come newest first, so the last one is the first push after ``since``.
-        base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
-        if base_sha is None:
-            return None
-        compare = await self.compare_repository(project_path, base_sha, ref)
-        # An unreadable project comes back as {} (no "diffs"); a timeout or overflow
-        # means the diff is partial. Neither is "nothing changed".
-        if (
-            "diffs" not in compare
-            or compare.get("compare_timeout")
-            or compare.get("overflow")
-        ):
-            logger.warning(
-                f"Compare for {project_path} is not usable, full listing needed"
-            )
-            return None
-        return [
-            diff["new_path"]
-            for diff in compare["diffs"]
-            if not diff.get("deleted_file")
-        ]
-
-    async def _push_base_sha(
-        self, project_path: str, push: dict[str, Any], ref: str
-    ) -> str | None:
-        """The commit the branch had before ``push``, or None when it cannot be a diff base."""
-        push_data = push["push_data"]
-        base_sha = push_data.get("commit_from")
-        if push_data.get("action") == "created" or not base_sha:
-            logger.debug(
-                f"Branch '{ref}' in {project_path} was created after the compared time, full listing needed"
-            )
-            return None
-        base = await self.rest.send_api_request(
-            "GET",
-            f"projects/{quote(project_path, safe='')}/repository/commits/{base_sha}",
-        )
-        # Unreadable ({}), or a root commit with no parent, cannot be a diff base.
-        if not base or not base.get("parent_ids"):
-            logger.warning(
-                f"Base commit {base_sha} in {project_path} is not usable, full listing needed"
-            )
-            return None
-        return base_sha
-
-    @cache_coroutine_result()
-    async def _push_events_since(
-        self, project_path: str, since: datetime
-    ) -> list[dict[str, Any]] | None:
-        """Push events newer than ``since``, newest first, for every branch and tag.
-
-        Pages through the events feed until an event at or before ``since`` shows up.
-        Cached by project and ``since``: a project with no change on ``ref`` still shares
-        the feed when it has pushes elsewhere (other branches, tags), which the cache keeps
-        because the list is not empty.
-
-        Returns None, with a warning, when the feed cannot be read (a 403/404 comes back
-        as ``{}``) or ends before reaching ``since``: pushes after ``since`` may then be
-        missing, so the caller needs a full listing.
-        """
-        encoded_path = quote(project_path, safe="")
-        page_size = RestClient.DEFAULT_PAGE_SIZE
-        newer: list[dict[str, Any]] = []
-        page = 1
-        while True:
-            events = await self.rest.send_api_request(
-                "GET",
-                f"projects/{encoded_path}/events",
-                params={"action": "pushed", "per_page": page_size, "page": page},
-            )
-            if not isinstance(events, list):
-                logger.warning(
-                    f"Push events for {project_path} are not readable, full listing needed"
-                )
-                return None
-            for event in events:
-                if convert_str_to_utc_datetime(event["created_at"]) <= since:
-                    return newer
-                newer.append(event)
-            if len(events) < page_size:
-                logger.debug(
-                    f"Push events for {project_path} end before {since.isoformat()}, full listing needed"
-                )
-                return None
-            page += 1
 
     async def get_project(
         self,
@@ -866,7 +733,6 @@ class GitLabClient:
         params: Optional[dict[str, Any]] = None,
         max_concurrent: int = 10,
         strategy: str = "repositoryTree",
-        since: datetime | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for files based on the specified strategy.
 
@@ -877,9 +743,6 @@ class GitLabClient:
                 - repositoryTree: Search across all accessible projects using tree API
                 - projectSearch: Search across all accessible projects via Search API
                 - groupSearch: Search across groups (with fallback to projectSearch if no results)
-            since: Only return files changed since this time. Applies to
-                repositoryTree only: the Search API has no time filter, so
-                projectSearch and groupSearch ignore it.
 
             GitLab's Search API (groupSearch / projectSearch) does not guarantee complete
             results; see https://docs.gitlab.com/user/search/advanced_search/#known-issues
@@ -899,7 +762,6 @@ class GitLabClient:
                 params=params,
                 should_use_tree=should_use_tree,
                 max_concurrent=max_concurrent,
-                since=since,
             ):
                 yield batch
         else:
@@ -994,8 +856,6 @@ class GitLabClient:
         params: Optional[dict[str, Any]] = None,
         should_use_tree: bool = False,
         max_concurrent: int = 10,
-        *,
-        since: datetime | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for files across accessible projects or specific repositories.
 
@@ -1004,61 +864,71 @@ class GitLabClient:
                          searches across all accessible projects.
             params: Project filter parameters (only used when repositories is None).
             should_use_tree: Whether to use the repository tree API for searching.
-            since: With the tree API, only return files changed since this time.
-                Ignored by the Search API, which has no time filter.
         """
         logger.info(
             f"Starting project-level file search with path pattern: '{query.path}' using params: {params}"
         )
         semaphore = asyncio.BoundedSemaphore(max_concurrent)
 
-        def _search_project(
-            project: dict[str, Any],
-        ) -> AsyncIterator[list[dict[str, Any]]]:
-            return semaphore_async_iterator(
-                semaphore,
-                partial(
-                    self._search_files_in_repository,
-                    project,
-                    scope,
-                    query,
-                    skip_parsing,
-                    should_use_tree=should_use_tree,
-                    since=since,
-                ),
-            )
-
-        if repositories:
-            logger.info(
-                f"Searching for {query.path} across {len(repositories)} specific repositories"
-            )
-
-            resolved = await asyncio.gather(
-                *(self.get_project(repo) for repo in repositories)
-            )
-            projects = [project for project in resolved if project]
-            if len(projects) < len(repositories):
-                logger.warning(
-                    f"Skipping {len(repositories) - len(projects)} repositories that could not be read"
+        async for projects in self._projects_to_search(
+            repositories, params, require_tree_ref=should_use_tree
+        ):
+            tasks = [
+                semaphore_async_iterator(
+                    semaphore,
+                    partial(
+                        self._search_files_in_repository,
+                        project,
+                        scope,
+                        query,
+                        skip_parsing,
+                        should_use_tree=should_use_tree,
+                    ),
                 )
-            tasks = [_search_project(project) for project in projects]
+                for project in projects
+            ]
             async for batch in stream_async_iterators_tasks(*tasks):
                 yield batch
+
+    async def _projects_to_search(
+        self,
+        repositories: list[str] | None,
+        params: Optional[dict[str, Any]],
+        *,
+        require_tree_ref: bool,
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Batches of projects to search: the listed repositories, or every accessible one.
+
+        With ``require_tree_ref``, projects without a default branch (nothing to
+        walk) are dropped and logged.
+        """
+        if repositories:
+            logger.info(f"Searching across {len(repositories)} specific repositories")
+            batches = self._get_listed_projects(repositories)
         else:
-            logger.info(f"Searching for {query.path} across all accessible projects")
-            async for projects_batch in self.get_projects(params=params):
-                projects_to_search = projects_batch
-                if should_use_tree:
-                    (
-                        projects_to_search,
-                        skipped,
-                    ) = self._partition_projects_with_tree_ref(projects_batch)
-                    self._log_skipped_projects_without_default_branch(skipped)
-                    if not projects_to_search:
-                        continue
-                tasks = [_search_project(project) for project in projects_to_search]
-                async for batch in stream_async_iterators_tasks(*tasks):
-                    yield batch
+            logger.info("Searching across all accessible projects")
+            batches = self.get_projects(params=params)
+
+        async for batch in batches:
+            if require_tree_ref:
+                batch, skipped = self._partition_projects_with_tree_ref(batch)
+                self._log_skipped_projects_without_default_branch(skipped)
+            if batch:
+                yield batch
+
+    async def _get_listed_projects(
+        self, repositories: list[str]
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """The projects behind the listed repository paths, as one batch; unreadable ones are skipped."""
+        resolved = await asyncio.gather(
+            *(self.get_project(repo) for repo in repositories)
+        )
+        projects = [project for project in resolved if project]
+        if len(projects) < len(repositories):
+            logger.warning(
+                f"Skipping {len(repositories) - len(projects)} repositories that could not be read"
+            )
+        yield projects
 
     async def get_repository_tree(
         self,
@@ -1107,34 +977,6 @@ class GitLabClient:
         async for folders_batch in self._list_folders(project, path, effective_branch):
             yield folders_batch
 
-    async def get_changed_repository_folders(
-        self,
-        path: str,
-        repository: str,
-        since: datetime,
-        branch: Optional[str] = None,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Folders under ``path`` that contain a change since ``since``.
-
-        Falls back to the full listing when the diff cannot be trusted.
-        """
-        project_and_branch = await self._project_and_branch(repository, branch)
-        if project_and_branch is None:
-            return
-        project, effective_branch = project_and_branch
-        changed = await self.changed_paths_since(
-            project["path_with_namespace"], since, effective_branch
-        )
-        folders = (
-            self._list_folders(project, path, effective_branch)
-            if changed is None
-            else self._get_folders_by_path(
-                project, changed_folders(path, changed), effective_branch
-            )
-        )
-        async for folders_batch in folders:
-            yield folders_batch
-
     async def _project_and_branch(
         self, repository: str, branch: Optional[str]
     ) -> tuple[dict[str, Any], str] | None:
@@ -1162,46 +1004,6 @@ class GitLabClient:
             ]
             if folders_batch:
                 yield folders_batch
-
-    async def _get_folders_by_path(
-        self,
-        project: dict[str, Any],
-        folder_paths: set[str],
-        branch: str,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Fetch the tree entries of *folder_paths*, listing each parent directory once.
-
-        The parent listings run together; one batch is yielded per parent.
-        """
-        parent_folders = sorted({parent_dir(folder) for folder in folder_paths})
-        folders_by_parent = await asyncio.gather(
-            *(
-                self._get_folders_in_parent(project, parent, folder_paths, branch)
-                for parent in parent_folders
-            )
-        )
-        for folders_batch in folders_by_parent:
-            if folders_batch:
-                yield folders_batch
-
-    async def _get_folders_in_parent(
-        self,
-        project: dict[str, Any],
-        parent: str,
-        folder_paths: set[str],
-        branch: str,
-    ) -> list[dict[str, Any]]:
-        """The entries of *folder_paths* found by listing the directory *parent*."""
-        folders: list[dict[str, Any]] = []
-        async for items_batch in self.get_repository_tree(
-            project, parent, branch, recursive=False
-        ):
-            folders.extend(
-                {"folder": item, "repo": project, "__branch": branch}
-                for item in items_batch
-                if item.get("type") == "tree" and item.get("path") in folder_paths
-            )
-        return folders
 
     async def enrich_merge_requests(
         self,
@@ -1518,36 +1320,12 @@ class GitLabClient:
         query: SearchQuery,
         skip_parsing: bool = False,
         should_use_tree: bool = False,
-        since: datetime | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Search for files in one repository.
-
-        With the tree API and ``since``, yields only files matching ``query`` that
-        changed since then, falling back to the full search when the diff cannot
-        be trusted. The Search API has no time filter and ignores ``since``.
-        """
+        """Search for files in one repository."""
         repo_path = repo if isinstance(repo, str) else repo["path_with_namespace"]
         logger.debug(
             f"Starting search in repository '{repo_path}' for query '{query.path}' with scope '{scope}'"
         )
-
-        if should_use_tree and since is not None:
-            project = repo if isinstance(repo, dict) else await self.get_project(repo)
-            if not project:
-                return
-            branch = self._project_tree_ref(project)
-            if not branch:
-                return
-            changed_paths = await self._changed_files_since(
-                project, query, branch, since
-            )
-            if changed_paths is not None:
-                async for files_batch in self._get_files_by_path(
-                    project, changed_paths, branch, skip_parsing
-                ):
-                    yield files_batch
-                return
-            repo = project
 
         search_handler = (
             self._match_files_with_repository_tree(repo, query)
@@ -1559,39 +1337,6 @@ class GitLabClient:
             logger.debug(f"Found {len(file_batch)} files in '{repo_path}'")
             processed_batch = await self._process_file_batch(
                 file_batch, repo_path, skip_parsing
-            )
-            if processed_batch:
-                yield processed_batch
-
-    async def _changed_files_since(
-        self,
-        project: dict[str, Any],
-        query: SearchQuery,
-        branch: str,
-        since: datetime,
-    ) -> list[str] | None:
-        """Files matching ``query`` with a change since ``since``; ``None`` when the diff can't be trusted."""
-        changed = await self.changed_paths_since(
-            project["path_with_namespace"], since, branch
-        )
-        return None if changed is None else changed_files(query, changed)
-
-    async def _get_files_by_path(
-        self,
-        project: dict[str, Any],
-        file_paths: list[str],
-        branch: str,
-        skip_parsing: bool = False,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Fetch *file_paths* from *branch*, in batches."""
-        repository = project["path_with_namespace"]
-        for paths_batch in batched(file_paths, RestClient.DEFAULT_PAGE_SIZE):
-            files_batch = [
-                {"path": path, "ref": branch, "project_id": project["id"]}
-                for path in paths_batch
-            ]
-            processed_batch = await self._process_file_batch(
-                files_batch, repository, skip_parsing
             )
             if processed_batch:
                 yield processed_batch

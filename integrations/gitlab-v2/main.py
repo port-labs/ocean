@@ -561,15 +561,27 @@ async def on_resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         else build_group_params(include_only_active_groups=include_only_active_groups)
     )
 
-    async for files_batch in client.search_files(
-        scope,
-        build_search_query(search_path),
-        skip_parsing=skip_parsing,
-        repositories=repositories,
-        params=params,
-        strategy=search_strategy,
-        since=sync_cursor,
-    ):
+    query = build_search_query(search_path)
+    # Only the repository tree strategy can read a diff; the others re-search in full.
+    if sync_cursor is not None and search_strategy == "repositoryTree":
+        files = client.search_changed_files(
+            scope,
+            query,
+            sync_cursor,
+            skip_parsing=skip_parsing,
+            repositories=repositories,
+            params=params,
+        )
+    else:
+        files = client.search_files(
+            scope,
+            query,
+            skip_parsing=skip_parsing,
+            repositories=repositories,
+            params=params,
+            strategy=search_strategy,
+        )
+    async for files_batch in files:
         enriched_batch = await _enrich_and_yield(files_batch)
         if enriched_batch:
             yield enriched_batch

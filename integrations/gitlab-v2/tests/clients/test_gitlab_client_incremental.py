@@ -338,9 +338,7 @@ async def test_changed_files_fall_back_to_tree_walk(client: GitLabClient) -> Non
         side_effect=lambda *args, **kwargs: _gen([full_walk_batch]),
     ) as tree_walk:
         batches = await _collect(
-            client._search_files_in_repository(
-                PROJECT, "blobs", query, should_use_tree=True, since=SINCE
-            )
+            client._search_changed_files_in_repository(PROJECT, "blobs", query, SINCE)
         )
 
     assert batches == [full_walk_batch]
@@ -358,9 +356,7 @@ async def test_changed_files_filtered_by_pattern(client: GitLabClient) -> None:
     client._match_files_with_repository_tree = MagicMock()  # type: ignore[method-assign]
 
     batches = await _collect(
-        client._search_files_in_repository(
-            PROJECT, "blobs", query, should_use_tree=True, since=SINCE
-        )
+        client._search_changed_files_in_repository(PROJECT, "blobs", query, SINCE)
     )
 
     assert [[file["path"] for file in batch] for batch in batches] == [["a/b/app.yaml"]]
@@ -380,9 +376,7 @@ async def test_changed_files_none_matching_yields_nothing(
     client._match_files_with_repository_tree = MagicMock()  # type: ignore[method-assign]
 
     batches = await _collect(
-        client._search_files_in_repository(
-            PROJECT, "blobs", query, should_use_tree=True, since=SINCE
-        )
+        client._search_changed_files_in_repository(PROJECT, "blobs", query, SINCE)
     )
 
     assert batches == []
@@ -390,8 +384,14 @@ async def test_changed_files_none_matching_yields_nothing(
     client._match_files_with_repository_tree.assert_not_called()
 
 
-async def test_project_search_ignores_since(client: GitLabClient) -> None:
+async def test_full_project_search_does_not_read_the_diff(
+    client: GitLabClient,
+) -> None:
+    """The plain search never asks for changed paths: only the changed-files search does."""
     query = build_search_query("*.yaml")
+    client.get_projects = MagicMock(  # type: ignore[method-assign]
+        side_effect=lambda *args, **kwargs: _gen([[PROJECT]])
+    )
     client.changed_paths_since = AsyncMock()  # type: ignore[method-assign]
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
@@ -404,9 +404,7 @@ async def test_project_search_ignores_since(client: GitLabClient) -> None:
         side_effect=lambda *args, **kwargs: _gen([found]),
     ) as project_search:
         batches = await _collect(
-            client._search_files_in_repository(
-                PROJECT, "blobs", query, should_use_tree=False, since=SINCE
-            )
+            client.search_files_in_projects("blobs", query, should_use_tree=False)
         )
 
     assert batches == [found]

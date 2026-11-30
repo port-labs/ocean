@@ -772,7 +772,11 @@ class TestGitLabClient:
             {"path": "test.json", "project_id": "123", "content": {"key": "value"}}
         ]
         repos = ["group/project"]
-        project = {"id": 1, "path_with_namespace": "group/project"}
+        project = {
+            "id": 1,
+            "path_with_namespace": "group/project",
+            "default_branch": "main",
+        }
         scope = "blobs"
         query = build_search_query("test.json")
         with patch.object(
@@ -800,17 +804,24 @@ class TestGitLabClient:
                     query,
                     False,
                     should_use_tree=True,
-                    since=None,
                 )
 
-    async def test_search_files_passes_since_to_each_repository(
+    async def test_search_changed_files_searches_each_repository(
         self, client: GitLabClient
     ) -> None:
         since = datetime(2026, 10, 18, tzinfo=timezone.utc)
         query = build_search_query("**/*.json")
         changed = [{"path": "a.json", "project_id": "123"}]
-        project_a = {"id": 1, "path_with_namespace": "group/a"}
-        project_b = {"id": 2, "path_with_namespace": "group/b"}
+        project_a = {
+            "id": 1,
+            "path_with_namespace": "group/a",
+            "default_branch": "main",
+        }
+        project_b = {
+            "id": 2,
+            "path_with_namespace": "group/b",
+            "default_branch": "main",
+        }
         with (
             patch.object(
                 client,
@@ -821,32 +832,28 @@ class TestGitLabClient:
             ),
             patch.object(
                 client,
-                "_search_files_in_repository",
+                "_search_changed_files_in_repository",
                 side_effect=lambda *args, **kwargs: async_mock_generator([changed]),
             ) as mock_search,
         ):
             results = [
                 batch
-                async for batch in client.search_files(
-                    "blobs",
-                    query,
-                    repositories=["group/a", "group/b"],
-                    strategy="repositoryTree",
-                    since=since,
+                async for batch in client.search_changed_files(
+                    "blobs", query, since, repositories=["group/a", "group/b"]
                 )
             ]
 
         assert results == [changed, changed]
         assert mock_search.call_args_list == [
-            call(project_a, "blobs", query, False, should_use_tree=True, since=since),
-            call(project_b, "blobs", query, False, should_use_tree=True, since=since),
+            call(project_a, "blobs", query, since, False),
+            call(project_b, "blobs", query, since, False),
         ]
 
     async def test_search_files_skips_repository_that_cannot_be_read(
         self, client: GitLabClient
     ) -> None:
         """A listed repo whose project GET comes back empty is skipped, the rest still run."""
-        readable = {"id": 1, "path_with_namespace": "group/a"}
+        readable = {"id": 1, "path_with_namespace": "group/a", "default_branch": "main"}
         query = build_search_query("**/*.json")
         found = [{"path": "a.json", "project_id": "1"}]
         with (
@@ -901,16 +908,14 @@ class TestGitLabClient:
                 "get_projects",
                 side_effect=lambda *args, **kwargs: async_mock_generator([projects]),
             ),
-            patch.object(client, "_search_files_in_repository", side_effect=_search),
+            patch.object(
+                client, "_search_changed_files_in_repository", side_effect=_search
+            ),
         ):
             results = [
                 batch
-                async for batch in client.search_files_in_projects(
-                    "blobs",
-                    query,
-                    should_use_tree=True,
-                    max_concurrent=2,
-                    since=since,
+                async for batch in client.search_changed_files(
+                    "blobs", query, since, max_concurrent=2
                 )
             ]
 
@@ -1335,26 +1340,25 @@ class TestGitLabClient:
             {"type": "blob", "name": "other.json", "path": "src/config/other.json"},
         ]
 
-        with patch.object(client, "get_project", AsyncMock(return_value=mock_project)):
-            with patch.object(
-                client.rest,
-                "get_paginated_project_resource",
-                return_value=async_mock_generator([mock_tree]),
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree(
-                    "group/project", build_search_query("src/config/app.json")
-                ):
-                    results.extend(batch)
+        with patch.object(
+            client.rest,
+            "get_paginated_project_resource",
+            return_value=async_mock_generator([mock_tree]),
+        ) as mock_get_paginated:
+            results = []
+            async for batch in client._match_files_with_repository_tree(
+                mock_project, build_search_query("src/config/app.json")
+            ):
+                results.extend(batch)
 
-                assert [f["path"] for f in results] == ["src/config/app.json"]
-                assert results[0]["ref"] == "main"
-                assert results[0]["project_id"] == "1"
-                mock_get_paginated.assert_called_once_with(
-                    "group/project",
-                    "repository/tree",
-                    {"ref": "main", "path": "src/config", "recursive": False},
-                )
+            assert [f["path"] for f in results] == ["src/config/app.json"]
+            assert results[0]["ref"] == "main"
+            assert results[0]["project_id"] == "1"
+            mock_get_paginated.assert_called_once_with(
+                "group/project",
+                "repository/tree",
+                {"ref": "main", "path": "src/config", "recursive": False},
+            )
 
     async def test_match_files_with_repository_tree_scopes_wildcard_prefix(
         self, client: GitLabClient
@@ -1378,29 +1382,28 @@ class TestGitLabClient:
             },
         ]
 
-        with patch.object(client, "get_project", AsyncMock(return_value=mock_project)):
-            with patch.object(
-                client.rest,
-                "get_paginated_project_resource",
-                return_value=async_mock_generator([mock_tree]),
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree(
-                    "group/project",
-                    build_search_query(".cursor/skills/**/SKILL.md"),
-                ):
-                    results.extend(batch)
+        with patch.object(
+            client.rest,
+            "get_paginated_project_resource",
+            return_value=async_mock_generator([mock_tree]),
+        ) as mock_get_paginated:
+            results = []
+            async for batch in client._match_files_with_repository_tree(
+                mock_project,
+                build_search_query(".cursor/skills/**/SKILL.md"),
+            ):
+                results.extend(batch)
 
-                assert [f["path"] for f in results] == [".cursor/skills/hello/SKILL.md"]
-                mock_get_paginated.assert_called_once_with(
-                    "group/project",
-                    "repository/tree",
-                    {
-                        "ref": "main",
-                        "path": ".cursor/skills",
-                        "recursive": True,
-                    },
-                )
+            assert [f["path"] for f in results] == [".cursor/skills/hello/SKILL.md"]
+            mock_get_paginated.assert_called_once_with(
+                "group/project",
+                "repository/tree",
+                {
+                    "ref": "main",
+                    "path": ".cursor/skills",
+                    "recursive": True,
+                },
+            )
 
     async def test_match_files_with_repository_tree_patterns_one_walk(
         self, client: GitLabClient
@@ -1425,35 +1428,34 @@ class TestGitLabClient:
             {"type": "blob", "name": "other.txt", "path": ".claude-plugin/other.txt"},
         ]
 
-        with patch.object(client, "get_project", AsyncMock(return_value=mock_project)):
-            with patch.object(
-                client.rest,
-                "get_paginated_project_resource",
-                return_value=async_mock_generator([mock_tree]),
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree_patterns(
-                    "group/project",
-                    [
-                        ".claude-plugin/plugin.json",
-                        ".claude-plugin/marketplace.json",
-                    ],
-                ):
-                    results.extend(batch)
-
-                assert sorted(f["path"] for f in results) == [
-                    ".claude-plugin/marketplace.json",
+        with patch.object(
+            client.rest,
+            "get_paginated_project_resource",
+            return_value=async_mock_generator([mock_tree]),
+        ) as mock_get_paginated:
+            results = []
+            async for batch in client._match_files_with_repository_tree_patterns(
+                mock_project,
+                [
                     ".claude-plugin/plugin.json",
-                ]
-                mock_get_paginated.assert_called_once_with(
-                    "group/project",
-                    "repository/tree",
-                    {
-                        "ref": "main",
-                        "path": ".claude-plugin",
-                        "recursive": False,
-                    },
-                )
+                    ".claude-plugin/marketplace.json",
+                ],
+            ):
+                results.extend(batch)
+
+            assert sorted(f["path"] for f in results) == [
+                ".claude-plugin/marketplace.json",
+                ".claude-plugin/plugin.json",
+            ]
+            mock_get_paginated.assert_called_once_with(
+                "group/project",
+                "repository/tree",
+                {
+                    "ref": "main",
+                    "path": ".claude-plugin",
+                    "recursive": False,
+                },
+            )
 
     async def test_match_files_with_repository_tree_pathless_is_recursive(
         self, client: GitLabClient
@@ -1474,47 +1476,29 @@ class TestGitLabClient:
             {"type": "tree", "name": "config", "path": "config"},
         ]
 
-        with patch.object(client, "get_project", AsyncMock(return_value=mock_project)):
-            with patch.object(
-                client.rest,
-                "get_paginated_project_resource",
-                return_value=async_mock_generator([mock_tree]),
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree(
-                    "group/project", build_search_query("*.yaml")
-                ):
-                    results.extend(batch)
+        with patch.object(
+            client.rest,
+            "get_paginated_project_resource",
+            return_value=async_mock_generator([mock_tree]),
+        ) as mock_get_paginated:
+            results = []
+            async for batch in client._match_files_with_repository_tree(
+                mock_project, build_search_query("*.yaml")
+            ):
+                results.extend(batch)
 
-                # Matches every *.yaml at any depth, not just the repo root.
-                assert sorted(f["path"] for f in results) == [
-                    "a/b/deep.yaml",
-                    "app.yaml",
-                    "config/app.yaml",
-                ]
-                # Whole-repo recursive listing (path empty, recursive True).
-                mock_get_paginated.assert_called_once_with(
-                    "group/project",
-                    "repository/tree",
-                    {"ref": "main", "path": "", "recursive": True},
-                )
-
-    async def test_match_files_with_repository_tree_missing_project(
-        self, client: GitLabClient
-    ) -> None:
-        """No project resolved → no tree fetched, no results."""
-        with patch.object(client, "get_project", AsyncMock(return_value=None)):
-            with patch.object(
-                client.rest, "get_paginated_project_resource"
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree(
-                    "group/missing", build_search_query("*.yaml")
-                ):
-                    results.extend(batch)
-
-                assert results == []
-                mock_get_paginated.assert_not_called()
+            # Matches every *.yaml at any depth, not just the repo root.
+            assert sorted(f["path"] for f in results) == [
+                "a/b/deep.yaml",
+                "app.yaml",
+                "config/app.yaml",
+            ]
+            # Whole-repo recursive listing (path empty, recursive True).
+            mock_get_paginated.assert_called_once_with(
+                "group/project",
+                "repository/tree",
+                {"ref": "main", "path": "", "recursive": True},
+            )
 
     @pytest.mark.parametrize(
         "default_branch,expected",
@@ -1591,18 +1575,17 @@ class TestGitLabClient:
         if default_branch is not _MISSING:
             mock_project["default_branch"] = default_branch
 
-        with patch.object(client, "get_project", AsyncMock(return_value=mock_project)):
-            with patch.object(
-                client.rest, "get_paginated_project_resource"
-            ) as mock_get_paginated:
-                results = []
-                async for batch in client._match_files_with_repository_tree(
-                    "group/empty", build_search_query("README.md")
-                ):
-                    results.extend(batch)
+        with patch.object(
+            client.rest, "get_paginated_project_resource"
+        ) as mock_get_paginated:
+            results = []
+            async for batch in client._match_files_with_repository_tree(
+                mock_project, build_search_query("README.md")
+            ):
+                results.extend(batch)
 
-                assert results == []
-                mock_get_paginated.assert_not_called()
+            assert results == []
+            mock_get_paginated.assert_not_called()
 
     async def test_process_file_with_file_reference(self, client: GitLabClient) -> None:
         """Test that parsed file content with file:// reference fetches and resolves content."""
