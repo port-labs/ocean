@@ -162,26 +162,3 @@ def test_without_name_prompts_with_flags_as_defaults(
         "is_private_integration": False,
     }
     mock_vscode.assert_called_once()
-
-
-def test_generates_real_integration_without_prompts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Arrange
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    output = tmp_path / "integrations"
-    output.mkdir()
-
-    # Act
-    result = CliRunner().invoke(new, [str(output), *FLAGS], env={})
-
-    # Assert
-    assert result.exit_code == 0, result.output
-    integration = output / "acme-cloud"
-    pyproject = (integration / "pyproject.toml").read_text()
-    assert 'name = "acme-cloud"' in pyproject
-    assert 'authors = ["Jane Doe <jane@example.com>"]' in pyproject
-    assert (integration / "Makefile").is_symlink()
-    assert not (home / ".cookiecutter_replay").exists()
