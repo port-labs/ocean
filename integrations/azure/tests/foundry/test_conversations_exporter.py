@@ -80,11 +80,13 @@ async def test_attach_latest_uses_project_store_without_agent_id() -> None:
         return_value={"data": [{"id": "resp_p", "status": "completed"}]}
     )
     client.items_from_payload = FoundryHttpClient.items_from_payload
-    conversations = [{"id": "conv_p"}]
+    conversations: list[dict[str, Any]] = [{"id": "conv_p"}]
 
     await ConversationsExporter(client)._attach_latest(conversations, OPTIONS, None)
 
-    assert conversations[0]["__latestResponse"]["id"] == "resp_p"
+    latest = conversations[0].get("__latestResponse")
+    assert isinstance(latest, dict)
+    assert latest["id"] == "resp_p"
     assert client.send_api_request.await_args.args[0].endswith("openai/v1/responses")
 
 
@@ -141,7 +143,7 @@ async def test_index_picks_newest_created_at() -> None:
 @pytest.mark.asyncio
 async def test_index_skips_malformed_response_rows() -> None:
     exporter = ConversationsExporter(MagicMock())
-    pages = [
+    pages: list[list[dict[str, Any]]] = [
         [
             {"id": "resp_bad", "conversation": {"missing": "id"}, "created_at": []},
             {
