@@ -431,7 +431,7 @@ async def test_changed_folders_yield_only_changed_children(
     )
 
     batches = await _collect(
-        client.get_repository_folders("docs", "group/repo", since=SINCE)
+        client.get_changed_repository_folders("docs", "group/repo", SINCE)
     )
 
     assert batches == [
@@ -452,7 +452,7 @@ async def test_unreadable_project_yields_no_folders(client: GitLabClient) -> Non
     client.changed_paths_since = AsyncMock()  # type: ignore[method-assign]
 
     batches = await _collect(
-        client.get_repository_folders("docs", "group/repo", branch="dev", since=SINCE)
+        client.get_changed_repository_folders("docs", "group/repo", SINCE, branch="dev")
     )
 
     assert batches == []
@@ -473,7 +473,7 @@ async def test_changed_folders_fall_back_to_full_listing(
     )
 
     batches = await _collect(
-        client.get_repository_folders("docs", "group/repo", since=SINCE)
+        client.get_changed_repository_folders("docs", "group/repo", SINCE)
     )
 
     assert [[row["folder"]["path"] for row in batch] for batch in batches] == [
@@ -492,7 +492,7 @@ async def test_changed_folders_none_changed_yields_nothing(
     client.get_repository_tree = MagicMock()  # type: ignore[method-assign]
 
     batches = await _collect(
-        client.get_repository_folders("docs", "group/repo", since=SINCE)
+        client.get_changed_repository_folders("docs", "group/repo", SINCE)
     )
 
     assert batches == []

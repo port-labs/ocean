@@ -1097,39 +1097,61 @@ class GitLabClient:
         path: str,
         repository: str,
         branch: Optional[str] = None,
-        since: datetime | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Search for folders in specified repositories only.
+        """Search for folders in specified repositories only."""
+        project_and_branch = await self._project_and_branch(repository, branch)
+        if project_and_branch is None:
+            return
+        project, effective_branch = project_and_branch
+        async for folders_batch in self._list_folders(project, path, effective_branch):
+            yield folders_batch
 
-        With ``since``, yields only folders under ``path`` that contain a path
-        changed since then, falling back to the full listing when the diff
-        cannot be trusted.
+    async def get_changed_repository_folders(
+        self,
+        path: str,
+        repository: str,
+        since: datetime,
+        branch: Optional[str] = None,
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Folders under ``path`` that contain a change since ``since``.
+
+        Falls back to the full listing when the diff cannot be trusted.
         """
+        project_and_branch = await self._project_and_branch(repository, branch)
+        if project_and_branch is None:
+            return
+        project, effective_branch = project_and_branch
+        changed = await self.changed_paths_since(
+            project["path_with_namespace"], since, effective_branch
+        )
+        folders = (
+            self._list_folders(project, path, effective_branch)
+            if changed is None
+            else self._get_folders_by_path(
+                project, changed_folders(path, changed), effective_branch
+            )
+        )
+        async for folders_batch in folders:
+            yield folders_batch
+
+    async def _project_and_branch(
+        self, repository: str, branch: Optional[str]
+    ) -> tuple[dict[str, Any], str] | None:
+        """The project and the branch to read, or ``None`` for an unreadable or empty project."""
         project = await self.get_project(repository)
         if not project:
-            return
-
+            return None
         effective_branch = branch or self._project_tree_ref(project)
-        if not effective_branch:
-            return
+        return (project, effective_branch) if effective_branch else None
 
-        if since is not None:
-            changed_dirs = await self._changed_folders_since(
-                project, path, effective_branch, since
-            )
-            if changed_dirs is not None:
-                async for folders_batch in self._get_folders_by_path(
-                    project, changed_dirs, effective_branch
-                ):
-                    yield folders_batch
-                return
-
+    async def _list_folders(
+        self, project: dict[str, Any], path: str, branch: str
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Every folder matching ``path`` in the project's tree."""
         is_wildcard = is_wildcard_path(path)
-        async for items_batch in self.get_repository_tree(
-            project, path, effective_branch
-        ):
+        async for items_batch in self.get_repository_tree(project, path, branch):
             folders_batch = [
-                {"folder": item, "repo": project, "__branch": effective_branch}
+                {"folder": item, "repo": project, "__branch": branch}
                 for item in items_batch
                 if item["type"] == "tree"
                 and (
@@ -1139,19 +1161,6 @@ class GitLabClient:
             ]
             if folders_batch:
                 yield folders_batch
-
-    async def _changed_folders_since(
-        self,
-        project: dict[str, Any],
-        path: str,
-        branch: str,
-        since: datetime,
-    ) -> set[str] | None:
-        """Folders under ``path`` with a change since ``since``; ``None`` when the diff can't be trusted."""
-        changed = await self.changed_paths_since(
-            project["path_with_namespace"], since, branch
-        )
-        return None if changed is None else changed_folders(path, changed)
 
     async def _get_folders_by_path(
         self,

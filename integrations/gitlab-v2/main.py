@@ -632,6 +632,7 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         build_project_params(include_only_active_projects=include_only_active_projects),
         sync_cursor,
     )
+
     for folder_selector in selector.folders:
         path = folder_selector.path
         repos = folder_selector.repos
@@ -648,11 +649,15 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                 include_languages=False,
             ):
                 for project in projects_batch:
-                    async for folders_batch in client.get_repository_folders(
-                        path=path,
-                        repository=project["path_with_namespace"],
-                        since=sync_cursor,
-                    ):
+                    repository = project["path_with_namespace"]
+                    folders = (
+                        client.get_repository_folders(path, repository)
+                        if sync_cursor is None
+                        else client.get_changed_repository_folders(
+                            path, repository, sync_cursor
+                        )
+                    )
+                    async for folders_batch in folders:
                         if folders_batch:
                             if included_files:
                                 from gitlab.enrichments.included_files import (
@@ -677,12 +682,14 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         else:
             # Process specific repos
             for repo in repos:
-                async for folders_batch in client.get_repository_folders(
-                    path=path,
-                    repository=repo.name,
-                    branch=repo.branch,
-                    since=sync_cursor,
-                ):
+                folders = (
+                    client.get_repository_folders(path, repo.name, repo.branch)
+                    if sync_cursor is None
+                    else client.get_changed_repository_folders(
+                        path, repo.name, sync_cursor, repo.branch
+                    )
+                )
+                async for folders_batch in folders:
                     if included_files and folders_batch:
                         from gitlab.enrichments.included_files import (
                             IncludedFilesEnricher,
