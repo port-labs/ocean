@@ -1,0 +1,179 @@
+# PR Context Fetcher
+#
+# Called by a Port workflow (not by GitHub events). When the Port workflow reaches its
+# "fetch PR context" node, it dispatches this workflow with the PR and the Port run ID.
+# This job reads the PR from the GitHub API and patches the Port node run with:
+#   head_sha, head_ref, base_branch, changed_files, pr_diff (truncated to 8000 bytes)
+# The Port workflow continues from that output to create docs and skills PRs.
+#
+# Inputs: node_type (only `fetch_pr_context` is supported here), pr_number or pr_link,
+#         workflow_run_id (the Port workflow run to report to).
+
+name: PR Context Fetcher
+
+run-name: "PR Context Fetcher: ${{ inputs.node_type }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      node_type:
+        description: "Node to execute: fetch_pr_context"
+        required: true
+        type: string
+      pr_link:
+        description: "GitHub PR URL"
+        required: false
+        type: string
+        default: ""
+      pr_number:
+        description: "PR number"
+        required: false
+        type: string
+      workflow_run_id:
+        description: "Port workflow run identifier (wfr_...)"
+        required: true
+        type: string
+      base_branch:
+        description: "PR base branch"
+        required: false
+        type: string
+      packages:
+        description: "JSON array of related packages (from Port catalog)"
+        required: false
+        type: string
+        default: "[]"
+      services:
+        description: "JSON array of related services (from Port catalog)"
+        required: false
+        type: string
+        default: "[]"
+      catalog_file_changes:
+        description: "JSON array of file changes from Port catalog entity"
+        required: false
+        type: string
+        default: "[]"
+      github_changed_files:
+        description: "JSON array of changed file paths from GitHub"
+        required: false
+        type: string
+        default: "[]"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Resolve PR number
+        id: resolve-pr
+        env:
+          PR_NUMBER_INPUT: ${{ inputs.pr_number }}
+          PR_LINK_INPUT: ${{ inputs.pr_link }}
+        run: |
+          PR_NUMBER="$PR_NUMBER_INPUT"
+          if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
+            PR_NUMBER=$(echo "$PR_LINK_INPUT" | grep -oE '[0-9]+$')
+          fi
+          if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
+            echo "::error::pr_number could not be resolved. Check the Port workflow node binding for pr_number / pr_link"
+            exit 1
+          fi
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+      # ── fetch_pr_context ─────────────────────────────────────────────────
+
+      - name: Fetch PR metadata from GitHub API
+        id: pr-meta
+        if: inputs.node_type == 'fetch_pr_context'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
+        run: |
+          PR_DATA=$(gh api "repos/port-labs/ocean/pulls/$PR_NUMBER" --jq '{
+            head_sha: .head.sha,
+            head_ref: .head.ref,
+            base_branch: .base.ref
+          }')
+          echo "head_sha=$(echo "$PR_DATA" | jq -r '.head_sha')" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(echo "$PR_DATA" | jq -r '.head_ref')" >> "$GITHUB_OUTPUT"
+          echo "base_branch=$(echo "$PR_DATA" | jq -r '.base_branch')" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch changed files from GitHub API
+        id: pr-files
+        if: inputs.node_type == 'fetch_pr_context'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
+        run: |
+          FILES=$(gh api --paginate "repos/port-labs/ocean/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[].filename' | jq -R . | jq -s -c .)
+          echo "changed_files=$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch PR diff from GitHub API
+        id: pr-diff
+        if: inputs.node_type == 'fetch_pr_context'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
+        run: |
+          if gh api "repos/port-labs/ocean/pulls/$PR_NUMBER" \
+              -H "Accept: application/vnd.github.v3.diff" > pr.diff; then
+            DIFF=$(head -c 8000 pr.diff)
+          else
+            DIFF="[diff unavailable: GitHub API request failed (e.g. diff too large)]"
+          fi
+          {
+            echo 'pr_diff<<EOF'
+            printf '%s\n' "$DIFF"
+            echo
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Report PR context to Port workflow node run
+        if: inputs.node_type == 'fetch_pr_context'
+        env:
+          PORT_CLIENT_ID: ${{ secrets.PORT_CLIENT_ID }}
+          PORT_CLIENT_SECRET: ${{ secrets.PORT_CLIENT_SECRET }}
+          WORKFLOW_RUN_ID: ${{ inputs.workflow_run_id }}
+          HEAD_SHA: ${{ steps.pr-meta.outputs.head_sha }}
+          HEAD_REF: ${{ steps.pr-meta.outputs.head_ref }}
+          BASE_BRANCH: ${{ steps.pr-meta.outputs.base_branch }}
+          CHANGED_FILES: ${{ steps.pr-files.outputs.changed_files }}
+          PR_DIFF: ${{ steps.pr-diff.outputs.pr_diff }}
+        run: |
+          TOKEN=$(curl -fsSL -X POST "https://api.port.io/v1/auth/access_token" \
+            -H "Content-Type: application/json" \
+            -d '{"clientId":"'"$PORT_CLIENT_ID"'","clientSecret":"'"$PORT_CLIENT_SECRET"'"}' \
+            | jq -r '.accessToken')
+
+          NODE_RUN_ID=$(curl -fsSL "https://api.port.io/v1/workflows/runs/$WORKFLOW_RUN_ID" \
+            -H "Authorization: Bearer $TOKEN" \
+            | jq -r '.workflowRun.nodeRuns[] | select(.status == "IN_PROGRESS") | .identifier' \
+            | head -1)
+
+          echo "Patching node run: $NODE_RUN_ID"
+
+          curl -fsSL -X PATCH "https://api.port.io/v1/workflows/nodes/runs/$NODE_RUN_ID" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n \
+              --arg head_sha "$HEAD_SHA" \
+              --arg head_ref "$HEAD_REF" \
+              --arg base_branch "$BASE_BRANCH" \
+              --argjson changed_files "$CHANGED_FILES" \
+              --arg pr_diff "$PR_DIFF" \
+              '{
+                result: "SUCCESS",
+                output: {
+                  response: {
+                    head_sha: $head_sha,
+                    head_ref: $head_ref,
+                    base_branch: $base_branch,
+                    changed_files: $changed_files,
+                    pr_diff: $pr_diff
+                  }
+                }
+              }')"
