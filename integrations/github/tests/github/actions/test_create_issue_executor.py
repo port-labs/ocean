@@ -7,7 +7,7 @@ import pytest
 from github.actions.create_issue_executor import CreateIssueExecutor
 from github.actions.exceptions import CreateIssueError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -171,7 +171,7 @@ class TestCreateIssueExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 with patch("github.actions.create_issue_executor.ocean"):
                     await executor.execute(run)
 

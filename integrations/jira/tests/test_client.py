@@ -499,9 +499,15 @@ async def test_get_current_user_permissions_fetches_and_parses_permissions(
 
 @pytest.mark.asyncio
 async def test_verify_teams_access(mock_jira_client: JiraClient) -> None:
-    with patch.object(
-        mock_jira_client, "_send_api_request", new_callable=AsyncMock
-    ) as mock_request:
+    with (
+        patch.object(
+            mock_jira_client, "_get_site_id", new_callable=AsyncMock
+        ) as mock_get_site_id,
+        patch.object(
+            mock_jira_client, "_send_api_request", new_callable=AsyncMock
+        ) as mock_request,
+    ):
+        mock_get_site_id.return_value = "test-site-id"
         mock_request.return_value = {"entities": []}
 
         await mock_jira_client.verify_teams_access("test_org_id")
@@ -509,6 +515,7 @@ async def test_verify_teams_access(mock_jira_client: JiraClient) -> None:
     mock_request.assert_awaited_once_with(
         "GET",
         f"{mock_jira_client.teams_base_url}/test_org_id/teams",
+        params={"siteId": "test-site-id"},
         skip_retry=True,
     )
 
@@ -902,9 +909,15 @@ async def test_get_paginated_teams(mock_jira_client: JiraClient) -> None:
         "cursor": None,
     }
 
-    with patch.object(
-        mock_jira_client, "_send_api_request", new_callable=AsyncMock
-    ) as mock_request:
+    with (
+        patch.object(
+            mock_jira_client, "_get_site_id", new_callable=AsyncMock
+        ) as mock_get_site_id,
+        patch.object(
+            mock_jira_client, "_send_api_request", new_callable=AsyncMock
+        ) as mock_request,
+    ):
+        mock_get_site_id.return_value = "test-site-id"
         mock_request.side_effect = [
             teams_data,
             {"entities": []},  # Empty response to end pagination
@@ -916,6 +929,8 @@ async def test_get_paginated_teams(mock_jira_client: JiraClient) -> None:
 
         assert len(teams) == 2
         assert teams == teams_data["entities"]
+        first_call = mock_request.call_args_list[0]
+        assert first_call[1]["params"]["siteId"] == "test-site-id"
 
 
 @pytest.mark.asyncio
@@ -938,9 +953,15 @@ async def test_get_paginated_teams_multiple_pages(mock_jira_client: JiraClient) 
         "cursor": None,
     }
 
-    with patch.object(
-        mock_jira_client, "_send_api_request", new_callable=AsyncMock
-    ) as mock_request:
+    with (
+        patch.object(
+            mock_jira_client, "_get_site_id", new_callable=AsyncMock
+        ) as mock_get_site_id,
+        patch.object(
+            mock_jira_client, "_send_api_request", new_callable=AsyncMock
+        ) as mock_request,
+    ):
+        mock_get_site_id.return_value = "test-site-id"
         mock_request.side_effect = [page1_response, page2_response]
 
         teams: list[dict[str, Any]] = []
@@ -955,6 +976,7 @@ async def test_get_paginated_teams_multiple_pages(mock_jira_client: JiraClient) 
         # Verify the second call includes the cursor
         second_call = mock_request.call_args_list[1]
         assert second_call[1]["params"]["cursor"] == "next_page_cursor"
+        assert second_call[1]["params"]["siteId"] == "test-site-id"
 
 
 @pytest.mark.asyncio
@@ -969,9 +991,15 @@ async def test_get_paginated_team_members(mock_jira_client: JiraClient) -> None:
         "pageInfo": {"endCursor": "cursor2", "hasNextPage": False},
     }
 
-    with patch.object(
-        mock_jira_client, "_send_api_request", new_callable=AsyncMock
-    ) as mock_request:
+    with (
+        patch.object(
+            mock_jira_client, "_get_site_id", new_callable=AsyncMock
+        ) as mock_get_site_id,
+        patch.object(
+            mock_jira_client, "_send_api_request", new_callable=AsyncMock
+        ) as mock_request,
+    ):
+        mock_get_site_id.return_value = "test-site-id"
         mock_request.side_effect = [page1_response, page2_response]
 
         members: list[dict[str, Any]] = []
@@ -981,6 +1009,8 @@ async def test_get_paginated_team_members(mock_jira_client: JiraClient) -> None:
             members.extend(member_batch)
 
         assert len(members) == 3
+        first_call = mock_request.call_args_list[0]
+        assert first_call[1]["params"]["siteId"] == "test-site-id"
 
 
 @pytest.mark.asyncio
@@ -1622,6 +1652,48 @@ async def test_get_cloud_id_handles_trailing_slash_in_jira_url(
         cloud_id = await mock_jira_client._get_cloud_id()
 
     assert cloud_id == "33f08530-afd8-42fd-82cc-1dd5ebfeece8"
+
+
+@pytest.mark.asyncio
+async def test_get_site_id_uses_constructor_value(mock_jira_client: JiraClient) -> None:
+    mock_jira_client._configured_site_id = "configured-site-id"
+
+    site_id = await mock_jira_client._get_site_id()
+
+    assert site_id == "configured-site-id"
+
+
+@pytest.mark.asyncio
+async def test_get_site_id_resolves_from_tenant_info(
+    mock_jira_client: JiraClient,
+) -> None:
+    with patch.object(
+        mock_jira_client, "_send_api_request", new_callable=AsyncMock
+    ) as mock_request:
+        mock_request.return_value = {
+            "cloudId": "33f08530-afd8-42fd-82cc-1dd5ebfeece8",
+        }
+
+        site_id = await mock_jira_client._get_site_id()
+
+    assert site_id == "33f08530-afd8-42fd-82cc-1dd5ebfeece8"
+    mock_request.assert_awaited_once_with(
+        "GET",
+        "https://example.atlassian.net/_edge/tenant_info",
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_site_id_raises_when_tenant_info_missing_cloud_id(
+    mock_jira_client: JiraClient,
+) -> None:
+    with patch.object(
+        mock_jira_client, "_send_api_request", new_callable=AsyncMock
+    ) as mock_request:
+        mock_request.return_value = {}
+
+        with pytest.raises(ValueError, match="Could not resolve Atlassian site ID"):
+            await mock_jira_client._get_site_id()
 
 
 @pytest.mark.asyncio
