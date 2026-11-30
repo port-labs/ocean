@@ -1,3 +1,14 @@
+# PR Context Fetcher
+#
+# Called by a Port workflow (not by GitHub events). When the Port workflow reaches its
+# "fetch PR context" node, it dispatches this workflow with the PR and the Port run ID.
+# This job reads the PR from the GitHub API and patches the Port node run with:
+#   head_sha, head_ref, base_branch, changed_files, pr_diff (truncated to 8000 bytes)
+# The Port workflow continues from that output to create docs and skills PRs.
+#
+# Inputs: node_type (only `fetch_pr_context` is supported here), pr_number or pr_link,
+#         workflow_run_id (the Port workflow run to report to).
+
 name: PR Context Fetcher
 
 run-name: "PR Context Fetcher: ${{ inputs.node_type }}"
@@ -97,11 +108,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
         run: |
-          {
-            echo 'changed_files<<EOF'
-            gh api "repos/port-labs/ocean/pulls/$PR_NUMBER/files" --jq '[.[].filename]'
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+          FILES=$(gh api --paginate "repos/port-labs/ocean/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[].filename' | jq -R . | jq -s -c .)
+          echo "changed_files=$FILES" >> "$GITHUB_OUTPUT"
 
       - name: Fetch PR diff from GitHub API
         id: pr-diff
@@ -110,10 +119,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
         run: |
+          if gh api "repos/port-labs/ocean/pulls/$PR_NUMBER" \
+              -H "Accept: application/vnd.github.v3.diff" > pr.diff; then
+            DIFF=$(head -c 8000 pr.diff)
+          else
+            DIFF="[diff unavailable: GitHub API request failed (e.g. diff too large)]"
+          fi
           {
             echo 'pr_diff<<EOF'
-            gh api "repos/port-labs/ocean/pulls/$PR_NUMBER" \
-              -H "Accept: application/vnd.github.v3.diff" | head -c 8000
+            printf '%s\n' "$DIFF"
             echo
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
