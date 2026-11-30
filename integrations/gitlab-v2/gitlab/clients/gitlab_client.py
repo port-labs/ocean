@@ -465,6 +465,46 @@ class GitLabClient(IncrementalClientMixin):
             f"during repository tree search (examples: {examples_msg})"
         )
 
+    async def _projects_to_search(
+        self,
+        repositories: list[str] | None,
+        params: Optional[dict[str, Any]],
+        *,
+        require_tree_ref: bool,
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Batches of projects to search: the listed repositories, or every accessible one.
+
+        With ``require_tree_ref``, projects without a default branch (nothing to
+        walk) are dropped and logged.
+        """
+        if repositories:
+            logger.info(f"Searching across {len(repositories)} specific repositories")
+            batches = self._get_listed_projects(repositories)
+        else:
+            logger.info("Searching across all accessible projects")
+            batches = self.get_projects(params=params)
+
+        async for batch in batches:
+            if require_tree_ref:
+                batch, skipped = self._partition_projects_with_tree_ref(batch)
+                self._log_skipped_projects_without_default_branch(skipped)
+            if batch:
+                yield batch
+
+    async def _get_listed_projects(
+        self, repositories: list[str]
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """The projects behind the listed repository paths, as one batch; unreadable ones are skipped."""
+        resolved = await asyncio.gather(
+            *(self.get_project(repo) for repo in repositories)
+        )
+        projects = [project for project in resolved if project]
+        if len(projects) < len(repositories):
+            logger.warning(
+                f"Skipping {len(repositories) - len(projects)} repositories that could not be read"
+            )
+        yield projects
+
     async def _fetch_default_branch(
         self, project: dict[str, Any], semaphore: asyncio.Semaphore
     ) -> dict[str, Any] | None:
@@ -890,46 +930,6 @@ class GitLabClient(IncrementalClientMixin):
             ]
             async for batch in stream_async_iterators_tasks(*tasks):
                 yield batch
-
-    async def _projects_to_search(
-        self,
-        repositories: list[str] | None,
-        params: Optional[dict[str, Any]],
-        *,
-        require_tree_ref: bool,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Batches of projects to search: the listed repositories, or every accessible one.
-
-        With ``require_tree_ref``, projects without a default branch (nothing to
-        walk) are dropped and logged.
-        """
-        if repositories:
-            logger.info(f"Searching across {len(repositories)} specific repositories")
-            batches = self._get_listed_projects(repositories)
-        else:
-            logger.info("Searching across all accessible projects")
-            batches = self.get_projects(params=params)
-
-        async for batch in batches:
-            if require_tree_ref:
-                batch, skipped = self._partition_projects_with_tree_ref(batch)
-                self._log_skipped_projects_without_default_branch(skipped)
-            if batch:
-                yield batch
-
-    async def _get_listed_projects(
-        self, repositories: list[str]
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """The projects behind the listed repository paths, as one batch; unreadable ones are skipped."""
-        resolved = await asyncio.gather(
-            *(self.get_project(repo) for repo in repositories)
-        )
-        projects = [project for project in resolved if project]
-        if len(projects) < len(repositories):
-            logger.warning(
-                f"Skipping {len(repositories) - len(projects)} repositories that could not be read"
-            )
-        yield projects
 
     async def get_repository_tree(
         self,
