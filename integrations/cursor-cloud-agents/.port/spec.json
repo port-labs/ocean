@@ -141,7 +141,7 @@
           "name": "agentId",
           "title": "Agent ID",
           "type": "string",
-          "description": "When set, sends a follow-up to this agent (for example bc-00000000-0000-0000-0000-000000000001). When omitted, launches a new agent using apiVersion and the workspace fields below.",
+          "description": "When set, sends a follow-up to the agent. When omitted, launches a new agent using apiVersion and the workspace fields below.",
           "required": false
         },
         {
