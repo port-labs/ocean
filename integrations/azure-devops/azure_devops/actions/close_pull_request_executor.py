@@ -1,21 +1,22 @@
 import httpx
 from loguru import logger
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from azure_devops.actions.abstract_ado_action_input import (
-    AbstractAzureDevopsActionInput,
-)
 from azure_devops.actions.abstract_ado_executor import AbstractAzureDevopsExecutor
 from azure_devops.actions.exceptions import (
     ClosePullRequestError,
-    InvalidActionParametersError,
 )
 from azure_devops.misc import extract_org_name_from_url
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
-class ClosePullRequestInputs(AbstractAzureDevopsActionInput):
+
+class ClosePullRequestInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     organization: str = Field(min_length=1)
     project: str = Field(min_length=1)
     repositoryId: str = Field(min_length=1)
