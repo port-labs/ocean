@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-import asyncio
+from collections import defaultdict
+from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from loguru import logger
 from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.utils.async_iterators import throttle_batch_operation
 
-from azure_integration.foundry.clients.http.foundry_client import (
-    FoundryApiError,
-    FoundryHttpClient,
-)
+from azure_integration.foundry.clients.http.foundry_client import FoundryApiError
 from azure_integration.foundry.core.exporters.endpoint_scoped_exporter import (
     EndpointScopedExporter,
 )
@@ -23,10 +23,12 @@ from azure_integration.foundry.core.options import (
     SingleConversationOptions,
 )
 from azure_integration.foundry.foundry_incremental import CONVERSATION_INCREMENTAL
-from azure_integration.foundry.helpers.latest_response import (
-    index_latest_response,
-    latest_response_snapshot,
-)
+from azure_integration.foundry.models.responses import Response
+
+
+def _set_latest(conversation: dict[str, Any], response: Response | None) -> None:
+    if response and response.id:
+        conversation["__latestResponse"] = response.to_raw()
 
 
 class ConversationsExporter(
@@ -40,89 +42,83 @@ class ConversationsExporter(
     async def get_paginated_resources(
         self, options: ListConversationsOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        latest_index: dict[str, dict[str, Any]] | None = None
+        index: dict[str, Response] | None = None
         if options.include_latest_response and active_incremental_cursor() is None:
-            latest_index = await self._build_latest_response_index(options)
+            index = await self._index_latest_responses(options)
 
         async for page in super().get_paginated_resources(options):
-            if options.include_latest_response and page:
-                if latest_index is not None:
-                    self._attach_latest_from_index(page, latest_index)
-                else:
-                    await self._attach_latest_responses_per_conversation(
-                        options.project_endpoint, page
-                    )
+            if options.include_latest_response:
+                await self._attach_latest(page, options, index)
             yield page
 
-    async def _build_latest_response_index(
+    async def _index_latest_responses(
         self, options: ListConversationsOptions
-    ) -> dict[str, dict[str, Any]]:
-        response_options = ListResponsesOptions(
+    ) -> dict[str, Response]:
+        listed = ListResponsesOptions(
             project_endpoint=options.project_endpoint,
             project_id=options.project_id,
             since_days=options.since_days,
             endpoint_scopes=list(options.endpoint_scopes),
         )
-        index: dict[str, dict[str, Any]] = {}
-        exporter = ResponsesExporter(self.client)
-        async for page in exporter.iter_response_pages(response_options):
-            for item in page:
-                index_latest_response(index, item)
-        return index
+        responses: list[Response] = []
+        async for page in ResponsesExporter(self.client).iter_response_pages(listed):
+            responses.extend(Response.model_validate(item) for item in page)
 
-    @staticmethod
-    def _attach_latest_from_index(
-        conversations: list[dict[str, Any]],
-        index: dict[str, dict[str, Any]],
-    ) -> None:
-        for conversation in conversations:
-            conversation_id = conversation.get("id")
-            if not conversation_id:
-                continue
-            latest = index.get(str(conversation_id))
-            if latest is not None:
-                conversation["__latestResponse"] = latest_response_snapshot(latest)
+        by_conversation: dict[str, list[Response]] = defaultdict(list)
+        for response in responses:
+            if conversation_id := response.resolved_conversation_id():
+                by_conversation[conversation_id].append(response)
 
-    async def _attach_latest_responses_per_conversation(
+        return {
+            conversation_id: max(
+                group,
+                key=lambda response: response.created_at_datetime()
+                or datetime.min.replace(tzinfo=UTC),
+            )
+            for conversation_id, group in by_conversation.items()
+        }
+
+    async def _attach_latest(
         self,
-        project_endpoint: str,
         conversations: list[dict[str, Any]],
+        options: ListConversationsOptions,
+        index: dict[str, Response] | None,
     ) -> None:
-        """Incremental sync: one filtered list GET per conversation."""
-
-        async def attach(conversation: dict[str, Any]) -> None:
-            conversation_id = conversation.get("id")
-            if not conversation_id:
-                return
-            try:
-                latest = await self._fetch_latest_response(
-                    project_endpoint, str(conversation_id)
-                )
-            except FoundryApiError as exc:
-                logger.warning(
-                    "Could not fetch latest response for conversation {conversation_id}: {detail}",
-                    conversation_id=conversation_id,
-                    detail=exc,
-                )
-                return
-            if latest:
-                conversation["__latestResponse"] = latest_response_snapshot(latest)
-
-        await asyncio.gather(*(attach(conversation) for conversation in conversations))
-
-    async def _fetch_latest_response(
-        self, project_endpoint: str, conversation_id: str
-    ) -> dict[str, Any] | None:
-        url = self.client.build_url(project_endpoint, "openai/v1/responses")
-        payload = await self.client.send_api_request(
-            url,
-            params={
-                "conversation_id": conversation_id,
-                "order": "desc",
-                "limit": 1,
-            },
+        if not conversations:
+            return
+        if index is not None:
+            for conversation in conversations:
+                _set_latest(conversation, index.get(str(conversation.get("id") or "")))
+            return
+        await throttle_batch_operation(
+            [
+                partial(self._fetch_and_attach, conversation, options)
+                for conversation in conversations
+            ],
+            concurrency=5,
         )
-        items = FoundryHttpClient.items_from_payload(payload)
-        if not items:
-            return None
-        return items[0]
+
+    async def _fetch_and_attach(
+        self, conversation: dict[str, Any], options: ListConversationsOptions
+    ) -> None:
+        conversation_id = conversation.get("id")
+        if not conversation_id:
+            return
+        try:
+            latest = await ResponsesExporter(self.client).get_latest(
+                ListResponsesOptions(
+                    project_endpoint=options.project_endpoint,
+                    project_id=options.project_id,
+                    conversation_id=str(conversation_id),
+                    order="desc",
+                    limit=1,
+                )
+            )
+        except FoundryApiError as exc:
+            logger.warning(
+                "Could not fetch latest response for conversation {conversation_id}: {detail}",
+                conversation_id=conversation_id,
+                detail=exc,
+            )
+            return
+        _set_latest(conversation, latest)

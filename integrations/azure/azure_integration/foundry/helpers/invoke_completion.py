@@ -24,9 +24,6 @@ from azure_integration.foundry.core.options import (
     SingleResponseOptions,
 )
 from azure_integration.foundry.actions.utils import invoke_scope_from_run
-from azure_integration.foundry.helpers.latest_response import (
-    attach_latest_response_from_invoke,
-)
 from azure_integration.foundry.helpers.utils import enrich_with_project
 from azure_integration.foundry.kinds import ObjectKind
 from azure_integration.foundry.models.responses import (
@@ -81,11 +78,8 @@ async def sync_invoke_catalog_for_run(
                 )
             )
             if isinstance(body, dict):
-                attach_latest_response_from_invoke(
-                    body,
-                    response_body=response_body,
-                    response_id=response_id,
-                )
+                if latest := Response.from_invoke(response_body, response_id):
+                    body["__latestResponse"] = latest.to_raw()
                 await _upsert(ObjectKind.FOUNDRY_CONVERSATION, body)
         if response_id:
             raw = (

@@ -46,6 +46,8 @@ class ListConversationsOptions(EndpointScopedOptions):
 class ListResponsesOptions(EndpointScopedOptions):
     conversation_id: str | None = None
     agent_id: str | None = None
+    order: str | None = None
+    limit: int | None = None
 
 
 class SingleEndpointScopedOptions(ProjectIdentifier):

@@ -5,6 +5,7 @@ from typing import Any
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.utils.cache import cache_iterator_result
 
+from azure_integration.foundry.clients.http.foundry_client import FoundryHttpClient
 from azure_integration.foundry.core.exporters.endpoint_scoped_exporter import (
     EndpointScopedExporter,
 )
@@ -37,6 +38,19 @@ class ResponsesExporter(
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         async for page in self.iter_response_pages(options):
             yield page
+
+    async def get_latest(self, options: ListResponsesOptions) -> Response | None:
+        payload = await self.client.send_api_request(
+            self.client.build_url(
+                options.project_endpoint, f"openai/v1/{self.resource}"
+            ),
+            params=options.model_dump(
+                include={"conversation_id", "order", "limit"},
+                exclude_none=True,
+            ),
+        )
+        items = FoundryHttpClient.items_from_payload(payload)
+        return Response.model_validate(items[0]) if items else None
 
     async def in_progress(self, options: ListResponsesOptions) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
