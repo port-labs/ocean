@@ -1,7 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  trigger_agent can launch a new Cursor cloud agent or send a follow-up when
-  agentId is set. Omit or leave agentId blank to launch (apiVersion and workspace
-  fields); reuse the same create handlers as create_agent. Follow-up behavior is
-  unchanged.
