@@ -807,21 +807,22 @@ class GitLabClient(IncrementalClientMixin):
             logger.info(
                 f"Searching for {query.path} across {len(repositories)} specific repositories"
             )
-            tasks = [
-                semaphore_async_iterator(
-                    semaphore,
-                    partial(
-                        self._search_files_in_repository,
-                        repo,
-                        scope,
-                        query,
-                        skip_parsing,
-                    ),
-                )
-                for repo in repositories
-            ]
-            async for batch in stream_async_iterators_tasks(*tasks):
-                yield batch
+            async for projects in self._get_listed_projects(repositories):
+                tasks = [
+                    semaphore_async_iterator(
+                        semaphore,
+                        partial(
+                            self._search_files_in_repository,
+                            project,
+                            scope,
+                            query,
+                            skip_parsing,
+                        ),
+                    )
+                    for project in projects
+                ]
+                async for batch in stream_async_iterators_tasks(*tasks):
+                    yield batch
         else:
             logger.info(f"Searching for {query.path} across groups")
             async for top_level_groups in self.get_parent_groups(
@@ -1315,20 +1316,20 @@ class GitLabClient(IncrementalClientMixin):
 
     async def _search_files_in_repository(
         self,
-        repo: str | dict[str, Any],
+        project: dict[str, Any],
         scope: str,
         query: SearchQuery,
         skip_parsing: bool = False,
         should_use_tree: bool = False,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for files in one repository."""
-        repo_path = repo if isinstance(repo, str) else repo["path_with_namespace"]
+        repo_path = project["path_with_namespace"]
         logger.debug(
             f"Starting search in repository '{repo_path}' for query '{query.path}' with scope '{scope}'"
         )
 
         search_handler = (
-            self._match_files_with_repository_tree(repo, query)
+            self._match_files_with_repository_tree(project, query)
             if should_use_tree
             else self._match_files_with_project_search(repo_path, scope, query)
         )
@@ -1362,7 +1363,7 @@ class GitLabClient(IncrementalClientMixin):
             )
 
     async def _match_files_with_repository_tree(
-        self, repo: str | dict[str, Any], query: SearchQuery
+        self, project: dict[str, Any], query: SearchQuery
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for files in specified repository matching the given path pattern.
 
@@ -1373,32 +1374,22 @@ class GitLabClient(IncrementalClientMixin):
         with a directory component is matched against the full path as given.
         """
         async for batch in self._match_files_with_repository_tree_patterns(
-            repo, [query.path]
+            project, [query.path]
         ):
             yield batch
 
     async def _match_files_with_repository_tree_patterns(
         self,
-        repo: str | dict[str, Any],
+        project: dict[str, Any],
         path_patterns: list[str],
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Match multiple path globs with the minimum set of repository tree walks.
 
         Patterns that share a fixed prefix (or whose roots nest) share a single
         recursive tree listing; results are filtered against every pattern in memory.
-
-        ``repo`` may be a project dict (avoids a redundant project GET) or a
-        path_with_namespace / id string.
         """
         if not path_patterns:
             return
-
-        if isinstance(repo, dict):
-            project = repo
-        else:
-            project = await self.get_project(repo)
-            if not project:
-                return
 
         ref = self._project_tree_ref(project)
         if not ref:
@@ -1468,15 +1459,14 @@ class GitLabClient(IncrementalClientMixin):
         path_patterns: list[str],
         *,
         skip_parsing: bool = False,
-        repositories: Sequence[str | dict[str, Any]] | None = None,
+        repositories: Sequence[dict[str, Any]] | None = None,
         params: Optional[dict[str, Any]] = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Discover files matching any path pattern via scoped repository tree walks.
 
-        ``repositories`` entries may be path_with_namespace strings or project
-        dicts. Prefer dicts when the caller already fetched projects to avoid
-        duplicate project GETs.
+        ``repositories`` are project dicts the caller already fetched; without
+        them, every accessible project is searched.
         """
         if not path_patterns:
             return
@@ -1487,32 +1477,27 @@ class GitLabClient(IncrementalClientMixin):
         semaphore = asyncio.BoundedSemaphore(max_concurrent)
 
         async def _search_repo(
-            repo: str | dict[str, Any],
+            project: dict[str, Any],
         ) -> AsyncIterator[list[dict[str, Any]]]:
-            context = repo["path_with_namespace"] if isinstance(repo, dict) else repo
             async for file_batch in self._match_files_with_repository_tree_patterns(
-                repo, path_patterns
+                project, path_patterns
             ):
                 processed_batch = await self._process_file_batch(
-                    file_batch, context, skip_parsing
+                    file_batch, project["path_with_namespace"], skip_parsing
                 )
                 if processed_batch:
                     yield processed_batch
 
         if repositories:
-            dict_repos = [repo for repo in repositories if isinstance(repo, dict)]
-            other_repos = [repo for repo in repositories if not isinstance(repo, dict)]
-            searchable, skipped = self._partition_projects_with_tree_ref(dict_repos)
+            searchable, skipped = self._partition_projects_with_tree_ref(
+                list(repositories)
+            )
             self._log_skipped_projects_without_default_branch(skipped)
-            repos_to_search: list[str | dict[str, Any]] = [
-                *searchable,
-                *other_repos,
-            ]
-            if not repos_to_search:
+            if not searchable:
                 return
             tasks = [
-                semaphore_async_iterator(semaphore, partial(_search_repo, repo))
-                for repo in repos_to_search
+                semaphore_async_iterator(semaphore, partial(_search_repo, project))
+                for project in searchable
             ]
             async for batch in stream_async_iterators_tasks(*tasks):
                 yield batch
@@ -1550,7 +1535,7 @@ class GitLabClient(IncrementalClientMixin):
                     semaphore,
                     partial(
                         self._search_files_in_repository,
-                        project["path_with_namespace"],
+                        project,
                         scope,
                         query,
                         skip_parsing,
