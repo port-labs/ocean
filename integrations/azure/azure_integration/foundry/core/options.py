@@ -19,10 +19,19 @@ class ProjectIdentifier(BaseModel):
 
 class ListAgentsOptions(ProjectIdentifier):
     include_versions: bool = False
+    enrich_toolbox: bool = False
+
+
+class SingleAgentOptions(ProjectIdentifier):
+    agent_id: str
 
 
 class ListModelDeploymentsOptions(ProjectIdentifier):
     pass
+
+
+class SingleModelDeploymentOptions(ProjectIdentifier):
+    deployment_name: str
 
 
 class EndpointScopedOptions(ProjectIdentifier):
@@ -31,10 +40,29 @@ class EndpointScopedOptions(ProjectIdentifier):
 
 
 class ListConversationsOptions(EndpointScopedOptions):
-    pass
+    include_latest_response: bool = Field(default=True, exclude=True)
 
 
 class ListResponsesOptions(EndpointScopedOptions):
+    conversation_id: str | None = None
+    agent_id: str | None = None
+    order: str | None = None
+    limit: int | None = None
+
+
+class SingleEndpointScopedOptions(ProjectIdentifier):
+    """GET one agent- or project-scoped resource (responses, conversations)."""
+
+    resource_id: str
+    endpoint_scope: EndpointScope = EndpointScope.AGENT
+    agent_id: str | None = None
+
+
+class SingleResponseOptions(SingleEndpointScopedOptions):
+    pass
+
+
+class SingleConversationOptions(SingleEndpointScopedOptions):
     pass
 
 
@@ -48,3 +76,7 @@ class ListSkillsOptions(ProjectIdentifier):
 
 class ListToolboxesOptions(ProjectIdentifier):
     pass
+
+
+class SingleToolboxOptions(ProjectIdentifier):
+    toolbox_name: str

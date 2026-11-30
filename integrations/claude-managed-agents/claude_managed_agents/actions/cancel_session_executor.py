@@ -2,11 +2,9 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.integration import ObjectKind
 
@@ -20,7 +18,9 @@ SESSION_NOT_CANCELLABLE_STATUS_LABEL = "Cannot cancel"
 CANCELLABLE_STATUS = "running"
 
 
-class CancelSessionInputs(AbstractAnthropicActionInput):
+class CancelSessionInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     sessionId: str = Field(min_length=1)
     sessionThreadId: str | None = None
 

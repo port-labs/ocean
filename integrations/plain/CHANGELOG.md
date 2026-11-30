@@ -7,6 +7,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.2-beta (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.4.1-beta (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.4.0-beta (2026-11-29)
+
+
+### Features
+
+- >-
+    Add `uiStatus`, `statusDetail` and `statusChangedAt` to the thread kind. `uiStatus` holds the
+    thread status as shown in the Plain UI (Needs first response, Needs next response, Investigating,
+    Close the loop, Waiting for customer, Paused for later, Done, Ignored). The raw `status`
+    property is unchanged.
+
+
+## 0.3.15-beta (2026-11-29)
+
+
+### Improvements
+
+- >-
+    Batch per-thread fetches for thread-message, discussion and discussion-message kinds:
+    one call per thread becomes one call per batch of up to 100 threads.
+
+
+## 0.3.14-beta (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.3.13-beta (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 0.3.12-beta (2026-11-26)
+
+
+### Improvements
+
+- Declare Hosted-by-Port SaaS live events in the integration spec so the live events control appears in integration settings.
+
+
+## 0.3.11-beta (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 0.3.10-beta (2026-11-24)
+
+
+### Bug Fixes
+
+- Fetch the value of DATE thread fields (`dateValue.iso8601`) and include it in the default thread `fields` mapping.
+
+
+## 0.3.9-beta (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 0.3.8-beta (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
+## 0.3.7-beta (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.2
+
+
+## 0.3.6-beta (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.1
+
+
 ## 0.3.5-beta (2026-11-19)
 
 

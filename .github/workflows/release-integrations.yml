@@ -115,8 +115,8 @@ jobs:
           build-args: |
             BUILD_CONTEXT=${{ steps.prepare_tags.outputs.context_dir }}
             INTEGRATION_VERSION=${{ steps.prepare_tags.outputs.version }}
-          docker-user: ${{ secrets.DOCKER_MACHINE_USER }}
-          docker-password: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+          docker-user: ${{ github.actor }}
+          docker-password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Get image sizes
         continue-on-error: true
@@ -253,7 +253,6 @@ jobs:
           INTEGRATIONS_MATRIX: ${{ needs.prepare-matrix.outputs.matrix }}
         run: |
           set -euo pipefail
-          source scripts/ci/integration_spec.sh
 
           temp_file="temp.yaml"
           index_file="index.json"
@@ -285,8 +284,7 @@ jobs:
               mkdir -p "$staging_dir"
 
               integration_spec="$staging_dir/spec.json"
-              convert_spec_to_json "$file" "$temp_file"
-              jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$temp_file" >"$integration_spec"
+              jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$file" >"$integration_spec"
 
               has_schemas=false
               SCHEMA_CLI_COMMANDS=(

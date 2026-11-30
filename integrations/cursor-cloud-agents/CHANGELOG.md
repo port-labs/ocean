@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.1 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 0.3.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    trigger_agent can launch a new Cursor cloud agent or send a follow-up when
+    agentId is set. Omit or leave agentId blank to launch (apiVersion and workspace
+    fields); reuse the same create handlers as create_agent. Follow-up behavior is
+    unchanged.
+
+
+## 0.2.53 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.2.52 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.2.51 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.2.50 (2026-11-26)
+
+
+### Improvements
+
+- Reorganize integration code under the cursor_cloud_agents package
+
+
+## 0.2.49 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 0.2.48 (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 0.2.47 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 0.2.46 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
+## 0.2.45 (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.2
+
+
+## 0.2.44 (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.1
+
+
 ## 0.2.43 (2026-11-19)
 
 

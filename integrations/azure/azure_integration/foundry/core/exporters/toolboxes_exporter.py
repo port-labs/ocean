@@ -8,20 +8,25 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.utils.cache import cache_iterator_result
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from azure_integration.foundry.clients.http.foundry_client import FoundryApiError
 from azure_integration.foundry.core.exporters.base import FoundryExporter
-from azure_integration.foundry.core.options import ListToolboxesOptions
+from azure_integration.foundry.core.options import (
+    ListToolboxesOptions,
+    SingleToolboxOptions,
+)
 from azure_integration.foundry.foundry_incremental import TOOLBOX_INCREMENTAL
 from azure_integration.foundry.helpers.a2a import (
     a2a_connection_ids_from_tools,
     parse_foundry_a2a_url,
     skill_names_from_refs,
 )
+from azure_integration.foundry.helpers.toolbox import mcp_urls_from_tools
 from azure_integration.foundry.helpers.utils import (
     build_foundry_url,
     enrich_with_project,
 )
 
-_TOOLBOXES_FEATURE = "Toolboxes=V1Preview"
+TOOLBOXES_HEADERS = {"Foundry-Features": "Toolboxes=V1Preview"}
 
 
 class ToolboxLatestVersion(BaseModel):
@@ -64,7 +69,23 @@ class ConnectionPayload(BaseModel):
     target: str = ""
 
 
-class ToolboxesExporter(FoundryExporter[ListToolboxesOptions]):
+class ToolboxesExporter(FoundryExporter[ListToolboxesOptions, SingleToolboxOptions]):
+    async def get_resource(
+        self, options: SingleToolboxOptions
+    ) -> dict[str, Any] | None:
+        try:
+            detail = await self.client.send_api_request(
+                build_foundry_url(
+                    options.project_endpoint, f"toolboxes/{options.toolbox_name}"
+                ),
+                extra_headers=TOOLBOXES_HEADERS,
+            )
+        except FoundryApiError as error:
+            if error.status_code == 404:
+                return None
+            raise
+        return detail if isinstance(detail, dict) and detail else None
+
     @cache_iterator_result()
     async def get_paginated_resources(
         self, options: ListToolboxesOptions
@@ -73,73 +94,59 @@ class ToolboxesExporter(FoundryExporter[ListToolboxesOptions]):
         project_id = options.project_id
         cursor = active_incremental_cursor()
         params = TOOLBOX_INCREMENTAL.merge_params({}, cursor)
-        headers = {"Foundry-Features": _TOOLBOXES_FEATURE}
 
         async for page in paginate_with_strategy(
             self.client.send_cursor_paginated_request(
                 project_endpoint,
                 "toolboxes",
                 params=params,
-                extra_headers=headers,
+                extra_headers=TOOLBOXES_HEADERS,
             ),
             cursor=cursor,
             strategy=TOOLBOX_INCREMENTAL,
         ):
-            batch: list[dict[str, Any]] = []
-            for item in page:
-                toolbox = await self._load_toolbox(
-                    project_endpoint, item, headers=headers
+            yield [
+                await self._enrich_toolbox(
+                    item,
+                    project_endpoint=project_endpoint,
+                    project_id=project_id,
                 )
-                toolbox = await self._enrich_toolbox(
-                    toolbox, project_endpoint=project_endpoint, headers=headers
-                )
-                batch.append(
-                    enrich_with_project(
-                        toolbox,
-                        project_endpoint=project_endpoint,
-                        project_id=project_id,
-                    )
-                )
-            yield batch
-
-    async def _load_toolbox(
-        self,
-        project_endpoint: str,
-        item: dict[str, Any],
-        *,
-        headers: dict[str, str],
-    ) -> dict[str, Any]:
-        name = item.get("name") or item.get("id")
-        if not name:
-            return dict(item)
-        detail = await self.client.send_api_request(
-            build_foundry_url(project_endpoint, f"toolboxes/{name}"),
-            extra_headers=headers,
-        )
-        if isinstance(detail, dict) and detail:
-            return {**item, **detail}
-        return dict(item)
+                for item in page
+            ]
 
     async def _enrich_toolbox(
         self,
         toolbox: dict[str, Any],
         *,
         project_endpoint: str,
-        headers: dict[str, str],
+        project_id: str | None = None,
     ) -> dict[str, Any]:
-        enriched = dict(toolbox)
+        enriched = enrich_with_project(
+            toolbox, project_endpoint=project_endpoint, project_id=project_id
+        )
         try:
             parsed = ToolboxPayload.model_validate(toolbox)
         except ValidationError:
-            return {**enriched, "__skillNames": [], "__a2aSubagents": []}
+            return {
+                **enriched,
+                "__skillNames": [],
+                "__mcpUrls": [],
+                "__a2aSubagents": [],
+            }
 
         latest = parsed.versions.latest if parsed.versions else None
         if latest is None:
-            return {**enriched, "__skillNames": [], "__a2aSubagents": []}
+            return {
+                **enriched,
+                "__skillNames": [],
+                "__mcpUrls": [],
+                "__a2aSubagents": [],
+            }
 
         enriched["__skillNames"] = skill_names_from_refs(latest.skills)
+        enriched["__mcpUrls"] = mcp_urls_from_tools(latest.tools)
         enriched["__a2aSubagents"] = await self._a2a_subagents(
-            project_endpoint, latest.tools, headers=headers
+            project_endpoint, latest.tools
         )
         return enriched
 
@@ -147,15 +154,19 @@ class ToolboxesExporter(FoundryExporter[ListToolboxesOptions]):
         self,
         project_endpoint: str,
         tools: list[Any],
-        *,
-        headers: dict[str, str],
     ) -> list[dict[str, Any]]:
         subagents: list[dict[str, Any]] = []
         for conn_name in a2a_connection_ids_from_tools(tools):
-            payload = await self.client.send_api_request(
-                build_foundry_url(project_endpoint, f"connections/{conn_name}"),
-                extra_headers=headers,
-            )
+            try:
+                payload = await self.client.send_api_request(
+                    build_foundry_url(project_endpoint, f"connections/{conn_name}"),
+                    extra_headers=TOOLBOXES_HEADERS,
+                )
+            except FoundryApiError as error:
+                if error.status_code == 404:
+                    subagents.append({"connectionName": conn_name})
+                    continue
+                raise
             if not isinstance(payload, dict) or not payload:
                 subagents.append({"connectionName": conn_name})
                 continue

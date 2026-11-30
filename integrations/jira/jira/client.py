@@ -17,7 +17,9 @@ from jira.api_models import JiraIssueComment, JiraIssueTransitionsResponse
 from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
-from .rate_limiter import JiraRateLimiter
+from port_ocean.helpers.retry import RetryConfig
+from .rate_limiter import JiraRateLimiter, is_rate_limit_response
+from .rate_limit_wrapper import JiraRateLimitWrapper, centralized_rate_limit_pool
 from .retry_transport import JiraRetryTransport
 
 PAGE_SIZE = 50
@@ -105,12 +107,20 @@ class BearerAuth(Auth):
 class JiraClient(OAuthClient):
     jira_api_auth: Auth
 
-    def __init__(self, jira_url: str, jira_email: str, jira_token: str) -> None:
+    def __init__(
+        self,
+        jira_url: str,
+        jira_email: str,
+        jira_token: str,
+        atlassian_site_id: str | None = None,
+    ) -> None:
         super().__init__()
         self.jira_url = jira_url
         self.jira_rest_url = f"{self.jira_url}/rest"
         self.jira_email = jira_email
         self.jira_token = jira_token
+        self._configured_site_id = atlassian_site_id
+        self._site_id: str | None = None
 
         # If the Jira URL is directing to api.atlassian.com, we use OAuth2 Bearer Auth
         if self.is_oauth_enabled():
@@ -132,12 +142,13 @@ class JiraClient(OAuthClient):
             None if self.is_oauth_enabled() else f"{self.jira_rest_url}/software/1.0"
         )
 
-        self._rate_limiter = JiraRateLimiter(max_concurrent=MAX_CONCURRENT_REQUESTS)
+        self._rate_limiter = JiraRateLimitWrapper(
+            JiraRateLimiter(max_concurrent=MAX_CONCURRENT_REQUESTS),
+            pool=centralized_rate_limit_pool(self.jira_url),
+        )
         self.client = OceanAsyncClient(
             JiraRetryTransport,
-            transport_kwargs={
-                "rate_limit_notifier": self._rate_limiter.on_response,
-            },
+            retry_config=RetryConfig(rate_limiter=self._rate_limiter),
             timeout=Timeout(30),
         )
         self.client.auth = self.jira_api_auth
@@ -222,6 +233,45 @@ class JiraClient(OAuthClient):
             f"for this OAuth token."
         )
 
+    async def _get_site_id(self) -> str:
+        """Return the Atlassian site (cloud) ID required by the Teams API.
+
+        See: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-teams/
+        """
+        if self._site_id is not None:
+            return self._site_id
+
+        configured_site_id = self._configured_site_id or ocean.integration_config.get(
+            "atlassian_site_id"
+        )
+        if configured_site_id:
+            self._site_id = configured_site_id
+            logger.debug(f"Using configured Atlassian site ID {self._site_id}")
+            return self._site_id
+
+        if self.is_oauth_enabled():
+            self._site_id = await self._get_cloud_id()
+            logger.debug(
+                f"Resolved Atlassian site ID {self._site_id} from OAuth context"
+            )
+            return self._site_id
+
+        tenant_info = await self._send_api_request(
+            "GET",
+            f"{self.jira_url.rstrip('/')}/_edge/tenant_info",
+        )
+        cloud_id = tenant_info.get("cloudId") if isinstance(tenant_info, dict) else None
+        if not cloud_id:
+            raise ValueError(
+                f"Could not resolve Atlassian site ID for Jira site '{self.jira_url}'. "
+                "Set atlassianSiteId in the integration configuration, or ensure "
+                "tenant info is available for this site."
+            )
+
+        self._site_id = cloud_id
+        logger.debug(f"Resolved Atlassian site ID {self._site_id} from tenant info")
+        return self._site_id
+
     def refresh_request_auth_creds(self, request: httpx.Request) -> httpx.Request:
         logger.debug(
             "Refreshing Jira request auth credentials before retry",
@@ -261,14 +311,12 @@ class JiraClient(OAuthClient):
                     extensions=extensions or None,
                 )
                 response.raise_for_status()
-                await self._rate_limiter.on_response(response)
                 if not response.content:
                     return None
                 return response.json()
         except httpx.HTTPStatusError as e:
             response = e.response
-            await self._rate_limiter.on_response(response)
-            is_rate_limit = self._rate_limiter.is_rate_limit_response(response)
+            is_rate_limit = is_rate_limit_response(response)
             logger.bind(
                 status_code=response.status_code,
                 method=method,
@@ -508,6 +556,7 @@ class JiraClient(OAuthClient):
         await self._send_api_request(
             "GET",
             f"{self.teams_base_url}/{org_id}/teams",
+            params={"siteId": await self._get_site_id()},
             skip_retry=True,
         )
 
@@ -768,9 +817,14 @@ class JiraClient(OAuthClient):
         logger.info("Getting teams from Jira")
 
         base_url = f"{self.teams_base_url}/{org_id}/teams"
+        site_id = await self._get_site_id()
 
         async for teams in self._get_cursor_paginated_data(
-            url=base_url, method="GET", extract_key="entities", cursor_param="cursor"
+            url=base_url,
+            method="GET",
+            extract_key="entities",
+            cursor_param="cursor",
+            initial_params={"siteId": site_id},
         ):
             yield teams
 
@@ -778,12 +832,13 @@ class JiraClient(OAuthClient):
         self, team_id: str, org_id: str, page_size: int = PAGE_SIZE
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         url = f"{self.teams_base_url}/{org_id}/teams/{team_id}/members"
+        site_id = await self._get_site_id()
 
         async for members in self._get_cursor_paginated_data(
             url,
             method="POST",
             extract_key="results",
-            initial_params={"first": page_size},
+            initial_params={"first": page_size, "siteId": site_id},
             cursor_param="after",
         ):
             yield members

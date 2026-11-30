@@ -7,6 +7,138 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.8.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    foundry-conversation sync attaches __latestResponse (latest by created_at).
+    Full resync builds it from cached response pagination; incremental uses one
+    filtered GET per conversation. Invoke catalog sync sets it from the run's
+    response body. Toggle with includeLatestResponse.
+
+
+## 0.7.7 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 0.7.6 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.7.5 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.7.4 (2026-11-29)
+
+
+### Improvements
+
+- >
+    Optional foundry-agent selector enrichToolbox (default false) copies toolbox extra
+    fields (__skillNames, __mcpUrls, __a2aSubagents) onto agent rows; agent rows
+    include __foundryPortalAgentUrl for the Foundry portal build UI.
+    cancel_response requires agentId and accepts conversationId or responseId; when
+    conversationId is set, every non-terminal response in that session is cancelled on
+    the agent OpenAI protocol endpoint (responseId still cancels a single run when
+    provided).
+
+
+## 0.7.3 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.7.2 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 0.7.1 (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 0.7.0 (2026-11-24)
+
+
+### Features
+
+- |
+- Added `cancel_response` action to cancel in-flight Foundry Responses API invocations (factory timeout / cancel on stop).
+
+
+## 0.6.4 (2026-11-24)
+
+
+### Improvements
+
+- Remove the AZURE_AI_FOUNDRY org feature flag gate on Foundry sync kinds so they appear in the Azure integration mapping UI without manual org opt-in.
+
+
+## 0.6.3 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 0.6.2 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
+## 0.6.1 (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.2
+
+
+## 0.6.0 (2026-11-23)
+
+
+### Features
+
+- Add Azure AI Foundry invoke_agent and invoke_model with Port toolbox (Port/GitHub MCP) wired on invoke. Prompt agents use useExistingToolbox (default false) — Port-owned port-mcps-<hash> create/reuse, or skip MCP with a warning when a foreign toolbox is present; opt in to merge into that toolbox. Hosted agents use toolboxName to upsert an existing toolbox (must exist) or omit to prepare port-mcps-<hash>. Also CustomKeys remint, optional gitAccessToken/gitProvider, opt-in createFoundryWebhooks, streaming, catalog enrichment, and reportInvocationStatus.
+
+
+## 0.5.4 (2026-11-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.1
+
+
 ## 0.5.3 (2026-11-19)
 
 

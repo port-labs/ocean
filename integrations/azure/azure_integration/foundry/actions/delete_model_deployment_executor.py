@@ -3,10 +3,11 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 from pydantic import Field
-
 from azure_integration.foundry.actions.abstract_action_input import (
     AbstractFoundryActionInput,
 )
+
+
 from azure_integration.foundry.actions.arm_deployment_executor import (
     ArmDeploymentExecutor,
 )
@@ -35,7 +36,7 @@ class DeleteModelDeploymentExecutor(ArmDeploymentExecutor):
             should_raise=False,
         )
         try:
-            await self.arm_deployments.delete_deployment(
+            await self.foundry_arm.delete_deployment(
                 inputs.projectEndpoint, inputs.deploymentName
             )
         except Exception as error:

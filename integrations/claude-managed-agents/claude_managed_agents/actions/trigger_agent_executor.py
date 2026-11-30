@@ -21,17 +21,16 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from port_ocean.utils.ttl_cache import TTLCache
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.actions.port_mcp_utils import (
     PortMcpBinding,
     attach_port_mcp_settings_to_agent_config,
     ensure_port_mcp_credential,
     get_or_create_mcp_vault,
+    lock_for_vault,
     port_family_mcp_urls_on_agent,
     port_mcp_binding_cache_key,
     remint_port_mcp_credential,
@@ -67,7 +66,9 @@ _CACHE_TTL_SECONDS = 120
 _CACHE_MAX_ITEMS = 100
 
 
-class TriggerAgentInputs(AbstractAnthropicActionInput):
+class TriggerAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     agentId: str = Field(min_length=1)
     prompt: str = Field(min_length=1)
     sessionId: str | None = None
@@ -177,35 +178,38 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
         agent: BetaManagedAgentsAgent,
     ) -> str:
         vault_name = port_mcp.vault_name or port_mcp.execution_identity.identifier
-        mcp_urls = port_family_mcp_urls_on_agent(agent.mcp_servers or [])
-        vault_id: str | None = None
-        urls_to_resolve: set[str] = set(mcp_urls)
+        async with await lock_for_vault(vault_name):
+            mcp_urls = port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+            vault_id: str | None = None
+            urls_to_resolve: set[str] = set(mcp_urls)
 
-        for url in mcp_urls:
-            cached = self._port_mcp_cache.get(
-                port_mcp_binding_cache_key(vault_name, url)
-            )
-            if cached is None:
-                continue
-            vault_id = vault_id or cached.vault_id
-            await remint_port_mcp_credential(self.client, port_mcp.workflow_run, cached)
-            urls_to_resolve.discard(url)
+            for url in mcp_urls:
+                cached = self._port_mcp_cache.get(
+                    port_mcp_binding_cache_key(vault_name, url)
+                )
+                if cached is None:
+                    continue
+                vault_id = vault_id or cached.vault_id
+                await remint_port_mcp_credential(
+                    self.client, port_mcp.workflow_run, cached
+                )
+                urls_to_resolve.discard(url)
 
-        if vault_id is None:
-            vault_id = (await get_or_create_mcp_vault(self.client, vault_name)).id
+            if vault_id is None:
+                vault_id = (await get_or_create_mcp_vault(self.client, vault_name)).id
 
-        for url in urls_to_resolve:
-            binding = await ensure_port_mcp_credential(
-                self.client,
-                port_mcp.workflow_run,
-                vault_id,
-                url,
-            )
-            self._port_mcp_cache.set(
-                port_mcp_binding_cache_key(vault_name, url), binding
-            )
+            for url in urls_to_resolve:
+                binding = await ensure_port_mcp_credential(
+                    self.client,
+                    port_mcp.workflow_run,
+                    vault_id,
+                    url,
+                )
+                self._port_mcp_cache.set(
+                    port_mcp_binding_cache_key(vault_name, url), binding
+                )
 
-        return vault_id
+            return vault_id
 
     async def _ensure_session_continuable(
         self, session_id: str, run: IntegrationRun

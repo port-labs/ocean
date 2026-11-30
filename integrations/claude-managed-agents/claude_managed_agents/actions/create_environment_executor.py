@@ -4,11 +4,9 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.integration import ObjectKind
 
@@ -17,7 +15,9 @@ CREATE_FAILED_STATUS_LABEL = "Creation failed"
 ENVIRONMENT_CREATED_STATUS_LABEL = "Environment created"
 
 
-class CreateEnvironmentInputs(AbstractAnthropicActionInput):
+class CreateEnvironmentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     name: str = Field(min_length=1, max_length=256)
     description: str | None = None
     scope: str | None = None
