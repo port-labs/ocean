@@ -211,9 +211,9 @@ async def get_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
     }
     if not projects_by_id:
         logger.warning(
-            "The service account can list no active project, so the audit sync has "
-            "nothing to ask about and this run syncs nothing. Check "
-            "resourcemanager.projects.get on the scope the integration runs in"
+            "The service account can list no active project, so this run syncs "
+            "nothing. Check resourcemanager.projects.get on the scope the integration "
+            "runs in"
         )
         return []
 
