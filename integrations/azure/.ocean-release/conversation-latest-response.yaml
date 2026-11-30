@@ -1,0 +1,7 @@
+bump: minor
+changelog-type: feature
+changelog: >-
+  foundry-conversation sync attaches __latestResponse (latest by created_at).
+  Full resync builds it from cached response pagination; incremental uses one
+  filtered GET per conversation. Invoke catalog sync sets it from the run's
+  response body. Toggle with includeLatestResponse.
