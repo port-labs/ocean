@@ -2,6 +2,10 @@ import pytest
 from unittest.mock import MagicMock
 
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
+from cursor_cloud_agents.actions.trigger_agent.models import (
+    TriggerAgentInputs,
+    TriggerAgentResponse,
+)
 from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
 from cursor_cloud_agents.actions.request_bodies import (
     parse_v0_create_body,
@@ -314,3 +318,68 @@ def test_parse_v1_create_body_rejects_non_string_env_vars() -> None:
     )
     with pytest.raises(InvalidActionParametersException, match="envVars"):
         parse_v1_create_body(body)
+
+
+def test_trigger_agent_inputs_parses_execution_properties() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {
+            "agentId": "bc-1",
+            "prompt": "follow up",
+            "reportCompletion": True,
+            "config": {"mode": "plan"},
+        }
+    )
+    assert inputs.agentId == "bc-1"
+    assert inputs.prompt == "follow up"
+    assert inputs.reportCompletion is True
+    assert inputs.config == {"mode": "plan"}
+
+
+def test_trigger_agent_inputs_preserves_blank_agent_id_on_model() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {"agentId": "  ", "prompt": "go", "repository": "https://github.com/o/r"}
+    )
+    assert inputs.agentId == "  "
+
+
+def test_trigger_agent_inputs_parses_launch_fields() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {
+            "prompt": "go",
+            "apiVersion": "v1",
+            "repository": "https://github.com/org/repo",
+            "ref": "main",
+            "prUrl": "https://github.com/org/repo/pull/1",
+            "model": {"id": "composer-2.5"},
+            "autoCreatePr": True,
+            "config": {"env": {"type": "cloud", "name": "dev"}},
+        }
+    )
+    assert inputs.agentId == ""
+    assert inputs.apiVersion == "v1"
+    assert inputs.repository == "https://github.com/org/repo"
+    assert inputs.ref == "main"
+    assert inputs.prUrl == "https://github.com/org/repo/pull/1"
+    assert inputs.model == {"id": "composer-2.5"}
+    assert inputs.autoCreatePr is True
+    assert inputs.config == {"env": {"type": "cloud", "name": "dev"}}
+
+
+def test_trigger_agent_inputs_api_version_defaults_to_v1() -> None:
+    inputs = TriggerAgentInputs.from_execution_properties(
+        {"prompt": "go", "repository": "https://github.com/org/repo"}
+    )
+    assert inputs.apiVersion == "v1"
+
+
+def test_trigger_agent_inputs_rejects_non_dict_config() -> None:
+    with pytest.raises(InvalidActionParametersException, match="config"):
+        TriggerAgentInputs.from_execution_properties(
+            {"agentId": "bc-1", "config": "nope"}
+        )
+
+
+def test_trigger_agent_response_parses_run_id() -> None:
+    response = TriggerAgentResponse.model_validate({"run": {"id": "run-2"}})
+    assert response.run is not None
+    assert response.run.id == "run-2"

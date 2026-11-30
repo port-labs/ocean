@@ -13,7 +13,6 @@ from typing import Any, Callable, Mapping, Type, TYPE_CHECKING, TypeVar
 from uuid import uuid4
 
 import tomli
-import yaml
 
 from port_ocean.exceptions.spec import (
     SpecFileError,
@@ -74,40 +73,26 @@ def get_integration_name() -> str:
     return ""
 
 
-SPEC_FILE_CANDIDATES = ("spec.json", "spec.yaml", "spec.yml")
+SPEC_FILE_NAME = "spec.json"
 
 
 def get_spec_file(path: Path = Path(".")) -> dict[str, Any] | None:
-    spec_dir = path / ".port"
-    for filename in SPEC_FILE_CANDIDATES:
-        spec_path = spec_dir / filename
-        if not spec_path.is_file():
-            continue
+    spec_path = path / ".port" / SPEC_FILE_NAME
+    if not spec_path.is_file():
+        return None
 
-        content = spec_path.read_text(encoding="utf-8")
-        if filename.endswith(".json"):
-            try:
-                result = json.loads(content)
-            except json.JSONDecodeError as exc:
-                raise SpecFileError(
-                    f"Failed to parse {spec_path}: invalid JSON"
-                ) from exc
-        else:
-            try:
-                result = yaml.safe_load(content)
-            except yaml.YAMLError as exc:
-                raise SpecFileError(
-                    f"Failed to parse {spec_path}: invalid YAML"
-                ) from exc
+    content = spec_path.read_text(encoding="utf-8")
+    try:
+        result = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise SpecFileError(f"Failed to parse {spec_path}: invalid JSON") from exc
 
-        if not isinstance(result, dict):
-            raise SpecFileError(
-                f"Failed to load {spec_path}: spec file must contain a JSON object"
-            )
+    if not isinstance(result, dict):
+        raise SpecFileError(
+            f"Failed to load {spec_path}: spec file must contain a JSON object"
+        )
 
-        return result
-
-    return None
+    return result
 
 
 def get_spec_kinds(path: Path = Path(".")) -> list[str]:
@@ -115,8 +100,7 @@ def get_spec_kinds(path: Path = Path(".")) -> list[str]:
     spec = get_spec_file(path)
     if spec is None:
         raise SpecNotFoundError(
-            f"Failed to load spec from {path / '.port'}: "
-            "expected spec.json, spec.yaml, or spec.yml"
+            f"Failed to load spec from {path / '.port'}: expected {SPEC_FILE_NAME}"
         )
 
     kinds: set[str] = set()

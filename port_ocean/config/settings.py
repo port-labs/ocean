@@ -515,7 +515,7 @@ class IntegrationConfiguration(BaseOceanSettings):
             if spec is None:
                 raise ValueError(
                     "Could not determine whether it's safe to run "
-                    "the integration due to not found spec.json or spec.yaml."
+                    "the integration due to not found spec.json."
                 )
 
             saas_config = spec.get("saas")

@@ -401,7 +401,7 @@ async def resync_your_resource(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 ### Step 7: Update Port Specification
 
-**File:** `.port/spec.yaml`
+**File:** `.port/spec.json`
 
 Add your resource kind to the resources list:
 

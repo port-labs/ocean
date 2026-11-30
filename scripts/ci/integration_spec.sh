@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 
-# Shared helpers for locating integration .port/spec files.
-# JSON is preferred over YAML when multiple candidates exist.
+# Shared helpers for locating integration .port/spec.json files.
 
 resolve_spec_file() {
   local port_dir="$1"
-  local candidate
 
-  for candidate in spec.json spec.yaml spec.yml; do
-    if [[ -f "$port_dir/$candidate" ]]; then
-      printf '%s\n' "$port_dir/$candidate"
-      return 0
-    fi
-  done
+  if [[ -f "$port_dir/spec.json" ]]; then
+    printf '%s\n' "$port_dir/spec.json"
+    return 0
+  fi
 
   return 1
 }
@@ -26,15 +22,4 @@ find_integration_spec_files() {
       printf '%s\n' "$spec_file"
     fi
   done
-}
-
-convert_spec_to_json() {
-  local file="$1"
-  local output="$2"
-
-  if [[ "$file" == *.json ]]; then
-    cp "$file" "$output"
-  else
-    yq -o json "$file" >"$output"
-  fi
 }
