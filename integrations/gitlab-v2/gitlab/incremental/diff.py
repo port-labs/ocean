@@ -1,32 +1,22 @@
-"""Incremental reads for ``GitLabClient``: what changed since a cursor, and the files and folders it touched.
+"""The repository diff behind incremental resyncs: which paths changed since a cursor.
 
-Full-sync code stays in ``gitlab_client.py``; everything that reads a diff lives here.
+Full-sync code stays in ``gitlab_client.py``. What each kind does with the diff lives
+in ``files.py``, ``folders.py``, ``skills.py`` and ``plugins.py`` next to this file.
 """
 
-import asyncio
 from datetime import datetime
-from functools import partial
-from itertools import batched
-from typing import TYPE_CHECKING, Any, AsyncIterator, Optional
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import httpx
 from loguru import logger
-from port_ocean.utils.async_iterators import (
-    semaphore_async_iterator,
-    stream_async_iterators_tasks,
-)
 from port_ocean.utils.cache import cache_coroutine_result
 from port_ocean.utils.time import convert_str_to_utc_datetime
 
 from gitlab.clients.rest_client import RestClient
 from gitlab.helpers.utils import (
-    SearchQuery,
-    changed_files,
-    changed_folders,
     is_branch_push_to,
     is_bulk_push,
-    parent_dir,
 )
 
 
@@ -40,50 +30,6 @@ class IncrementalClientMixin:
         async def compare_repository(
             self, project_path: str | int, from_sha: str, to_sha: str
         ) -> dict[str, Any]: ...
-
-        def get_repository_tree(
-            self,
-            project: dict[str, Any],
-            path: str,
-            ref: str = "main",
-            *,
-            recursive: bool | None = None,
-        ) -> AsyncIterator[list[dict[str, Any]]]: ...
-
-        @staticmethod
-        def _project_tree_ref(project: dict[str, Any]) -> str | None: ...
-
-        async def _project_and_branch(
-            self, repository: str, branch: Optional[str]
-        ) -> tuple[dict[str, Any], str] | None: ...
-
-        def _list_folders(
-            self, project: dict[str, Any], path: str, branch: str
-        ) -> AsyncIterator[list[dict[str, Any]]]: ...
-
-        def _projects_to_search(
-            self,
-            repositories: list[str] | None,
-            params: Optional[dict[str, Any]],
-            *,
-            require_tree_ref: bool,
-        ) -> AsyncIterator[list[dict[str, Any]]]: ...
-
-        def _search_files_in_repository(
-            self,
-            project: dict[str, Any],
-            scope: str,
-            query: SearchQuery,
-            skip_parsing: bool = False,
-            should_use_tree: bool = False,
-        ) -> AsyncIterator[list[dict[str, Any]]]: ...
-
-        async def _process_file_batch(
-            self,
-            batch: list[dict[str, Any]],
-            context: str,
-            skip_parsing: bool = False,
-        ) -> list[dict[str, Any]]: ...
 
     @cache_coroutine_result()
     async def changed_paths_since(
@@ -198,154 +144,3 @@ class IncrementalClientMixin:
             f"{since.isoformat()}, full listing needed"
         )
         return None
-
-    async def search_changed_files(
-        self,
-        scope: str,
-        query: SearchQuery,
-        since: datetime,
-        skip_parsing: bool = False,
-        repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
-        max_concurrent: int = 10,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Files matching ``query`` that changed since ``since``, via the repository tree.
-
-        Same projects as ``search_files_in_projects`` with the tree API, but each
-        project only returns the files its diff touched.
-        """
-        semaphore = asyncio.BoundedSemaphore(max_concurrent)
-
-        async for projects in self._projects_to_search(
-            repositories, params, require_tree_ref=True
-        ):
-            tasks = [
-                semaphore_async_iterator(
-                    semaphore,
-                    partial(
-                        self._search_changed_files_in_repository,
-                        project,
-                        scope,
-                        query,
-                        since,
-                        skip_parsing,
-                    ),
-                )
-                for project in projects
-            ]
-            async for batch in stream_async_iterators_tasks(*tasks):
-                yield batch
-
-    async def _search_changed_files_in_repository(
-        self,
-        project: dict[str, Any],
-        scope: str,
-        query: SearchQuery,
-        since: datetime,
-        skip_parsing: bool = False,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Files in one project matching ``query`` that changed since ``since``.
-
-        Tree API only. Falls back to the full tree search when the diff cannot
-        be trusted.
-        """
-        branch = self._project_tree_ref(project)
-        if not branch:
-            return
-        changed = await self.changed_paths_since(
-            project["path_with_namespace"], since, branch
-        )
-        if changed is None:
-            async for files_batch in self._search_files_in_repository(
-                project, scope, query, skip_parsing, should_use_tree=True
-            ):
-                yield files_batch
-        else:
-            async for files_batch in self._get_files_by_path(
-                project, changed_files(query, changed), branch, skip_parsing
-            ):
-                yield files_batch
-
-    async def _get_files_by_path(
-        self,
-        project: dict[str, Any],
-        file_paths: list[str],
-        branch: str,
-        skip_parsing: bool = False,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Fetch *file_paths* from *branch*, in batches."""
-        repository = project["path_with_namespace"]
-        for paths_batch in batched(file_paths, RestClient.DEFAULT_PAGE_SIZE):
-            files_batch = [
-                {"path": path, "ref": branch, "project_id": project["id"]}
-                for path in paths_batch
-            ]
-            processed_batch = await self._process_file_batch(
-                files_batch, repository, skip_parsing
-            )
-            if processed_batch:
-                yield processed_batch
-
-    async def get_changed_repository_folders(
-        self,
-        path: str,
-        repository: str,
-        since: datetime,
-        branch: Optional[str] = None,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Folders under ``path`` that contain a change since ``since``.
-
-        Falls back to the full listing when the diff cannot be trusted.
-        """
-        project_and_branch = await self._project_and_branch(repository, branch)
-        if project_and_branch is None:
-            return
-        project, effective_branch = project_and_branch
-        changed = await self.changed_paths_since(
-            project["path_with_namespace"], since, effective_branch
-        )
-        folders = (
-            self._list_folders(project, path, effective_branch)
-            if changed is None
-            else self._get_folders_by_path(
-                project, changed_folders(path, changed), effective_branch
-            )
-        )
-        async for folders_batch in folders:
-            yield folders_batch
-
-    async def _get_folders_by_path(
-        self,
-        project: dict[str, Any],
-        folder_paths: set[str],
-        branch: str,
-    ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Fetch the tree entries of *folder_paths*, listing each parent directory once.
-
-        One batch is yielded per parent.
-        """
-        for parent in sorted({parent_dir(folder) for folder in folder_paths}):
-            folders_batch = await self._get_folders_in_parent(
-                project, parent, folder_paths, branch
-            )
-            if folders_batch:
-                yield folders_batch
-
-    async def _get_folders_in_parent(
-        self,
-        project: dict[str, Any],
-        parent: str,
-        folder_paths: set[str],
-        branch: str,
-    ) -> list[dict[str, Any]]:
-        """The entries of *folder_paths* found by listing the directory *parent*."""
-        folders: list[dict[str, Any]] = []
-        async for items_batch in self.get_repository_tree(
-            project, parent, branch, recursive=False
-        ):
-            folders.extend(
-                {"folder": item, "repo": project, "__branch": branch}
-                for item in items_batch
-                if item.get("type") == "tree" and item.get("path") in folder_paths
-            )
-        return folders

@@ -31,9 +31,11 @@ from gitlab.helpers.incremental import (
     build_pipeline_params,
     build_project_list_params,
     resolve_effective_datetime,
-    resync_plugins_incremental,
-    resync_skills_incremental,
 )
+from gitlab.incremental.files import search_changed_files
+from gitlab.incremental.folders import get_changed_repository_folders
+from gitlab.incremental.plugins import resync_plugins_incremental
+from gitlab.incremental.skills import resync_skills_incremental
 from gitlab.helpers.skill_plugin_resync import resync_plugins, resync_skills
 from integration import (
     GitLabFilesResourceConfig,
@@ -564,7 +566,8 @@ async def on_resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     query = build_search_query(search_path)
     # Only the repository tree strategy can read a diff; the others re-search in full.
     if sync_cursor is not None and search_strategy == "repositoryTree":
-        files = client.search_changed_files(
+        files = search_changed_files(
+            client,
             scope,
             query,
             sync_cursor,
@@ -665,8 +668,8 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                     folders = (
                         client.get_repository_folders(path, repository)
                         if sync_cursor is None
-                        else client.get_changed_repository_folders(
-                            path, repository, sync_cursor
+                        else get_changed_repository_folders(
+                            client, path, repository, sync_cursor
                         )
                     )
                     async for folders_batch in folders:
@@ -697,8 +700,8 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                 folders = (
                     client.get_repository_folders(path, repo.name, repo.branch)
                     if sync_cursor is None
-                    else client.get_changed_repository_folders(
-                        path, repo.name, sync_cursor, repo.branch
+                    else get_changed_repository_folders(
+                        client, path, repo.name, sync_cursor, repo.branch
                     )
                 )
                 async for folders_batch in folders:

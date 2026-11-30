@@ -24,7 +24,7 @@ from gitlab.helpers.utils import (
     tree_match_pattern,
 )
 
-from gitlab.clients.incremental_client import IncrementalClientMixin
+from gitlab.incremental.diff import IncrementalClientMixin
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
 from gitlab.clients.rest_client import RestClient
 
