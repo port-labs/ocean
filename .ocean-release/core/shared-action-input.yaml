@@ -1,5 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Add ``AbstractActionInput`` and ``InvalidActionParametersError`` in core so
-  integrations can share action input validation from execution properties.
