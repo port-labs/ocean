@@ -1,14 +1,14 @@
 # Vendor route checklist (docs-first)
 
 Use this **before** writing or changing `validation/mock/routes/*.yaml`. Mocks follow **vendor
-docs**, not the current client; compare client code only to predict pass vs expected FAIL—do not
-change integration code unless the developer asked (skill *Boundaries*). Link each endpoint in
+docs**, not the current client; compare client code only to predict pass vs expected FAIL. Do not
+change integration code or loosen mocks just to get a green run unless the developer asked
+([Boundaries](../SKILL.md#boundaries) in **validate-integration-change**). Link each endpoint in
 `validation/models/*.py` via `source` and `endpoint`.
 
 ## Per endpoint in the scenario
 
-For every HTTP call the scenario must cover (including prerequisite calls such as resolving
-`cloudId` / `siteId`):
+For every HTTP call the scenario must cover (including any others the flow depends on):
 
 | Check | From docs | From client (branch under test) |
 | --- | --- | --- |
@@ -22,14 +22,14 @@ For every HTTP call the scenario must cover (including prerequisite calls such a
 
 After filling the table:
 
-1. **Client matches docs** — one success route that matches required params (listed **last**
-   among routes that share path/method; see [mock route ordering](#mock-route-ordering)).
-2. **Client behind docs** — mock enforces docs anyway;
-   keep error + success routes; **do not** add a permissive success route. Expect scenario
-   **FAIL** on the unfixed branch; success only after integration code changes.
-3. **Client disagrees with docs** (path/method/verb) — stop and ask the developer; do not
-   infer behavior from code alone.
-4. **Docs unclear** — mark routes `verified: false`; state assumptions in the summary.
+- **Client matches docs** — one success route that matches required params (listed **last**
+  among routes that share path/method; see [mock route ordering](#mock-route-ordering)).
+- **Client behind docs** — mock enforces docs anyway; keep error + success routes; **do not**
+  add a permissive success route. Expect scenario **FAIL** on the unfixed branch; success only
+  after integration code changes.
+- **Client disagrees with docs** (path/method/verb) — stop and ask the developer; do not infer
+  behavior from code alone.
+- **Docs unclear** — mark routes `verified: false`; state assumptions in the summary.
 
 ## Mock route ordering
 
@@ -48,5 +48,5 @@ The mock server picks the **last** matching route when several match
 
 | Do not | Why |
 | --- | --- |
-| Add a path-only 200 route "until code is fixed" | Masks vendor errors (skill *Boundaries*) |
-| Derive required query params only from current client | Code may lag vendor breaking changes |
+| Loosen success routes so requests that docs would reject still get 200 | Hides real client gaps; see [Boundaries](../SKILL.md#boundaries) |
+| Define required inputs from the client instead of docs | Today's code may lag the vendor; the mock won't catch the drift |

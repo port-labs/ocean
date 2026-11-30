@@ -20,7 +20,7 @@ Never ask for 3rd-party vendor credentials for validation runs.
 ## One run, honest outcomes
 
 Run each scenario **once** per validation request unless the developer asks to retry after
-you change fixtures or they ask to re-verify (skill *Boundaries*).
+you change fixtures or they ask to re-verify ([Boundaries](../SKILL.md#boundaries)).
 
 Do **not** re-run to obtain `comparison.status: matched` when sail logs show **4xx** from the
 mock and **0 raw results** (skill step *Report*), or when the only change is hoping DSP will
