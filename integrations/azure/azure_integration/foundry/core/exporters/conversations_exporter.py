@@ -23,12 +23,10 @@ from azure_integration.foundry.core.options import (
     SingleConversationOptions,
 )
 from azure_integration.foundry.foundry_incremental import CONVERSATION_INCREMENTAL
+from azure_integration.foundry.helpers.conversation_enrichment import (
+    enrich_with_latest_response,
+)
 from azure_integration.foundry.models.responses import Response
-
-
-def _set_latest(conversation: dict[str, Any], response: Response | None) -> None:
-    if response and response.id:
-        conversation["__latestResponse"] = response.to_raw()
 
 
 class ConversationsExporter(
@@ -88,7 +86,9 @@ class ConversationsExporter(
             return
         if index is not None:
             for conversation in conversations:
-                _set_latest(conversation, index.get(str(conversation.get("id") or "")))
+                enrich_with_latest_response(
+                    conversation, index.get(str(conversation.get("id") or ""))
+                )
             return
         await throttle_batch_operation(
             [
@@ -121,4 +121,4 @@ class ConversationsExporter(
                 detail=exc,
             )
             return
-        _set_latest(conversation, latest)
+        enrich_with_latest_response(conversation, latest)
