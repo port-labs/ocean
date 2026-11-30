@@ -40,6 +40,7 @@ def test_include_latest_response_not_dumped_as_query_param() -> None:
 @pytest.mark.asyncio
 async def test_attach_latest_response_populates_field() -> None:
     client = MagicMock()
+    client.build_url.side_effect = lambda ep, path: f"{ep.rstrip('/')}/{path}"
     client.send_api_request = AsyncMock(
         return_value={
             "data": [
@@ -52,7 +53,7 @@ async def test_attach_latest_response_populates_field() -> None:
         }
     )
     client.items_from_payload = FoundryHttpClient.items_from_payload
-    conversations = [{"id": "conv_1"}]
+    conversations = [{"id": "conv_1", "__foundryAgentId": "agent-a"}]
 
     await ConversationsExporter(client)._attach_latest(conversations, OPTIONS, None)
 
@@ -61,6 +62,9 @@ async def test_attach_latest_response_populates_field() -> None:
     assert latest["status"] == "in_progress"
     assert latest["created_at"] == "2025-03-13T21:06:40Z"
     client.send_api_request.assert_awaited_once()
+    assert client.send_api_request.await_args.args[0].endswith(
+        "agents/agent-a/endpoint/protocols/openai/responses"
+    )
     assert client.send_api_request.await_args.kwargs["params"] == {
         "conversation_id": "conv_1",
         "order": "desc",
@@ -75,7 +79,7 @@ async def test_attach_latest_skips_empty_list_and_missing_id() -> None:
     client.items_from_payload = FoundryHttpClient.items_from_payload
     exporter = ConversationsExporter(client)
 
-    empty_list = [{"id": "conv_1"}]
+    empty_list = [{"id": "conv_1", "__foundryAgentId": "agent-a"}]
     await exporter._attach_latest(empty_list, OPTIONS, None)
     assert "__latestResponse" not in empty_list[0]
 

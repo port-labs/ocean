@@ -106,7 +106,8 @@ class ConversationsExporter(
         self, conversation: dict[str, Any], options: ListConversationsOptions
     ) -> None:
         conversation_id = conversation.get("id")
-        if not conversation_id:
+        agent_id = conversation.get("__foundryAgentId")
+        if not conversation_id or not agent_id:
             return
         try:
             latest = await ResponsesExporter(self.client).get_latest(
@@ -114,6 +115,7 @@ class ConversationsExporter(
                     project_endpoint=options.project_endpoint,
                     project_id=options.project_id,
                     conversation_id=str(conversation_id),
+                    agent_id=str(agent_id),
                     order="desc",
                     limit=1,
                 )

@@ -14,6 +14,7 @@ from azure_integration.foundry.core.options import (
     SingleResponseOptions,
 )
 from azure_integration.foundry.foundry_incremental import RESPONSE_INCREMENTAL
+from azure_integration.foundry.helpers.utils import agent_openai_protocol_path
 from azure_integration.foundry.models.responses import Response
 
 
@@ -40,10 +41,13 @@ class ResponsesExporter(
             yield page
 
     async def get_latest(self, options: ListResponsesOptions) -> Response | None:
+        path = (
+            agent_openai_protocol_path(options.agent_id, self.resource)
+            if options.agent_id
+            else f"openai/v1/{self.resource}"
+        )
         payload = await self.client.send_api_request(
-            self.client.build_url(
-                options.project_endpoint, f"openai/v1/{self.resource}"
-            ),
+            self.client.build_url(options.project_endpoint, path),
             params=options.model_dump(
                 include={"conversation_id", "order", "limit"},
                 exclude_none=True,

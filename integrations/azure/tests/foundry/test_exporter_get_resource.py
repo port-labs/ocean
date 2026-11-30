@@ -145,8 +145,30 @@ async def test_response_get_latest_uses_list_query_params() -> None:
         )
     )
     assert got is not None and got.id == "resp_1"
+    assert client.send_api_request.await_args.args[0].endswith("openai/v1/responses")
     assert client.send_api_request.await_args.kwargs["params"] == {
         "conversation_id": "conv_1",
         "order": "desc",
         "limit": 1,
     }
+
+
+@pytest.mark.asyncio
+async def test_response_get_latest_uses_agent_protocol_store() -> None:
+    client = _client({"data": [{"id": "resp_1", "status": "completed"}]})
+    client.items_from_payload = FoundryHttpClient.items_from_payload
+    got = await ResponsesExporter(client).get_latest(
+        ListResponsesOptions(
+            project_endpoint=_PROJECT,
+            project_id=_PROJECT_ID,
+            conversation_id="conv_1",
+            agent_id="agent-a",
+            order="desc",
+            limit=1,
+        )
+    )
+    assert got is not None and got.id == "resp_1"
+    assert client.send_api_request.await_args.args[0].endswith(
+        "agents/agent-a/endpoint/protocols/openai/responses"
+    )
+    assert "agent_id" not in client.send_api_request.await_args.kwargs["params"]
