@@ -1,21 +1,22 @@
+from pydantic import ConfigDict
 import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 from pydantic import Field
 
-from actions.abstract_action_input import AbstractDevinActionInput
 from actions.abstract_executor import AbstractDevinExecutor, DevinApiError
 from actions.utils import ensure_port_managed_session, upsert_raw_best_effort
 from core.tracking.tags import parse_external_id, strip_tracking_tags
 from integration import ObjectKind
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 TERMINATING_STATUS_LABEL = "Terminating session"
 SESSION_TERMINATED_STATUS_LABEL = "Session terminated"
 TERMINATED_STATUS_LABEL = "Terminated"
 
 
-class TerminateSessionInputs(AbstractDevinActionInput):
+class TerminateSessionInputs(AbstractActionInput):
     sessionId: str = Field(min_length=1)
     archive: bool = False
 

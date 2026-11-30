@@ -1,3 +1,4 @@
+from pydantic import ConfigDict
 import time
 from typing import Any
 
@@ -8,7 +9,6 @@ from port_ocean.core.models import IntegrationRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 from pydantic import Field
 
-from actions.abstract_action_input import AbstractDevinActionInput
 from actions.abstract_executor import AbstractDevinExecutor, DevinApiError
 from actions.port_mcp_utils import apply_port_mcp_session_secrets
 from actions.utils import (
@@ -26,6 +26,7 @@ from core.tracking.tags import (
 )
 from core.tracking.turn_state import TurnOutcome, classify
 from integration import ObjectKind
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 SENDING_STATUS_LABEL = "Sending message"
 SESSION_RUNNING_STATUS_LABEL = "Session running"
@@ -36,7 +37,7 @@ class SessionBusyError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "Session busy"
 
 
-class SendMessageInputs(AbstractDevinActionInput):
+class SendMessageInputs(AbstractActionInput):
     sessionId: str = Field(min_length=1)
     message: str = Field(min_length=1)
     messageAsUserId: str | None = None
