@@ -18,6 +18,7 @@ from jira.actions.exceptions import (
     ChangeIssueStatusError,
     MissingExecutionPropertyError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from jira.api_models import (
     JiraIssueTransition,
     JiraIssueTransitionsResponse,
@@ -103,7 +104,7 @@ def test_from_execution_properties_raises_for_missing_required_field() -> None:
     execution_properties = {"status": "Done"}
 
     # Act + Assert
-    with pytest.raises(MissingExecutionPropertyError, match="issueKey"):
+    with pytest.raises(InvalidActionParametersError, match="issueKey"):
         ChangeIssueStatusInput.from_execution_properties(execution_properties)
 
 
@@ -200,10 +201,10 @@ async def test_missing_required_input(
         patch("jira.actions.abstract_jira_executor.ocean", mock_ocean),
     ):
         mock_ocean.port_client = mock_port_client
-        with pytest.raises(MissingExecutionPropertyError) as exc_info:
+        with pytest.raises(InvalidActionParametersError) as exc_info:
             await executor.execute(run)
 
-    assert exc_info.value.status_label == "Invalid input"
+    assert exc_info.value.status_label == "Invalid inputs"
 
 
 @pytest.mark.asyncio

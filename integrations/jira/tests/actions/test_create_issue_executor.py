@@ -12,6 +12,7 @@ from port_ocean.core.models import (
 
 from jira.actions.create_issue_executor import CreateIssueExecutor, CreateIssueInput
 from jira.actions.exceptions import CreateIssueError, MissingExecutionPropertyError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 CREATE_ISSUE_RESPONSE = {
     "id": "10001",
@@ -120,7 +121,7 @@ class TestCreateIssueInput:
         assert payload["fields"]["customfield_10001"] == "custom-value"
 
     def test_from_execution_properties_raises_for_missing_required_field(self) -> None:
-        with pytest.raises(MissingExecutionPropertyError, match="project"):
+        with pytest.raises(InvalidActionParametersError, match="project"):
             CreateIssueInput.from_execution_properties(
                 {"issueType": "Task", "summary": "New task"}
             )
@@ -219,10 +220,10 @@ class TestCreateIssueExecutor:
             patch("jira.actions.abstract_jira_executor.ocean", mock_ocean),
         ):
             mock_ocean.port_client = mock_port_client
-            with pytest.raises(MissingExecutionPropertyError) as exc_info:
+            with pytest.raises(InvalidActionParametersError) as exc_info:
                 await executor.execute(run)
 
-        assert exc_info.value.status_label == "Invalid input"
+        assert exc_info.value.status_label == "Invalid inputs"
 
     async def test_upstream_http_error(
         self, executor: CreateIssueExecutor, mock_port_client: MagicMock

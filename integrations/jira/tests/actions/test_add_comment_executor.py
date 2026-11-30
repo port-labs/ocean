@@ -12,6 +12,7 @@ from port_ocean.core.models import (
 
 from jira.actions.add_comment_executor import AddCommentExecutor, AddCommentInput
 from jira.actions.exceptions import AddCommentError, MissingExecutionPropertyError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from jira.api_models import JiraIssueComment
 
 ADD_COMMENT_RESPONSE = JiraIssueComment.model_validate(
@@ -78,7 +79,7 @@ def test_add_comment_input_to_api_payload_builds_adf_body() -> None:
 
 def test_add_comment_input_raises_for_missing_required_field() -> None:
     # Act + Assert
-    with pytest.raises(MissingExecutionPropertyError, match="issueKey"):
+    with pytest.raises(InvalidActionParametersError, match="issueKey"):
         AddCommentInput.from_execution_properties({"comment": "Looks good to me"})
 
 
@@ -145,10 +146,10 @@ async def test_add_comment_missing_required_input(
         patch("jira.actions.abstract_jira_executor.ocean", mock_ocean),
     ):
         mock_ocean.port_client = mock_port_client
-        with pytest.raises(MissingExecutionPropertyError) as exc_info:
+        with pytest.raises(InvalidActionParametersError) as exc_info:
             await executor.execute(run)
 
-    assert exc_info.value.status_label == "Invalid input"
+    assert exc_info.value.status_label == "Invalid inputs"
 
 
 @pytest.mark.asyncio
