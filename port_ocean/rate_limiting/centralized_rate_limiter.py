@@ -14,7 +14,11 @@ from redis.exceptions import NoScriptError
 from port_ocean.context.ocean import ocean
 from port_ocean.consumers.redis_client import RedisClient
 from port_ocean.consumers.redis_connection import RedisConnectionHelper
-from port_ocean.consumers.redis_stream_utils import is_redis_connection_error
+from port_ocean.consumers.redis_stream_utils import (
+    describe_exception,
+    is_redis_connection_error,
+    is_redis_timeout_error,
+)
 from port_ocean.rate_limiting.models import (
     AcquireResult,
     CentralizedRateLimitState,
@@ -37,8 +41,8 @@ class CentralizedRateLimiter:
     """Shared vendor quota for every pod of one integration.
 
     Startup installs this only after Redis is connected. A dropped connection
-    during acquire allows that one request. A failed publish is logged and
-    ignored.
+    during acquire is retried once, then allowed. A command timeout allows
+    immediately. A failed publish is logged and ignored.
     """
 
     def __init__(
@@ -216,20 +220,39 @@ class CentralizedRateLimiter:
             state=state,
         )
 
+    def _log_acquire_unavailable(self, error: BaseException) -> None:
+        logger.warning(
+            "Centralized rate limiter acquire failed (Redis unavailable); allowing request",
+            error_type=type(error).__name__,
+            error=describe_exception(error),
+        )
+
     async def acquire(self, pool: str, tier: SyncTier) -> AcquireResult:
         """Return whether this pod may call the vendor for ``pool`` at ``tier``.
 
-        A dropped Redis connection allows the request, so a Redis outage does
-        not stall outbound calls. Any other error propagates.
+        A dropped Redis connection is retried once, then allowed, so a Redis
+        outage does not stall outbound calls. A command timeout is not retried:
+        the caller fail-opens immediately. Any other error propagates.
         """
         try:
             return await self._acquire_with_redis(pool, tier)
         except Exception as error:
+            if is_redis_timeout_error(error):
+                self._log_acquire_unavailable(error)
+                return self._allow()
+            if not is_redis_connection_error(error):
+                raise
+            logger.warning(
+                "Centralized rate limiter acquire Redis connection error; retrying once",
+                error_type=type(error).__name__,
+                error=describe_exception(error),
+            )
+
+        try:
+            return await self._acquire_with_redis(pool, tier)
+        except Exception as error:
             if is_redis_connection_error(error):
-                logger.warning(
-                    "Centralized rate limiter acquire failed (Redis unavailable); allowing request",
-                    error=str(error),
-                )
+                self._log_acquire_unavailable(error)
                 return self._allow()
             raise
 
@@ -260,10 +283,12 @@ class CentralizedRateLimiter:
             if is_redis_connection_error(error):
                 logger.warning(
                     "Centralized rate limiter record_response failed (Redis unavailable); skipping write",
-                    error=str(error),
+                    error_type=type(error).__name__,
+                    error=describe_exception(error),
                 )
                 return
             logger.warning(
                 "Centralized rate limiter record_response error; continuing",
-                error=str(error),
+                error_type=type(error).__name__,
+                error=describe_exception(error),
             )
