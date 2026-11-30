@@ -2,6 +2,9 @@
 
 import json
 import os
+import sys
+import tempfile
+from typing import Any
 
 import click
 from cookiecutter.main import cookiecutter  # type: ignore
@@ -35,6 +38,44 @@ def add_vscode_configuration(result: str, name: str) -> None:
         vs_code_json_file.write("\n")
 
 
+def stdin_is_tty() -> bool:
+    return sys.stdin.isatty()
+
+
+def build_extra_context(
+    is_private_integration: bool,
+    name: str | None,
+    slug: str | None,
+    description: str | None,
+    full_name: str | None,
+    email: str | None,
+    is_us_region: bool | None,
+    port_client_id: str | None,
+    port_client_secret: str | None,
+) -> dict[str, Any]:
+    provided = {
+        "integration_name": name,
+        "integration_slug": slug,
+        "integration_short_description": description,
+        "full_name": full_name,
+        "email": email,
+        "is_us_region": is_us_region,
+        "port_client_id": port_client_id,
+        "port_client_secret": port_client_secret,
+    }
+    extra_context: dict[str, Any] = {
+        key: value for key, value in provided.items() if value is not None
+    }
+    extra_context["is_private_integration"] = is_private_integration
+
+    if name is not None:
+        # Without prompts, the template defaults would write help text as credentials.
+        extra_context.setdefault("port_client_id", "")
+        extra_context.setdefault("port_client_secret", "")
+
+    return extra_context
+
+
 @cli_start.command()
 @click.argument("path", default=".", type=click.Path(exists=True))
 @click.option(
@@ -44,31 +85,121 @@ def add_vscode_configuration(result: str, name: str) -> None:
     default=True,
     help="Handle private integrations scaffolding. (Used for contributing to Ocean when set to public)",
 )
-def new(path: str, is_private_integration: bool) -> None:
+@click.option(
+    "-n",
+    "--name",
+    default=None,
+    help="Integration name. When set, the integration is generated without prompts.",
+)
+@click.option(
+    "-s",
+    "--slug",
+    default=None,
+    help="Integration directory name. Defaults to the name, lowercased, with spaces as underscores.",
+)
+@click.option(
+    "-d", "--description", default=None, help="Short description of the integration."
+)
+@click.option("-f", "--full-name", default=None, help="Author's full name.")
+@click.option("-e", "--email", default=None, help="Author's email address.")
+@click.option(
+    "--us-region/--eu-region",
+    "is_us_region",
+    default=None,
+    help="Port region used in the generated .env file.",
+)
+@click.option(
+    "--port-client-id",
+    default=None,
+    envvar="PORT_CLIENT_ID",
+    show_envvar=True,
+    help="Port client ID written to the generated .env file.",
+)
+@click.option(
+    "--port-client-secret",
+    default=None,
+    envvar="PORT_CLIENT_SECRET",
+    show_envvar=True,
+    help="Port client secret written to the generated .env file. Prefer the environment variable.",
+)
+@click.option(
+    "--vscode",
+    "add_vscode_entry",
+    is_flag=True,
+    default=False,
+    help="Add a launch entry to .vscode/launch.json when running without prompts.",
+)
+def new(
+    path: str,
+    is_private_integration: bool,
+    name: str | None,
+    slug: str | None,
+    description: str | None,
+    full_name: str | None,
+    email: str | None,
+    is_us_region: bool | None,
+    port_client_id: str | None,
+    port_client_secret: str | None,
+    add_vscode_entry: bool,
+) -> None:
     """
     Scaffold a new integration in the given PATH.
 
     PATH: Path to the integration. If not provided, the current directory will be used.
+
+    Pass -n/--name to generate the integration without interactive prompts.
     """
+    non_interactive = name is not None
+
+    if not non_interactive and not stdin_is_tty():
+        raise click.UsageError(
+            "stdin is not a terminal. Pass -n/--name to run without prompts."
+        )
+
+    if name is not None:
+        target_dir = os.path.join(path, slug or name.lower().replace(" ", "_"))
+        if os.path.exists(target_dir):
+            raise click.UsageError(f"{target_dir} already exists.")
+
     print_logo()
 
     console.print(
         "🚢 Unloading cargo... Setting up your integration at the dock.", style="bold"
     )
 
-    result = cookiecutter(
-        f"{cli_root_path}/cookiecutter",
-        output_dir=path,
-        extra_context={
-            "is_private_integration": is_private_integration,
-        },
+    extra_context = build_extra_context(
+        is_private_integration=is_private_integration,
+        name=name,
+        slug=slug,
+        description=description,
+        full_name=full_name,
+        email=email,
+        is_us_region=is_us_region,
+        port_client_id=port_client_id,
+        port_client_secret=port_client_secret,
     )
+
+    if non_interactive:
+        with tempfile.TemporaryDirectory() as replay_dir:
+            result = cookiecutter(
+                f"{cli_root_path}/cookiecutter",
+                output_dir=path,
+                no_input=True,
+                extra_context=extra_context,
+                default_config={"replay_dir": replay_dir},
+            )
+    else:
+        result = cookiecutter(
+            f"{cli_root_path}/cookiecutter",
+            output_dir=path,
+            extra_context=extra_context,
+        )
 
     name = result.split("/")[-1]
 
     final_private_integration = os.path.exists(os.path.join(result, "Dockerfile"))
 
-    if not final_private_integration:
+    if not final_private_integration and (not non_interactive or add_vscode_entry):
         add_vscode_configuration(result, name)
 
     console.print(
