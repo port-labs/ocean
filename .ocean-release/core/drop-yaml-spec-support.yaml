@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: breaking
-changelog: Drop support for yaml spec files
