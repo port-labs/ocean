@@ -253,7 +253,6 @@ jobs:
           INTEGRATIONS_MATRIX: ${{ needs.prepare-matrix.outputs.matrix }}
         run: |
           set -euo pipefail
-          source scripts/ci/integration_spec.sh
 
           temp_file="temp.yaml"
           index_file="index.json"
@@ -285,8 +284,7 @@ jobs:
               mkdir -p "$staging_dir"
 
               integration_spec="$staging_dir/spec.json"
-              convert_spec_to_json "$file" "$temp_file"
-              jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$temp_file" >"$integration_spec"
+              jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$file" >"$integration_spec"
 
               has_schemas=false
               SCHEMA_CLI_COMMANDS=(

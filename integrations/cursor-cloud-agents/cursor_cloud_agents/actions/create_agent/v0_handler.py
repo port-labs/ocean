@@ -6,7 +6,7 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from cursor_cloud_agents.actions.request_bodies import parse_v0_create_body
 from cursor_cloud_agents.actions.utils import (
     build_agent_link,
@@ -45,7 +45,7 @@ class CreateAgentV0Handler(CreateAgentHandler):
         if ctx.report_completion:
             webhook_url = build_webhook_url()
             if webhook_url is None:
-                raise InvalidActionParametersException(
+                raise InvalidActionParametersError(
                     "reportCompletion requires a reachable public URL (OCEAN__BASE_URL)"
                 )
             body["webhook"] = build_webhook_config(
