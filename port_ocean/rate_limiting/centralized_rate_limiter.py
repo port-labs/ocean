@@ -41,8 +41,8 @@ class CentralizedRateLimiter:
     """Shared vendor quota for every pod of one integration.
 
     Startup installs this only after Redis is connected. A dropped connection
-    during acquire is retried once, then allowed. A command timeout allows
-    immediately. A failed publish is logged and ignored.
+    during acquire or publish is retried once, then ignored. A command timeout
+    is not retried. A failed publish never fails the HTTP call.
     """
 
     def __init__(
@@ -256,6 +256,24 @@ class CentralizedRateLimiter:
                 return self._allow()
             raise
 
+    def _log_record_unavailable(self, error: BaseException) -> None:
+        logger.warning(
+            "Centralized rate limiter record_response failed (Redis unavailable); skipping write",
+            error_type=type(error).__name__,
+            error=describe_exception(error),
+        )
+
+    def _log_record_error(self, error: BaseException) -> None:
+        logger.warning(
+            "Centralized rate limiter record_response error; continuing",
+            error_type=type(error).__name__,
+            error=describe_exception(error),
+        )
+
+    async def _hset_pool_hash(self, key: str, mapping: dict[str, str]) -> None:
+        # redis-py's hset mapping type does not accept dict[str, str].
+        await self._redis.hset(key, mapping=cast(Any, mapping))
+
     async def record_response(
         self,
         pool: str,
@@ -270,25 +288,33 @@ class CentralizedRateLimiter:
         or reset_at are left untouched. The hash has no TTL, so the last
         write stays until a later one updates it. ``is_rate_limited`` sets
         ``blocked_until`` when the caller did not pass one; that is how a 429
-        holds every pod. A Redis failure is logged and ignored so publishing
-        quota never fails the HTTP call.
+        holds every pod. A dropped Redis connection is retried once, then
+        skipped. A command timeout is not retried. Any other Redis error is
+        logged so publishing quota never fails the HTTP call.
         """
         key = self._redis_key_for_pool(pool)
         now = time.time()
         mapping = record_hash_mapping(state, is_rate_limited=is_rate_limited, now=now)
         try:
-            # redis-py's hset mapping type does not accept dict[str, str].
-            await self._redis.hset(key, mapping=cast(Any, mapping))
+            await self._hset_pool_hash(key, mapping)
+            return
         except Exception as error:
-            if is_redis_connection_error(error):
-                logger.warning(
-                    "Centralized rate limiter record_response failed (Redis unavailable); skipping write",
-                    error_type=type(error).__name__,
-                    error=describe_exception(error),
-                )
+            if is_redis_timeout_error(error):
+                self._log_record_unavailable(error)
+                return
+            if not is_redis_connection_error(error):
+                self._log_record_error(error)
                 return
             logger.warning(
-                "Centralized rate limiter record_response error; continuing",
+                "Centralized rate limiter record_response Redis connection error; retrying once",
                 error_type=type(error).__name__,
                 error=describe_exception(error),
             )
+
+        try:
+            await self._hset_pool_hash(key, mapping)
+        except Exception as error:
+            if is_redis_connection_error(error):
+                self._log_record_unavailable(error)
+                return
+            self._log_record_error(error)
