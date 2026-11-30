@@ -9,7 +9,7 @@ from github.actions.update_pull_request_executor import (
 )
 from github.actions.exceptions import UpdatePullRequestError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -119,7 +119,7 @@ class TestUpdatePullRequestExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 await executor.execute(run)
 
     @pytest.mark.asyncio
@@ -134,7 +134,7 @@ class TestUpdatePullRequestExecutor:
             }
         )
         with pytest.raises(
-            InvalidActionParametersException, match="At least one field"
+            InvalidActionParametersError, match="At least one field"
         ):
             await executor.execute(run)
 
