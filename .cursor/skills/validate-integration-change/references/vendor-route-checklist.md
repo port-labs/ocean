@@ -20,7 +20,7 @@ For every HTTP call the scenario must cover (including any others the flow depen
 
 ## Client vs docs diff
 
-After filling the table:
+After filling the table, act according to the relevant option:
 
 - **Client matches docs** — one success route that matches required params (listed **last**
   among routes that share path/method; see [mock route ordering](#mock-route-ordering)).
