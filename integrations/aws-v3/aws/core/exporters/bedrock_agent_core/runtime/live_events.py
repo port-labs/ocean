@@ -15,31 +15,17 @@ from aws.core.helpers.metadata.types import (
 # The control-plane API signs as "bedrock-agentcore".
 CLOUDTRAIL_EVENT_SOURCE = "bedrock-agentcore.amazonaws.com"
 
-RUNTIME_ARN_RESOURCE_PREFIX = ":runtime/"
+
+def _extract_runtime_id_from_request(detail: CloudTrailDetail) -> str | None:
+    """Update/Delete: the caller passes the runtime ID."""
+    runtime_id = (detail.get("requestParameters") or {}).get("agentRuntimeId")
+    return runtime_id if isinstance(runtime_id, str) and runtime_id else None
 
 
-def _runtime_id_from_arn(runtime_arn: str) -> str | None:
-    _, separator, runtime_id = runtime_arn.partition(RUNTIME_ARN_RESOURCE_PREFIX)
-    return runtime_id if separator and runtime_id else None
-
-
-def _extract_runtime_id(detail: CloudTrailDetail) -> str | None:
-    """Runtime ID from the request (Update/Delete) or the response (Create)."""
-    request_parameters = detail.get("requestParameters") or {}
-    runtime_id = request_parameters.get("agentRuntimeId")
-    if isinstance(runtime_id, str) and runtime_id:
-        return runtime_id
-
-    response_elements = detail.get("responseElements") or {}
-    runtime_id = response_elements.get("agentRuntimeId")
-    if isinstance(runtime_id, str) and runtime_id:
-        return runtime_id
-
-    runtime_arn = response_elements.get("agentRuntimeArn")
-    if isinstance(runtime_arn, str):
-        return _runtime_id_from_arn(runtime_arn)
-
-    return None
+def _extract_runtime_id_from_response(detail: CloudTrailDetail) -> str | None:
+    """Create: the runtime ID is only known once AWS returns it."""
+    runtime_id = (detail.get("responseElements") or {}).get("agentRuntimeId")
+    return runtime_id if isinstance(runtime_id, str) and runtime_id else None
 
 
 def _request_factory(
@@ -71,17 +57,17 @@ BEDROCK_AGENT_CORE_RUNTIME_LIVE_EVENTS = LiveEventFactories(
     cloudtrail_mappings={
         "CreateAgentRuntime": CloudTrailEventMapping(
             CloudTrailEventAction.UPSERT,
-            _extract_runtime_id,
+            _extract_runtime_id_from_response,
             event_source=CLOUDTRAIL_EVENT_SOURCE,
         ),
         "UpdateAgentRuntime": CloudTrailEventMapping(
             CloudTrailEventAction.UPSERT,
-            _extract_runtime_id,
+            _extract_runtime_id_from_request,
             event_source=CLOUDTRAIL_EVENT_SOURCE,
         ),
         "DeleteAgentRuntime": CloudTrailEventMapping(
             CloudTrailEventAction.DELETE,
-            _extract_runtime_id,
+            _extract_runtime_id_from_request,
             event_source=CLOUDTRAIL_EVENT_SOURCE,
         ),
     },

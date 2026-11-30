@@ -65,19 +65,31 @@ def test_create_extracts_id_from_response() -> None:
     assert _extract("CreateAgentRuntime", detail) == _RUNTIME_ID
 
 
-def test_create_falls_back_to_response_arn() -> None:
+def test_create_ignores_request_id() -> None:
     detail: CloudTrailDetail = {
-        "requestParameters": {"agentRuntimeName": "my_runtime"},
-        "responseElements": {"agentRuntimeArn": _RUNTIME_ARN},
+        "requestParameters": {"agentRuntimeId": _RUNTIME_ID},
+        "responseElements": {},
     }
 
-    assert _extract("CreateAgentRuntime", detail) == _RUNTIME_ID
+    assert _extract("CreateAgentRuntime", detail) is None
+
+
+def test_update_and_delete_ignore_response_id() -> None:
+    detail: CloudTrailDetail = {
+        "requestParameters": {},
+        "responseElements": {"agentRuntimeId": _RUNTIME_ID},
+    }
+
+    assert _extract("UpdateAgentRuntime", detail) is None
+    assert _extract("DeleteAgentRuntime", detail) is None
 
 
 def test_returns_none_without_runtime_id() -> None:
     detail: CloudTrailDetail = {"requestParameters": {}, "responseElements": {}}
 
     assert _extract("CreateAgentRuntime", detail) is None
+    assert _extract("UpdateAgentRuntime", detail) is None
+    assert _extract("DeleteAgentRuntime", detail) is None
 
 
 def test_request_factory() -> None:
