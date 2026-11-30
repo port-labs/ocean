@@ -20,7 +20,7 @@ def _limiter() -> CentralizedRateLimiter:
 async def test_acquire_retries_stale_connection_then_allows() -> None:
     limiter = _limiter()
     allowed = limiter._allow()
-    limiter._acquire_with_redis = AsyncMock(
+    limiter._acquire_with_redis = AsyncMock(  # type: ignore[method-assign]
         side_effect=[RedisConnectionError("connection refused"), allowed]
     )
 
@@ -33,7 +33,7 @@ async def test_acquire_retries_stale_connection_then_allows() -> None:
 @pytest.mark.asyncio
 async def test_acquire_fail_opens_timeout_without_retry() -> None:
     limiter = _limiter()
-    limiter._acquire_with_redis = AsyncMock(side_effect=RedisTimeoutError())
+    limiter._acquire_with_redis = AsyncMock(side_effect=RedisTimeoutError())  # type: ignore[method-assign]
 
     result = await limiter.acquire("rest", SyncTier.HIGH)
 
@@ -44,7 +44,7 @@ async def test_acquire_fail_opens_timeout_without_retry() -> None:
 @pytest.mark.asyncio
 async def test_acquire_fail_opens_when_retry_also_fails() -> None:
     limiter = _limiter()
-    limiter._acquire_with_redis = AsyncMock(
+    limiter._acquire_with_redis = AsyncMock(  # type: ignore[method-assign]
         side_effect=[
             RedisConnectionError("connection refused"),
             RedisConnectionError("connection refused"),
@@ -60,7 +60,7 @@ async def test_acquire_fail_opens_when_retry_also_fails() -> None:
 @pytest.mark.asyncio
 async def test_acquire_propagates_non_connection_errors() -> None:
     limiter = _limiter()
-    limiter._acquire_with_redis = AsyncMock(side_effect=RuntimeError("script missing"))
+    limiter._acquire_with_redis = AsyncMock(side_effect=RuntimeError("script missing"))  # type: ignore[method-assign]
 
     with pytest.raises(RuntimeError, match="script missing"):
         await limiter.acquire("rest", SyncTier.HIGH)
@@ -71,7 +71,7 @@ async def test_acquire_propagates_non_connection_errors() -> None:
 @pytest.mark.asyncio
 async def test_acquire_logs_exception_type_when_failing_open() -> None:
     limiter = _limiter()
-    limiter._acquire_with_redis = AsyncMock(side_effect=TimeoutError())
+    limiter._acquire_with_redis = AsyncMock(side_effect=TimeoutError())  # type: ignore[method-assign]
 
     with patch("port_ocean.rate_limiting.centralized_rate_limiter.logger") as logger:
         result = await limiter.acquire("rest", SyncTier.HIGH)
@@ -85,14 +85,14 @@ async def test_acquire_logs_exception_type_when_failing_open() -> None:
 
 def _limiter_for_publish() -> CentralizedRateLimiter:
     limiter = _limiter()
-    limiter._redis_key_for_pool = MagicMock(return_value="ratelimit:org:id:rest")
+    limiter._redis_key_for_pool = MagicMock(return_value="ratelimit:org:id:rest")  # type: ignore[method-assign]
     return limiter
 
 
 @pytest.mark.asyncio
 async def test_record_response_retries_stale_connection_then_writes() -> None:
     limiter = _limiter_for_publish()
-    limiter._redis.hset = AsyncMock(
+    limiter._redis.hset = AsyncMock(  # type: ignore[method-assign]
         side_effect=[RedisConnectionError("connection refused"), True]
     )
 
@@ -107,7 +107,7 @@ async def test_record_response_retries_stale_connection_then_writes() -> None:
 @pytest.mark.asyncio
 async def test_record_response_skips_timeout_without_retry() -> None:
     limiter = _limiter_for_publish()
-    limiter._redis.hset = AsyncMock(side_effect=RedisTimeoutError())
+    limiter._redis.hset = AsyncMock(side_effect=RedisTimeoutError())  # type: ignore[method-assign]
 
     await limiter.record_response(
         "rest",
@@ -120,7 +120,7 @@ async def test_record_response_skips_timeout_without_retry() -> None:
 @pytest.mark.asyncio
 async def test_record_response_skips_when_retry_also_fails() -> None:
     limiter = _limiter_for_publish()
-    limiter._redis.hset = AsyncMock(
+    limiter._redis.hset = AsyncMock(  # type: ignore[method-assign]
         side_effect=[
             RedisConnectionError("connection refused"),
             RedisConnectionError("connection refused"),
@@ -138,7 +138,7 @@ async def test_record_response_skips_when_retry_also_fails() -> None:
 @pytest.mark.asyncio
 async def test_record_response_logs_and_continues_on_non_connection_errors() -> None:
     limiter = _limiter_for_publish()
-    limiter._redis.hset = AsyncMock(side_effect=RuntimeError("readonly replica"))
+    limiter._redis.hset = AsyncMock(side_effect=RuntimeError("readonly replica"))  # type: ignore[method-assign]
 
     await limiter.record_response(
         "rest",
