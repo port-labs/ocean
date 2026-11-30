@@ -58,7 +58,4 @@ Include prerequisite routes in the same scenario when the client needs them.
 
 ## 5. Expected entities, then first run
 
-Hand-write `validation/expected/` per [expected-entities.md](expected-entities.md), then run
-scenarios per [running-validation.md](running-validation.md) (no `--update-expected` on bootstrap).
-
-Fix unmatched requests when you can without guessing vendor behavior.
+[expected-entities.md](expected-entities.md) → [running-validation.md](running-validation.md). Fix unmatched requests when you can without guessing vendor behavior.

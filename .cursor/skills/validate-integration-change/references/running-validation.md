@@ -1,8 +1,7 @@
 # Running integration validation
 
-How to run an integration's validation scenarios end to end. This loop needs an existing
-`validation/`; if there isn't one, follow [bootstrapping-validation.md](bootstrapping-validation.md)
-first.
+How to run an integration's validation scenarios end to end. Needs an existing `validation/`; if
+there isn't one, follow [bootstrapping-validation.md](bootstrapping-validation.md) first.
 
 Source of truth for formats and behavior:
 - `tools/integration_validation/runner/README.md` (scenarios, expected entities, report, exit codes)
@@ -21,12 +20,11 @@ Never ask for 3rd-party vendor credentials for validation runs.
 ## One run, honest outcomes
 
 Run each scenario **once** per validation request unless the developer asks to retry after
-you change fixtures or they ask to re-verify.
+you change fixtures or they ask to re-verify (skill *Boundaries*).
 
-Do **not** re-run to obtain `comparison.status: matched` when:
-- Sail logs show **4xx** responses from the mock base URL and **0 raw results** (vendor
-  contract failure — fix client or report expected FAIL, do not loosen mocks).
-- The only change between runs is hoping DSP will materialize catalog entities.
+Do **not** re-run to obtain `comparison.status: matched` when sail logs show **4xx** from the
+mock and **0 raw results** (skill step *Report*), or when the only change is hoping DSP will
+materialize catalog entities.
 
 If resync completed, mocks matched, sail log shows **DSP mode** and **0 entities** with no
 4xx, entity comparison may be inconclusive on DSP orgs. Report that once. Use
@@ -69,7 +67,7 @@ app). The agent must pick a working port before loading scenarios and running `m
 
 Tell the developer which port was used if it was not 9000.
 
-## The loop
+## End-to-end run (per scenario)
 
 All `make` commands run from `integrations/<name>/`. Complete **Mock port selection** first.
 
@@ -95,7 +93,7 @@ All `make` commands run from `integrations/<name>/`. Complete **Mock port select
       make run-mock-validation ARGS="--scenario happy_path --mock-base-url $MOCK_BASE_URL --report /tmp/validate-<name>-happy_path.json"
       ```
 
-      See skill *Expectations and `--update-expected`* for the flag.
+      `--update-expected`: [expected-entities.md](expected-entities.md) *Expectations and `--update-expected`*.
 
 3. **Stop the mock** you started when done, also after a failure.
 
@@ -125,5 +123,4 @@ The report is written on every exit, including setup errors.
   `{param}` path parameters in `body_file` names. An integration that follows absolute
   "next page" URLs from the response cannot be paginated against the mock yet. Say so
   instead of working around it.
-- `--update-expected`: see skill *Expectations and `--update-expected`*. Runner may auto-seed
-  empty `expected/` — the agent must not rely on that.
+- Runner may auto-seed empty `expected/` on success; [expected-entities.md](expected-entities.md) forbids treating that as validation.
