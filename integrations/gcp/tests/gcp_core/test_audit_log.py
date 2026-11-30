@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 import port_ocean.context.ocean as ocean_module
+from pydantic.v1 import ValidationError
 from port_ocean.context.event import event_context
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
@@ -137,8 +138,8 @@ async def test_an_empty_sweep_is_cached_rather_than_repeated_per_kind(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            first = await audit_log.sweep_changed_projects(CURSOR)
-            second = await audit_log.sweep_changed_projects(CURSOR)
+            first = await audit_log.get_changed_projects(CURSOR)
+            second = await audit_log.get_changed_projects(CURSOR)
 
     assert first == [] and second == []
     assert post.await_count == 1
@@ -157,7 +158,7 @@ async def test_sweep_returns_only_the_projects_that_had_activity(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert {p["project_id"] for p in changed} == {"busy", "also-busy"}
 
@@ -181,7 +182,7 @@ async def test_sweep_reads_the_project_off_logname_not_the_resource_label(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert [p["project_id"] for p in changed] == ["firewalled"]
 
@@ -201,7 +202,7 @@ async def test_sweep_keeps_an_error_severity_entry(audit_log: Any) -> None:
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert [p["project_id"] for p in changed] == ["failed-call"]
 
@@ -223,7 +224,7 @@ async def test_sweep_lists_only_active_projects(audit_log: Any) -> None:
         ),
     ):
         async with event_context("test_event"):
-            await audit_log.sweep_changed_projects(CURSOR)
+            await audit_log.get_changed_projects(CURSOR)
 
     assert queries == [audit_log.ACTIVE_PROJECTS_QUERY]
 
@@ -241,12 +242,12 @@ async def test_sweep_chunks_resource_names_at_the_documented_maximum(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            await audit_log.sweep_changed_projects(CURSOR)
+            await audit_log.get_changed_projects(CURSOR)
 
     chunk_sizes = [
         len(call.kwargs["json"]["resourceNames"]) for call in post.await_args_list
     ]
-    assert chunk_sizes == [audit_log.MAX_RESOURCE_NAMES_PER_REQUEST, 100, 50]
+    assert chunk_sizes == [audit_log.MAX_PROJECTS_PER_REQUEST, 100, 50]
     assert post.await_args_list[0].kwargs["json"]["resourceNames"][0] == "projects/p0"
 
 
@@ -269,7 +270,7 @@ async def test_sweep_fails_the_run_and_names_the_nonexistent_project(
     ):
         async with event_context("test_event"):
             with pytest.raises(httpx.HTTPStatusError):
-                await audit_log.sweep_changed_projects(CURSOR)
+                await audit_log.get_changed_projects(CURSOR)
 
     assert post.await_count == 1
     assert "projects/gone" in str(mock_logger.error.call_args)
@@ -291,7 +292,7 @@ async def test_an_unreadable_project_is_indistinguishable_from_a_quiet_one(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert [p["project_id"] for p in changed] == ["readable"]
 
@@ -300,7 +301,7 @@ async def test_an_unreadable_project_is_indistinguishable_from_a_quiet_one(
 async def test_sweep_asks_for_a_partial_response(audit_log: Any) -> None:
     """The sweep reads `logName` and nothing else, so a full AuditLog payload is ~24x
     the bytes. A partial response returns only the fields the mask names, so the mask
-    has to name `nextPageToken` too - it is the signal `_sweep_batch` terminates on."""
+    has to name `nextPageToken` too - it is the signal `_get_changed_projects_in_batch` terminates on."""
     post = AsyncMock(return_value=response([entry("one")]))
 
     with (
@@ -309,7 +310,7 @@ async def test_sweep_asks_for_a_partial_response(audit_log: Any) -> None:
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            await audit_log.sweep_changed_projects(CURSOR)
+            await audit_log.get_changed_projects(CURSOR)
 
     assert (
         post.await_args_list[0].kwargs["params"]["fields"]
@@ -330,7 +331,7 @@ async def test_sweep_opts_the_post_into_transport_retries(audit_log: Any) -> Non
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            await audit_log.sweep_changed_projects(CURSOR)
+            await audit_log.get_changed_projects(CURSOR)
 
     assert post.await_args_list[0].kwargs["extensions"] == {"retryable": True}
 
@@ -352,7 +353,7 @@ async def test_a_noisy_project_does_not_hide_the_others(audit_log: Any) -> None:
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert {p["project_id"] for p in changed} == {"noisy", "quiet-ish"}
     assert post.await_count == 2
@@ -390,7 +391,7 @@ async def test_rounds_are_bounded_by_projects_not_by_entry_volume(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert {p["project_id"] for p in changed} == {"p0", "p1", "p2"}
     assert post.await_count == 3
@@ -418,7 +419,7 @@ async def test_a_403_fails_the_run(audit_log: Any) -> None:
     ):
         async with event_context("test_event"):
             with pytest.raises(httpx.HTTPStatusError):
-                await audit_log.sweep_changed_projects(CURSOR)
+                await audit_log.get_changed_projects(CURSOR)
 
 
 @pytest.mark.asyncio
@@ -444,7 +445,7 @@ async def test_a_short_page_that_reports_more_results_does_not_end_the_batch(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert {p["project_id"] for p in changed} == {"changed"}
     assert post.await_count == 2
@@ -476,8 +477,76 @@ async def test_an_entry_for_a_project_the_batch_did_not_ask_about_is_ignored(
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            changed = await audit_log.sweep_changed_projects(CURSOR)
+            changed = await audit_log.get_changed_projects(CURSOR)
 
     assert {p["project_id"] for p in changed} == {"asked"}
     assert post.await_count == 2
     assert post.await_args_list[1].kwargs["json"]["pageToken"] == "keep-going"
+
+
+@pytest.mark.asyncio
+async def test_either_casing_of_the_project_id_is_read(audit_log: Any) -> None:
+    """`parse_protobuf_message` takes the casing from the block being synced while the
+    listing is cached on its arguments alone, so the first block to trigger it fixes the
+    casing for the rest of the run and neither spelling can be assumed."""
+    projects = [
+        project("busy", "1", id_key="projectId"),
+        project("quiet", "2", id_key="projectId"),
+    ]
+    post = AsyncMock(return_value=response([entry("busy")]))
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", listing(projects)),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            changed = await audit_log.get_changed_projects(CURSOR)
+
+    assert [p["projectId"] for p in changed] == ["busy"]
+
+
+@pytest.mark.asyncio
+async def test_a_project_carrying_no_id_fails_the_run(audit_log: Any) -> None:
+    """Exactly one casing is always present, so a project with neither is a listing we
+    don't understand. Resolving it to nothing would silently drop the project from every
+    sweep and hide its changes until the next full resync."""
+    post = AsyncMock(return_value=response([]))
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch(
+            "gcp_core.audit_log.search_all_projects",
+            listing([{"name": "projects/1", "state": "ACTIVE"}]),
+        ),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            with pytest.raises(ValidationError):
+                await audit_log.get_changed_projects(CURSOR)
+
+    post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_full_resync_streams_the_listing_without_sweeping(
+    audit_log: Any,
+) -> None:
+    """No cursor is a full resync, whose scope is the listing itself: it stays page by
+    page, so a large org starts fetching before the whole listing is read."""
+    post = AsyncMock()
+    pages = [[project("one", "1")], [project("two", "2")]]
+
+    async def paged_listing(query: str | None = None) -> AsyncGenerator[Any, None]:
+        for page in pages:
+            yield page
+
+    with (
+        patch("gcp_core.audit_log.search_all_projects", paged_listing),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            scope = [page async for page in audit_log.get_projects_in_scope(None)]
+
+    assert scope == pages
+    post.assert_not_awaited()

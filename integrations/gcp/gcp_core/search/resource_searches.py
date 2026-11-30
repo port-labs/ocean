@@ -133,7 +133,7 @@ async def search_all_iam_policies_per_project(
     `PermissionDenied` is deliberately NOT swallowed here, unlike `search_all_resources_in_project`:
     grants drive deletion in Port, so yielding nothing on a failed lookup would make Ocean reconcile
     away every grant entity it holds for the project while reporting the resync successful.
-    `iterate_per_available_project` defers the error so sibling projects still sync, but a deferred error
+    `iterate_per_project` defers the error so sibling projects still sync, but a deferred error
     stops Ocean's delete phase for every kind in the config, not just this one (`_resync_reconciliation`
     sums errors across all resources), so the permission has to hold on every project in scope.
     """

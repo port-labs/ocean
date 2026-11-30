@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 from loguru import logger
 from pydantic.v1 import BaseModel, Field
-from port_ocean.core.incremental.cursor_context import active_incremental_cursor
+from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 
@@ -23,7 +23,7 @@ ACTIVE_PROJECTS_QUERY = "state:ACTIVE"
 # 60 requests per minute per calling project and per user, raisable to 200:
 # https://cloud.google.com/logging/docs/reference/v2/rest/v2/entries/list
 # https://cloud.google.com/logging/quotas
-MAX_RESOURCE_NAMES_PER_REQUEST = 100
+MAX_PROJECTS_PER_REQUEST = 100
 
 # The documented default is 50 and no maximum is documented; 1000 and 5000 were both
 # accepted against the live API, so this is a conservative choice rather than a limit.
@@ -39,16 +39,20 @@ AUDIT_LOG_IDS = (
 )
 
 
-def _project_id(project: dict[str, Any]) -> str:
-    """The project's own id, under either casing `parse_protobuf_messages` can produce.
+class Project(BaseModel):
+    """A project as the listing yields it, under either casing it can arrive in.
 
-    `preserve_api_response_case_style` is a per-block selector, so the key depends on
-    which block's selector was active when the listing was parsed. Exactly one is
-    always present, so a missing key should fail rather than resolve to nothing.
+    `parse_protobuf_message` takes the casing from the `preserve_api_response_case_style`
+    selector of whichever block is syncing, while `search_all_projects` is cached on its
+    arguments alone, so the first block to trigger the listing fixes the casing for every
+    block after it. Neither spelling is therefore "the" API form, and a project carrying
+    neither fails the run rather than resolving to nothing.
     """
-    if "project_id" in project:
-        return str(project["project_id"])
-    return str(project["projectId"])
+
+    project_id: str = Field(alias="projectId", min_length=1)
+
+    class Config:
+        allow_population_by_field_name = True
 
 
 class LogEntry(BaseModel):
@@ -93,7 +97,7 @@ def build_filter(cursor: datetime) -> str:
     )
 
 
-async def _post_entries(
+async def _get_logs_entries(
     token: str,
     resource_names: list[str],
     log_filter: str,
@@ -119,7 +123,9 @@ async def _post_entries(
     return ListLogEntriesResponse.parse_obj(response.json())
 
 
-async def _sweep_batch(token: str, project_ids: list[str], log_filter: str) -> set[str]:
+async def _get_changed_projects_in_batch(
+    token: str, project_ids: list[str], log_filter: str
+) -> set[str]:
     """Which of `project_ids` have an audit entry in the window.
 
     `nextPageToken` is the only end-of-results signal `entries.list` documents. A page
@@ -149,7 +155,7 @@ async def _sweep_batch(token: str, project_ids: list[str], log_filter: str) -> s
     while unseen:
         page += 1
         try:
-            payload = await _post_entries(
+            payload = await _get_logs_entries(
                 token,
                 [f"projects/{project_id}" for project_id in sorted(unseen)],
                 log_filter,
@@ -184,7 +190,7 @@ async def _sweep_batch(token: str, project_ids: list[str], log_filter: str) -> s
 
 
 @cache_coroutine_result()
-async def sweep_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
+async def get_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
     """Which projects had audit activity since `cursor`.
 
     Over-including a project costs one extra re-read of its mapped kinds, which is
@@ -199,13 +205,15 @@ async def sweep_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
         )
 
     projects_by_id = {
-        _project_id(project): project
+        Project.parse_obj(project).project_id: project
         async for page in search_all_projects(query=ACTIVE_PROJECTS_QUERY)
         for project in page
     }
     if not projects_by_id:
         logger.warning(
-            "No active projects found, so the audit sync has nothing to ask about"
+            "The service account can list no active project, so the audit sync has "
+            "nothing to ask about and this run syncs nothing. Check "
+            "resourcemanager.projects.get on the scope the integration runs in"
         )
         return []
 
@@ -217,8 +225,10 @@ async def sweep_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
 
     changed: set[str] = set()
 
-    for chunk in batched(projects_by_id, MAX_RESOURCE_NAMES_PER_REQUEST):
-        changed.update(await _sweep_batch(token, list(chunk), log_filter))
+    for chunk in batched(projects_by_id, MAX_PROJECTS_PER_REQUEST):
+        changed.update(
+            await _get_changed_projects_in_batch(token, list(chunk), log_filter)
+        )
 
     logger.info(
         f"Audit sync found activity in {len(changed)} of {len(projects_by_id)} project(s)"
@@ -226,18 +236,33 @@ async def sweep_changed_projects(cursor: datetime) -> list[dict[str, Any]]:
     return [projects_by_id[project_id] for project_id in changed]
 
 
-async def narrow_to_changed_projects() -> list[dict[str, Any]] | None:
-    """The projects a fetch should narrow to, or `None` when there is nothing to narrow.
+async def get_projects_in_scope(cursor: datetime | None) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """The projects this run covers, page by page.
 
-    `None` means a full resync and no narrowing. It is not the same as the empty list,
-    which is an incremental run where nothing changed - a distinction the caller has to
-    keep, since narrowing to nothing means fetching nothing.
+    `cursor` is `None` on a full resync, which covers every project the service account
+    can list and streams the listing as it pages. An incremental run covers only the
+    projects Cloud Audit Logs says changed since the cursor, which is one page and can
+    legitimately be empty: nothing changed means nothing to fetch, which is not the same
+    as fetching everything.
 
-    The sweep itself is cached per cursor in `event.attributes` (`gcp_core/cache.py`),
-    which is one dict per event context (`port_ocean/context/event.py:53`) and so lives
-    exactly as long as the one `event_context` a run opens.
+    The cursor is an argument rather than something read here, as it is in every other
+    incremental integration, so the scope is a function of what the handler was handed.
+    The sweep behind it is cached per cursor in `event.attributes` (`gcp_core/cache.py`),
+    which lives exactly as long as the one `event_context` a run opens, so every kind of
+    one run shares a single sweep.
     """
-    cursor = active_incremental_cursor()
-    if cursor is None:
-        return None
-    return await sweep_changed_projects(cursor)
+    if cursor is not None:
+        yield await get_changed_projects(cursor)
+        return
+
+    listed = 0
+    async for page in search_all_projects():
+        listed += len(page)
+        yield page
+
+    if not listed:
+        logger.warning(
+            "The service account can list no project, so this resync has nothing to "
+            "fetch. Check resourcemanager.projects.get on the scope the integration "
+            "runs in"
+        )

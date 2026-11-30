@@ -73,6 +73,11 @@ def _response(entries: list[dict[str, Any]]) -> MagicMock:
     return page
 
 
+async def scope_of(call: Any) -> list[Any]:
+    """The project scope a fan-out call was handed, drained into pages."""
+    return [page async for page in call.args[1]]
+
+
 async def collect(
     handler: Any, kind: str, cursor: datetime | None = CURSOR
 ) -> list[Any]:
@@ -137,7 +142,7 @@ def test_resync_registration_survives_the_incremental_flag(
 async def test_every_kind_in_a_run_sees_one_sweep(gcp_main: Any) -> None:
     """The sweep is cached in `event.attributes`, which is one dict per event context,
     so the kinds of a run share it and a quiet tick is not swept once per kind."""
-    from gcp_core.audit_log import narrow_to_changed_projects
+    from gcp_core.audit_log import get_projects_in_scope
 
     post = AsyncMock(
         return_value=_response(
@@ -159,27 +164,29 @@ async def test_every_kind_in_a_run_sees_one_sweep(gcp_main: Any) -> None:
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            with with_active_incremental_cursor(CURSOR):
-                for_topics = await narrow_to_changed_projects()
-                for_clusters = await narrow_to_changed_projects()
-                for_policies = await narrow_to_changed_projects()
+            for_topics = [page async for page in get_projects_in_scope(CURSOR)]
+            for_clusters = [page async for page in get_projects_in_scope(CURSOR)]
+            for_policies = [page async for page in get_projects_in_scope(CURSOR)]
 
     assert post.await_count == 1
-    assert for_topics is for_clusters is for_policies
-    assert for_topics == [CHANGED]
+    assert for_topics[0] is for_clusters[0] is for_policies[0]
+    assert for_topics == [[CHANGED]]
 
 
 @pytest.mark.asyncio
-async def test_no_cursor_means_no_narrowing_and_no_sweep(gcp_main: Any) -> None:
-    from gcp_core.audit_log import narrow_to_changed_projects
+async def test_no_cursor_means_the_whole_listing_and_no_sweep(gcp_main: Any) -> None:
+    """A full resync's scope is the listing itself, streamed as it pages, and the sweep
+    never runs."""
+    from gcp_core.audit_log import get_projects_in_scope
 
     post = AsyncMock()
     with (
         patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", single_page([CHANGED])),
         patch("gcp_core.audit_log.http_async_client.post", post),
     ):
         async with event_context("test_event"):
-            assert await narrow_to_changed_projects() is None
+            assert [page async for page in get_projects_in_scope(None)] == [[CHANGED]]
 
     post.assert_not_awaited()
 
@@ -193,9 +200,7 @@ async def test_project_kind_yields_the_objects_the_sweep_already_listed(
 ) -> None:
     """`__project.name` has to stay `projects/<number>`, so the project entities are
     the listed objects rather than ids rebuilt from the audit label."""
-    with patch.object(
-        gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-    ):
+    with patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])):
         batches = await collect(gcp_main.resync_projects, PROJECT)
 
     assert batches == [[CHANGED]]
@@ -203,12 +208,7 @@ async def test_project_kind_yields_the_objects_the_sweep_already_listed(
 
 @pytest.mark.asyncio
 async def test_project_kind_lists_everything_on_a_full_resync(gcp_main: Any) -> None:
-    with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=None)
-        ),
-        patch.object(gcp_main, "search_all_projects", single_page([CHANGED])),
-    ):
+    with patch("gcp_core.audit_log.search_all_projects", single_page([CHANGED])):
         batches = await collect(gcp_main.resync_projects, PROJECT, cursor=None)
 
     assert batches == [[CHANGED]]
@@ -242,21 +242,19 @@ async def test_topic_routes_to_the_pubsub_listing_with_the_changed_projects(
     iterator = MagicMock(return_value=single_page([{"name": "topic"}])())
 
     with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-        ),
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, None)),
         ),
-        patch.object(gcp_main, "resolve_project_iterator", iterator),
+        patch.object(gcp_main, "iterate_per_project", iterator),
     ):
         batches = await collect(gcp_main.resync_topics, TOPIC)
 
     assert batches == [[{"name": "topic"}]]
     assert iterator.call_args.args[0] is list_all_topics_per_project
-    assert iterator.call_args.kwargs["projects"] == [CHANGED]
+    assert await scope_of(iterator.call_args) == [[CHANGED]]
 
 
 @pytest.mark.asyncio
@@ -268,20 +266,18 @@ async def test_a_cai_kind_is_searched_only_in_the_changed_projects(
     iterator = MagicMock(return_value=single_page([{"name": "cluster"}])())
 
     with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-        ),
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, MagicMock())),
         ),
-        patch.object(gcp_main, "resolve_project_iterator", iterator),
+        patch.object(gcp_main, "iterate_per_project", iterator),
     ):
         await collect(gcp_main.resync_resources, CLUSTER)
 
     assert iterator.call_args.args[0] is search_all_resources
-    assert iterator.call_args.kwargs["projects"] == [CHANGED]
+    assert await scope_of(iterator.call_args) == [[CHANGED]]
 
 
 @pytest.mark.asyncio
@@ -298,10 +294,8 @@ async def test_the_catch_all_does_no_work_for_a_kind_it_cannot_serve(
     listing = MagicMock()
 
     with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-        ),
-        patch.object(gcp_main, "resolve_project_iterator", iterator),
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
+        patch.object(gcp_main, "iterate_per_project", iterator),
         patch.object(gcp_main, "search_all_folders", listing),
         patch.object(gcp_main, "search_all_organizations", listing),
         patch.object(gcp_main, "resync_cloud_function_resources", listing),
@@ -323,21 +317,19 @@ async def test_iam_policy_reads_the_same_changed_projects_as_every_other_kind(
     iterator = MagicMock(return_value=single_page([{"policy": "binding"}])())
 
     with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-        ),
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", iterator),
+        patch.object(gcp_main, "iterate_per_project", iterator),
     ):
         batches = await collect(gcp_main.resync_iam_policies, IAM_POLICY)
 
     assert batches == [[{"policy": "binding"}]]
-    assert iterator.call_args.kwargs["projects"] == [CHANGED]
+    assert await scope_of(iterator.call_args) == [[CHANGED]]
 
 
 @pytest.mark.asyncio
@@ -354,9 +346,7 @@ async def test_iam_policy_skips_one_permission_denied_project_when_incremental(
 
     with (
         patch.object(
-            gcp_main,
-            "narrow_to_changed_projects",
-            AsyncMock(return_value=[CHANGED, ALSO_CHANGED]),
+            gcp_main, "get_projects_in_scope", single_page([CHANGED, ALSO_CHANGED])
         ),
         patch.object(
             gcp_main,
@@ -364,7 +354,7 @@ async def test_iam_policy_skips_one_permission_denied_project_when_incremental(
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", denied),
+        patch.object(gcp_main, "iterate_per_project", denied),
     ):
         batches = await collect(gcp_main.resync_iam_policies, IAM_POLICY)
 
@@ -383,15 +373,12 @@ async def test_iam_policy_still_raises_permission_denied_on_a_full_resync(
 
     with (
         patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=None)
-        ),
-        patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", denied),
+        patch.object(gcp_main, "iterate_per_project", denied),
     ):
         with pytest.raises(ExceptionGroup):
             await collect(gcp_main.resync_iam_policies, IAM_POLICY, cursor=None)
@@ -408,9 +395,7 @@ async def test_iam_policy_still_fails_on_any_other_error(gcp_main: Any) -> None:
 
     with (
         patch.object(
-            gcp_main,
-            "narrow_to_changed_projects",
-            AsyncMock(return_value=[CHANGED, ALSO_CHANGED]),
+            gcp_main, "get_projects_in_scope", single_page([CHANGED, ALSO_CHANGED])
         ),
         patch.object(
             gcp_main,
@@ -418,7 +403,7 @@ async def test_iam_policy_still_fails_on_any_other_error(gcp_main: Any) -> None:
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", mixed),
+        patch.object(gcp_main, "iterate_per_project", mixed),
     ):
         with pytest.raises(ExceptionGroup) as raised:
             await collect(gcp_main.resync_iam_policies, IAM_POLICY)
@@ -450,9 +435,7 @@ async def test_iam_policy_still_fails_on_an_other_error_nested_in_a_group(
 
     with (
         patch.object(
-            gcp_main,
-            "narrow_to_changed_projects",
-            AsyncMock(return_value=[CHANGED, ALSO_CHANGED]),
+            gcp_main, "get_projects_in_scope", single_page([CHANGED, ALSO_CHANGED])
         ),
         patch.object(
             gcp_main,
@@ -460,7 +443,7 @@ async def test_iam_policy_still_fails_on_an_other_error_nested_in_a_group(
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", nested),
+        patch.object(gcp_main, "iterate_per_project", nested),
     ):
         with pytest.raises(ExceptionGroup) as raised:
             await collect(gcp_main.resync_iam_policies, IAM_POLICY)
@@ -472,38 +455,60 @@ async def test_iam_policy_still_fails_on_an_other_error_nested_in_a_group(
 
 @pytest.mark.asyncio
 async def test_a_full_resync_narrows_nothing_and_sweeps_nothing(gcp_main: Any) -> None:
-    """The second decorator must not change the resync path: with no cursor bound,
-    `projects` is None, which is the parameter's default, so the iterator falls back to
-    `search_all_projects()` exactly as before."""
+    """The second decorator must not change the resync path: with no cursor bound the
+    scope is the whole listing, so the fan-out is handed the same projects as on main
+    and nothing is swept."""
     iterator = MagicMock(return_value=single_page([{"name": "topic"}])())
     post = AsyncMock()
 
     with (
         patch("gcp_core.audit_log.http_async_client.post", post),
+        patch("gcp_core.audit_log.search_all_projects", single_page([CHANGED])),
         patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, None)),
         ),
-        patch.object(gcp_main, "resolve_project_iterator", iterator),
+        patch.object(gcp_main, "iterate_per_project", iterator),
     ):
         batches = await collect(gcp_main.resync_topics, TOPIC, cursor=None)
+        # drained inside the patch: the scope is a generator, so the listing it reads
+        # happens on the first pull rather than when the handler built it
+        scope = await scope_of(iterator.call_args)
 
     assert batches == [[{"name": "topic"}]]
-    assert iterator.call_args.kwargs["projects"] is None
+    assert scope == [[CHANGED]]
     post.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_the_project_arm_of_the_dispatch_narrows_too(gcp_main: Any) -> None:
     """A `cloudResource` block can name `…/Project` as a sub-kind, which routes through
-    the dispatch rather than `resync_projects`. Both paths narrow, so the same asset
-    type cannot behave differently depending on which block declared it."""
-    async with event_context("test_event"):
-        iterator = await gcp_main._resolve_resync_method_for_resource(
-            PROJECT, projects=[CHANGED]
+    the dispatch rather than `resync_projects`. Both read the same scope, so the same
+    asset type cannot behave differently depending on which block declared it."""
+    post = AsyncMock(
+        return_value=_response(
+            [
+                {
+                    "logName": "projects/sendbox-go/logs/cloudaudit.googleapis.com%2Factivity"
+                }
+            ]
         )
-        batches = [batch async for batch in iterator]
+    )
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch(
+            "gcp_core.audit_log.search_all_projects",
+            single_page([CHANGED, ALSO_CHANGED]),
+        ),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            iterator = await gcp_main._resolve_resync_method_for_resource(
+                PROJECT, CURSOR
+            )
+            batches = [batch async for batch in iterator]
 
     assert batches == [[CHANGED]]
 
@@ -512,11 +517,11 @@ async def test_the_project_arm_of_the_dispatch_narrows_too(gcp_main: Any) -> Non
 async def test_the_project_arm_of_the_dispatch_lists_everything_on_a_full_resync(
     gcp_main: Any,
 ) -> None:
-    """The counterpart to the narrowing case: with no project list the arm returns the
+    """The counterpart to the narrowing case: with no cursor bound the arm returns the
     cached full listing, exactly as it does on main."""
-    with patch.object(gcp_main, "search_all_projects", single_page([CHANGED])):
+    with patch("gcp_core.audit_log.search_all_projects", single_page([CHANGED])):
         async with event_context("test_event"):
-            iterator = await gcp_main._resolve_resync_method_for_resource(PROJECT)
+            iterator = await gcp_main._resolve_resync_method_for_resource(PROJECT, None)
             batches = [batch async for batch in iterator]
 
     assert batches == [[CHANGED]]
@@ -535,16 +540,14 @@ async def test_iam_policy_continues_when_the_only_changed_project_denies(
         yield []  # pragma: no cover - unreachable, keeps this an async generator
 
     with (
-        patch.object(
-            gcp_main, "narrow_to_changed_projects", AsyncMock(return_value=[CHANGED])
-        ),
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, MagicMock())),
         ),
         patch.object(gcp_main, "get_current_resource_config", MagicMock()),
-        patch.object(gcp_main, "resolve_project_iterator", denied),
+        patch.object(gcp_main, "iterate_per_project", denied),
     ):
         batches = await collect(gcp_main.resync_iam_policies, IAM_POLICY)
 

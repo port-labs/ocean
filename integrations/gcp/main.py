@@ -1,7 +1,7 @@
 import os
 import tempfile
 import typing
-from typing import Any
+from datetime import datetime
 
 from gcp_core.webhook.registry import register_webhook_processors
 from google.api_core.exceptions import PermissionDenied
@@ -9,11 +9,12 @@ from loguru import logger
 
 import gcp_core.clients as clients
 from port_ocean.context.ocean import ocean
+from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
 from port_ocean.utils.signal import signal_handler
 
-from gcp_core.audit_log import narrow_to_changed_projects
+from gcp_core.audit_log import get_projects_in_scope
 from gcp_core.cloud_function.resync import resync_cloud_function_resources
 from gcp_core.overrides import (
     GCPCloudFunctionResourceConfig,
@@ -21,14 +22,13 @@ from gcp_core.overrides import (
     GCPIamPolicySelector,
 )
 from gcp_core.probe.probe import GcpPermissionProbe
-from gcp_core.search.iterators import as_single_page, resolve_project_iterator
+from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
     list_all_subscriptions_per_project,
     list_all_topics_per_project,
     search_all_folders,
     search_all_organizations,
     search_all_iam_policies_per_project,
-    search_all_projects,
     search_all_resources,
 )
 from gcp_core.utils import (
@@ -41,30 +41,30 @@ from gcp_core.utils import (
 
 async def _resolve_resync_method_for_resource(
     kind: str,
-    projects: list[dict[str, Any]] | None = None,
+    cursor: datetime | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Which API this kind is fetched from, over which projects.
+    """Which API this kind is fetched from, over the projects `cursor` puts in scope.
 
-    `projects` is the scope, not a mode: `None` means every available project, a list
-    means only those. A full resync passes nothing and an incremental run passes the
-    projects that changed, so both get the same fetch for a given kind - which is the
-    point of resolving it in one place.
+    `cursor` is `None` on a full resync, which puts every listable project in scope, and
+    an instant on an incremental run, which narrows to the projects that changed since
+    it. So a kind has one fetch rather than one per run type, and the narrowing is
+    decided in one place instead of at each call site.
     """
     match kind:
         case AssetTypesWithSpecialHandling.TOPIC:
             topic_rate_limiter, _ = await resolve_request_controllers(kind)
-            return resolve_project_iterator(
+            return iterate_per_project(
                 list_all_topics_per_project,
+                get_projects_in_scope(cursor),
                 asset_type=kind,
-                projects=projects,
                 rate_limiter=topic_rate_limiter,
             )
         case AssetTypesWithSpecialHandling.SUBSCRIPTION:
             subscription_rate_limiter, _ = await resolve_request_controllers(kind)
-            return resolve_project_iterator(
+            return iterate_per_project(
                 list_all_subscriptions_per_project,
+                get_projects_in_scope(cursor),
                 asset_type=kind,
-                projects=projects,
                 rate_limiter=subscription_rate_limiter,
             )
         case AssetTypesWithSpecialHandling.FOLDER:
@@ -72,19 +72,17 @@ async def _resolve_resync_method_for_resource(
         case AssetTypesWithSpecialHandling.ORGANIZATION:
             return search_all_organizations()
         case AssetTypesWithSpecialHandling.PROJECT:
-            # The project objects *are* this kind's entities, so a narrowed run has
-            # nothing left to fetch and only needs them in a generator's shape.
-            if projects is not None:
-                return as_single_page(projects)
-            return search_all_projects()
+            # The project objects *are* this kind's entities, so the scope is the answer
+            # rather than something to fetch over.
+            return get_projects_in_scope(cursor)
         case _:
             asset_rate_limiter, asset_semaphore = await resolve_request_controllers(
                 kind
             )
-            return resolve_project_iterator(
+            return iterate_per_project(
                 search_all_resources,
+                get_projects_in_scope(cursor),
                 asset_type=kind,
-                projects=projects,
                 rate_limiter=asset_rate_limiter,
                 semaphore=asset_semaphore,
             )
@@ -134,10 +132,7 @@ async def resync_organizations(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_incremental_resync(kind=AssetTypesWithSpecialHandling.PROJECT)
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.PROJECT)
 async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    iterator_resync_method = await _resolve_resync_method_for_resource(
-        kind, projects=await narrow_to_changed_projects()
-    )
-    async for batch in iterator_resync_method:
+    async for batch in get_projects_in_scope(active_incremental_cursor()):
         yield batch
 
 
@@ -145,10 +140,10 @@ async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.TOPIC)
 async def resync_topics(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     topic_rate_limiter, _ = await resolve_request_controllers(kind)
-    async for batch in resolve_project_iterator(
+    async for batch in iterate_per_project(
         list_all_topics_per_project,
+        get_projects_in_scope(active_incremental_cursor()),
         asset_type=kind,
-        projects=await narrow_to_changed_projects(),
         topic_rate_limiter=topic_rate_limiter,
     ):
         yield batch
@@ -158,10 +153,10 @@ async def resync_topics(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.SUBSCRIPTION)
 async def resync_subscriptions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     topic_rate_limiter, _ = await resolve_request_controllers(kind)
-    async for batch in resolve_project_iterator(
+    async for batch in iterate_per_project(
         list_all_subscriptions_per_project,
+        get_projects_in_scope(active_incremental_cursor()),
         asset_type=kind,
-        projects=await narrow_to_changed_projects(),
         topic_rate_limiter=topic_rate_limiter,
     ):
         yield batch
@@ -184,10 +179,10 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         logger.debug("Kind already has a specific handling, skipping")
         return
     asset_rate_limiter, asset_semaphore = await resolve_request_controllers(kind)
-    async for batch in resolve_project_iterator(
+    async for batch in iterate_per_project(
         search_all_resources,
+        get_projects_in_scope(active_incremental_cursor()),
         asset_type=kind,
-        projects=await narrow_to_changed_projects(),
         rate_limiter=asset_rate_limiter,
         semaphore=asset_semaphore,
     ):
@@ -200,13 +195,13 @@ async def resync_cloud_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     resource_kinds = typing.cast(
         GCPCloudResourceSelector, get_current_resource_config().selector
     ).resource_kinds
-    projects = await narrow_to_changed_projects()
+    cursor = active_incremental_cursor()
     for resource_kind in resource_kinds:
         logger.info(
             f"Found Cloud Resource kind {resource_kind}, finding relevant resources.."
         )
         iterator_resync_method = await _resolve_resync_method_for_resource(
-            resource_kind, projects=projects
+            resource_kind, cursor
         )
         async for resources_batch in iterator_resync_method:
             yield resources_batch
@@ -217,12 +212,13 @@ async def resync_cloud_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 async def resync_iam_policies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(GCPIamPolicySelector, get_current_resource_config().selector)
     rate_limiter, semaphore = await resolve_request_controllers(kind)
-    projects = await narrow_to_changed_projects()
+    # None on a full resync, which is the run with a delete phase to protect
+    cursor = active_incremental_cursor()
     try:
-        async for batch in resolve_project_iterator(
+        async for batch in iterate_per_project(
             search_all_iam_policies_per_project,
+            get_projects_in_scope(cursor),
             asset_type=kind,
-            projects=projects,
             asset_types=selector.asset_types,
             policy_query=selector.policy_query,
             rate_limiter=rate_limiter,
@@ -232,11 +228,11 @@ async def resync_iam_policies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
     except ExceptionGroup as project_errors:
         _, not_denied = project_errors.split(PermissionDenied)
-        if projects is None or not_denied is not None:
+        if not_denied is not None or cursor is None:
             raise
         logger.error(
             f"Service account doesn't have permissions to search IAM policies within "
-            f"{len(project_errors.exceptions)} of {len(projects)} project(s) for kind {kind}. "
+            f"{len(project_errors.exceptions)} project(s) for kind {kind}. "
             "Grant cloudasset.assets.searchAllIamPolicies on every project in scope. "
             "Each project is named in the errors above, and their grants are not "
             "refreshed until the next full resync"
