@@ -17,8 +17,8 @@ from github.core.options import SingleRepositoryOptions, SingleWorkflowRunOption
 from github.webhook.registry import (
     WEBHOOK_PATH as DISPATCH_WEBHOOK_PATH,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.exceptions import (
-    InvalidActionParametersException,
     NoWorkflowRunsFoundException,
     RepositoryDefaultBranchNotFoundException,
 )
@@ -317,7 +317,7 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
         workflow = run.execution_properties.get("workflow")
 
         if not (organization and repo and workflow):
-            raise InvalidActionParametersException(
+            raise InvalidActionParametersError(
                 "organization, repo and workflow are required"
             )
 

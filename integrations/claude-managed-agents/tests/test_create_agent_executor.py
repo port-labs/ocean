@@ -8,7 +8,7 @@ from claude_managed_agents.actions.create_agent_executor import (
     AGENT_CREATED_STATUS_LABEL,
     CreateAgentExecutor,
 )
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
 )
@@ -358,5 +358,5 @@ async def test_create_agent_executor_requires_name_and_model() -> None:
     executor = build_executor(CreateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"name": "only-name"}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)

@@ -6,7 +6,7 @@ from cursor_cloud_agents.actions.trigger_agent.models import (
     TriggerAgentInputs,
     TriggerAgentResponse,
 )
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from cursor_cloud_agents.actions.request_bodies import (
     parse_v0_create_body,
     parse_v1_create_body,
@@ -46,7 +46,7 @@ def test_parse_api_version_normalizes_case() -> None:
 
 
 def test_parse_api_version_rejects_invalid() -> None:
-    with pytest.raises(InvalidActionParametersException, match="apiVersion must be"):
+    with pytest.raises(InvalidActionParametersError, match="apiVersion must be"):
         _context_from_props(
             prompt="go",
             repository="https://github.com/org/repo",
@@ -56,7 +56,7 @@ def test_parse_api_version_rejects_invalid() -> None:
 
 def test_validate_report_completion_policy_rejects_v1() -> None:
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="only supported on create_agent with apiVersion v0",
     ):
         _context_from_props(
@@ -84,7 +84,7 @@ def test_parse_v0_create_body_rejects_webhook_with_report_completion() -> None:
         },
     )
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="config.webhook cannot be set when reportCompletion is true",
     ):
         parse_v0_create_body(body, report_completion=True)
@@ -124,7 +124,7 @@ def test_parse_v0_create_body_allows_v1_keys_in_merged_body() -> None:
 
 
 def test_parse_v0_create_body_requires_prompt_text() -> None:
-    with pytest.raises(InvalidActionParametersException, match="prompt.text"):
+    with pytest.raises(InvalidActionParametersError, match="prompt.text"):
         parse_v0_create_body({"prompt": {}}, report_completion=False)
 
 
@@ -139,7 +139,7 @@ def test_parse_v1_create_body_requires_workspace() -> None:
         config={},
     )
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="requires a workspace",
     ):
         parse_v1_create_body(body)
@@ -156,7 +156,7 @@ def test_parse_v1_create_body_rejects_empty_repos() -> None:
         config={"repos": []},
     )
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="requires a workspace",
     ):
         parse_v1_create_body(body)
@@ -199,7 +199,7 @@ def test_parse_v1_create_body_rejects_pr_url_only_in_merged_body() -> None:
         config={},
     )
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="requires a workspace",
     ):
         parse_v1_create_body(body)
@@ -228,12 +228,12 @@ def test_parse_v1_create_body_requires_prompt() -> None:
         auto_create_pr=None,
         config={},
     )
-    with pytest.raises(InvalidActionParametersException, match="prompt"):
+    with pytest.raises(InvalidActionParametersError, match="prompt"):
         parse_v1_create_body(body)
 
 
 def test_parse_v1_run_body_requires_prompt_text() -> None:
-    with pytest.raises(InvalidActionParametersException, match="prompt.text"):
+    with pytest.raises(InvalidActionParametersError, match="prompt.text"):
         parse_v1_run_body({"prompt": {}})
 
 
@@ -291,12 +291,12 @@ def test_parse_v1_create_body_rejects_mcp_servers_dict() -> None:
             }
         },
     )
-    with pytest.raises(InvalidActionParametersException, match="mcpServers"):
+    with pytest.raises(InvalidActionParametersError, match="mcpServers"):
         parse_v1_create_body(body)
 
 
 def test_parse_v0_create_body_rejects_model_object() -> None:
-    with pytest.raises(InvalidActionParametersException, match="model"):
+    with pytest.raises(InvalidActionParametersError, match="model"):
         parse_v0_create_body(
             {
                 "prompt": {"text": "go"},
@@ -316,7 +316,7 @@ def test_parse_v1_create_body_rejects_non_string_env_vars() -> None:
         auto_create_pr=None,
         config={"envVars": {"PORT": 8080}},
     )
-    with pytest.raises(InvalidActionParametersException, match="envVars"):
+    with pytest.raises(InvalidActionParametersError, match="envVars"):
         parse_v1_create_body(body)
 
 
@@ -373,7 +373,7 @@ def test_trigger_agent_inputs_api_version_defaults_to_v1() -> None:
 
 
 def test_trigger_agent_inputs_rejects_non_dict_config() -> None:
-    with pytest.raises(InvalidActionParametersException, match="config"):
+    with pytest.raises(InvalidActionParametersError, match="config"):
         TriggerAgentInputs.from_execution_properties(
             {"agentId": "bc-1", "config": "nope"}
         )

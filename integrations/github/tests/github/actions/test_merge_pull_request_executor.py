@@ -9,7 +9,7 @@ from github.actions.merge_pull_request_executor import (
 )
 from github.actions.exceptions import MergePullRequestError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -144,7 +144,7 @@ class TestMergePullRequestExecutor:
                 "prNumber": 42,
             }
         )
-        with pytest.raises(InvalidActionParametersException):
+        with pytest.raises(InvalidActionParametersError):
             await executor.execute(run)
 
     @pytest.mark.asyncio
@@ -160,7 +160,7 @@ class TestMergePullRequestExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 await executor.execute(run)
 
     @pytest.mark.asyncio

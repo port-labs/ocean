@@ -2,18 +2,15 @@ from typing import Any, Optional, Sequence
 
 import httpx
 from loguru import logger
-from pydantic import Field
-from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun
+from pydantic import ConfigDict, Field
 
-from azure_devops.actions.abstract_ado_action_input import (
-    AbstractAzureDevopsActionInput,
-)
+from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.core.models import IntegrationRun
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+
 from azure_devops.actions.abstract_ado_executor import AbstractAzureDevopsExecutor
-from azure_devops.actions.exceptions import (
-    CreatePullRequestThreadError,
-    InvalidActionParametersError,
-)
+from azure_devops.actions.exceptions import CreatePullRequestThreadError
 
 # The API also defines "unknown", which is the absence of a status rather than
 # something a user would open a thread with.
@@ -43,7 +40,9 @@ OPTIONAL_STRING_FIELDS = (
 )
 
 
-class CreatePullRequestThreadInputs(AbstractAzureDevopsActionInput):
+class CreatePullRequestThreadInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     project: str = Field(min_length=1)
     repositoryId: str = Field(min_length=1)
     pullRequestId: str = Field(min_length=1)

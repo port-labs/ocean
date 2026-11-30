@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
