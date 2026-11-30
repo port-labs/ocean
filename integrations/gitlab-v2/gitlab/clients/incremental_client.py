@@ -139,6 +139,9 @@ class IncrementalClientMixin:
                 )
                 return None
             diffs = compare["diffs"]
+        if any("new_path" not in diff for diff in diffs):
+            logger.warning(f"Compare for {project_path} has a diff without a path")
+            return None
         return [diff["new_path"] for diff in diffs if not diff.get("deleted_file")]
 
     async def _push_base_sha(
@@ -175,15 +178,18 @@ class IncrementalClientMixin:
         the feed when it has pushes elsewhere (other branches, tags), which the cache keeps
         because the list is not empty.
 
-        Returns None when the feed cannot be read (a 403/404 reads as empty) or ends
-        before reaching ``since``: pushes after ``since`` may then be missing, so the
-        caller needs a full listing.
+        Returns None when the feed cannot be read (a 403/404 reads as empty), holds an
+        event without a timestamp, or ends before reaching ``since``: pushes after
+        ``since`` may then be missing, so the caller needs a full listing.
         """
         newer: list[dict[str, Any]] = []
         async for batch in self.rest.get_paginated_project_resource(
             project_path, "events", params={"action": "pushed", "sort": "desc"}
         ):
             for event in batch:
+                if "created_at" not in event:
+                    logger.warning(f"Push event in {project_path} has no created_at")
+                    return None
                 if convert_str_to_utc_datetime(event["created_at"]) <= since:
                     return newer
                 newer.append(event)
@@ -316,16 +322,12 @@ class IncrementalClientMixin:
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch the tree entries of *folder_paths*, listing each parent directory once.
 
-        The parent listings run together; one batch is yielded per parent.
+        One batch is yielded per parent.
         """
-        parent_folders = sorted({parent_dir(folder) for folder in folder_paths})
-        folders_by_parent = await asyncio.gather(
-            *(
-                self._get_folders_in_parent(project, parent, folder_paths, branch)
-                for parent in parent_folders
+        for parent in sorted({parent_dir(folder) for folder in folder_paths}):
+            folders_batch = await self._get_folders_in_parent(
+                project, parent, folder_paths, branch
             )
-        )
-        for folders_batch in folders_by_parent:
             if folders_batch:
                 yield folders_batch
 
