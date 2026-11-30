@@ -23,6 +23,7 @@ from gitlab.helpers.utils import (
     changed_files,
     changed_folders,
     is_wildcard_path,
+    parent_dir,
     parse_file_content,
     SearchQuery,
     is_bot_member,
@@ -1153,10 +1154,10 @@ class GitLabClient:
             folders_batch = [
                 {"folder": item, "repo": project, "__branch": branch}
                 for item in items_batch
-                if item["type"] == "tree"
+                if item.get("type") == "tree"
                 and (
                     not is_wildcard
-                    or glob.globmatch(item["path"], path, flags=PATH_GLOB_FLAGS)
+                    or glob.globmatch(item.get("path", ""), path, flags=PATH_GLOB_FLAGS)
                 )
             ]
             if folders_batch:
@@ -1168,18 +1169,39 @@ class GitLabClient:
         folder_paths: set[str],
         branch: str,
     ) -> AsyncIterator[list[dict[str, Any]]]:
-        """Fetch the tree entries of *folder_paths*, listing each parent directory once."""
-        for parent in sorted({folder.rpartition("/")[0] for folder in folder_paths}):
-            async for items_batch in self.get_repository_tree(
-                project, parent, branch, recursive=False
-            ):
-                folders_batch = [
-                    {"folder": item, "repo": project, "__branch": branch}
-                    for item in items_batch
-                    if item["type"] == "tree" and item["path"] in folder_paths
-                ]
-                if folders_batch:
-                    yield folders_batch
+        """Fetch the tree entries of *folder_paths*, listing each parent directory once.
+
+        The parent listings run together; one batch is yielded per parent.
+        """
+        parent_folders = sorted({parent_dir(folder) for folder in folder_paths})
+        folders_by_parent = await asyncio.gather(
+            *(
+                self._get_folders_in_parent(project, parent, folder_paths, branch)
+                for parent in parent_folders
+            )
+        )
+        for folders_batch in folders_by_parent:
+            if folders_batch:
+                yield folders_batch
+
+    async def _get_folders_in_parent(
+        self,
+        project: dict[str, Any],
+        parent: str,
+        folder_paths: set[str],
+        branch: str,
+    ) -> list[dict[str, Any]]:
+        """The entries of *folder_paths* found by listing the directory *parent*."""
+        folders: list[dict[str, Any]] = []
+        async for items_batch in self.get_repository_tree(
+            project, parent, branch, recursive=False
+        ):
+            folders.extend(
+                {"folder": item, "repo": project, "__branch": branch}
+                for item in items_batch
+                if item.get("type") == "tree" and item.get("path") in folder_paths
+            )
+        return folders
 
     async def enrich_merge_requests(
         self,

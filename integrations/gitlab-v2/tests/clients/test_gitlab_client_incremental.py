@@ -459,6 +459,58 @@ async def test_unreadable_project_yields_no_folders(client: GitLabClient) -> Non
     client.changed_paths_since.assert_not_awaited()
 
 
+async def test_changed_folders_list_each_parent_once_and_together(
+    client: GitLabClient,
+) -> None:
+    """Folders under different parents are all returned, one listing per parent."""
+    client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
+        return_value=["a/x/f.txt", "a/y/f.txt", "b/z/f.txt"]
+    )
+    listings = {
+        "a": [{"type": "tree", "path": "a/x"}, {"type": "tree", "path": "a/y"}],
+        "b": [{"type": "tree", "path": "b/z"}, {"type": "tree", "path": "b/other"}],
+    }
+    client.get_repository_tree = MagicMock(  # type: ignore[method-assign]
+        side_effect=lambda project, parent, *a, **k: _gen([listings[parent]])
+    )
+
+    batches = await _collect(
+        client.get_changed_repository_folders("*/*", "group/repo", SINCE)
+    )
+
+    found = sorted(row["folder"]["path"] for batch in batches for row in batch)
+    assert found == ["a/x", "a/y", "b/z"]
+    assert client.get_repository_tree.call_count == 2
+
+
+async def test_changed_folders_ignore_malformed_tree_entries(
+    client: GitLabClient,
+) -> None:
+    """A tree entry missing ``type`` or ``path`` is skipped, not a KeyError."""
+    client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
+    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
+        return_value=["docs/api/v1/openapi.yaml"]
+    )
+    tree_items = [
+        {"type": "tree"},
+        {"path": "docs/api"},
+        {},
+        {"type": "tree", "path": "docs/api"},
+    ]
+    client.get_repository_tree = MagicMock(  # type: ignore[method-assign]
+        side_effect=lambda *args, **kwargs: _gen([tree_items])
+    )
+
+    batches = await _collect(
+        client.get_changed_repository_folders("docs", "group/repo", SINCE)
+    )
+
+    assert [[row["folder"]["path"] for row in batch] for batch in batches] == [
+        ["docs/api"]
+    ]
+
+
 async def test_changed_folders_fall_back_to_full_listing(
     client: GitLabClient,
 ) -> None:

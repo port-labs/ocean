@@ -165,6 +165,11 @@ def build_search_query(search_path: str) -> SearchQuery:
     )
 
 
+def parent_dir(path: str) -> str:
+    """The directory containing ``path``: ``a/b`` -> ``"a"``, ``a`` -> ``""`` (the repository root)."""
+    return path.rpartition("/")[0]
+
+
 def ancestor_dirs(path: str) -> set[str]:
     """Return every directory containing ``path``: ``a/b/c.txt`` -> ``{"a", "a/b"}``."""
     parts = path.split("/")[:-1]
@@ -203,7 +208,7 @@ def changed_folders(path: str, changed_paths: list[str]) -> set[str]:
     def is_match(folder: str) -> bool:
         if is_wildcard:
             return glob.globmatch(folder, path, flags=PATH_GLOB_FLAGS)
-        return folder.rpartition("/")[0] == prefix
+        return parent_dir(folder) == prefix
 
     return {
         folder

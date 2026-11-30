@@ -4,6 +4,7 @@ from gitlab.helpers.utils import (
     ancestor_dirs,
     build_search_query,
     enrich_resources_with_project,
+    parent_dir,
 )
 
 
@@ -126,3 +127,9 @@ class TestBuildSearchQuery:
 )
 def test_ancestor_dirs(path: str, expected: set[str]) -> None:
     assert ancestor_dirs(path) == expected
+
+
+def test_parent_dir_of_nested_and_top_level_paths() -> None:
+    assert parent_dir("a/b") == "a"
+    assert parent_dir("a/b/c.txt") == "a/b"
+    assert parent_dir("a") == ""
