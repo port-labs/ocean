@@ -4,11 +4,9 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.actions.port_mcp_utils import (
     attach_port_mcp_settings_to_agent_config,
@@ -20,7 +18,9 @@ CREATE_FAILED_STATUS_LABEL = "Creation failed"
 AGENT_CREATED_STATUS_LABEL = "Agent created"
 
 
-class CreateAgentInputs(AbstractAnthropicActionInput):
+class CreateAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     name: str = Field(min_length=1)
     model: str = Field(min_length=1)
     systemPrompt: str | None = None
