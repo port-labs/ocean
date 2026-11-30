@@ -28,7 +28,7 @@ async def test_attach_latest_response_populates_field() -> None:
     exporter = ConversationsExporter(client)
     conversations = [{"id": "conv_1"}]
 
-    await exporter._attach_latest_responses(
+    await exporter._attach_latest_responses_per_conversation(
         "https://proj.services.ai.azure.com/api/projects/p", conversations
     )
 
@@ -53,9 +53,26 @@ async def test_attach_latest_response_skips_when_list_empty() -> None:
     exporter = ConversationsExporter(client)
     conversations = [{"id": "conv_1"}]
 
-    await exporter._attach_latest_responses("https://example/projects/p", conversations)
+    await exporter._attach_latest_responses_per_conversation(
+        "https://example/projects/p", conversations
+    )
 
     assert "__latestResponse" not in conversations[0]
+
+
+@pytest.mark.asyncio
+async def test_attach_latest_from_index() -> None:
+    client = MagicMock()
+    exporter = ConversationsExporter(client)
+    index = {
+        "conv_a": {"id": "resp_new", "status": "completed", "created_at": 1741900000}
+    }
+    conversations = [{"id": "conv_a"}, {"id": "conv_b"}]
+    exporter._attach_latest_from_index(conversations, index)
+    latest = conversations[0].get("__latestResponse")
+    assert isinstance(latest, dict)
+    assert latest["status"] == "completed"
+    assert "__latestResponse" not in conversations[1]
 
 
 @pytest.mark.asyncio
@@ -64,6 +81,8 @@ async def test_fetch_latest_response_returns_none_without_id() -> None:
     exporter = ConversationsExporter(client)
     conversations = [{"object": "conversation"}]
 
-    await exporter._attach_latest_responses("https://example/projects/p", conversations)
+    await exporter._attach_latest_responses_per_conversation(
+        "https://example/projects/p", conversations
+    )
 
     client.send_api_request.assert_not_called()
