@@ -17,7 +17,7 @@ from cursor_cloud_agents.actions.create_agent.v1_handler import (
     AGENT_CREATED_STATUS_LABEL,
 )
 from cursor_cloud_agents.actions.create_agent_executor import CreateAgentExecutor
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from cursor_cloud_agents.actions.trigger_agent_executor import (
     FOLLOW_UP_SENT_STATUS_LABEL,
     TriggerAgentExecutor,
@@ -152,7 +152,7 @@ async def test_create_agent_executor_rejects_report_completion_on_v1() -> None:
         "reportCompletion": True,
     }
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="only supported on create_agent with apiVersion v0",
     ):
         await executor.execute(run)
@@ -304,7 +304,7 @@ async def test_create_agent_executor_v0_tracked_requires_base_url() -> None:
     _apply(patches)
     try:
         with pytest.raises(
-            InvalidActionParametersException, match="reachable public URL"
+            InvalidActionParametersError, match="reachable public URL"
         ):
             await executor.execute(run)
     finally:
@@ -392,7 +392,7 @@ async def test_create_agent_executor_requires_prompt_in_merged_body() -> None:
     executor = _build_executor(CreateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"repository": "https://github.com/org/repo"}
-    with pytest.raises(InvalidActionParametersException, match="prompt"):
+    with pytest.raises(InvalidActionParametersError, match="prompt"):
         await executor.execute(run)
 
 
@@ -609,7 +609,7 @@ async def test_create_agent_executor_v0_rejects_webhook_with_report_completion()
         },
     }
     with pytest.raises(
-        InvalidActionParametersException,
+        InvalidActionParametersError,
         match="config.webhook cannot be set when reportCompletion is true",
     ):
         await executor.execute(run)
@@ -620,7 +620,7 @@ async def test_create_agent_executor_v1_requires_workspace() -> None:
     executor = _build_executor(CreateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"prompt": "go", "apiVersion": "v1"}
-    with pytest.raises(InvalidActionParametersException, match="requires a workspace"):
+    with pytest.raises(InvalidActionParametersError, match="requires a workspace"):
         await executor.execute(run)
 
 
@@ -633,7 +633,7 @@ async def test_create_agent_executor_v1_requires_workspace_for_pr_url_only() -> 
         "apiVersion": "v1",
         "prUrl": "https://github.com/org/repo/pull/1",
     }
-    with pytest.raises(InvalidActionParametersException, match="requires a workspace"):
+    with pytest.raises(InvalidActionParametersError, match="requires a workspace"):
         await executor.execute(run)
 
 
@@ -885,7 +885,7 @@ async def test_trigger_agent_executor_requires_prompt_in_merged_body() -> None:
     executor = _build_executor(TriggerAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"agentId": "bc-1"}
-    with pytest.raises(InvalidActionParametersException, match="prompt"):
+    with pytest.raises(InvalidActionParametersError, match="prompt"):
         await executor.execute(run)
 
 
@@ -939,7 +939,7 @@ async def test_trigger_agent_executor_rejects_non_dict_config() -> None:
         "config": "nope",
     }
     with pytest.raises(
-        InvalidActionParametersException, match="config must be an object"
+        InvalidActionParametersError, match="config must be an object"
     ):
         await executor.execute(run)
 

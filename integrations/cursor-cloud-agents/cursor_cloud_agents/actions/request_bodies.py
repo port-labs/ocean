@@ -10,7 +10,7 @@ from pydantic import (
     model_validator,
 )
 
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
 class PromptImageBody(BaseModel):
@@ -193,7 +193,7 @@ def parse_v0_create_body(
             context={"report_completion": report_completion},
         )
     except ValidationError as error:
-        raise InvalidActionParametersException(
+        raise InvalidActionParametersError(
             _validation_error_message(error)
         ) from error
 
@@ -202,7 +202,7 @@ def parse_v1_create_body(body: dict[str, object]) -> V1CreateAgentBody:
     try:
         return V1CreateAgentBody.model_validate(body)
     except ValidationError as error:
-        raise InvalidActionParametersException(
+        raise InvalidActionParametersError(
             _validation_error_message(error)
         ) from error
 
@@ -211,6 +211,6 @@ def parse_v1_run_body(body: dict[str, object]) -> V1CreateRunBody:
     try:
         return V1CreateRunBody.model_validate(body)
     except ValidationError as error:
-        raise InvalidActionParametersException(
+        raise InvalidActionParametersError(
             _validation_error_message(error)
         ) from error
