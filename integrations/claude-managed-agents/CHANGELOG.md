@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.18.5 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
 ## 0.18.4 (2026-11-30)
 
 
