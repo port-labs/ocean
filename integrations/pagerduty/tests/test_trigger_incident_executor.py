@@ -10,6 +10,7 @@ from port_ocean.core.models import (
 )
 
 from actions.exceptions import MissingExecutionPropertyError, TriggerIncidentError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.trigger_incident_executor import (
     TriggerIncidentExecutor,
     TriggerIncidentInput,
@@ -90,21 +91,21 @@ class TestTriggerIncidentExecutor:
         self, executor: TriggerIncidentExecutor
     ) -> None:
         run = make_run({"title": "Test", "fromEmail": "oncall@example.com"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_missing_title_raises(
         self, executor: TriggerIncidentExecutor
     ) -> None:
         run = make_run({"service": "P00BUSE", "fromEmail": "oncall@example.com"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_missing_from_email_raises(
         self, executor: TriggerIncidentExecutor
     ) -> None:
         run = make_run({"service": "P00BUSE", "title": "Test"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_invalid_urgency_raises(
@@ -119,7 +120,7 @@ class TestTriggerIncidentExecutor:
             }
         )
         with pytest.raises(
-            MissingExecutionPropertyError,
+            InvalidActionParametersError,
             match=r"Input should be 'high' or 'low'",
         ):
             await executor.execute(run)
@@ -189,7 +190,7 @@ class TestTriggerIncidentInput:
         assert inputs.service == "P00BUSE"
 
     def test_rejects_empty_required_string(self) -> None:
-        with pytest.raises(MissingExecutionPropertyError, match="must not be empty"):
+        with pytest.raises(InvalidActionParametersError, match="title"):
             TriggerIncidentInput.from_execution_properties(
                 {
                     "service": "P00BUSE",
