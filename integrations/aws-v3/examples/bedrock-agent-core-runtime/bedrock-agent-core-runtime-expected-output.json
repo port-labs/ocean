@@ -1,0 +1,26 @@
+{
+  "identifier": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/my_agent_runtime-Ab1Cd2Ef3G",
+  "title": "my_agent_runtime",
+  "blueprint": "bedrockAgentCoreRuntime",
+  "properties": {
+    "arn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/my_agent_runtime-Ab1Cd2Ef3G",
+    "status": "READY",
+    "runtimeVersion": "3",
+    "description": "Processes customer orders",
+    "roleArn": "arn:aws:iam::123456789012:role/AgentCoreRuntimeRole",
+    "containerUri": "123456789012.dkr.ecr.us-east-1.amazonaws.com/my-agent:latest",
+    "networkMode": "PUBLIC",
+    "protocol": "MCP",
+    "hasAuthorizer": true,
+    "createdAt": "2026-05-15T09:30:00Z",
+    "lastUpdatedAt": "2026-06-01T12:00:00Z",
+    "region": "us-east-1",
+    "tags": {
+      "Environment": "production",
+      "Team": "commerce"
+    }
+  },
+  "relations": {
+    "account": "123456789012"
+  }
+}

@@ -16,8 +16,8 @@ from github.actions.dispatch_workflow_executor import (
     WORKFLOW_RUNNING_STATUS_LABEL,
 )
 from github.clients.http.rest_client import GithubRestClient
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.exceptions import (
-    InvalidActionParametersException,
     RepositoryDefaultBranchNotFoundException,
 )
 from port_ocean.core.models import (
@@ -226,7 +226,7 @@ class TestDispatchWorkflowExecutor:
         run = make_run({"org": "port-labs", "repo": "ocean"})
 
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="organization, repo and workflow are required",
         ):
             await executor.execute(run)

@@ -10,6 +10,7 @@ from port_ocean.core.models import (
 )
 
 from jira.actions.exceptions import MissingExecutionPropertyError, UpdateIssueError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from jira.actions.update_issue_executor import UpdateIssueExecutor, UpdateIssueInput
 
 
@@ -113,7 +114,7 @@ def test_update_issue_input_raises_when_no_fields_provided() -> None:
 
 def test_update_issue_input_raises_for_missing_issue_key() -> None:
     # Act + Assert
-    with pytest.raises(MissingExecutionPropertyError, match="issueKey"):
+    with pytest.raises(InvalidActionParametersError, match="issueKey"):
         UpdateIssueInput.from_execution_properties({"summary": "Updated summary"})
 
 
