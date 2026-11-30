@@ -21,6 +21,9 @@ FLAGS = [
     "jane@example.com",
 ]
 
+# CliRunner only overrides the variables it is given; None removes them from the host env.
+CLEAN_ENV: dict[str, str | None] = {"PORT_CLIENT_ID": None, "PORT_CLIENT_SECRET": None}
+
 
 @pytest.fixture
 def mock_cookiecutter(tmp_path: Path) -> Iterator[MagicMock]:
@@ -41,7 +44,9 @@ def test_name_flag_generates_without_prompts(
     mock_cookiecutter: MagicMock, mock_vscode: MagicMock, tmp_path: Path
 ) -> None:
     # Act
-    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS, "--us-region"], env={})
+    result = CliRunner().invoke(
+        new, [str(tmp_path), *FLAGS, "--us-region"], env=CLEAN_ENV
+    )
 
     # Assert
     assert result.exit_code == 0, result.output
@@ -63,7 +68,7 @@ def test_non_interactive_uses_temp_replay_dir_and_skips_vscode(
     mock_cookiecutter: MagicMock, mock_vscode: MagicMock, tmp_path: Path
 ) -> None:
     # Act
-    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS], env={})
+    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS], env=CLEAN_ENV)
 
     # Assert
     assert result.exit_code == 0, result.output
@@ -77,7 +82,7 @@ def test_vscode_flag_adds_launch_entry_without_prompts(
     mock_cookiecutter: MagicMock, mock_vscode: MagicMock, tmp_path: Path
 ) -> None:
     # Act
-    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS, "--vscode"], env={})
+    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS, "--vscode"], env=CLEAN_ENV)
 
     # Assert
     assert result.exit_code == 0, result.output
@@ -108,7 +113,7 @@ def test_existing_target_directory_fails_before_generation(
     (tmp_path / "acme-cloud").mkdir()
 
     # Act
-    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS], env={})
+    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS], env=CLEAN_ENV)
 
     # Assert
     assert result.exit_code == 2
@@ -123,7 +128,9 @@ def test_slug_flag_is_used_for_existing_directory_check(
     (tmp_path / "acme").mkdir()
 
     # Act
-    result = CliRunner().invoke(new, [str(tmp_path), *FLAGS, "-s", "acme"], env={})
+    result = CliRunner().invoke(
+        new, [str(tmp_path), *FLAGS, "-s", "acme"], env=CLEAN_ENV
+    )
 
     # Assert
     assert result.exit_code == 2
@@ -135,7 +142,7 @@ def test_missing_name_without_terminal_fails_fast(
 ) -> None:
     # Act
     with patch("port_ocean.cli.commands.new.stdin_is_tty", return_value=False):
-        result = CliRunner().invoke(new, [str(tmp_path)], env={})
+        result = CliRunner().invoke(new, [str(tmp_path)], env=CLEAN_ENV)
 
     # Assert
     assert result.exit_code == 2
@@ -149,7 +156,7 @@ def test_without_name_prompts_with_flags_as_defaults(
     # Act
     with patch("port_ocean.cli.commands.new.stdin_is_tty", return_value=True):
         result = CliRunner().invoke(
-            new, [str(tmp_path), "--public", "-f", "Jane Doe"], env={}
+            new, [str(tmp_path), "--public", "-f", "Jane Doe"], env=CLEAN_ENV
         )
 
     # Assert

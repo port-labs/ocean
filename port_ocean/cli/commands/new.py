@@ -8,6 +8,7 @@ from typing import Any
 
 import click
 from cookiecutter.main import cookiecutter  # type: ignore
+from pydantic import BaseModel
 
 from port_ocean.cli.commands.main import cli_start, console, print_logo
 from port_ocean.cli.utils import cli_root_path
@@ -42,6 +43,20 @@ def stdin_is_tty() -> bool:
     return sys.stdin.isatty()
 
 
+class CookiecutterContext(BaseModel):
+    """Values passed to the template; keys match cookiecutter.json. Unset values use the template defaults."""
+
+    is_private_integration: bool
+    integration_name: str | None = None
+    integration_slug: str | None = None
+    integration_short_description: str | None = None
+    full_name: str | None = None
+    email: str | None = None
+    is_us_region: bool | None = None
+    port_client_id: str | None = None
+    port_client_secret: str | None = None
+
+
 def build_extra_context(
     is_private_integration: bool,
     name: str | None,
@@ -53,27 +68,23 @@ def build_extra_context(
     port_client_id: str | None,
     port_client_secret: str | None,
 ) -> dict[str, Any]:
-    provided = {
-        "integration_name": name,
-        "integration_slug": slug,
-        "integration_short_description": description,
-        "full_name": full_name,
-        "email": email,
-        "is_us_region": is_us_region,
-        "port_client_id": port_client_id,
-        "port_client_secret": port_client_secret,
-    }
-    extra_context: dict[str, Any] = {
-        key: value for key, value in provided.items() if value is not None
-    }
-    extra_context["is_private_integration"] = is_private_integration
-
     if name is not None:
         # Without prompts, the template defaults would write help text as credentials.
-        extra_context.setdefault("port_client_id", "")
-        extra_context.setdefault("port_client_secret", "")
+        port_client_id = port_client_id or ""
+        port_client_secret = port_client_secret or ""
 
-    return extra_context
+    context = CookiecutterContext(
+        is_private_integration=is_private_integration,
+        integration_name=name,
+        integration_slug=slug,
+        integration_short_description=description,
+        full_name=full_name,
+        email=email,
+        is_us_region=is_us_region,
+        port_client_id=port_client_id,
+        port_client_secret=port_client_secret,
+    )
+    return context.model_dump(exclude_none=True)
 
 
 @cli_start.command()
