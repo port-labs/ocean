@@ -3,10 +3,11 @@ from typing import Any
 from pydantic import Field
 from port_ocean.core.models import IntegrationRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-
 from azure_integration.foundry.actions.abstract_action_input import (
     AbstractFoundryInvokeInput,
 )
+
+
 from azure_integration.foundry.actions.abstract_executor import AbstractFoundryExecutor
 from azure_integration.foundry.actions.responses_invoke_mixin import (
     MODEL_RUNNING_STATUS_LABEL,

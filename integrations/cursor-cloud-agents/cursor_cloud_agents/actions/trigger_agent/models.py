@@ -4,12 +4,14 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from cursor_cloud_agents.actions.abstract_action_input import AbstractCursorActionInput
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from cursor_cloud_agents.actions.cursor_models import V1AgentRun
 
 
-class TriggerAgentInputs(AbstractCursorActionInput):
+class TriggerAgentInputs(AbstractActionInput):
     """Port inputs for ``trigger_agent`` (launch when ``agentId`` is blank, else follow-up)."""
+
+    model_config = ConfigDict(strict=True)
 
     agentId: str = ""
     apiVersion: str = "v1"

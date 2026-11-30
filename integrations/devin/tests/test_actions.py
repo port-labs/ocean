@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from actions.abstract_action_input import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.abstract_executor import AbstractDevinExecutor, DevinApiError
 from actions.archive_session_executor import ArchiveSessionExecutor
 from actions.create_session_executor import CreateSessionExecutor
@@ -125,7 +125,7 @@ class TestCreateSession:
             {"prompt": "x", "config": {"bypass_approval": True}},
         )
 
-        with pytest.raises(InvalidActionParametersException, match="bypass_approval"):
+        with pytest.raises(InvalidActionParametersError, match="bypass_approval"):
             await build(CreateSessionExecutor, devin).execute(run)
 
     @pytest.mark.parametrize(
@@ -141,7 +141,7 @@ class TestCreateSession:
     ) -> None:
         run = make_node_run(RUN_ID, "create_session", properties)
 
-        with pytest.raises(InvalidActionParametersException):
+        with pytest.raises(InvalidActionParametersError):
             await build(CreateSessionExecutor, devin).execute(run)
         assert devin.sessions == {}
 
@@ -150,7 +150,7 @@ class TestCreateSession:
     ) -> None:
         run = make_node_run(RUN_ID, "create_session", {})
 
-        with pytest.raises(InvalidActionParametersException, match="prompt"):
+        with pytest.raises(InvalidActionParametersError, match="prompt"):
             await build(CreateSessionExecutor, devin).execute(run)
 
     async def test_create_as_user_id_is_forwarded(
@@ -323,7 +323,7 @@ class TestSendMessage:
             RUN_ID, "send_message", {"sessionId": "devin-1", "message": "hi"}
         )
 
-        with pytest.raises(InvalidActionParametersException, match="port:managed"):
+        with pytest.raises(InvalidActionParametersError, match="port:managed"):
             await build(SendMessageExecutor, devin).execute(run)
 
     async def test_ended_session_is_rejected(
@@ -335,7 +335,7 @@ class TestSendMessage:
             RUN_ID, "send_message", {"sessionId": "devin-1", "message": "hi"}
         )
 
-        with pytest.raises(InvalidActionParametersException, match="ended"):
+        with pytest.raises(InvalidActionParametersError, match="ended"):
             await build(SendMessageExecutor, devin).execute(run)
 
 

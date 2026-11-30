@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.update_agent_executor import (
     AGENT_UPDATED_STATUS_LABEL,
     UpdateAgentExecutor,
@@ -121,7 +121,7 @@ async def test_update_agent_executor_requires_at_least_one_update_field() -> Non
     executor = build_executor(UpdateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"agentId": "agent_1"}
-    with pytest.raises(InvalidActionParametersException, match="at least one"):
+    with pytest.raises(InvalidActionParametersError, match="at least one"):
         await executor.execute(run)
 
 
@@ -136,7 +136,7 @@ async def test_update_agent_executor_rejects_updates_with_empty_payload(
     executor = build_executor(UpdateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"agentId": "agent_1", **properties}
-    with pytest.raises(InvalidActionParametersException, match="at least one"):
+    with pytest.raises(InvalidActionParametersError, match="at least one"):
         await executor.execute(run)
 
 
@@ -145,7 +145,7 @@ async def test_update_agent_executor_requires_agent_id() -> None:
     executor = build_executor(UpdateAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"name": "n"}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)
 
 

@@ -6,26 +6,23 @@ import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
-from pydantic import field_validator
+from pydantic import ConfigDict, Field
 
-from actions.abstract_action_input import AbstractPagerDutyActionInput
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from actions.abstract_pagerduty_executor import AbstractPagerDutyExecutor
 from actions.exceptions import TriggerIncidentError
 
 
-class TriggerIncidentInput(AbstractPagerDutyActionInput):
-    service: str
-    title: str
-    fromEmail: str
+class TriggerIncidentInput(AbstractActionInput):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    service: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    fromEmail: str = Field(min_length=1)
     details: str | None = None
     urgency: Literal["high", "low"] | None = None
     incidentKey: str | None = None
     escalationPolicyId: str | None = None
-
-    @field_validator("service", "title", "fromEmail")
-    @classmethod
-    def non_empty(cls, value: str) -> str:
-        return cls.non_empty_str(value)
 
     def to_client_kwargs(self) -> dict[str, Any]:
         return {
