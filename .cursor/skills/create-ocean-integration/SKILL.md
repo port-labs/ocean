@@ -814,7 +814,7 @@ JSON has no comments, so the hints go here:
 - `section` is the catalog category, for example Security, Git Providers or Cloud.
 - Configuration names are camelCase.
 - Set `saas.liveEvents.enabled` to `true` only when webhooks are implemented.
-- Keep the spec in `.port/spec.json`, as every integration does: Ocean reads `spec.json` first and ignores a `spec.yaml` next to it.
+- Keep the spec in `.port/spec.json`.
 
 ### Step 4.2: Selectors and BaseModels per Kind
 

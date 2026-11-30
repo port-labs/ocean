@@ -1,12 +1,12 @@
 [tool.poetry]
 name = "wiz"
-version = "0.3.108"
+version = "0.3.110"
 description = "Wiz Port integration in Ocean"
 authors = ["Albert Luganga <albertluganga@getport.io>"]
 
 [tool.poetry.dependencies]
 python = "^3.12"
-port_ocean = {version = "^0.63.2", extras = ["cli"]}
+port_ocean = {version = "^0.65.0", extras = ["cli"]}
 
 [tool.poetry.group.dev.dependencies]
 # uncomment this if you want to debug the ocean core together with your integration

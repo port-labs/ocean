@@ -7,7 +7,7 @@ import pytest
 from github.actions.edit_issue_executor import EditIssueExecutor
 from github.actions.exceptions import EditIssueError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -158,9 +158,7 @@ class TestEditIssueExecutor:
     ) -> None:
         run = make_run({"org": "port-labs", "repo": "ocean", "issueNumber": 7})
 
-        with pytest.raises(
-            InvalidActionParametersException, match="At least one field"
-        ):
+        with pytest.raises(InvalidActionParametersError, match="At least one field"):
             with patch("github.actions.edit_issue_executor.ocean") as mock_ocean:
                 mock_ocean.port_client = mock_port_client
                 await executor.execute(run)
@@ -178,7 +176,7 @@ class TestEditIssueExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 with patch("github.actions.edit_issue_executor.ocean"):
                     await executor.execute(run)
 
