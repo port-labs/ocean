@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    trigger_agent can launch a new Cursor cloud agent or send a follow-up when
+    agentId is set. Omit or leave agentId blank to launch (apiVersion and workspace
+    fields); reuse the same create handlers as create_agent. Follow-up behavior is
+    unchanged.
+
+
 ## 0.2.53 (2026-11-30)
 
 
