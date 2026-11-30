@@ -73,6 +73,22 @@ async def test_attach_latest_response_populates_field() -> None:
 
 
 @pytest.mark.asyncio
+async def test_attach_latest_uses_project_store_without_agent_id() -> None:
+    client = MagicMock()
+    client.build_url.side_effect = lambda ep, path: f"{ep.rstrip('/')}/{path}"
+    client.send_api_request = AsyncMock(
+        return_value={"data": [{"id": "resp_p", "status": "completed"}]}
+    )
+    client.items_from_payload = FoundryHttpClient.items_from_payload
+    conversations = [{"id": "conv_p"}]
+
+    await ConversationsExporter(client)._attach_latest(conversations, OPTIONS, None)
+
+    assert conversations[0]["__latestResponse"]["id"] == "resp_p"
+    assert client.send_api_request.await_args.args[0].endswith("openai/v1/responses")
+
+
+@pytest.mark.asyncio
 async def test_attach_latest_skips_empty_list_and_missing_id() -> None:
     client = MagicMock()
     client.send_api_request = AsyncMock(return_value={"data": []})
@@ -120,6 +136,33 @@ async def test_index_picks_newest_created_at() -> None:
         index = await exporter._index_latest_responses(OPTIONS)
 
     assert index["conv_1"].id == "resp_new"
+
+
+@pytest.mark.asyncio
+async def test_index_skips_malformed_response_rows() -> None:
+    exporter = ConversationsExporter(MagicMock())
+    pages = [
+        [
+            {"id": "resp_bad", "conversation": {"missing": "id"}, "created_at": []},
+            {
+                "id": "resp_ok",
+                "status": "completed",
+                "conversation": {"id": "conv_1"},
+                "created_at": 10,
+            },
+        ]
+    ]
+
+    async def fake_pages(
+        *_args: Any, **_kwargs: Any
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        for page in pages:
+            yield page
+
+    with patch.object(ResponsesExporter, "iter_response_pages", fake_pages):
+        index = await exporter._index_latest_responses(OPTIONS)
+
+    assert index["conv_1"].id == "resp_ok"
 
 
 @pytest.mark.asyncio

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.utils.async_iterators import throttle_batch_operation
@@ -60,7 +61,15 @@ class ConversationsExporter(
         )
         responses: list[Response] = []
         async for page in ResponsesExporter(self.client).iter_response_pages(listed):
-            responses.extend(Response.model_validate(item) for item in page)
+            for item in page:
+                try:
+                    responses.append(Response.model_validate(item))
+                except ValidationError:
+                    logger.warning(
+                        "Skipping malformed Foundry response while indexing latest "
+                        "{response_id}",
+                        response_id=item.get("id") if isinstance(item, dict) else None,
+                    )
 
         by_conversation: dict[str, list[Response]] = defaultdict(list)
         for response in responses:
@@ -106,16 +115,16 @@ class ConversationsExporter(
         self, conversation: dict[str, Any], options: ListConversationsOptions
     ) -> None:
         conversation_id = conversation.get("id")
-        agent_id = conversation.get("__foundryAgentId")
-        if not conversation_id or not agent_id:
+        if not conversation_id:
             return
+        agent_id = conversation.get("__foundryAgentId")
         try:
             latest = await ResponsesExporter(self.client).get_latest(
                 ListResponsesOptions(
                     project_endpoint=options.project_endpoint,
                     project_id=options.project_id,
                     conversation_id=str(conversation_id),
-                    agent_id=str(agent_id),
+                    agent_id=str(agent_id) if agent_id else None,
                     order="desc",
                     limit=1,
                 )
