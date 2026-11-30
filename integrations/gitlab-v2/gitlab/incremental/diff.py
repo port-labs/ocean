@@ -68,27 +68,33 @@ class IncrementalClientMixin:
             )
             return None
         ref_pushes = [event for event in events if is_branch_push_to(event, ref)]
-        diffs: list[dict[str, Any]] = []
-        if ref_pushes:
-            # Events come newest first, so the last one is the first push after ``since``.
-            base_sha = await self._push_base_sha(project_path, ref_pushes[-1], ref)
-            if base_sha is None:
-                return None
-            compare = await self.compare_repository(project_path, base_sha, ref)
-            if (
-                "diffs" not in compare
-                or compare.get("compare_timeout")
-                or compare.get("overflow")
-            ):
-                logger.warning(
-                    f"Compare for {project_path} is not usable, full listing needed"
-                )
-                return None
-            diffs = compare["diffs"]
-        if any("new_path" not in diff for diff in diffs):
-            logger.warning(f"Compare for {project_path} has a diff without a path")
+        if not ref_pushes:
+            return []
+        diffs = await self._diffs_from_push(project_path, ref_pushes[-1], ref)
+        if diffs is None:
             return None
         return [diff["new_path"] for diff in diffs if not diff.get("deleted_file")]
+
+    async def _diffs_from_push(
+        self, project_path: str, push: dict[str, Any], ref: str
+    ) -> list[dict[str, Any]] | None:
+        """The diffs from before ``push`` to the tip of ``ref``; ``None`` when they are not usable."""
+        base_sha = await self._push_base_sha(project_path, push, ref)
+        if base_sha is None:
+            return None
+        compare = await self.compare_repository(project_path, base_sha, ref)
+        diffs = compare.get("diffs")
+        if (
+            diffs is None
+            or compare.get("compare_timeout")
+            or compare.get("overflow")
+            or any("new_path" not in diff for diff in diffs)
+        ):
+            logger.warning(
+                f"Compare for {project_path} is not usable, full listing needed"
+            )
+            return None
+        return diffs
 
     async def _push_base_sha(
         self, project_path: str, push: dict[str, Any], ref: str
