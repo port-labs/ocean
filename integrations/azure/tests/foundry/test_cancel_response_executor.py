@@ -7,7 +7,10 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
     WorkflowNodeRunStatus,
 )
-from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.execution_manager import (
+    ActionExecutionError,
+    InvalidActionParametersError,
+)
 
 from azure_integration.foundry.actions.cancel_response_executor import (
     RESPONSE_CANCELLED_STATUS_LABEL,
@@ -88,7 +91,7 @@ async def test_cancel_response_partition_key_is_response_id() -> None:
 @pytest.mark.asyncio
 async def test_cancel_response_requires_target() -> None:
     executor = CancelResponseExecutor()
-    with pytest.raises(ActionExecutionError, match="responseId"):
+    with pytest.raises(InvalidActionParametersError, match="responseId"):
         await executor.execute(
             _run({"projectArmId": _PROJECT_ARM, "agentId": "agent-1"})
         )

@@ -5,10 +5,9 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 from pydantic import Field, model_validator
+from azure_integration.foundry.actions.abstract_action_input import AbstractFoundryInvokeInput
 
-from azure_integration.foundry.actions.abstract_action_input import (
-    AbstractFoundryInvokeInput,
-)
+
 from azure_integration.foundry.actions.abstract_executor import AbstractFoundryExecutor
 from azure_integration.foundry.core.exporters.responses_exporter import (
     ResponsesExporter,
