@@ -24,7 +24,6 @@ from gitlab.helpers.utils import (
     tree_match_pattern,
 )
 
-from gitlab.incremental.diff import IncrementalClientMixin
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
 from gitlab.clients.rest_client import RestClient
 
@@ -106,7 +105,7 @@ def _minimize_tree_roots(roots: set[str]) -> list[str]:
     return kept
 
 
-class GitLabClient(IncrementalClientMixin):
+class GitLabClient:
     DEFAULT_PARAMS: dict[str, Any] = {
         "all_available": True,  # Fetch all resources accessible to the user
     }

@@ -8,6 +8,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.incremental import skills as incremental
 
 pytestmark = pytest.mark.asyncio
@@ -41,6 +42,14 @@ def client() -> GitLabClient:
     return GitLabClient("https://gitlab.example.com", "test-token")
 
 
+@pytest.fixture
+def changed_paths(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The diff every kind asks; tests set what it returns."""
+    mock = AsyncMock()
+    monkeypatch.setattr(diff, "changed_paths_since", mock)
+    return mock
+
+
 async def _gen(items: list[Any]) -> AsyncGenerator[Any, None]:
     for item in items:
         yield item
@@ -61,10 +70,9 @@ def _selector(
 
 async def test_skill_incremental_fetches_only_changed_skill_md(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["skills/foo/SKILL.md", "README.md"]
-    )
+    changed_paths.configure_mock(return_value=["skills/foo/SKILL.md", "README.md"])
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
     with patch.object(
@@ -78,10 +86,10 @@ async def test_skill_incremental_fetches_only_changed_skill_md(
     assert files == [{"path": "skills/foo/SKILL.md", "ref": "main", "project_id": 1}]
 
 
-async def test_skill_incremental_skips_unrelated_changes(client: GitLabClient) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["README.md"]
-    )
+async def test_skill_incremental_skips_unrelated_changes(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
+    changed_paths.configure_mock(return_value=["README.md"])
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
     with patch.object(
@@ -96,8 +104,9 @@ async def test_skill_incremental_skips_unrelated_changes(client: GitLabClient) -
 
 async def test_skill_incremental_falls_back_to_full_search_per_project(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
-    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    changed_paths.configure_mock(return_value=None)
     client.search_files_matching_patterns = MagicMock(  # type: ignore[method-assign]
         side_effect=lambda *a, **k: _gen([])
     )
@@ -116,10 +125,9 @@ async def test_skill_incremental_falls_back_to_full_search_per_project(
 
 async def test_skill_incremental_adds_owner_for_bundle_file(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["skills/foo/scripts/run.py"]
-    )
+    changed_paths.configure_mock(return_value=["skills/foo/scripts/run.py"])
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
     with (
@@ -144,10 +152,9 @@ async def test_skill_incremental_adds_owner_for_bundle_file(
 
 async def test_bundle_file_ignored_without_include_skill_folder(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["skills/foo/scripts/run.py"]
-    )
+    changed_paths.configure_mock(return_value=["skills/foo/scripts/run.py"])
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
     with patch.object(
@@ -165,12 +172,10 @@ async def test_bundle_file_ignored_without_include_skill_folder(
     ["skills/foo/skill.md", "Skills/foo/SKILL.md"],
 )
 async def test_skill_incremental_ignores_paths_full_resync_skips(
-    client: GitLabClient, changed_path: str
+    client: GitLabClient, changed_paths: AsyncMock, changed_path: str
 ) -> None:
     """The full resync's tree search is case-sensitive, so these never become skills."""
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=[changed_path]
-    )
+    changed_paths.configure_mock(return_value=[changed_path])
     client._process_file_batch = AsyncMock(return_value=[])  # type: ignore[method-assign]
 
     with patch.object(

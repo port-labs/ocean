@@ -8,6 +8,7 @@ from typing import Any
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.helpers.skill_plugin import PluginProvider, path_touches_plugin
 from gitlab.helpers.skill_plugin_resync import iter_projects, plugins_for_projects
 from integration import GitLabPluginSelector
@@ -47,8 +48,8 @@ async def _plugin_changed(
     ref = client._project_tree_ref(project)
     if not ref:
         return False
-    changed = await client.changed_paths_since(
-        project["path_with_namespace"], since, ref
+    changed = await diff.changed_paths_since(
+        client, project["path_with_namespace"], since, ref
     )
     return changed is None or any(
         path_touches_plugin(path, providers) for path in changed

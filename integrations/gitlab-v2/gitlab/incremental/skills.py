@@ -8,6 +8,7 @@ from typing import Any, AsyncIterator
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.helpers.skill_folder import find_owning_skill_md_paths
 from gitlab.helpers.skill_plugin import matches_skill_path
 from gitlab.helpers.skill_plugin_resync import (
@@ -83,8 +84,8 @@ async def _skill_files_to_rebuild(
     files affected by the diff. When the compare fails or is partial there is
     no reliable diff, so it falls back to the full per-project search.
     """
-    changed = await client.changed_paths_since(
-        project["path_with_namespace"], since, ref
+    changed = await diff.changed_paths_since(
+        client, project["path_with_namespace"], since, ref
     )
     if changed is None:
         async for files_batch in client.search_files_matching_patterns(

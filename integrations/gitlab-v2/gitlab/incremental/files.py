@@ -14,6 +14,7 @@ from port_ocean.utils.async_iterators import (
 )
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.clients.rest_client import RestClient
 from gitlab.helpers.utils import SearchQuery, changed_files
 
@@ -73,8 +74,8 @@ async def _search_changed_files_in_repository(
     branch = client._project_tree_ref(project)
     if not branch:
         return
-    changed = await client.changed_paths_since(
-        project["path_with_namespace"], since, branch
+    changed = await diff.changed_paths_since(
+        client, project["path_with_namespace"], since, branch
     )
     if changed is None:
         async for files_batch in client._search_files_in_repository(

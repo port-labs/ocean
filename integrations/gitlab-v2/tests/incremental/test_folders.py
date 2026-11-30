@@ -7,6 +7,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.incremental import folders
 
 pytestmark = pytest.mark.asyncio
@@ -39,6 +40,14 @@ def client() -> GitLabClient:
     return GitLabClient("https://gitlab.example.com", "test-token")
 
 
+@pytest.fixture
+def changed_paths(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The diff every kind asks; tests set what it returns."""
+    mock = AsyncMock()
+    monkeypatch.setattr(diff, "changed_paths_since", mock)
+    return mock
+
+
 async def _gen(items: list[Any]) -> AsyncGenerator[Any, None]:
     for item in items:
         yield item
@@ -50,9 +59,10 @@ async def _collect(stream: Any) -> list[Any]:
 
 async def test_changed_folders_yield_only_changed_children(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
+    changed_paths.configure_mock(
         return_value=["docs/api/v1/openapi.yaml", "docs/readme.md", "other/x.txt"]
     )
     tree_items = [
@@ -80,10 +90,12 @@ async def test_changed_folders_yield_only_changed_children(
     assert client.get_repository_tree.call_args.args[1] == "docs"
 
 
-async def test_unreadable_project_yields_no_folders(client: GitLabClient) -> None:
+async def test_unreadable_project_yields_no_folders(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
     """An explicit branch skips the project's default branch, so an empty project must stop here."""
     client.get_project = AsyncMock(return_value={})  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock()  # type: ignore[method-assign]
+    changed_paths.configure_mock()
 
     batches = await _collect(
         folders.get_changed_repository_folders(
@@ -92,17 +104,16 @@ async def test_unreadable_project_yields_no_folders(client: GitLabClient) -> Non
     )
 
     assert batches == []
-    client.changed_paths_since.assert_not_awaited()
+    changed_paths.assert_not_awaited()
 
 
 async def test_changed_folders_list_each_parent_once_and_together(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     """Folders under different parents are all returned, one listing per parent."""
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["a/x/f.txt", "a/y/f.txt", "b/z/f.txt"]
-    )
+    changed_paths.configure_mock(return_value=["a/x/f.txt", "a/y/f.txt", "b/z/f.txt"])
     listings = {
         "a": [{"type": "tree", "path": "a/x"}, {"type": "tree", "path": "a/y"}],
         "b": [{"type": "tree", "path": "b/z"}, {"type": "tree", "path": "b/other"}],
@@ -122,12 +133,11 @@ async def test_changed_folders_list_each_parent_once_and_together(
 
 async def test_changed_folders_ignore_malformed_tree_entries(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     """A tree entry missing ``type`` or ``path`` is skipped, not a KeyError."""
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["docs/api/v1/openapi.yaml"]
-    )
+    changed_paths.configure_mock(return_value=["docs/api/v1/openapi.yaml"])
     tree_items = [
         {"type": "tree"},
         {"path": "docs/api"},
@@ -149,9 +159,10 @@ async def test_changed_folders_ignore_malformed_tree_entries(
 
 async def test_changed_folders_fall_back_to_full_listing(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    changed_paths.configure_mock(return_value=None)
     tree_items = [
         {"type": "tree", "path": "docs/api"},
         {"type": "tree", "path": "docs/unchanged"},
@@ -172,11 +183,10 @@ async def test_changed_folders_fall_back_to_full_listing(
 
 async def test_changed_folders_none_changed_yields_nothing(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     client.get_project = AsyncMock(return_value=PROJECT)  # type: ignore[method-assign]
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["other/x.txt"]
-    )
+    changed_paths.configure_mock(return_value=["other/x.txt"])
     client.get_repository_tree = MagicMock()  # type: ignore[method-assign]
 
     batches = await _collect(

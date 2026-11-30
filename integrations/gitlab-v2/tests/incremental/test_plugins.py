@@ -8,6 +8,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.incremental import plugins as incremental
 
 pytestmark = pytest.mark.asyncio
@@ -41,6 +42,14 @@ def client() -> GitLabClient:
     return GitLabClient("https://gitlab.example.com", "test-token")
 
 
+@pytest.fixture
+def changed_paths(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The diff every kind asks; tests set what it returns."""
+    mock = AsyncMock()
+    monkeypatch.setattr(diff, "changed_paths_since", mock)
+    return mock
+
+
 async def _gen(items: list[Any]) -> AsyncGenerator[Any, None]:
     for item in items:
         yield item
@@ -59,24 +68,28 @@ def _selector(
     )
 
 
-async def test_plugin_changed_when_compare_unavailable(client: GitLabClient) -> None:
-    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
+async def test_plugin_changed_when_compare_unavailable(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
+    changed_paths.configure_mock(return_value=None)
 
     assert await incremental._plugin_changed(client, PROJECT, SINCE, ["claude"]) is True
 
 
-async def test_plugin_changed_on_manifest_change(client: GitLabClient) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
+async def test_plugin_changed_on_manifest_change(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
+    changed_paths.configure_mock(
         return_value=["README.md", ".claude-plugin/plugin.json"]
     )
 
     assert await incremental._plugin_changed(client, PROJECT, SINCE, ["claude"]) is True
 
 
-async def test_plugin_unchanged_for_unrelated_paths(client: GitLabClient) -> None:
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["src/app.py"]
-    )
+async def test_plugin_unchanged_for_unrelated_paths(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
+    changed_paths.configure_mock(return_value=["src/app.py"])
 
     assert (
         await incremental._plugin_changed(client, PROJECT, SINCE, ["claude"]) is False
@@ -85,6 +98,7 @@ async def test_plugin_unchanged_for_unrelated_paths(client: GitLabClient) -> Non
 
 async def test_plugin_incremental_rebuilds_only_touched_projects(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     touched = {
         "id": 1,
@@ -96,8 +110,8 @@ async def test_plugin_incremental_rebuilds_only_touched_projects(
         "path_with_namespace": "group/quiet",
         "default_branch": "main",
     }
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        side_effect=lambda project_path, *_: (
+    changed_paths.configure_mock(
+        side_effect=lambda _client, project_path, *_: (
             [".claude-plugin/plugin.json"]
             if project_path == touched["path_with_namespace"]
             else ["src/app.py"]

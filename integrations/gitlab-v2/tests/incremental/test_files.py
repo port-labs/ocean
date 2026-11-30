@@ -8,6 +8,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.incremental import files
 from gitlab.helpers.utils import build_search_query
 
@@ -41,6 +42,14 @@ def client() -> GitLabClient:
     return GitLabClient("https://gitlab.example.com", "test-token")
 
 
+@pytest.fixture
+def changed_paths(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The diff every kind asks; tests set what it returns."""
+    mock = AsyncMock()
+    monkeypatch.setattr(diff, "changed_paths_since", mock)
+    return mock
+
+
 async def _gen(items: list[Any]) -> AsyncGenerator[Any, None]:
     for item in items:
         yield item
@@ -50,9 +59,11 @@ async def _collect(stream: Any) -> list[Any]:
     return [item async for item in stream]
 
 
-async def test_changed_files_fall_back_to_tree_walk(client: GitLabClient) -> None:
+async def test_changed_files_fall_back_to_tree_walk(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
     query = build_search_query("**/*.yaml")
-    client.changed_paths_since = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    changed_paths.configure_mock(return_value=None)
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
     )
@@ -73,11 +84,11 @@ async def test_changed_files_fall_back_to_tree_walk(client: GitLabClient) -> Non
     tree_walk.assert_called_once_with(PROJECT, query)
 
 
-async def test_changed_files_filtered_by_pattern(client: GitLabClient) -> None:
+async def test_changed_files_filtered_by_pattern(
+    client: GitLabClient, changed_paths: AsyncMock
+) -> None:
     query = build_search_query("**/*.yaml")
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["a/b/app.yaml", "README.md"]
-    )
+    changed_paths.configure_mock(return_value=["a/b/app.yaml", "README.md"])
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
     )
@@ -97,11 +108,10 @@ async def test_changed_files_filtered_by_pattern(client: GitLabClient) -> None:
 
 async def test_changed_files_none_matching_yields_nothing(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     query = build_search_query("**/*.yaml")
-    client.changed_paths_since = AsyncMock(  # type: ignore[method-assign]
-        return_value=["README.md"]
-    )
+    changed_paths.configure_mock(return_value=["README.md"])
     client._process_file_batch = AsyncMock()  # type: ignore[method-assign]
     client._match_files_with_repository_tree = MagicMock()  # type: ignore[method-assign]
 
@@ -118,13 +128,14 @@ async def test_changed_files_none_matching_yields_nothing(
 
 async def test_full_project_search_does_not_read_the_diff(
     client: GitLabClient,
+    changed_paths: AsyncMock,
 ) -> None:
     """The plain search never asks for changed paths: only the changed-files search does."""
     query = build_search_query("*.yaml")
     client.get_projects = MagicMock(  # type: ignore[method-assign]
         side_effect=lambda *args, **kwargs: _gen([[PROJECT]])
     )
-    client.changed_paths_since = AsyncMock()  # type: ignore[method-assign]
+    changed_paths.configure_mock()
     client._process_file_batch = AsyncMock(  # type: ignore[method-assign]
         side_effect=lambda batch, repo, skip_parsing: batch
     )
@@ -141,7 +152,7 @@ async def test_full_project_search_does_not_read_the_diff(
 
     assert batches == [found]
     project_search.assert_called_once_with("group/repo", "blobs", query)
-    client.changed_paths_since.assert_not_awaited()
+    changed_paths.assert_not_awaited()
 
 
 async def test_search_changed_files_searches_each_repository(

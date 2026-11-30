@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, AsyncIterator, Optional
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.incremental import diff
 from gitlab.helpers.utils import changed_folders, parent_dir
 
 
@@ -24,8 +25,8 @@ async def get_changed_repository_folders(
     if project_and_branch is None:
         return
     project, effective_branch = project_and_branch
-    changed = await client.changed_paths_since(
-        project["path_with_namespace"], since, effective_branch
+    changed = await diff.changed_paths_since(
+        client, project["path_with_namespace"], since, effective_branch
     )
     folders = (
         client._list_folders(project, path, effective_branch)
