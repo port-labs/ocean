@@ -4,10 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from cursor_cloud_agents.actions.abstract_action_input import AbstractCursorActionInput
+from port_ocean.core.handlers.actions import AbstractActionInput
 
 
-class CancelAgentInputs(AbstractCursorActionInput):
+class CancelAgentInputs(AbstractActionInput):
     agentId: str = Field(min_length=1)
     runId: str | None = None
     apiVersion: Literal["v0", "v1"] = "v1"
