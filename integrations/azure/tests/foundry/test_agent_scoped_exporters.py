@@ -36,6 +36,7 @@ async def test_lists_conversations_per_agent_endpoint() -> None:
         side_effect=[
             _agen([{"id": "agent-a"}]),
             _agen([{"id": "conv-1", "created_at": _NOW}]),
+            _agen([]),
         ]
     )
 
@@ -45,6 +46,7 @@ async def test_lists_conversations_per_agent_endpoint() -> None:
             project_endpoint=_PROJECT,
             project_id=_PROJECT_ID,
             since_days=30,
+            include_latest_response=False,
         )
     ):
         pages.append(page)
@@ -70,14 +72,15 @@ async def test_lists_conversations_project_scope_only() -> None:
             project_id=_PROJECT_ID,
             since_days=30,
             endpoint_scopes=[EndpointScope.PROJECT],
+            include_latest_response=False,
         )
     ):
         pages.append(page)
 
-    assert client.send_cursor_paginated_request.call_count == 1
-    assert client.send_cursor_paginated_request.call_args.args[1] == (
-        "openai/v1/conversations"
-    )
+    paths = [
+        call.args[1] for call in client.send_cursor_paginated_request.call_args_list
+    ]
+    assert paths == ["openai/v1/conversations"]
     assert pages[0][0]["id"] == "conv-p"
     assert "__foundryAgentId" not in pages[0][0]
 
@@ -100,6 +103,7 @@ async def test_lists_conversations_both_scopes_are_separate_stores() -> None:
             project_id=_PROJECT_ID,
             since_days=30,
             endpoint_scopes=[EndpointScope.AGENT, EndpointScope.PROJECT],
+            include_latest_response=False,
         )
     ):
         pages.append(page)

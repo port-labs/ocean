@@ -75,6 +75,7 @@ async def resync_foundry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             project_endpoint=ep,
             project_id=pid,
             include_versions=selector.include_versions,
+            enrich_toolbox=selector.enrich_toolbox,
         ),
     ):
         yield page
@@ -112,6 +113,7 @@ async def resync_foundry_conversations(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE
             project_id=pid,
             since_days=selector.since_days,
             endpoint_scopes=list(selector.endpoint_scopes),
+            include_latest_response=selector.include_latest_response,
         ),
     ):
         yield page

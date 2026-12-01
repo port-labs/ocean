@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.2-beta (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.4.1-beta (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.4.0-beta (2026-11-29)
+
+
+### Features
+
+- >-
+    Add `uiStatus`, `statusDetail` and `statusChangedAt` to the thread kind. `uiStatus` holds the
+    thread status as shown in the Plain UI (Needs first response, Needs next response, Investigating,
+    Close the loop, Waiting for customer, Paused for later, Done, Ignored). The raw `status`
+    property is unchanged.
+
+
+## 0.3.15-beta (2026-11-29)
+
+
+### Improvements
+
+- >-
+    Batch per-thread fetches for thread-message, discussion and discussion-message kinds:
+    one call per thread becomes one call per batch of up to 100 threads.
+
+
+## 0.3.14-beta (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
 ## 0.3.13-beta (2026-11-26)
 
 
