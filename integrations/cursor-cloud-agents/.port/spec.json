@@ -211,6 +211,35 @@
           "required": false
         }
       ]
+    },
+    {
+      "name": "cancel_agent",
+      "icon": "Cursor",
+      "description": "Cancel the active run on a Cursor cloud agent (v1) or stop a running legacy v0 agent. Cancellation is terminal — start a new run to continue the conversation. Refreshes the agent (and run, on v1) in the catalog when readable.",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "Cursor cloud agent to cancel or stop. Concurrent cancel_agent runs targeting the same agentId are serialized.",
+          "required": true
+        },
+        {
+          "name": "apiVersion",
+          "title": "API version",
+          "type": "string",
+          "description": "v1 (default) cancels the active run via POST /v1/agents/{id}/runs/{runId}/cancel. v0 stops a running legacy agent via POST /v0/agents/{id}/stop.",
+          "default": "v1",
+          "required": false
+        },
+        {
+          "name": "runId",
+          "title": "Run ID",
+          "type": "string",
+          "description": "Only for apiVersion v1. Run to cancel. When omitted, uses latestRunId from Get Agent.",
+          "required": false
+        }
+      ]
     }
   ]
 }
