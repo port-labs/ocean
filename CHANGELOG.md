@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.65.1 (2026-12-01)
+
+
+### Bug Fixes
+
+- Fix incremental sync doing nothing for integrations whose kinds come from the customer's mapping, so those integrations now sync on the incremental interval.
+
+
 ## 0.65.0 (2026-11-30)
 
 
