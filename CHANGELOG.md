@@ -10,6 +10,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## 0.65.1 (2026-12-01)
 
 
+### Features
+
+- Added `_local_acquire_concurrency` and `_local_release_concurrency` hooks to `RateLimitWrapper`. When Redis centralized admission is enabled, `async with` calls them to hold the in-flight slot for the full scope, including retries. Cross-pod quota waits stay in `acquire()`.
+
 ### Bug Fixes
 
 - Fix incremental sync doing nothing for integrations whose kinds come from the customer's mapping, so those integrations now sync on the incremental interval.
