@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: feature
+changelog: Skip systemBlueprint resources unless OCEAN__SYSTEM_MAPPING is true, and mark those resources enableDelete false in the DSP mapping so reconciliation leaves their blueprints in place.

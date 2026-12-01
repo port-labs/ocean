@@ -118,6 +118,22 @@ def _log_kind_fetch_failure(kind_identifier: str, errors: list[Exception]) -> No
         logger.error(f"Fetch failed: {message}")
 
 
+def system_mapping_enabled() -> bool:
+    """System-blueprint resources are exported when OCEAN__SYSTEM_MAPPING is true."""
+    return ocean.config.system_mapping is True
+
+
+def resources_for_resync(
+    resources: list[Any], system_blueprint: bool
+) -> list[tuple[int, Any]]:
+    """Config slots to export. systemBlueprint resources stay out unless system mapping is on."""
+    return [
+        (index, resource)
+        for index, resource in enumerate(resources)
+        if system_blueprint or not getattr(resource, "system_blueprint", False)
+    ]
+
+
 class SyncRawMixin(HandlerMixin, EventsMixin):
     """Mixin class for synchronization of raw constructed entities.
 
@@ -715,17 +731,17 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             (entity.identifier, entity.blueprint) for entity in registered_entities
         }
 
-        filtered_entities_to_delete: list[Entity] = (
-            await ocean.port_client.search_batch_entities(
-                user_agent_type,
-                [
-                    entity
-                    for entity in entities_to_delete
-                    if not entity.is_using_search_identifier
-                    and (entity.identifier, entity.blueprint)
-                    not in registered_entities_attributes
-                ],
-            )
+        filtered_entities_to_delete: list[
+            Entity
+        ] = await ocean.port_client.search_batch_entities(
+            user_agent_type,
+            [
+                entity
+                for entity in entities_to_delete
+                if not entity.is_using_search_identifier
+                and (entity.identifier, entity.blueprint)
+                not in registered_entities_attributes
+            ],
         )
 
         if filtered_entities_to_delete:
@@ -1305,12 +1321,19 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
                 # A grouped resource syncs under its head block, with the head's cursor.
+                exported = {
+                    index
+                    for index, _resource in resources_for_resync(
+                        app_config.resources, system_mapping_enabled()
+                    )
+                }
                 incremental_units = [
                     unit
                     for unit in group_resources_for_fetch(
                         app_config.resources, dsp_enabled
                     )
-                    if self.event_strategy.incremental.get(unit.resource.kind)
+                    if unit.index in exported
+                    and self.event_strategy.incremental.get(unit.resource.kind)
                 ]
 
                 if not incremental_units:
@@ -1554,7 +1577,22 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
             # In DSP mode a grouped resource is fetched once, under its head block's slot.
-            fetch_units = group_resources_for_fetch(app_config.resources, dsp_enabled)
+            exported = {
+                index
+                for index, _resource in resources_for_resync(
+                    app_config.resources, system_mapping_enabled()
+                )
+            }
+            fetch_units = [
+                unit
+                for unit in group_resources_for_fetch(app_config.resources, dsp_enabled)
+                if unit.index in exported
+            ]
+            if not fetch_units:
+                logger.info(
+                    "Resync skipped: every configured resource is a system blueprint"
+                )
+                return True
             kinds = [unit.kind_identifier for unit in fetch_units]
             blueprints = [
                 unit.resource.port.entity.mappings.blueprint for unit in fetch_units
@@ -1591,6 +1629,9 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     started_at=datetime.now(timezone.utc),
                     mapping=app_config.to_dsp_lifecycle_mapping(),
                     sync_type=SyncType.FULL_SYNC.value,
+                    kind_identifiers=(
+                        kinds if len(exported) != len(app_config.resources) else None
+                    ),
                 )
                 lifecycle_poll_task = asyncio.create_task(
                     self._poll_for_lifecycle_abort(event.id)
