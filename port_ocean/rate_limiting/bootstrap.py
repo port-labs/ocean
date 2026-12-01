@@ -18,6 +18,15 @@ _RATE_LIMITER_STARTUP_MAX_RETRIES = 2
 _RATE_LIMITER_STARTUP_INITIAL_BACKOFF_SECONDS = 1.0
 _RATE_LIMITER_STARTUP_EXPONENTIAL_BASE = 2.0
 _RATE_LIMITER_STARTUP_CONNECT_TIMEOUT_SECONDS = 1.0
+# Shared Redis settings default to 15s for XREADGROUP. HGETALL/EVALSHA here
+# should return in milliseconds; 15s held dead sockets through a resync herd.
+_RATE_LIMITER_COMMAND_TIMEOUT_SECONDS = 2.0
+# Vendor HTTP concurrency is ~10 per pod. Cap Redis so a cron stampede cannot
+# open the redis-py default of 100 connections per pod.
+_RATE_LIMITER_MAX_CONNECTIONS = 16
+# Ping idle sockets before reuse so a long-running pod does not fail-open on
+# the first acquire after ElastiCache/NAT dropped the connection.
+_RATE_LIMITER_HEALTH_CHECK_INTERVAL_SECONDS = 15.0
 
 
 async def setup_centralized_rate_limiter(
@@ -41,6 +50,11 @@ async def setup_centralized_rate_limiter(
         client_kwargs = redis_helper.client_kwargs(redis_settings)
         client_kwargs["socket_connect_timeout"] = (
             _RATE_LIMITER_STARTUP_CONNECT_TIMEOUT_SECONDS
+        )
+        client_kwargs["socket_timeout"] = _RATE_LIMITER_COMMAND_TIMEOUT_SECONDS
+        client_kwargs["max_connections"] = _RATE_LIMITER_MAX_CONNECTIONS
+        client_kwargs["health_check_interval"] = (
+            _RATE_LIMITER_HEALTH_CHECK_INTERVAL_SECONDS
         )
         redis_client = await create_redis_client_with_retry(
             redis_settings.url,

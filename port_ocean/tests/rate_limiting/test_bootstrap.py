@@ -73,6 +73,9 @@ async def test_setup_leaves_limiter_unset_when_redis_connect_fails() -> None:
         initial_backoff_seconds=1.0,
         exponential_base=2.0,
         socket_connect_timeout=1.0,
+        socket_timeout=2.0,
+        max_connections=16,
+        health_check_interval=15.0,
     )
     assert app.centralized_rate_limiter is None
     helper_cls.return_value.cleanup.assert_called_once()

@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Retry a stale Redis connection once on centralized rate limiter acquire and publish, and fail open faster on timeouts so resyncs keep vendor quota instead of skipping it.

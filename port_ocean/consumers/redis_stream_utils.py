@@ -16,11 +16,36 @@ _REDIS_CONNECTION_ERRORS = (
     ConnectionError,
     OSError,
 )
+_REDIS_TIMEOUT_ERRORS = (
+    RedisTimeoutError,
+    asyncio.TimeoutError,
+    TimeoutError,
+)
 
 
 def is_redis_connection_error(error: BaseException) -> bool:
     """Return True when the error indicates Redis is unreachable or disconnected."""
     return isinstance(error, _REDIS_CONNECTION_ERRORS)
+
+
+def is_redis_timeout_error(error: BaseException) -> bool:
+    """Return True when Redis (or the socket) timed out waiting for a response.
+
+    Timeouts are a subset of ``is_redis_connection_error``. A stale socket is
+    worth one retry; a timeout during a stampede is not, because retrying
+    piles on.
+    """
+    return isinstance(error, _REDIS_TIMEOUT_ERRORS)
+
+
+def describe_exception(error: BaseException) -> str:
+    """``Type: message``, using ``repr`` when ``str(error)`` is empty.
+
+    ``TimeoutError()`` and ``ConnectionError()`` stringify to ``""``, which is
+    what production was storing in the log ``error`` field.
+    """
+    message = str(error).strip() or repr(error)
+    return f"{type(error).__name__}: {message}"
 
 
 def iter_xreadgroup_streams(response: Any) -> Iterator[tuple[Any, list[Any]]]:

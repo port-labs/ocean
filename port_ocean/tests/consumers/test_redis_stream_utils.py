@@ -10,9 +10,11 @@ from port_ocean.consumers.redis_stream_utils import (
     ACK_AND_FINALIZE_STREAM_ENTRY_SCRIPT,
     ack_and_finalize_stream_entry,
     cleanup_idle_consumers_from_group,
+    describe_exception,
     ensure_consumer_group,
     is_missing_stream_or_group_error,
     is_redis_connection_error,
+    is_redis_timeout_error,
     iter_xreadgroup_streams,
 )
 
@@ -325,3 +327,32 @@ class TestIsRedisConnectionError:
     def test_returns_false_for_other_errors(self) -> None:
         assert is_redis_connection_error(ResponseError("NOGROUP")) is False
         assert is_redis_connection_error(RuntimeError("boom")) is False
+
+
+class TestIsRedisTimeoutError:
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RedisTimeoutError("timed out"),
+            asyncio.TimeoutError(),
+            TimeoutError(),
+        ],
+    )
+    def test_returns_true_for_timeouts(self, error: BaseException) -> None:
+        assert is_redis_timeout_error(error) is True
+
+    def test_returns_false_for_stale_connection_errors(self) -> None:
+        refused = RedisConnectionError("connection refused")
+        assert is_redis_timeout_error(refused) is False
+        assert is_redis_timeout_error(OSError("network unreachable")) is False
+
+
+class TestDescribeException:
+    def test_includes_type_when_str_is_empty(self) -> None:
+        assert describe_exception(TimeoutError()) == "TimeoutError: TimeoutError()"
+
+    def test_includes_message_when_present(self) -> None:
+        assert (
+            describe_exception(RedisConnectionError("connection refused"))
+            == "ConnectionError: connection refused"
+        )
