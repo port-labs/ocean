@@ -53,12 +53,6 @@ class RepositoryDefaultBranchNotFoundException(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "Branch missing"
 
 
-class InvalidActionParametersException(ActionExecutionError):
-    """Exception for invalid action parameters."""
-
-    DEFAULT_STATUS_LABEL = "Invalid inputs"
-
-
 class NoWorkflowRunsFoundException(ActionExecutionError):
     """Exception for workflow runs not found after dispatch."""
 

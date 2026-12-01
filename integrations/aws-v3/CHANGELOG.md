@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 3.6.0 (2026-11-30)
+
+
+### Features
+
+- Add support for syncing Amazon Bedrock AgentCore runtimes (`AWS::BedrockAgentCore::Runtime`), including optional tags and CloudTrail live events
+
+
 ## 3.5.14 (2026-11-30)
 
 

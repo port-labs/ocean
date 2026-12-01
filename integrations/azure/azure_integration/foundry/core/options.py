@@ -40,12 +40,14 @@ class EndpointScopedOptions(ProjectIdentifier):
 
 
 class ListConversationsOptions(EndpointScopedOptions):
-    pass
+    include_latest_response: bool = Field(default=True, exclude=True)
 
 
 class ListResponsesOptions(EndpointScopedOptions):
     conversation_id: str | None = None
     agent_id: str | None = None
+    order: str | None = None
+    limit: int | None = None
 
 
 class SingleEndpointScopedOptions(ProjectIdentifier):

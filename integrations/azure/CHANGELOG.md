@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.8.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    foundry-conversation sync attaches __latestResponse (latest by created_at).
+    Full resync builds it from cached response pagination; incremental uses one
+    filtered GET per conversation. Invoke catalog sync sets it from the run's
+    response body. Toggle with includeLatestResponse.
+
+
+## 0.7.7 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
 ## 0.7.6 (2026-11-30)
 
 

@@ -280,3 +280,41 @@ async def test_catalog_sync_skips_missing_conversation_and_stamps_agent() -> Non
     assert kind == ObjectKind.FOUNDRY_RESPONSE
     assert rows[0]["__foundryAgentId"] == "agent-1"
     assert rows[0]["__foundryProjectId"] == arm_id
+
+
+@pytest.mark.asyncio
+async def test_catalog_sync_attaches_latest_response_on_conversation() -> None:
+    arm_id = (
+        "/subscriptions/s/resourceGroups/rg/providers/"
+        "Microsoft.CognitiveServices/accounts/acct/projects/p"
+    )
+    run = _run("run_catalog_conv")
+    run.output = {"conversationId": "conv_1", "projectArmId": arm_id}
+    mock_ocean = MagicMock()
+    mock_ocean.register_raw = AsyncMock()
+    mock_ocean.port_client.post_run_log = AsyncMock()
+    with (
+        patch("azure_integration.foundry.helpers.invoke_completion.ocean", mock_ocean),
+        patch(
+            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+        ),
+        patch(
+            "azure_integration.foundry.helpers.invoke_completion.ConversationsExporter"
+        ) as conv_exporter,
+    ):
+        conv_exporter.return_value.get_resource = AsyncMock(
+            return_value={"id": "conv_1", "object": "conversation"}
+        )
+        await sync_invoke_catalog_for_run(
+            run,
+            response_id="resp_1",
+            response_body={
+                "id": "resp_1",
+                "status": "completed",
+                "created_at": 1741900000,
+            },
+        )
+    assert mock_ocean.register_raw.await_count == 2
+    conv_call = mock_ocean.register_raw.await_args_list[0]
+    assert conv_call.args[0] == ObjectKind.FOUNDRY_CONVERSATION
+    assert conv_call.args[1][0]["__latestResponse"]["status"] == "completed"

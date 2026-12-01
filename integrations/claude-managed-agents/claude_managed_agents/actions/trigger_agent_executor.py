@@ -21,11 +21,9 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 from port_ocean.utils.ttl_cache import TTLCache
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.actions.port_mcp_utils import (
     PortMcpBinding,
@@ -68,7 +66,9 @@ _CACHE_TTL_SECONDS = 120
 _CACHE_MAX_ITEMS = 100
 
 
-class TriggerAgentInputs(AbstractAnthropicActionInput):
+class TriggerAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     agentId: str = Field(min_length=1)
     prompt: str = Field(min_length=1)
     sessionId: str | None = None
