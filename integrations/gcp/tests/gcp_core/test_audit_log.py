@@ -301,7 +301,8 @@ async def test_an_unreadable_project_is_indistinguishable_from_a_quiet_one(
 async def test_sweep_asks_for_a_partial_response(audit_log: Any) -> None:
     """The sweep reads `logName` and nothing else, so a full AuditLog payload is ~24x
     the bytes. A partial response returns only the fields the mask names, so the mask
-    has to name `nextPageToken` too - it is the signal `_get_changed_projects_in_batch` terminates on."""
+    has to name `nextPageToken` too - it is the signal
+    `_get_changed_projects_in_batch` terminates on."""
     post = AsyncMock(return_value=response([entry("one")]))
 
     with (
