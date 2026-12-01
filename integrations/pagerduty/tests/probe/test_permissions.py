@@ -1,5 +1,10 @@
-from probe.permissions import PERMISSION_ENDPOINTS, PagerDutyKindPermissionVerdict
 from port_ocean.core.probe import ProbeCheckStatus
+
+from probe.permissions import (
+    PERMISSION_SUFFIX,
+    PagerDutyKindPermissionVerdict,
+    endpoint_for,
+)
 
 
 def test_every_kind_declares_a_checkable_permission() -> None:
@@ -12,11 +17,18 @@ def test_every_kind_declares_a_checkable_permission() -> None:
         "oncalls",
         "escalation_policies",
     }
-    for permissions in kind_permissions.values():
-        assert all(permission in PERMISSION_ENDPOINTS for permission in permissions)
+    for kind, permissions in kind_permissions.items():
+        for permission in permissions:
+            assert permission.endswith(PERMISSION_SUFFIX)
+            # the exporter reads the endpoint named after the kind
+            assert endpoint_for(permission) == kind
 
 
-def test_verdict_messages_name_the_endpoint_and_scope() -> None:
+def test_endpoint_is_the_permission_without_its_read_suffix() -> None:
+    assert endpoint_for("escalation_policies.read") == "escalation_policies"
+
+
+def test_verdict_messages_name_the_permission() -> None:
     verdict = PagerDutyKindPermissionVerdict()
 
     status, message = verdict.verdict("schedules", {"schedules.read": True})

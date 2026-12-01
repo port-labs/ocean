@@ -7,12 +7,14 @@ from port_ocean.core.probe import ProbeCheckStatus, ProbeContext
 
 from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
 from probe.permissions import (
-    PERMISSION_ENDPOINTS,
     PagerDutyKindPermissionVerdict,
     api_url_not_found_message,
     authentication_failure_message,
     authentication_unreachable_message,
     connection_unverified_message,
+    endpoint_for,
+    endpoint_not_found_message,
+    missing_configuration_message,
     unexpected_status_message,
     unreachable_message,
 )
@@ -52,7 +54,11 @@ class PagerDutyPermissionProbe:
                 for permission in self.permission_verdict.kind_permissions.get(kind, ())
             )
         )
-        client = PagerDutyClient.from_ocean_configuration()
+        try:
+            client = PagerDutyClient.from_ocean_configuration()
+        except KeyError as error:
+            await self.context.fail(missing_configuration_message(error.args[0]))
+            return
         permissions: dict[str, bool] = {}
         unverified: dict[str, str] = {}
 
@@ -79,6 +85,8 @@ class PagerDutyPermissionProbe:
         check: any failure of it is a failure of the whole probe."""
         try:
             return await self._can_read(client, permission)
+        except PagerDutyEndpointNotFoundError as error:
+            raise AuthenticationFailedError(api_url_not_found_message()) from error
         except HTTPStatusError as error:
             raise AuthenticationFailedError(connection_unverified_message()) from error
         except RequestError as error:
@@ -90,10 +98,13 @@ class PagerDutyPermissionProbe:
         self, client: PagerDutyClient, permission: str
     ) -> tuple[bool | None, str]:
         """Return whether *permission* is held, or None and why it couldn't be
-        verified. A rejected token or wrong API URL still fails the whole probe."""
-        endpoint = PERMISSION_ENDPOINTS[permission]
+        verified. A rejected token still fails the whole probe."""
+        endpoint = endpoint_for(permission)
         try:
             return await self._can_read(client, permission), ""
+        except PagerDutyEndpointNotFoundError:
+            # The authentication request already proved the API URL right.
+            return None, endpoint_not_found_message(endpoint)
         except HTTPStatusError as error:
             status_code = error.response.status_code
             logger.warning(f"PagerDuty probe of {endpoint}: HTTP {status_code}")
@@ -103,12 +114,10 @@ class PagerDutyPermissionProbe:
 
     @staticmethod
     async def _can_read(client: PagerDutyClient, permission: str) -> bool:
-        """Return whether the token can list the permission's endpoint. Other HTTP
-        and network errors are left to the caller."""
+        """Return whether the token can list the permission's endpoint. A 404, other
+        HTTP errors and network errors are left to the caller."""
         try:
-            await client.check_read_access(PERMISSION_ENDPOINTS[permission])
-        except PagerDutyEndpointNotFoundError as error:
-            raise AuthenticationFailedError(api_url_not_found_message()) from error
+            await client.check_read_access(endpoint_for(permission))
         except HTTPStatusError as error:
             if error.response.status_code == HTTPStatus.UNAUTHORIZED:
                 raise AuthenticationFailedError(

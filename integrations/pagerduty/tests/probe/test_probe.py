@@ -3,10 +3,9 @@ from typing import Any
 import pytest
 from port_ocean.core.probe import ProbeCheckStatus, ProbeContext, ProbeStatus
 
-from clients.pagerduty import PagerDutyEndpointNotFoundError
-from probe.permissions import PERMISSION_ENDPOINTS
+from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
 from probe.probe import PagerDutyPermissionProbe
-from tests.probe.conftest import http_status_error, request_error
+from tests.probe.conftest import ALL_KINDS, http_status_error, request_error
 
 
 def statuses(context: ProbeContext) -> dict[str, ProbeCheckStatus]:
@@ -21,9 +20,7 @@ async def test_each_kind_is_checked_once_and_succeeds(
 
     await PagerDutyPermissionProbe(probe_context).run()
 
-    assert sorted(call.args[0] for call in check.await_args_list) == sorted(
-        PERMISSION_ENDPOINTS.values()
-    )
+    assert sorted(call.args[0] for call in check.await_args_list) == sorted(ALL_KINDS)
     assert set(statuses(probe_context).values()) == {ProbeCheckStatus.SUCCESS}
     assert all(c.scopes == {} for c in probe_context.checks)
     assert probe_context.status is ProbeStatus.IN_PROGRESS
@@ -61,16 +58,16 @@ async def test_forbidden_kind_fails_only_that_kind(
 async def test_unauthorized_fails_the_probe_after_one_request(
     probe_context: ProbeContext, set_client: Any
 ) -> None:
-    check = set_client(
-        {endpoint: http_status_error(401) for endpoint in PERMISSION_ENDPOINTS.values()}
-    )
+    check = set_client({endpoint: http_status_error(401) for endpoint in ALL_KINDS})
 
     await PagerDutyPermissionProbe(probe_context).run()
 
     check.assert_awaited_once_with("services")
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message is not None
-    assert "API URL" in probe_context.message
+    assert probe_context.message.startswith(
+        "Failed to verify PagerDuty authentication: the API token was rejected."
+    )
     assert probe_context.checks == []
 
 
@@ -96,8 +93,9 @@ async def test_unreachable_pagerduty_fails_the_probe_after_one_request(
     check.assert_awaited_once_with("services")
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message is not None
-    assert probe_context.message.startswith(
-        "PagerDuty could not be reached while verifying authentication"
+    assert probe_context.message == (
+        "PagerDuty could not be reached while verifying authentication: "
+        "connection failed"
     )
 
 
@@ -181,4 +179,42 @@ async def test_wrong_api_url_fails_the_probe_after_one_request(
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message is not None
     assert "API URL is correct" in probe_context.message
+    assert probe_context.checks == []
+
+
+@pytest.mark.asyncio
+async def test_not_found_endpoint_after_authentication_is_unknown_for_that_kind(
+    probe_context: ProbeContext, set_client: Any
+) -> None:
+    set_client({"incidents": PagerDutyEndpointNotFoundError("incidents")})
+
+    await PagerDutyPermissionProbe(probe_context).run()
+
+    result = statuses(probe_context)
+    assert result.pop("incidents") is ProbeCheckStatus.UNKNOWN
+    assert set(result.values()) == {ProbeCheckStatus.SUCCESS}
+    assert probe_context.status is ProbeStatus.IN_PROGRESS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("setting", "name"), [("token", "API token"), ("api_url", "API URL")]
+)
+async def test_missing_configuration_fails_the_probe(
+    probe_context: ProbeContext,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    name: str,
+) -> None:
+    def missing() -> None:
+        raise KeyError(setting)
+
+    monkeypatch.setattr(PagerDutyClient, "from_ocean_configuration", missing)
+
+    await PagerDutyPermissionProbe(probe_context).run()
+
+    assert probe_context.status is ProbeStatus.FAILED
+    assert probe_context.message == (
+        f"PagerDuty {name} is not configured. Set it in the integration config."
+    )
     assert probe_context.checks == []
