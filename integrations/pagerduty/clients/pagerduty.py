@@ -9,7 +9,7 @@ from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from port_ocean.utils.relative_time import days_ago, to_rfc3339
 from clients.rate_limiter import (
@@ -28,6 +28,10 @@ PAGE_SIZE = 100
 OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
+
+
+class PagerDutyEndpointNotFoundError(Exception):
+    """A list endpoint returned 404: the configured API URL isn't PagerDuty's."""
 
 
 class PagerDutyClient(OAuthClient):
@@ -380,6 +384,19 @@ class PagerDutyClient(OAuthClient):
         )
         return response["note"]
 
+    async def check_read_access(self, endpoint: str) -> None:
+        """Raise when the token can't list *endpoint*. Asks for a single item and is
+        never retried, so a rejected token or missing scope fails fast.
+        Docs: https://docs.pagerduty.com/developer/api/reference/rest
+        """
+        response = await self.send_api_request(
+            endpoint, query_params={"limit": 1}, skip_retry=True
+        )
+        # send_api_request turns a 404 into {}, but a list endpoint always answers
+        # with its collection, so an empty body means the API URL is wrong.
+        if not response:
+            raise PagerDutyEndpointNotFoundError(endpoint)
+
     async def send_api_request(
         self,
         endpoint: str,
@@ -388,10 +405,13 @@ class PagerDutyClient(OAuthClient):
         json_data: Optional[dict[str, Any]] = None,
         extensions: Optional[dict[str, Any]] = None,
         headers: Optional[dict[str, str]] = None,
+        skip_retry: bool = False,
     ) -> dict[str, Any]:
         logger.debug(
             f"Sending API request to {method} {endpoint} with query params: {query_params}"
         )
+        if skip_retry:
+            extensions = {**(extensions or {}), SKIP_RETRY_EXTENSION_KEY: True}
 
         self._rate_limiter.check_daily_budget(endpoint)
 
