@@ -10,7 +10,8 @@ from port_ocean.core.models import (
 )
 
 from jira.actions.delete_issue_executor import DeleteIssueExecutor, DeleteIssueInput
-from jira.actions.exceptions import DeleteIssueError, MissingExecutionPropertyError
+from jira.actions.exceptions import DeleteIssueError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
 def make_run(execution_properties: dict[str, Any]) -> WorkflowNodeRun:
@@ -67,7 +68,7 @@ def test_delete_issue_input_defaults_delete_subtasks_to_false() -> None:
 
 def test_delete_issue_input_raises_for_missing_issue_key() -> None:
     # Act + Assert
-    with pytest.raises(MissingExecutionPropertyError, match="issueKey"):
+    with pytest.raises(InvalidActionParametersError, match="issueKey"):
         DeleteIssueInput.from_execution_properties({})
 
 
@@ -119,10 +120,10 @@ async def test_delete_issue_executor_missing_required_input(
     # Act + Assert
     with patch("jira.actions.delete_issue_executor.ocean") as mock_ocean:
         mock_ocean.port_client = mock_port_client
-        with pytest.raises(MissingExecutionPropertyError) as exc_info:
+        with pytest.raises(InvalidActionParametersError) as exc_info:
             await executor.execute(run)
 
-    assert exc_info.value.status_label == "Invalid input"
+    assert exc_info.value.status_label == "Invalid inputs"
 
 
 @pytest.mark.asyncio
