@@ -162,6 +162,17 @@ class ConversationSelector(FoundryEndpointScopedSelector):
             "conversations appear (combined with the incremental cursor)."
         ),
     )
+    include_latest_response: bool = Field(
+        default=True,
+        alias="includeLatestResponse",
+        title="Include latest response",
+        description=(
+            "Fetch the newest Foundry response per conversation as __latestResponse "
+            "(one additional API call per conversation). Reflects only the latest "
+            "response by created_at, not an aggregate over in-flight responses. "
+            "Map status with .__latestResponse.status."
+        ),
+    )
 
 
 class ConversationResourceConfig(ResourceConfig):
