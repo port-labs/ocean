@@ -10,15 +10,16 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
     WorkflowNodeRunStatus,
 )
-from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.execution_manager import (
+    ActionExecutionError,
+    InvalidActionParametersError,
+)
 
 from cursor_cloud_agents.actions.cancel_agent.executor import (
     AGENT_CANCELLED_STATUS_LABEL,
     CANCEL_FAILED_STATUS_LABEL,
     CancelAgentExecutor,
 )
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
-
 _EXECUTOR_MODULE = "cursor_cloud_agents.actions.cancel_agent.executor"
 
 
@@ -52,7 +53,7 @@ async def test_cancel_agent_requires_agent_id() -> None:
     run = MagicMock()
     run.execution_properties = {}
 
-    with pytest.raises(InvalidActionParametersException, match="agentId"):
+    with pytest.raises(InvalidActionParametersError, match="agentId"):
         await executor.execute(run)
 
 
@@ -63,7 +64,7 @@ async def test_cancel_agent_rejects_invalid_agent_id(agent_id: Any) -> None:
     client.send_api_request = AsyncMock()
     executor = build_executor(client)
 
-    with pytest.raises(InvalidActionParametersException, match="agentId"):
+    with pytest.raises(InvalidActionParametersError, match="agentId"):
         await executor.execute(make_run({"agentId": agent_id}))
 
     client.send_api_request.assert_not_called()
