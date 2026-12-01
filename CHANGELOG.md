@@ -7,6 +7,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.65.1 (2026-12-01)
+
+
+### Features
+
+- Added `_local_acquire_concurrency` and `_local_release_concurrency` hooks to `RateLimitWrapper`. When Redis centralized admission is enabled, `async with` calls them to hold the in-flight slot for the full scope, including retries. Cross-pod quota waits stay in `acquire()`.
+
 ## 0.65.0 (2026-11-30)
 
 
