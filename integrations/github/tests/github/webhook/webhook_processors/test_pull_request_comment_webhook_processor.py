@@ -147,9 +147,9 @@ class TestPullRequestCommentWebhookProcessor:
         processor.event.headers = {"x-github-event": "issue_comment"}
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
                 new_callable=AsyncMock,
-            ) as mock_client,
+            ) as mock_fetch,
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
             ),
@@ -158,7 +158,7 @@ class TestPullRequestCommentWebhookProcessor:
                 _issue_comment_payload(), resource_config_comments_off
             )
 
-        mock_client.assert_not_called()
+        mock_fetch.assert_not_called()
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
 
@@ -189,12 +189,12 @@ class TestPullRequestCommentWebhookProcessor:
 
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
+                "github.core.exporters.pull_request_exporter.fetch.create_github_client_for_org",
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
+                "github.core.exporters.pull_request_exporter.fetch.RestPullRequestExporter",
                 return_value=mock_pr_exporter,
             ),
             patch.object(
@@ -231,12 +231,12 @@ class TestPullRequestCommentWebhookProcessor:
 
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
+                "github.core.exporters.pull_request_exporter.fetch.create_github_client_for_org",
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
+                "github.core.exporters.pull_request_exporter.fetch.RestPullRequestExporter",
                 return_value=mock_pr_exporter,
             ),
             patch.object(
@@ -275,12 +275,12 @@ class TestPullRequestCommentWebhookProcessor:
 
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
+                "github.core.exporters.pull_request_exporter.fetch.create_github_client_for_org",
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
+                "github.core.exporters.pull_request_exporter.fetch.RestPullRequestExporter",
                 return_value=mock_pr_exporter,
             ),
             patch.object(

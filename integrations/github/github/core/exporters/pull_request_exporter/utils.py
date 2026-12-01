@@ -237,3 +237,56 @@ async def attach_comments_if_requested(
     return await attach_pull_request_comments(
         client, pull_requests, organization=organization
     )
+
+
+async def iter_pull_request_commits(
+    client: GithubRestClient,
+    *,
+    organization: str,
+    repo_name: str,
+    pr_number: int,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    endpoint = f"{_repo_url(client, organization, repo_name)}/pulls/{pr_number}/commits"
+    async for batch in client.send_paginated_request(endpoint):
+        if batch:
+            logger.info(
+                f"Fetched {len(batch)} pull request commits "
+                f"for {organization}/{repo_name}#{pr_number}"
+            )
+            yield batch
+
+
+async def attach_commits_if_requested(
+    client: GithubRestClient | None,
+    pull_requests: list[dict[str, Any]],
+    *,
+    organization: str,
+    include_commits: bool,
+) -> list[dict[str, Any]]:
+    """Fetch the commits of every pull request, oldest first, and set ``__commits``."""
+    if not include_commits or not pull_requests:
+        return pull_requests
+    if client is None:
+        logger.warning("Skipping pull request commits; no REST client")
+        return pull_requests
+
+    enriched: list[dict[str, Any]] = []
+    for pull_request in pull_requests:
+        repo_name = cast(str, pull_request.get("__repository") or "")
+        if not repo_name:
+            logger.warning(
+                "Skipping commits fetch: pull request is missing __repository"
+            )
+            enriched.append(pull_request)
+            continue
+
+        commits: list[dict[str, Any]] = []
+        async for batch in iter_pull_request_commits(
+            client,
+            organization=organization,
+            repo_name=repo_name,
+            pr_number=pull_request["number"],
+        ):
+            commits.extend(batch)
+        enriched.append({**pull_request, "__commits": commits})
+    return enriched

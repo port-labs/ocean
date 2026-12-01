@@ -652,6 +652,15 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "they can be mapped with itemsToParse."
         ),
     )
+    include_commits: bool = Field(
+        title="Include Commits",
+        alias="includeCommits",
+        default=False,
+        description=(
+            "When true, attach each pull request's commits under `__commits`, oldest "
+            "first, as GitHub returns them. GitHub lists at most 250 commits per pull request."
+        ),
+    )
 
     @property
     def updated_after(self) -> Optional[datetime]:

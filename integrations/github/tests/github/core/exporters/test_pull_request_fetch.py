@@ -77,6 +77,7 @@ async def test_fetch_single_pull_request_uses_graphql_exporter() -> None:
             include_required_checks_status=False,
             excluded_required_checks=[],
             include_comments=False,
+            include_commits=False,
         )
     )
 
@@ -119,8 +120,46 @@ async def test_fetch_single_pull_request_uses_rest_exporter() -> None:
             include_required_checks_status=False,
             excluded_required_checks=[],
             include_comments=False,
+            include_commits=False,
         )
     )
+
+
+@pytest.mark.asyncio
+async def test_fetch_single_pull_request_graphql_creates_rest_client_for_commits() -> (
+    None
+):
+    exporter = MagicMock()
+    exporter.get_resource = AsyncMock(return_value=RAW_PR)
+    rest_client = MagicMock()
+    graphql_client = MagicMock()
+    resource_config = make_pr_resource_config("graphql")
+    resource_config.selector.include_commits = True
+
+    async def create_client(
+        organization: str, client_type: GithubClientType | None = None
+    ) -> MagicMock:
+        return (
+            graphql_client if client_type == GithubClientType.GRAPHQL else rest_client
+        )
+
+    with (
+        patch(
+            f"{MODULE}.GraphQLPullRequestExporter", return_value=exporter
+        ) as graphql_exporter_cls,
+        patch(f"{MODULE}.create_github_client_for_org", new=create_client),
+    ):
+        await fetch_single_pull_request(
+            organization="port-labs",
+            repo_name="ocean",
+            pr_number=42,
+            resource_config=resource_config,
+        )
+
+    graphql_exporter_cls.assert_called_once_with(graphql_client, rest_client)
+    called_opts = exporter.get_resource.await_args.args[0]
+    assert called_opts["include_commits"] is True
+    assert called_opts["include_comments"] is False
 
 
 @pytest.mark.asyncio

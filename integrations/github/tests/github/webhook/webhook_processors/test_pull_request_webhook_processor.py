@@ -181,6 +181,7 @@ class TestPullRequestWebhookProcessor:
                         include_required_checks_status=False,
                         excluded_required_checks=[],
                         include_comments=False,
+                        include_commits=False,
                     )
                 )
             elif expected_delete:
@@ -289,4 +290,37 @@ class TestPullRequestWebhookProcessor:
                 payload, resource_config
             )
 
-        assert result.updated_raw_results[0]["__comments"] == updated_pr_data["__comments"]
+        assert (
+            result.updated_raw_results[0]["__comments"] == updated_pr_data["__comments"]
+        )
+
+    async def test_handle_event_refreshes_commits_on_synchronize(
+        self,
+        pull_request_webhook_processor: PullRequestWebhookProcessor,
+        resource_config: GithubPullRequestConfig,
+    ) -> None:
+        resource_config.selector.include_commits = True
+        pr_data = {"id": 1, "number": 101, "title": "Test PR", "state": "open"}
+        payload = {
+            "action": "synchronize",
+            "pull_request": pr_data,
+            "repository": {"name": "test-repo", "full_name": "test-org/test-repo"},
+            "organization": {"login": "test-org"},
+        }
+        mock_exporter = AsyncMock()
+        mock_exporter.get_resource.return_value = {
+            **pr_data,
+            "__commits": [{"sha": "aaa"}],
+        }
+
+        with patch(
+            "github.core.exporters.pull_request_exporter.fetch.RestPullRequestExporter",
+            return_value=mock_exporter,
+        ):
+            result = await pull_request_webhook_processor.handle_event(
+                payload, resource_config
+            )
+
+        called_opts = mock_exporter.get_resource.call_args.args[0]
+        assert called_opts["include_commits"] is True
+        assert result.updated_raw_results[0]["__commits"] == [{"sha": "aaa"}]

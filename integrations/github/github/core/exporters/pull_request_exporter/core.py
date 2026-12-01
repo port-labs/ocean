@@ -40,6 +40,7 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
 )
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_if_requested,
+    attach_commits_if_requested,
     paginate_closed_pull_requests,
 )
 from port_ocean.core.incremental.strategies import (
@@ -79,6 +80,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         # Required checks status needs GraphQL: the REST exporter has nothing to do with it.
         pop_required_checks_options(options_dict)
         include_comments = bool(options_dict.pop("include_comments", False))
+        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number = params["pr_number"]
 
@@ -99,11 +101,17 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         pull_request = enrich_with_organization(
             enrich_with_repository(response, cast(str, repo_name)), organization
         )
-        enriched = await attach_comments_if_requested(
+        with_comments = await attach_comments_if_requested(
             self.client,
             [pull_request],
             organization=organization,
             include_comments=include_comments,
+        )
+        enriched = await attach_commits_if_requested(
+            self.client,
+            with_comments,
+            organization=organization,
+            include_commits=include_commits,
         )
         return enriched[0]
 
@@ -121,6 +129,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 "with the rest api"
             )
         include_comments = bool(options_dict.pop("include_comments", False))
+        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
         max_results = extras["max_results"]
@@ -139,11 +148,17 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             async for open_batch in self._fetch_open_pull_requests(
                 organization, cast(str, repo_name), incremental_cursor
             ):
-                yield await attach_comments_if_requested(
+                with_comments = await attach_comments_if_requested(
                     self.client,
                     open_batch,
                     organization=organization,
                     include_comments=include_comments,
+                )
+                yield await attach_commits_if_requested(
+                    self.client,
+                    with_comments,
+                    organization=organization,
+                    include_commits=include_commits,
                 )
 
         if "closed" in states:
@@ -157,11 +172,17 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 updated_after,
                 None if incremental_cursor is not None else closed_after,
             ):
-                yield await attach_comments_if_requested(
+                with_comments = await attach_comments_if_requested(
                     self.client,
                     closed_batch,
                     organization=organization,
                     include_comments=include_comments,
+                )
+                yield await attach_commits_if_requested(
+                    self.client,
+                    with_comments,
+                    organization=organization,
+                    include_commits=include_commits,
                 )
 
     def _build_pull_request_paginated_endpoint(
@@ -258,6 +279,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
             options_dict
         )
         include_comments = bool(options_dict.pop("include_comments", False))
+        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
@@ -311,11 +333,17 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 cast(str, repo_name),
                 excluded_required_checks,
             ).enrich([pull_request])
-        enriched = await attach_comments_if_requested(
+        with_comments = await attach_comments_if_requested(
             self.rest_client,
             [pull_request],
             organization=organization,
             include_comments=include_comments,
+        )
+        enriched = await attach_commits_if_requested(
+            self.rest_client,
+            with_comments,
+            organization=organization,
+            include_commits=include_commits,
         )
         return enriched[0]
 
@@ -328,6 +356,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         )
         _, organization, extras = parse_github_options(options_dict)
         include_comments = bool(extras.pop("include_comments", False))
+        include_commits = bool(extras.pop("include_commits", False))
         states = extras["states"]
         max_results = extras["max_results"]
         incremental_cursor = extras.pop("incremental_cursor", None)
@@ -351,11 +380,17 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                     await GraphQLRequiredChecksEnricher(
                         self.client, organization, repo_name, excluded_required_checks
                     ).enrich(batch)
-                yield await attach_comments_if_requested(
+                with_comments = await attach_comments_if_requested(
                     self.rest_client,
                     batch,
                     organization=organization,
                     include_comments=include_comments,
+                )
+                yield await attach_commits_if_requested(
+                    self.rest_client,
+                    with_comments,
+                    organization=organization,
+                    include_commits=include_commits,
                 )
 
         if "closed" in states:
@@ -370,11 +405,17 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 None if incremental_cursor is not None else closed_after,
                 pr_gql_options,
             ):
-                yield await attach_comments_if_requested(
+                with_comments = await attach_comments_if_requested(
                     self.rest_client,
                     batch,
                     organization=organization,
                     include_comments=include_comments,
+                )
+                yield await attach_commits_if_requested(
+                    self.rest_client,
+                    with_comments,
+                    organization=organization,
+                    include_commits=include_commits,
                 )
 
     def _build_pr_queries(
