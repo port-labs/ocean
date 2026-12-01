@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from port_ocean.core.probe import ProbeCheckStatus
 
 from probe.permissions import (
@@ -5,6 +8,22 @@ from probe.permissions import (
     PagerDutyKindPermissionVerdict,
     endpoint_for,
 )
+
+SPEC_PATH = Path(__file__).parents[2] / ".port" / "spec.json"
+
+
+def test_spec_kinds_and_declared_permissions_match() -> None:
+    """The probe checks the kinds the spec offers, and a kind declares its
+    permission on its resource config, so a kind added to one but not the other
+    would go unchecked or be probed with no mapping."""
+    spec = json.loads(SPEC_PATH.read_text())
+    spec_kinds = {
+        resource["kind"]
+        for feature in spec["features"]
+        for resource in feature["resources"]
+    }
+
+    assert spec_kinds == set(PagerDutyKindPermissionVerdict().kind_permissions)
 
 
 def test_every_kind_declares_a_checkable_permission() -> None:
