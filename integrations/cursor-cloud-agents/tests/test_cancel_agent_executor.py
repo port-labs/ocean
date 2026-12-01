@@ -20,6 +20,7 @@ from cursor_cloud_agents.actions.cancel_agent.executor import (
     CANCEL_FAILED_STATUS_LABEL,
     CancelAgentExecutor,
 )
+
 _EXECUTOR_MODULE = "cursor_cloud_agents.actions.cancel_agent.executor"
 
 
