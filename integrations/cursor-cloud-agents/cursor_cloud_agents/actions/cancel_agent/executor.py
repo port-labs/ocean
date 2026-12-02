@@ -18,6 +18,7 @@ from cursor_cloud_agents.integration import ObjectKind
 CANCELLING_STATUS_LABEL = "Cancelling agent"
 CANCEL_FAILED_STATUS_LABEL = "Cancel failed"
 AGENT_CANCELLED_STATUS_LABEL = "Agent cancelled"
+TRACKED_RUN_CANCELLED_STATUS_LABEL = "Agent cancelled"
 RUN_NOT_CANCELLABLE_STATUS_LABEL = "Cannot cancel"
 
 
@@ -30,6 +31,10 @@ class CancelAgentExecutor(AbstractCursorExecutor):
 
     On apiVersion v0, stops a running legacy agent via
     ``POST /v0/agents/{id}/stop``.
+
+    After a successful cancel/stop, best-effort completes in-progress
+    ``create_agent`` / ``trigger_agent`` Port runs that were left open via
+    ``reportCompletion`` (v0 webhooks may not fire on cancel).
 
     Runs targeting the same agent are serialized via the partition key.
     """
@@ -162,9 +167,68 @@ class CancelAgentExecutor(AbstractCursorExecutor):
         if isinstance(run, WorkflowNodeRun):
             run.output.update(output)
 
+        # Best-effort: close in-progress trigger_agent runs waiting on this Cursor run id.
+        if run_id:
+            await self._try_complete_tracked_port_run(
+                external_id=run_id,
+                agent_id=agent_id,
+                cursor_run_id=run_id,
+                cancelled_by_port_run_id=run.id,
+            )
+        if not run_id or run_id != agent_id:
+            await self._try_complete_tracked_port_run(
+                external_id=agent_id,
+                agent_id=agent_id,
+                cursor_run_id=run_id,
+                cancelled_by_port_run_id=run.id,
+            )
+
         await ocean.port_client.report_run_completed(
             run,
             True,
             f"Cancelled agent {agent_id}" + (f" (run {run_id})" if run_id else ""),
             status_label=AGENT_CANCELLED_STATUS_LABEL,
+        )
+
+    async def _try_complete_tracked_port_run(
+        self,
+        *,
+        external_id: str,
+        agent_id: str,
+        cursor_run_id: str | None,
+        cancelled_by_port_run_id: str,
+    ) -> None:
+        try:
+            tracked = await ocean.port_client.find_run_by_external_id(external_id)
+        except Exception as error:
+            logger.warning(
+                f"Could not look up Port run for external id {external_id} "
+                f"after cancelling Cursor agent {agent_id} (continuing): {error}"
+            )
+            return
+        if (
+            tracked is None
+            or not ocean.port_client.is_run_in_progress(tracked)
+            or tracked.id == cancelled_by_port_run_id
+        ):
+            return
+
+        if isinstance(tracked, WorkflowNodeRun):
+            output_update: dict[str, object] = {
+                "agentId": agent_id,
+                "status": "CANCELLED",
+            }
+            if cursor_run_id is not None:
+                output_update["runId"] = cursor_run_id
+            tracked.output.update(output_update)
+
+        logger.info(
+            f"Completing tracked Port run {tracked.id} for Cursor agent "
+            f"{agent_id} after cancel (externalRunId={external_id})"
+        )
+        await ocean.port_client.report_run_completed(
+            tracked,
+            False,
+            f"Cursor agent {agent_id} was cancelled",
+            status_label=TRACKED_RUN_CANCELLED_STATUS_LABEL,
         )

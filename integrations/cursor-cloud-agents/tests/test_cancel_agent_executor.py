@@ -18,15 +18,20 @@ from port_ocean.exceptions.execution_manager import (
 from cursor_cloud_agents.actions.cancel_agent.executor import (
     AGENT_CANCELLED_STATUS_LABEL,
     CANCEL_FAILED_STATUS_LABEL,
+    TRACKED_RUN_CANCELLED_STATUS_LABEL,
     CancelAgentExecutor,
 )
 
 _EXECUTOR_MODULE = "cursor_cloud_agents.actions.cancel_agent.executor"
 
 
-def make_run(execution_properties: dict[str, Any]) -> WorkflowNodeRun:
+def make_run(
+    execution_properties: dict[str, Any],
+    *,
+    run_id: str = "port-run-1",
+) -> WorkflowNodeRun:
     return WorkflowNodeRun(
-        id="port-run-1",
+        id=run_id,
         status=WorkflowNodeRunStatus.IN_PROGRESS,
         config=WorkflowIntegrationActionConfig(
             type="INTEGRATION_ACTION",
@@ -46,6 +51,14 @@ def build_executor(client: MagicMock) -> CancelAgentExecutor:
         return_value=client,
     ):
         return CancelAgentExecutor()
+
+
+def mock_port_client_no_tracked_runs() -> MagicMock:
+    mock_port_client = MagicMock()
+    mock_port_client.post_run_log = AsyncMock()
+    mock_port_client.report_run_completed = AsyncMock()
+    mock_port_client.find_run_by_external_id = AsyncMock(return_value=None)
+    return mock_port_client
 
 
 @pytest.mark.asyncio
@@ -89,9 +102,7 @@ async def test_cancel_agent_v1_cancels_latest_run() -> None:
         ]
     )
     executor = build_executor(client)
-    mock_port_client = MagicMock()
-    mock_port_client.post_run_log = AsyncMock()
-    mock_port_client.report_run_completed = AsyncMock()
+    mock_port_client = mock_port_client_no_tracked_runs()
 
     run = make_run({"agentId": "bc-1"})
     with (
@@ -131,9 +142,7 @@ async def test_cancel_agent_v1_uses_explicit_run_id() -> None:
         ]
     )
     executor = build_executor(client)
-    mock_port_client = MagicMock()
-    mock_port_client.post_run_log = AsyncMock()
-    mock_port_client.report_run_completed = AsyncMock()
+    mock_port_client = mock_port_client_no_tracked_runs()
 
     with (
         patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
@@ -182,9 +191,7 @@ async def test_cancel_agent_v0_stops_running_agent() -> None:
         ]
     )
     executor = build_executor(client)
-    mock_port_client = MagicMock()
-    mock_port_client.post_run_log = AsyncMock()
-    mock_port_client.report_run_completed = AsyncMock()
+    mock_port_client = mock_port_client_no_tracked_runs()
 
     run = make_run({"agentId": "bc-1", "apiVersion": "v0"})
     with (
@@ -201,3 +208,112 @@ async def test_cancel_agent_v0_stops_running_agent() -> None:
         "agentId": "bc-1",
         "agentUrl": "https://cursor.com/agents/bc-1",
     }
+
+
+@pytest.mark.asyncio
+async def test_cancel_agent_completes_tracked_run_by_cursor_run_id() -> None:
+    client = MagicMock()
+    client.send_api_request = AsyncMock(
+        side_effect=[
+            {"id": "run-1"},
+            {"id": "bc-1", "status": "IDLE"},
+            {"id": "run-1", "status": "CANCELLED", "agentId": "bc-1"},
+        ]
+    )
+    executor = build_executor(client)
+    mock_port_client = mock_port_client_no_tracked_runs()
+
+    tracked = make_run({"agentId": "bc-1"}, run_id="tracked-port-run")
+    tracked.output = {"agentId": "bc-1", "runId": "run-1"}
+
+    async def find_by_external_id(external_id: str) -> WorkflowNodeRun | None:
+        if external_id == "run-1":
+            return tracked
+        return None
+
+    mock_port_client.find_run_by_external_id = AsyncMock(side_effect=find_by_external_id)
+    mock_port_client.is_run_in_progress = MagicMock(return_value=True)
+
+    cancel_run = make_run({"agentId": "bc-1", "runId": "run-1"}, run_id="cancel-port-run")
+    with (
+        patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
+        patch.object(executor, "register_entity", new_callable=AsyncMock),
+    ):
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(cancel_run)
+
+    assert mock_port_client.report_run_completed.await_count == 2
+    tracked_call, cancel_call = mock_port_client.report_run_completed.await_args_list
+    assert tracked_call.args[0].id == "tracked-port-run"
+    assert tracked_call.args[1] is False
+    assert tracked_call.kwargs["status_label"] == TRACKED_RUN_CANCELLED_STATUS_LABEL
+    assert tracked.output["status"] == "CANCELLED"
+    assert cancel_call.args[0].id == "cancel-port-run"
+    assert cancel_call.args[1] is True
+
+
+@pytest.mark.asyncio
+async def test_cancel_agent_completes_tracked_create_run_by_agent_id_on_v0_stop() -> None:
+    client = MagicMock()
+    client.send_api_request = AsyncMock(
+        side_effect=[
+            {"id": "bc-1"},
+            {"id": "bc-1", "status": "IDLE"},
+        ]
+    )
+    executor = build_executor(client)
+    mock_port_client = mock_port_client_no_tracked_runs()
+
+    tracked = make_run({"agentId": "bc-1"}, run_id="create-port-run")
+    tracked.output = {"agentId": "bc-1"}
+
+    async def find_by_external_id(external_id: str) -> WorkflowNodeRun | None:
+        if external_id == "bc-1":
+            return tracked
+        return None
+
+    mock_port_client.find_run_by_external_id = AsyncMock(side_effect=find_by_external_id)
+    mock_port_client.is_run_in_progress = MagicMock(return_value=True)
+
+    cancel_run = make_run({"agentId": "bc-1", "apiVersion": "v0"}, run_id="cancel-port-run")
+    with (
+        patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
+        patch.object(executor, "register_entity", new_callable=AsyncMock),
+    ):
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(cancel_run)
+
+    assert mock_port_client.report_run_completed.await_count == 2
+    tracked_call = mock_port_client.report_run_completed.await_args_list[0]
+    assert tracked_call.args[0].id == "create-port-run"
+    assert tracked_call.args[1] is False
+
+
+@pytest.mark.asyncio
+async def test_cancel_agent_succeeds_when_tracked_run_lookup_fails() -> None:
+    client = MagicMock()
+    client.send_api_request = AsyncMock(
+        side_effect=[
+            {"id": "run-1"},
+            {"id": "bc-1"},
+            {"id": "run-1", "agentId": "bc-1"},
+        ]
+    )
+    executor = build_executor(client)
+    mock_port_client = mock_port_client_no_tracked_runs()
+    mock_port_client.find_run_by_external_id = AsyncMock(
+        side_effect=RuntimeError("Port API down")
+    )
+
+    with (
+        patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
+        patch.object(executor, "register_entity", new_callable=AsyncMock),
+    ):
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(make_run({"agentId": "bc-1", "runId": "run-1"}))
+
+    mock_port_client.report_run_completed.assert_awaited_once()
+    assert (
+        mock_port_client.report_run_completed.call_args.kwargs["status_label"]
+        == AGENT_CANCELLED_STATUS_LABEL
+    )
