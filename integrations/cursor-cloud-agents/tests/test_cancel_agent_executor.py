@@ -231,10 +231,14 @@ async def test_cancel_agent_completes_tracked_run_by_cursor_run_id() -> None:
             return tracked
         return None
 
-    mock_port_client.find_run_by_external_id = AsyncMock(side_effect=find_by_external_id)
+    mock_port_client.find_run_by_external_id = AsyncMock(
+        side_effect=find_by_external_id
+    )
     mock_port_client.is_run_in_progress = MagicMock(return_value=True)
 
-    cancel_run = make_run({"agentId": "bc-1", "runId": "run-1"}, run_id="cancel-port-run")
+    cancel_run = make_run(
+        {"agentId": "bc-1", "runId": "run-1"}, run_id="cancel-port-run"
+    )
     with (
         patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
         patch.object(executor, "register_entity", new_callable=AsyncMock),
@@ -253,7 +257,9 @@ async def test_cancel_agent_completes_tracked_run_by_cursor_run_id() -> None:
 
 
 @pytest.mark.asyncio
-async def test_cancel_agent_completes_tracked_create_run_by_agent_id_on_v0_stop() -> None:
+async def test_cancel_agent_completes_tracked_create_run_by_agent_id_on_v0_stop() -> (
+    None
+):
     client = MagicMock()
     client.send_api_request = AsyncMock(
         side_effect=[
@@ -272,10 +278,14 @@ async def test_cancel_agent_completes_tracked_create_run_by_agent_id_on_v0_stop(
             return tracked
         return None
 
-    mock_port_client.find_run_by_external_id = AsyncMock(side_effect=find_by_external_id)
+    mock_port_client.find_run_by_external_id = AsyncMock(
+        side_effect=find_by_external_id
+    )
     mock_port_client.is_run_in_progress = MagicMock(return_value=True)
 
-    cancel_run = make_run({"agentId": "bc-1", "apiVersion": "v0"}, run_id="cancel-port-run")
+    cancel_run = make_run(
+        {"agentId": "bc-1", "apiVersion": "v0"}, run_id="cancel-port-run"
+    )
     with (
         patch(f"{_EXECUTOR_MODULE}.ocean") as mock_ocean,
         patch.object(executor, "register_entity", new_callable=AsyncMock),
