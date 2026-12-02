@@ -1,0 +1,6 @@
+bump: minor
+changelog-type: feature
+changelog: >-
+  Add enablePortMcp on create_agent and trigger_agent to inject Port MCP as an
+  HTTP mcpServers entry with the workflow run's Port access token (v0/v1 launch
+  and v1 follow-up).
