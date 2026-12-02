@@ -45,6 +45,7 @@ class CreateAgentContext(BaseModel):
     pr_url: str | None = None
     model: object | None = None
     auto_create_pr: bool | None = None
+    enable_port_mcp: bool = False
     config: dict[str, object] = Field(default_factory=dict)
 
     @field_validator("api_version", mode="before")
@@ -84,6 +85,7 @@ class CreateAgentContext(BaseModel):
                 pr_url=props.get("prUrl"),
                 model=props.get("model"),
                 auto_create_pr=props.get("autoCreatePr"),
+                enable_port_mcp=bool(props.get("enablePortMcp", False)),
                 config=props.get("config", {}),
             )
         except ValidationError as error:

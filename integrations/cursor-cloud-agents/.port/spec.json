@@ -63,6 +63,7 @@
       "name": "create_agent",
       "icon": "Cursor",
       "description": "Launch a new Cursor cloud agent with an initial prompt. Cursor's create API always starts a run and billable work immediately - there is no config-only create. On apiVersion v1, the merged request body must include repository, config.repos, or config.env (Port policy). On apiVersion v0, Cursor requires source.repository or source.prUrl in the merged body.",
+      "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
           "name": "apiVersion",
@@ -124,6 +125,14 @@
           "required": false
         },
         {
+          "name": "enablePortMcp",
+          "title": "Enable Port MCP",
+          "type": "boolean",
+          "description": "When true, injects an HTTP MCP server named port into config.mcpServers with this run's Port access token so the cloud agent can call Port MCP (for example report_work_item). Requires executionIdentity on the node. Applies on apiVersion v0 and v1 create.",
+          "default": false,
+          "required": false
+        },
+        {
           "name": "config",
           "title": "Additional configuration",
           "type": "jqObject",
@@ -136,6 +145,7 @@
       "name": "trigger_agent",
       "icon": "Cursor",
       "description": "Start a new Cursor cloud agent or send a follow-up to an existing one.",
+      "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
           "name": "agentId",
@@ -200,6 +210,14 @@
           "title": "Report completion",
           "type": "boolean",
           "description": "When agentId is omitted: only applies when apiVersion is v0. When true, attaches a webhook owned by the integration and keeps the Port run IN_PROGRESS until the agent reaches a terminal status (requires Ocean to have a reachable public URL — OCEAN__BASE_URL). When true, config.webhook is rejected. When false on v0, launches without an integration webhook (you may set config.webhook yourself) and completes the Port run immediately after launch. Rejected when apiVersion is v1 (v1 has no webhooks). When agentId is set: on follow-up, when true, keeps the Port run IN_PROGRESS until a terminal agent status only if the agent already has a webhook registered at v0 launch time. Follow-ups always use the v1 Create Run API.",
+          "default": false,
+          "required": false
+        },
+        {
+          "name": "enablePortMcp",
+          "title": "Enable Port MCP",
+          "type": "boolean",
+          "description": "When true, injects an HTTP MCP server named port into config.mcpServers with this run's Port access token. Requires executionIdentity on the node. Applies on v0/v1 launch (when agentId is omitted) and on v1 follow-up (when agentId is set).",
           "default": false,
           "required": false
         },
