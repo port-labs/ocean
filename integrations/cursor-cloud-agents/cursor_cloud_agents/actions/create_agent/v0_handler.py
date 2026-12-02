@@ -7,6 +7,7 @@ from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from cursor_cloud_agents.actions.port_mcp_utils import merge_port_mcp_into_config
 from cursor_cloud_agents.actions.request_bodies import parse_v0_create_body
 from cursor_cloud_agents.actions.utils import (
     build_agent_link,
@@ -30,6 +31,11 @@ class CreateAgentV0Handler(CreateAgentHandler):
         self, executor: AbstractCursorExecutor, ctx: CreateAgentContext
     ) -> None:
         run = ctx.run
+        config = merge_port_mcp_into_config(
+            dict(ctx.config),
+            run,
+            enable_port_mcp=ctx.enable_port_mcp,
+        )
         body = build_v0_launch_body(
             prompt=ctx.prompt,
             repository=ctx.repository,
@@ -38,7 +44,7 @@ class CreateAgentV0Handler(CreateAgentHandler):
             model=ctx.model,
             auto_create_pr=ctx.auto_create_pr,
             webhook=None,
-            config=ctx.config,
+            config=config,
         )
         parse_v0_create_body(body, report_completion=ctx.report_completion)
 
