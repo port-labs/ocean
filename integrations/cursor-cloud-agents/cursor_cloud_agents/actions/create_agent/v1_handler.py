@@ -6,9 +6,8 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
-from cursor_cloud_agents.actions.port_mcp_utils import merge_port_mcp_into_config
 from cursor_cloud_agents.actions.request_bodies import parse_v1_create_body
-from cursor_cloud_agents.actions.utils import build_v1_create_body
+from cursor_cloud_agents.actions.utils import build_v1_create_body, merge_port_mcp_into_config
 from cursor_cloud_agents.clients.endpoints import V1_AGENTS
 from cursor_cloud_agents.integration import ObjectKind
 

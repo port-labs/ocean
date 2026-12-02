@@ -1106,10 +1106,10 @@ async def test_create_agent_executor_injects_port_mcp_on_v1() -> None:
     patches.extend(
         [
             patch(
-                "cursor_cloud_agents.actions.port_mcp_utils.get_run_access_token",
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
                 return_value="port.jwt",
             ),
-            patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
         ]
     )
     _apply(patches)
@@ -1155,10 +1155,10 @@ async def test_create_agent_executor_injects_port_mcp_on_v0() -> None:
     patches.extend(
         [
             patch(
-                "cursor_cloud_agents.actions.port_mcp_utils.get_run_access_token",
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
                 return_value="port.jwt",
             ),
-            patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
         ]
     )
     _apply(patches)
@@ -1200,10 +1200,10 @@ async def test_trigger_agent_follow_up_injects_port_mcp() -> None:
     patches.extend(
         [
             patch(
-                "cursor_cloud_agents.actions.port_mcp_utils.get_run_access_token",
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
                 return_value="port.jwt",
             ),
-            patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
         ]
     )
     _apply(patches)

@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
-from cursor_cloud_agents.actions.port_mcp_utils import (
+from cursor_cloud_agents.actions.utils import (
     PORT_MCP_SERVER_NAME,
     merge_port_mcp_into_config,
 )
@@ -17,7 +17,7 @@ def test_merge_port_mcp_into_config_requires_mcp_url() -> None:
 
     # Act / Assert
     with (
-        patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+        patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
         pytest.raises(ActionExecutionError, match="Port MCP URL is not configured"),
     ):
         merge_port_mcp_into_config({}, run, enable_port_mcp=True)
@@ -31,7 +31,7 @@ def test_merge_port_mcp_into_config_requires_token() -> None:
 
     # Act / Assert
     with (
-        patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+        patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
         pytest.raises(ActionExecutionError, match="enablePortMcp requires"),
     ):
         merge_port_mcp_into_config({}, run, enable_port_mcp=True)
@@ -59,10 +59,10 @@ def test_merge_port_mcp_into_config_appends_port_server() -> None:
     # Act
     with (
         patch(
-            "cursor_cloud_agents.actions.port_mcp_utils.get_run_access_token",
+            "cursor_cloud_agents.actions.utils.get_run_access_token",
             return_value="port.jwt",
         ),
-        patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+        patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
     ):
         merged = merge_port_mcp_into_config(
             {
@@ -96,10 +96,10 @@ def test_merge_port_mcp_into_config_replaces_user_port_entry() -> None:
     # Act
     with (
         patch(
-            "cursor_cloud_agents.actions.port_mcp_utils.get_run_access_token",
+            "cursor_cloud_agents.actions.utils.get_run_access_token",
             return_value="minted",
         ),
-        patch("cursor_cloud_agents.actions.port_mcp_utils.ocean", mock_ocean),
+        patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
     ):
         merged = merge_port_mcp_into_config(
             {

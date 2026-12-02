@@ -7,13 +7,13 @@ from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
-from cursor_cloud_agents.actions.port_mcp_utils import merge_port_mcp_into_config
 from cursor_cloud_agents.actions.request_bodies import parse_v0_create_body
 from cursor_cloud_agents.actions.utils import (
     build_agent_link,
     build_v0_launch_body,
     build_webhook_config,
     build_webhook_url,
+    merge_port_mcp_into_config,
 )
 from cursor_cloud_agents.clients.endpoints import V0_AGENTS
 from cursor_cloud_agents.core.webhook_signing import get_webhook_signing_secret

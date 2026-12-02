@@ -6,7 +6,6 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import get_handler
-from cursor_cloud_agents.actions.port_mcp_utils import merge_port_mcp_into_config
 from cursor_cloud_agents.actions.request_bodies import parse_v1_run_body
 from cursor_cloud_agents.actions.trigger_agent.models import (
     TriggerAgentInputs,
@@ -16,6 +15,7 @@ from cursor_cloud_agents.actions.utils import (
     WEBHOOK_PATH,
     build_agent_link,
     build_v1_run_body,
+    merge_port_mcp_into_config,
 )
 from cursor_cloud_agents.clients.endpoints import v1_agent_runs
 from cursor_cloud_agents.integration import ObjectKind
