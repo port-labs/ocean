@@ -9,6 +9,7 @@ from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.cancel_agent.models import (
     CancelAgentInputs,
     CancelRunResponse,
+    GetAgentResponse,
     StopAgentResponse,
 )
 from cursor_cloud_agents.actions.utils import build_agent_link
@@ -103,13 +104,14 @@ class CancelAgentExecutor(AbstractCursorExecutor):
                 status_label=CANCEL_FAILED_STATUS_LABEL,
             ) from error
 
-        latest_run_id = agent_payload.get("latestRunId")
-        if not isinstance(latest_run_id, str) or not latest_run_id.strip():
+        agent = GetAgentResponse.model_validate(agent_payload)
+        latest_run_id = (agent.latestRunId or "").strip()
+        if not latest_run_id:
             raise ActionExecutionError(
                 f"Cursor agent {agent_id} has no latestRunId to cancel",
                 status_label=RUN_NOT_CANCELLABLE_STATUS_LABEL,
             )
-        return latest_run_id.strip()
+        return latest_run_id
 
     async def _complete_cancel(
         self,
@@ -128,7 +130,8 @@ class CancelAgentExecutor(AbstractCursorExecutor):
             agent_raw = await self.client.send_api_request(
                 "GET", f"/v1/agents/{agent_id}"
             )
-            await self.register_entity(ObjectKind.AGENT, agent_raw, run)
+            agent = GetAgentResponse.model_validate(agent_raw)
+            await self.register_entity(ObjectKind.AGENT, agent.model_dump(), run)
         except Exception as error:
             logger.warning(
                 f"Failed to refresh Cursor agent {agent_id} in the catalog "

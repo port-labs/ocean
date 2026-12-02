@@ -13,6 +13,15 @@ class CancelAgentInputs(AbstractActionInput):
     apiVersion: Literal["v0", "v1"] = "v1"
 
 
+class GetAgentResponse(BaseModel):
+    """Body from ``GET /v1/agents/{id}``."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str | None = None
+    latestRunId: str | None = None
+
+
 class CancelRunResponse(BaseModel):
     """Body from ``POST /v1/agents/{id}/runs/{runId}/cancel``."""
 
