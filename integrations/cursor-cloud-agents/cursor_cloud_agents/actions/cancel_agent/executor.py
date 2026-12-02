@@ -63,7 +63,9 @@ class CancelAgentExecutor(AbstractCursorExecutor):
 
         try:
             response = await self.client.send_api_request(
-                "POST", f"/v1/agents/{agent_id}/runs/{run_id}/cancel"
+                "POST",
+                f"/v1/agents/{agent_id}/runs/{run_id}/cancel",
+                json_body={},
             )
         except Exception as error:
             raise ActionExecutionError(
@@ -77,7 +79,9 @@ class CancelAgentExecutor(AbstractCursorExecutor):
     async def _cancel_v0(self, run: IntegrationRun, agent_id: str) -> None:
         try:
             response = await self.client.send_api_request(
-                "POST", f"/v0/agents/{agent_id}/stop"
+                "POST",
+                f"/v0/agents/{agent_id}/stop",
+                json_body={},
             )
         except Exception as error:
             raise ActionExecutionError(

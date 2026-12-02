@@ -102,10 +102,11 @@ async def test_cancel_agent_v1_cancels_latest_run() -> None:
         await executor.execute(run)
 
     cancel_call = client.send_api_request.await_args_list[1]
-    assert cancel_call.args == (
+    assert cancel_call.args[:2] == (
         "POST",
         "/v1/agents/bc-1/runs/run-1/cancel",
     )
+    assert cancel_call.kwargs.get("json_body") == {}
     mock_port_client.report_run_completed.assert_awaited_once()
     assert (
         mock_port_client.report_run_completed.call_args.kwargs["status_label"]
@@ -141,10 +142,9 @@ async def test_cancel_agent_v1_uses_explicit_run_id() -> None:
         mock_ocean.port_client = mock_port_client
         await executor.execute(make_run({"agentId": "bc-1", "runId": "run-9"}))
 
-    assert client.send_api_request.await_args_list[0].args == (
-        "POST",
-        "/v1/agents/bc-1/runs/run-9/cancel",
-    )
+    call = client.send_api_request.await_args_list[0]
+    assert call.args[:2] == ("POST", "/v1/agents/bc-1/runs/run-9/cancel")
+    assert call.kwargs.get("json_body") == {}
 
 
 @pytest.mark.asyncio
@@ -195,7 +195,8 @@ async def test_cancel_agent_v0_stops_running_agent() -> None:
         await executor.execute(run)
 
     stop_call = client.send_api_request.await_args_list[0]
-    assert stop_call.args == ("POST", "/v0/agents/bc-1/stop")
+    assert stop_call.args[:2] == ("POST", "/v0/agents/bc-1/stop")
+    assert stop_call.kwargs.get("json_body") == {}
     assert run.output == {
         "agentId": "bc-1",
         "agentUrl": "https://cursor.com/agents/bc-1",
