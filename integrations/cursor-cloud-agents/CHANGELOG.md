@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-12-02)
+
+
+### Features
+
+- >-
+    Add enablePortMcp on create_agent and trigger_agent to inject Port MCP as an
+    HTTP mcpServers entry with the workflow run's Port access token (v0/v1 launch
+    and v1 follow-up).
+
+
 ## 0.3.2 (2026-12-01)
 
 
