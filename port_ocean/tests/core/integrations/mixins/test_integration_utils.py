@@ -4,6 +4,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from loguru import logger
 
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.handlers.entity_processor.jq_entity_processor import (
@@ -17,6 +18,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     Selector,
 )
 from port_ocean.core.models import IntegrationFeatureFlag, ProcessingMode
+from port_ocean.core.integrations.mixins import utils as mixins_utils
 from port_ocean.core.integrations.mixins.utils import (
     build_lakehouse_data_entry,
     collect_export_env_variables,
@@ -52,6 +54,52 @@ class TestCollectExportEnvVariables:
             "FOO": "bar",
             "MISSING": None,
         }
+
+    def test_still_exports_sensitive_looking_names(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MY_API_TOKEN", "secret-value")
+        mixins_utils._sensitive_export_env_warnings_emitted.clear()
+
+        assert collect_export_env_variables(["MY_API_TOKEN"]) == {
+            "MY_API_TOKEN": "secret-value"
+        }
+
+    def test_warns_once_for_sensitive_looking_names(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MY_API_TOKEN", "secret-value")
+        monkeypatch.setenv("DATABASE_PASSWORD", "hunter2")
+        mixins_utils._sensitive_export_env_warnings_emitted.clear()
+        records: list[str] = []
+        sink_id = logger.add(lambda message: records.append(str(message)))
+        try:
+            collect_export_env_variables(["MY_API_TOKEN", "DATABASE_PASSWORD"])
+            collect_export_env_variables(["MY_API_TOKEN", "DATABASE_PASSWORD"])
+        finally:
+            logger.remove(sink_id)
+            mixins_utils._sensitive_export_env_warnings_emitted.clear()
+
+        warnings = [record for record in records if "MY_API_TOKEN" in record]
+        assert len(warnings) == 1
+        assert "DATABASE_PASSWORD" in warnings[0]
+        assert "secret-value" not in warnings[0]
+        assert "hunter2" not in warnings[0]
+
+    def test_does_not_warn_for_regular_names(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FOO", "bar")
+        mixins_utils._sensitive_export_env_warnings_emitted.clear()
+        records: list[str] = []
+        sink_id = logger.add(lambda message: records.append(str(message)))
+        try:
+            collect_export_env_variables(["FOO"])
+        finally:
+            logger.remove(sink_id)
+            mixins_utils._sensitive_export_env_warnings_emitted.clear()
+
+        assert records == []
 
 
 class TestBuildLakehouseDataEntry:

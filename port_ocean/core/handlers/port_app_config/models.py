@@ -100,7 +100,11 @@ class Selector(BaseModel):
         alias="exportEnvVariables",
         default_factory=list,
         title="Export Env Variables",
-        description="Environment variable names whose values should be included in lakehouse ingest payloads for DSP processing.",
+        description=(
+            "Environment variable names whose values should be included in "
+            "lakehouse ingest payloads for DSP processing. Names that look like "
+            "secrets are flagged in the logs."
+        ),
     )
 
 

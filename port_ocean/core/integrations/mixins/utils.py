@@ -42,6 +42,20 @@ from port_ocean.core.models import (
     ProcessingMode,
 )
 
+_SENSITIVE_ENV_VAR_NAME_PATTERN = re.compile(
+    r"SECRET|TOKEN|PASSWORD|PASSWD|API[_-]?KEY|ACCESS[_-]?KEY"
+    r"|PRIVATE[_-]?KEY|CREDENTIAL|BEARER|SESSION[_-]?KEY",
+    re.IGNORECASE,
+)
+
+_sensitive_export_env_warnings_emitted: set[tuple[str, ...]] = set()
+
+
+def _sensitive_env_variable_names(variable_names: list[str]) -> list[str]:
+    return [
+        name for name in variable_names if _SENSITIVE_ENV_VAR_NAME_PATTERN.search(name)
+    ]
+
 
 def collect_export_env_variables(
     variable_names: list[str],
@@ -49,6 +63,17 @@ def collect_export_env_variables(
     """Collect values for explicitly requested environment variable names."""
     if not variable_names:
         return None
+    sensitive_names = _sensitive_env_variable_names(variable_names)
+    if sensitive_names:
+        warning_key = tuple(sorted(sensitive_names))
+        if warning_key not in _sensitive_export_env_warnings_emitted:
+            _sensitive_export_env_warnings_emitted.add(warning_key)
+            logger.warning(
+                "exportEnvVariables contains environment variable names that look "
+                f"like secrets: {', '.join(sensitive_names)}. Their values will be "
+                "included in lakehouse ingest payloads. Make sure this is "
+                "intentional and that access to the lakehouse is restricted."
+            )
     return {name: os.environ.get(name) for name in variable_names}
 
 
