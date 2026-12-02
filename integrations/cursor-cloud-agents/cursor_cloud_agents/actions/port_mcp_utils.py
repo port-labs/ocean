@@ -50,7 +50,7 @@ def merge_port_mcp_into_config(
         {
             "name": PORT_MCP_SERVER_NAME,
             "type": "http",
-            "url": str(ocean.config.port.mcp_url).rstrip("/"),
+            "url": str(ocean.config.port.mcp_url),
             "headers": {
                 "Authorization": f"Bearer {access_token}",
                 "x-read-only-mode": "0",
