@@ -13,12 +13,24 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
 )
 
+from plain.constants import MAX_LIVE_EVENT_RETRY_DELAY_SECONDS
+from plain.rate_limit import seconds_until_rate_limit_reset
 from plain.webhook_signature import verify_plain_signature
 from webhook_processors.utils import event_type
 
 
 class PlainAbstractWebhookProcessor(AbstractWebhookProcessor):
     """Shared Plain webhook auth and per-processor event gating."""
+
+    def calculate_retry_delay(self) -> float:
+        """Back off exponentially, but not less than the time until the quota resets.
+
+        A retry after a 429 inside the same rate-limit window would just fail
+        again. Plain's window is about a minute, so wait for it when known.
+        """
+        delay = super().calculate_retry_delay()
+        until_reset = seconds_until_rate_limit_reset(min_remaining=1)
+        return min(max(delay, until_reset), MAX_LIVE_EVENT_RETRY_DELAY_SECONDS)
 
     @abstractmethod
     async def _should_process_event(self, event: WebhookEvent) -> bool:

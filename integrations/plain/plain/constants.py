@@ -8,6 +8,8 @@ TIMELINE_NESTED_PAGE_SIZE = 50
 # the quota between the two thresholds free for actions. Live events never wait.
 MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS = 25
 MIN_REMAINING_RATE_LIMIT_FOR_RESYNC = 50
+# Longest a live event waits before retrying after a 429 (one rate-limit window).
+MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
 
 # Canonical event types from Plain webhook schema 2026-09-11.
 THREAD_UPSERT_EVENTS = frozenset(
