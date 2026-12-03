@@ -67,13 +67,13 @@ integrations/<name>/                      # kebab-case directory
 |---|---|
 | Kind dispatch | `main.py` calls `register_resync_handlers()` from `core/resync.py`. It registers a **per-kind** `ocean.on_resync(kind)` for every `KIND_REGISTRY` entry and its aliases, plus `ocean.on_incremental_resync(kind)` for every spec with `incremental`. A catch-all `on_resync()` is registered **only** when `FALLBACK_SPEC` is set, and it skips registered kinds. A new kind is a new folder plus one registry entry, **never** an edit to `main.py`. An explicit handler in `main.py` is allowed only for a kind that is **not** in the registry, with a comment saying why. See [Dispatch](#dispatch). |
 | Kinds | Every kind lives in `<pkg>/kinds.py` as an `ObjectKind` `StrEnum` member with a kebab-case value. Resource configs use `kind: Literal[ObjectKind.X]`. |
-| Config models | Selectors, resource configs and the `PortAppConfig` live in `<pkg>/config/`, not in `integration.py`. `integration.py` stays under ~30 lines. |
-| Exporter base | `get_resource(options)` and `get_paginated_resources(options)`. Exporters receive a client and never build one. |
+| Config models | Selectors, resource configs and the `PortAppConfig` live in `<pkg>/config/`. |
+| Exporter base | `get_resource(options)` and `get_paginated_resources(options)`. Exporters receive a client and never build one. Each concrete exporter declares the client it needs with a class attribute `client_type = ClientType.HTTP` (one value per transport in `clients/`), and the resync engine asks `client_factory` for that client. An exporter is tied to one transport, so use a separate exporter class per transport |
 | Client | Transport-generic, never resource-specific: no `get_<resource>()` methods, whatever the transport. **http/** uses `http_async_client` / `OceanAsyncClient`. **graphql/** (optional) exposes `execute` / `execute_paginated` and handles GraphQL errors and cursor paging. **sdk/** (optional) wraps the vendor SDK, exposes async calls and keeps SDK types out of exporters. Every client is created through `client_factory.py`. |
 | Options | Per-kind `options.py` with `Single<Kind>Options` / `List<Kind>Options`. Use either TypedDict or Pydantic, chosen once per integration. |
 | Models | Optional per-kind `models.py` holds pydantic models of the vendor response, used to validate or normalize before yielding. Exporters still yield `RAW_ITEM` dicts (`model.dict(by_alias=True)`), so mappings keep working against vendor field names. Models shared by several kinds go in `<pkg>/models.py`. |
 | Enrichment | Optional per-kind `enrichers.py` holds steps that add data needing extra API calls (tags, policies, members, required checks). Each step is an `AbstractEnricher` with a stable `name`. A kind declares `DEFAULT_ENRICHERS` (always run) and `OPTIONAL_ENRICHERS` (run only when listed in the selector's `include`). The exporter applies them after the base fetch, never the client or `main.py`. Optional ones are off by default. Enriched fields go under `__<name>` keys so mappings can tell them apart from vendor fields. Enrichments shared by several kinds go in `<pkg>/enrichments/<feature>/`. See [Enrichment](#enrichment). |
-| Constants and queries | **Endpoint paths** are module constants at the top of the kind's `exporter.py`. **Query templates** (GraphQL / JQL / KQL / NRQL) go in that kind's `queries.py`, never in one shared file. **Shared literals** (default base URL, API version, header names, page size) go in `helpers/constants.py`. No magic strings inside clients. |
+| Constants and queries | **Query templates** (GraphQL / JQL / KQL / NRQL) go in that kind's `queries.py`, never in one shared file. **Shared literals** (default base URL, API version, header names, page size) go in `helpers/constants.py`. |
 | Webhooks | Static paths only. `authenticate` does real signature verification. `validate_payload` checks exactly the fields `handle_event` reads. Events are declared in each kind's `live_events.py` and collected through the registry. |
 | Probe | Set `probe_permissions` on each ResourceConfig, put the probe in `<pkg>/probe/` (`@ocean.on_probe`), and add `debug_probe.py`. |
 | Examples | Raw vendor payloads go in `.port/examples/<kind>/a.json` only. There is no root `examples/`, because the release workflow uploads `examples/` next to `.port/spec.json` (`.github/workflows/release-integrations.yml`). |
@@ -90,7 +90,6 @@ integrations/<name>/                      # kebab-case directory
 class KindSpec:
     exporter: type[AbstractExporter]                        # required
     build_options: Callable[[ResourceConfig], Any]          # required: resource config -> List<Kind>Options
-    client_type: ClientType = ClientType.HTTP               # which client the factory hands the exporter; one value per transport in clients/
     incremental: IncrementalStrategy | None = None          # register @ocean.on_incremental_resync for this kind
     aliases: tuple[str, ...] = ()                           # extra kinds served by the same exporter
     enabled_when: Callable[[], bool] | None = None          # deployment gating (on-prem vs SaaS, enterprise vs org, API version)
@@ -105,7 +104,7 @@ FALLBACK_SPEC: KindSpec | None = None                       # exporter for user-
 The resync engine runs these steps for each kind:
 1. **Resolve the spec:** registry, then aliases, then `FALLBACK_SPEC`. If nothing matches, log "unsupported kind" and yield nothing.
 2. **Check `enabled_when`.** If it returns False, log why and yield nothing.
-3. **Run the exporter:** get the `client_type` client from `client_factory`, build options, and run the exporter.
+3. **Run the exporter:** get the client from `client_factory` using `spec.exporter.client_type`, build options, and run the exporter.
 
 Each optional field replaces ad-hoc code found in today's integrations:
 
@@ -147,7 +146,7 @@ register_resync_handlers()
 register_live_events()
 ```
 
-- **Shared logic** lives in `resync_kind(spec, kind, resource_config)` and `incremental_resync_kind(spec, kind, resource_config, cursor)`: check `enabled_when`, get the client for `client_type`, call `build_options`, and run the exporter.
+- **Shared logic** lives in `resync_kind(spec, kind, resource_config)` and `incremental_resync_kind(spec, kind, resource_config, cursor)`: check `enabled_when`, get the client for `spec.exporter.client_type`, call `build_options`, and run the exporter.
 - **Use factory closures.** `_make_resync_handler(spec)` binds each spec correctly. A lambda inside the loop would capture the last spec.
 - **Registering is always safe.** `ocean.on_incremental_resync` returns `None` when incremental sync is disabled in config, and `ocean.on_resync` returns `None` when the event listener doesn't resync (`port_ocean/context/ocean.py`). Nothing extra is needed.
 - **Types** `RESYNC_EVENT_LISTENER`, `ASYNC_GENERATOR_RESYNC_TYPE` and `RAW_ITEM` come from `port_ocean/core/ocean_types.py`.
