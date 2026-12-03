@@ -3,8 +3,9 @@ WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
 WEBHOOK_TARGET_VERSION = "2026-09-11"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
-# Actions wait for the rate-limit window to reset when fewer requests than this remain.
-MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS = 50
+# Actions and resync requests wait for the rate-limit window to reset when fewer
+# requests than this remain. Live events never wait on it.
+MIN_REMAINING_RATE_LIMIT = 50
 
 # Canonical event types from Plain webhook schema 2026-09-11.
 THREAD_UPSERT_EVENTS = frozenset(

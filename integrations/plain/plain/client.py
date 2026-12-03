@@ -52,7 +52,10 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
-from plain.rate_limit import record_rate_limit_headers
+from plain.rate_limit import (
+    record_rate_limit_headers,
+    wait_if_resync_close_to_rate_limit,
+)
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
 
@@ -135,6 +138,7 @@ class PlainClient:
             extensions["retryable"] = True
         # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
+        await wait_if_resync_close_to_rate_limit()
         response = await self._http_client.post(
             self._api_url,
             json=body,
