@@ -6,12 +6,7 @@
 
 Add a rate limiter only when the API publishes quota information (for example `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers) and you want Ocean to pace requests before hitting a 429, including across pods through the centralized (Redis) limiter.
 
-When you do add one, split it into two files under `clients/` (see [structure.md](structure.md)):
-
-- **`rate_limiter.py`** — vendor-local logic only (semaphore, parse quota headers, proactive waits, throttle after 429/timeouts). No subclass of core types.
-- **`rate_limit_wrapper.py`** — subclass `port_ocean.rate_limiting.RateLimitWrapper`; hold a `<Name>RateLimiter` instance and implement the abstract hooks for local vs Redis mode.
-
-A `clients/rate_limiter/` package with `limiter.py` + `rate_limit_wrapper.py` is fine when the limiter grows (github, gitlab-v2).
+When you do add one, subclass core's `port_ocean.rate_limiting.RateLimitWrapper`.
 
 | Scenario | What to do |
 |----------|------------|
