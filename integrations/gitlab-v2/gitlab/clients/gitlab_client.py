@@ -154,6 +154,23 @@ class GitLabClient:
                 return groups
             page += 1
 
+    async def list_member_projects_sample(
+        self, min_access_level: int
+    ) -> list[dict[str, Any]]:
+        """One project the token is a member of where its role is at least
+        *min_access_level*, wherever the project lives (a group, or the user's own
+        namespace). Never retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/projects/#list-all-projects
+        """
+        return await self.rest.send_probe_request(
+            "projects",
+            params={
+                "membership": True,
+                "min_access_level": min_access_level,
+                "per_page": 1,
+            },
+        )
+
     async def list_group_projects_sample(
         self, group_id: int | str, min_access_level: int
     ) -> list[dict[str, Any]]:

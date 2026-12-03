@@ -49,6 +49,12 @@ SAMPLE_PROJECT = {
     "builds_access_level": "private",
     "environments_access_level": "enabled",
 }
+PERSONAL_PROJECT = {
+    **SAMPLE_PROJECT,
+    "id": 7,
+    "path_with_namespace": "jane/app",
+    "namespace": {"id": 5, "kind": "user", "full_path": "jane"},
+}
 SAMPLE_GROUP_ID = 2
 SAMPLE_GROUP = {"id": SAMPLE_GROUP_ID, "full_path": "acme", "parent_id": None}
 
@@ -85,6 +91,7 @@ def make_client(**overrides: Any) -> SimpleNamespace:
     defaults: dict[str, Any] = {
         "list_member_groups": [SAMPLE_GROUP],
         "list_group_projects_sample": [SAMPLE_PROJECT],
+        "list_member_projects_sample": [PERSONAL_PROJECT],
         "list_group_members_sample": [],
         "list_group_issues_sample": [],
         "list_group_merge_requests_sample": [],

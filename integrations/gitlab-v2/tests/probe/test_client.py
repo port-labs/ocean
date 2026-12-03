@@ -112,6 +112,26 @@ async def test_member_groups_are_listed_with_all_available_off(
 
 
 @pytest.mark.asyncio
+async def test_member_project_sample_asks_for_one_project_at_the_given_role(
+    client: GitLabClient,
+) -> None:
+    with patch.object(
+        client.rest._client, "request", AsyncMock(return_value=response(200, []))
+    ) as request:
+        await client.list_member_projects_sample(20)
+
+    assert (
+        request.call_args.kwargs["url"] == "https://gitlab.example.com/api/v4/projects"
+    )
+    assert request.call_args.kwargs["params"] == {
+        "membership": True,
+        "min_access_level": 20,
+        "per_page": 1,
+    }
+    assert request.call_args.kwargs["extensions"] == {SKIP_RETRY_EXTENSION_KEY: True}
+
+
+@pytest.mark.asyncio
 async def test_member_groups_are_listed_page_by_page(client: GitLabClient) -> None:
     pages = [
         response(200, [{"id": i} for i in range(100)]),

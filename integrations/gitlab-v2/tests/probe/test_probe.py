@@ -15,6 +15,7 @@ from tests.probe.conftest import (
     PROJECT_FEATURE_KINDS,
     RELEASE_KINDS,
     REPOSITORY_KINDS,
+    PERSONAL_PROJECT,
     SAMPLE_GROUP,
     SAMPLE_GROUP_ID,
     SAMPLE_PROJECT,
@@ -344,16 +345,109 @@ async def test_unreachable_gitlab_fails_the_probe(
 
 
 @pytest.mark.asyncio
-async def test_token_without_a_group_fails_the_probe(
+async def test_token_without_a_group_is_probed_through_its_own_namespace(
     probe_context: ProbeContext, set_client: SetClient
 ) -> None:
-    set_client(list_member_groups=[])
+    client = set_client(list_member_groups=[])
+
+    await GitLabPermissionProbe(probe_context).run()
+
+    client.list_member_projects_sample.assert_awaited_once_with(20)
+    client.list_group_projects_sample.assert_not_awaited()
+    client.list_group_issues_sample.assert_not_awaited()
+    assert probe_context.status is ProbeStatus.IN_PROGRESS
+    assert {c.scopes["group"] for c in probe_context.checks} == {"jane"}
+    assert kinds_with(probe_context, ProbeCheckStatus.SUCCESS, "jane") == set(
+        SCOPE_ONLY_KINDS + PROJECT_FEATURE_KINDS
+    )
+    assert kinds_with(probe_context, ProbeCheckStatus.UNKNOWN, "jane") == set(
+        GROUP_LEVEL_KINDS
+    )
+    assert "not a member of any GitLab group" in message_of(
+        probe_context, "issue", "jane"
+    )
+
+
+@pytest.mark.asyncio
+async def test_own_namespace_reads_the_project_features(
+    probe_context: ProbeContext, set_client: SetClient
+) -> None:
+    set_client(
+        list_member_groups=[],
+        list_member_projects_sample=[
+            {**PERSONAL_PROJECT, "repository_access_level": "disabled"}
+        ],
+    )
+
+    await GitLabPermissionProbe(probe_context).run()
+
+    assert kinds_with(probe_context, ProbeCheckStatus.UNKNOWN, "jane") == set(
+        REPOSITORY_KINDS + GROUP_LEVEL_KINDS
+    )
+
+
+@pytest.mark.asyncio
+async def test_own_namespace_falls_back_to_the_project_path(
+    probe_context: ProbeContext, set_client: SetClient
+) -> None:
+    set_client(
+        list_member_groups=[],
+        list_member_projects_sample=[{**SAMPLE_PROJECT, "id": 9}],
+    )
+
+    await GitLabPermissionProbe(probe_context).run()
+
+    assert {c.scopes["group"] for c in probe_context.checks} == {"9"}
+
+
+@pytest.mark.asyncio
+async def test_only_the_calls_the_selected_kinds_need_are_made_without_a_group(
+    probe_context: ProbeContext, set_client: SetClient
+) -> None:
+    client = set_client(list_member_groups=[])
+    probe_context.available_kinds = ["project"]
+
+    await GitLabPermissionProbe(probe_context).run()
+
+    client.list_member_projects_sample.assert_awaited_once()
+    assert statuses(probe_context, "jane") == {"project": ProbeCheckStatus.SUCCESS}
+
+
+@pytest.mark.asyncio
+async def test_token_without_a_group_or_a_project_fails_the_probe(
+    probe_context: ProbeContext, set_client: SetClient
+) -> None:
+    set_client(list_member_groups=[], list_member_projects_sample=[])
 
     await GitLabPermissionProbe(probe_context).run()
 
     assert probe_context.status is ProbeStatus.FAILED
     assert "not a member of any GitLab group" in (probe_context.message or "")
+    assert "nothing to verify" in (probe_context.message or "")
     assert probe_context.checks == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (http_status_error(401), "HTTP 401"),
+        (http_status_error(500), "HTTP 500"),
+        (request_error(), "could not be reached"),
+    ],
+)
+async def test_failed_own_project_listing_fails_the_probe(
+    probe_context: ProbeContext,
+    set_client: SetClient,
+    error: Exception,
+    expected: str,
+) -> None:
+    set_client(list_member_groups=[], list_member_projects_sample=error)
+
+    await GitLabPermissionProbe(probe_context).run()
+
+    assert probe_context.status is ProbeStatus.FAILED
+    assert expected in (probe_context.message or "")
 
 
 @pytest.mark.asyncio
@@ -479,7 +573,7 @@ async def test_an_empty_repository_does_not_change_the_repository_kinds(
 
 
 @pytest.mark.asyncio
-async def test_only_the_first_groups_are_probed_and_the_message_says_so(
+async def test_every_group_is_probed(
     probe_context: ProbeContext, set_client: SetClient
 ) -> None:
     groups = [
@@ -491,14 +585,9 @@ async def test_only_the_first_groups_are_probed_and_the_message_says_so(
     await GitLabPermissionProbe(probe_context).run()
 
     assert [c.scopes["group"] for c in probe_context.checks] == [
-        f"group-{i}" for i in range(1, 21)
+        f"group-{i}" for i in range(1, 26)
     ]
-    assert client.list_group_issues_sample.await_count == 20
-    assert probe_context.message == (
-        "Checked 20 of 25 top-level groups the token belongs to (the first ones GitLab "
-        "lists). The remaining groups were not checked."
-    )
-    assert probe_context.status is ProbeStatus.IN_PROGRESS
+    assert client.list_group_issues_sample.await_count == 25
 
 
 @pytest.mark.asyncio

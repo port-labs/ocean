@@ -124,18 +124,17 @@ def unreachable_message(resource: str, error: Exception) -> str:
     return f"GitLab could not be reached while checking GET /{resource}: {error}"
 
 
-def no_groups_message() -> str:
+def nothing_to_verify_message() -> str:
     return (
-        "The token is not a member of any GitLab group, so there is nothing to "
-        "verify. Use a token of a user who belongs to a group (a project access "
-        "token can only reach its own project)."
+        "The token is not a member of any GitLab group and has no project with "
+        "Reporter or higher access, so there is nothing to verify."
     )
 
 
-def too_many_groups_message(probed: int, total: int) -> str:
+def no_group_membership_message() -> str:
     return (
-        f"Checked {probed} of {total} top-level groups the token belongs to (the first ones "
-        "GitLab lists). The remaining groups were not checked."
+        "The token is not a member of any GitLab group, so group access couldn't be "
+        "verified. The checks cover the namespace of the token's own project."
     )
 
 

@@ -13,6 +13,7 @@ from gitlab.probe.permissions import (
     GROUP_ISSUES,
     GROUP_MEMBERS,
     GROUP_MERGE_REQUESTS,
+    GROUP_PERMISSIONS,
     GROUP_RESOURCES,
     GROUP_SCOPE_KEY,
     PROJECT_FEATURE_FIELDS,
@@ -28,10 +29,10 @@ from gitlab.probe.permissions import (
     feature_unreported_message,
     host_not_found_message,
     missing_configuration_message,
-    no_groups_message,
+    no_group_membership_message,
+    nothing_to_verify_message,
     no_reporter_projects_message,
     scope_denied_message,
-    too_many_groups_message,
     unexpected_status_message,
     unreachable_message,
 )
@@ -41,7 +42,6 @@ from gitlab.probe.permissions import (
 Outcome = tuple[dict[str, bool], dict[str, str]]
 
 _MAX_CONCURRENT_GROUPS = 5
-_MAX_PROBED_GROUPS = 20
 
 
 class AuthenticationFailedError(Exception):
@@ -78,7 +78,9 @@ class GitLabPermissionProbe:
        error or an unreachable GitLab fails the whole probe, and so does a 403, which
        means the ``read_api`` (or ``api``) scope is missing. It also confirms the
        ``read_api`` scope and the ``group`` kind for every group it returns. A token
-       that belongs to no group fails the probe, as there is nothing to scope.
+       that belongs to no group (a project access token, or a user with only personal
+       projects) is probed through its own project instead, as GitHub's probe does
+       with the user's own account (see ``_probe_own_namespace``).
     2. Per top-level group, at most four requests run together: one project where the
        token is Reporter or higher (``GET /groups/:id/projects``), whose own
        ``*_access_level`` fields say whether its repository, releases, CI/CD and
@@ -86,9 +88,7 @@ class GitLabPermissionProbe:
        the group's members, issues and merge requests, each requested once. A 403 on
        one of those denies that kind for the group.
 
-    At most ``_MAX_PROBED_GROUPS`` groups are probed (the first ones GitLab lists, and
-    the probe message says how many were left out), ``_MAX_CONCURRENT_GROUPS`` at a
-    time. An empty answer or
+    At most ``_MAX_CONCURRENT_GROUPS`` groups are probed at a time. An empty answer or
     a disabled feature isn't a denial (other projects in the group can differ), so it
     leaves those kinds UNKNOWN with the reason.
     """
@@ -112,17 +112,12 @@ class GitLabPermissionProbe:
 
         try:
             groups = await self._authenticate(client)
-            if not groups:
-                await self.context.fail(no_groups_message())
-                return
-            if len(groups) > _MAX_PROBED_GROUPS:
-                self.context.message = too_many_groups_message(
-                    _MAX_PROBED_GROUPS, len(groups)
+            if groups:
+                await asyncio.gather(
+                    *(self._probe_group(client, group, required) for group in groups)
                 )
-                groups = groups[:_MAX_PROBED_GROUPS]
-            await asyncio.gather(
-                *(self._probe_group(client, group, required) for group in groups)
-            )
+            elif not await self._probe_own_namespace(client, required):
+                return
         except AuthenticationFailedError as error:
             await self.context.fail(error.message)
             return
@@ -183,6 +178,45 @@ class GitLabPermissionProbe:
                 unverified.update(reasons)
             await self._resolve_checks(checks, permissions, unverified)
 
+    async def _probe_own_namespace(
+        self, client: GitLabClient, required: set[str]
+    ) -> bool:
+        """Probe a token that belongs to no group through one project it is a member
+        of: the project's namespace (the user's own, or the group it lives in) is the
+        scope. The project kinds are read from the project; the group kinds can't be
+        verified without a group, so they are UNKNOWN. Returns False when the probe
+        failed and there is nothing more to do."""
+        try:
+            projects = await client.list_member_projects_sample(REPORTER_ACCESS_LEVEL)
+        except (HTTPStatusError, RequestError) as error:
+            await self.context.fail(self._unverified_reason("projects", error))
+            return False
+        if not projects:
+            await self.context.fail(nothing_to_verify_message())
+            return False
+
+        project = projects[0]
+        namespace = project.get("namespace") or {}
+        name = (
+            namespace.get("full_path")
+            or project.get("path_with_namespace")
+            or str(project["id"])
+        )
+        checks = await self.context.add_scopes({GROUP_SCOPE_KEY: name})
+
+        granted, reasons = self._feature_outcome(
+            project, [p for p in PROJECT_FEATURES if p in required]
+        )
+        reasons.update(
+            {
+                p: no_group_membership_message()
+                for p in GROUP_PERMISSIONS
+                if p in required
+            }
+        )
+        await self._resolve_checks(checks, {READ_API: True, **granted}, reasons)
+        return True
+
     @classmethod
     async def _check_project_features(
         cls, client: GitLabClient, group_id: int | str, required: set[str]
@@ -201,8 +235,10 @@ class GitLabPermissionProbe:
             return {}, {p: reason for p in needed}
         if not projects:
             return {}, {p: no_reporter_projects_message() for p in needed}
+        return cls._feature_outcome(projects[0], needed)
 
-        project = projects[0]
+    @staticmethod
+    def _feature_outcome(project: dict[str, Any], needed: list[str]) -> Outcome:
         granted: dict[str, bool] = {}
         reasons: dict[str, str] = {}
         for permission in needed:
