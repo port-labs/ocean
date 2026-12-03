@@ -50,7 +50,7 @@ jobs:
           for integration_name in $(echo "$integration_names" | jq -r '.[]'); do
             port_dir="integrations/${integration_name}/.port"
             if ! file=$(resolve_spec_file "$port_dir"); then
-              echo "Skipping ${integration_name}: no spec.json, spec.yaml, or spec.yml found"
+              echo "Skipping ${integration_name}: no spec.json found"
               continue
             fi
 
@@ -147,7 +147,7 @@ jobs:
             BUILD_CONTEXT=${{ steps.prepare_tags.outputs.context_dir }}
             INTEGRATION_VERSION=${{ steps.prepare_tags.outputs.version }}
           docker-user: ${{ secrets.DOCKER_MACHINE_USER }}
-          docker-password: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+          docker-password: ${{ secrets.PORT_OCEAN_CI_TOKEN }}
           skip-push: 'true'
           load-created-image: 'true'
           skip-login: ${{ github.event_name == 'pull_request' }}

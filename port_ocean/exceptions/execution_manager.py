@@ -34,3 +34,9 @@ class ActionExecutionError(Exception):
     def __init__(self, message: str, status_label: str | None = None) -> None:
         super().__init__(message)
         self.status_label = status_label or self.DEFAULT_STATUS_LABEL
+
+
+class InvalidActionParametersError(ActionExecutionError):
+    """Raised when an action run's execution properties fail validation."""
+
+    DEFAULT_STATUS_LABEL = "Invalid inputs"
