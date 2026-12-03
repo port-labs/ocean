@@ -65,7 +65,7 @@ integrations/<name>/                      # kebab-case directory
 
 | Topic | Rule |
 |---|---|
-| Kind dispatch | `main.py` has **one** `@ocean.on_resync()` and **one** `@ocean.on_incremental_resync()`, each a few lines that call `resync_kind` / `incremental_resync_kind` from `core/resync.py`, as aws-v3 does. The engine looks the kind up in `KIND_REGISTRY` (then aliases, then `FALLBACK_SPEC`). A new kind is a new folder plus one registry entry, **never** an edit to `main.py`. A kind that doesn't fit the registry gets an explicit handler in `main.py` with a comment saying why. Live events are registered through a function (`register_live_events()`), not decorators. See [Dispatch](#dispatch). |
+| Kind dispatch | `main.py` has **one** `@ocean.on_resync()` and **one** `@ocean.on_incremental_resync()`, each a few lines that call `resync_kind` / `incremental_resync_kind` from `core/resync.py`, as aws-v3 does. The engine looks the kind up in `KIND_REGISTRY` (then `FALLBACK_SPEC`). A new kind is a new folder plus one registry entry, **never** an edit to `main.py`. A kind that doesn't fit the registry gets an explicit handler in `main.py` with a comment saying why. Live events are registered through a function (`register_live_events()`), not decorators. See [Dispatch](#dispatch). |
 | Kinds | Every kind lives in `<pkg>/kinds.py` as an `ObjectKind` `StrEnum` member with a kebab-case value. Resource configs use `kind: Literal[ObjectKind.X]`. |
 | Config models | Selectors, resource configs and the `PortAppConfig` live in `<pkg>/config/`. |
 | Exporter base | `get_resource(options)` and `get_resources(options)`. Exporters receive a client and never build one. |
@@ -92,7 +92,6 @@ class KindSpec:
     build_options: Callable[[ResourceConfig], Any]          # required: resource config -> List<Kind>Options
     client_type: ClientType = ClientType.HTTP               # which client the factory hands the exporter; one value per transport in clients/
     incremental: bool = False                               # True = this kind supports incremental sync; False = full resync only
-    aliases: tuple[str, ...] = ()                           # extra kinds served by the same exporter
     enabled_when: Callable[[], bool] | None = None          # deployment gating (on-prem vs SaaS, enterprise vs org, API version)
     live_events: LiveEvents | None = None                   # event names -> upsert/delete, from the kind's live_events.py
 
@@ -103,7 +102,7 @@ FALLBACK_SPEC: KindSpec | None = None                       # exporter for user-
 `incremental` is only a flag. The strategy itself lives in the exporter, as a module constant built from core's `port_ocean/core/incremental/strategies.py` (`ServerSideTimestampStrategy`, `ClientSideCutoffStrategy`). The exporter reads the cursor with `active_incremental_cursor()` (`port_ocean/core/incremental/cursor_context.py`) and applies the strategy to its own request, e.g. github's `ISSUE_INCREMENTAL.merge_params(params, cursor)`.
 
 The resync engine runs these steps for each kind:
-1. **Resolve the spec:** registry, then aliases, then `FALLBACK_SPEC`. If nothing matches, log "unsupported kind" and yield nothing.
+1. **Resolve the spec:** registry, then `FALLBACK_SPEC`. If nothing matches, log "unsupported kind" and yield nothing.
 2. **Check `enabled_when`.** If it returns False, log why and yield nothing.
 3. **Run the exporter:** get the `client_type` client from `client_factory`, build options, and run the exporter.
 
@@ -111,7 +110,6 @@ Each optional field replaces ad-hoc code found in today's integrations:
 
 | Field | Replaces | Example today |
 |---|---|---|
-| `aliases` | Stacked `@ocean.on_resync` decorators on one handler | sonarqube `ObjectKind.ANALYSIS` + `ObjectKind.SASS_ANALYSIS` (`sonarqube/main.py`) |
 | `enabled_when` | Early returns inside `main.py` handlers | sonarqube's `sonar_is_on_premise` checks |
 | `FALLBACK_SPEC` | A catch-all handler with `if kind in SpecialHandling: return` guards | aws-v3 `get_exporter_metadata()` falling back to `CloudControlExporterMetadata.for_type(kind)` (`aws/core/exporters/exporter_metadata.py`) |
 
@@ -139,7 +137,7 @@ register_live_events()
 ```python
 # <pkg>/core/resync.py
 async def resync_kind(kind: str, resource_config: ResourceConfig) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    spec = resolve_spec(kind)                    # registry -> aliases -> FALLBACK_SPEC
+    spec = resolve_spec(kind)                    # registry -> FALLBACK_SPEC
     if spec is None:
         logger.warning(f"Unsupported kind {kind}, skipping")
         return
