@@ -12,6 +12,7 @@ from port_ocean.helpers.async_client import OceanAsyncClient
 from plain.exceptions import (
     PlainGraphQLError,
     PlainHTTPError,
+    PlainMutationError,
     missing_permission_names,
 )
 from plain.constants import (
@@ -46,6 +47,8 @@ from plain.queries import (
     THREAD_DISCUSSIONS,
     THREAD_TIMELINE,
     UPDATE_WEBHOOK_TARGET,
+    GET_THREAD_CUSTOMER_ID,
+    LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
@@ -110,6 +113,7 @@ class PlainClient:
         operation_name: str | None = None,
         *,
         skip_retry: bool = False,
+        retryable: bool = True,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {"query": query, "variables": variables or {}}
         if operation_name is not None:
@@ -123,9 +127,10 @@ class PlainClient:
         if skip_retry:
             # Test connection/probe: fail fast on auth errors, don't retry
             extensions["skip_retry"] = True
-        else:
+        elif retryable:
             # Normal operations: GraphQL is POST-only; Ocean RetryTransport skips POST unless opted in
             extensions["retryable"] = True
+        # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
         response = await self._http_client.post(
             self._api_url,
@@ -166,6 +171,64 @@ class PlainClient:
                 [{"message": "Plain returned a response without data"}]
             )
         return data
+
+    async def execute_mutation(
+        self,
+        mutation: str,
+        input_payload: dict[str, Any],
+        operation_name: str,
+        result_key: str,
+    ) -> dict[str, Any]:
+        """Run a mutation once (no automatic retries) and return its payload.
+
+        Raises ``PlainMutationError`` when the payload carries an ``error``.
+        """
+        data = await self.execute(
+            mutation,
+            {"input": input_payload},
+            operation_name,
+            retryable=False,
+        )
+        result = data.get(result_key)
+        if not isinstance(result, dict):
+            raise PlainGraphQLError(
+                [{"message": f"Plain {operation_name} returned no '{result_key}'"}]
+            )
+        error = result.get("error")
+        if error:
+            raise PlainMutationError(
+                error if isinstance(error, dict) else {"message": str(error)}
+            )
+        return result
+
+    async def get_thread_field_schemas(self) -> dict[str, dict[str, Any]]:
+        """Return every thread field schema in the workspace, keyed by field key."""
+        schemas: dict[str, dict[str, Any]] = {}
+        async for batch in self.paginate_connection(
+            LIST_THREAD_FIELD_SCHEMAS,
+            "ListThreadFieldSchemas",
+            None,
+            "data.threadFieldSchemas",
+        ):
+            for schema in batch:
+                key = schema.get("key")
+                if isinstance(key, str):
+                    schemas[key] = schema
+        return schemas
+
+    async def get_thread_customer_id(self, thread_id: str) -> str:
+        """Return the customer id of a thread; raises when the thread is missing."""
+        data = await self.execute(
+            GET_THREAD_CUSTOMER_ID,
+            {"threadId": thread_id},
+            "GetThreadCustomerId",
+        )
+        customer_id = get_nested(data, "thread.customer.id")
+        if not isinstance(customer_id, str) or not customer_id:
+            raise PlainGraphQLError(
+                [{"message": f"Plain thread '{thread_id}' was not found"}]
+            )
+        return customer_id
 
     async def get_my_permissions(self, *, skip_retry: bool = False) -> dict[str, bool]:
         """Return the permissions granted to the current Plain API key."""

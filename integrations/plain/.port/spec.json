@@ -42,6 +42,305 @@
       ]
     }
   ],
+  "actionsProcessingEnabled": true,
+  "actions": [
+    {
+      "name": "create_thread",
+      "icon": "Plain",
+      "description": "Create a new thread for a customer in Plain (status Todo)",
+      "inputs": [
+        {
+          "name": "customerId",
+          "title": "Customer ID",
+          "type": "string",
+          "description": "Plain customer ID. Provide exactly one of customerId, customerEmail or customerExternalId."
+        },
+        {
+          "name": "customerEmail",
+          "title": "Customer email",
+          "type": "string",
+          "description": "Customer email address"
+        },
+        {
+          "name": "customerExternalId",
+          "title": "Customer external ID",
+          "type": "string",
+          "description": "Your own ID for the customer"
+        },
+        {
+          "name": "title",
+          "title": "Title",
+          "type": "string",
+          "description": "Thread title"
+        },
+        {
+          "name": "description",
+          "title": "Description",
+          "type": "string",
+          "description": "Thread description"
+        },
+        {
+          "name": "priority",
+          "title": "Priority",
+          "type": "number",
+          "description": "0 urgent, 1 high, 2 normal, 3 low"
+        },
+        {
+          "name": "labelTypeIds",
+          "title": "Label type IDs",
+          "type": "array",
+          "description": "IDs of label types to attach"
+        },
+        {
+          "name": "assigneeUserId",
+          "title": "Assignee user ID",
+          "type": "string",
+          "description": "Plain user ID to assign the thread to"
+        },
+        {
+          "name": "assigneeMachineUserId",
+          "title": "Assignee machine user ID",
+          "type": "string",
+          "description": "Plain machine user ID to assign the thread to"
+        },
+        {
+          "name": "externalId",
+          "title": "External ID",
+          "type": "string",
+          "description": "Your own ID for the thread"
+        },
+        {
+          "name": "threadFields",
+          "title": "Thread fields",
+          "type": "object",
+          "description": "Thread field values as { key: value }. Types are resolved from the workspace's thread field schemas."
+        }
+      ]
+    },
+    {
+      "name": "reply_to_thread",
+      "icon": "Plain",
+      "description": "Send a customer-facing reply on a Plain thread, through the thread's channel",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "textContent",
+          "title": "Text content",
+          "type": "string",
+          "description": "Plain-text reply body",
+          "required": true
+        },
+        {
+          "name": "markdownContent",
+          "title": "Markdown content",
+          "type": "string",
+          "description": "Optional Markdown version of the reply"
+        }
+      ]
+    },
+    {
+      "name": "add_thread_note",
+      "icon": "Plain",
+      "description": "Add an internal note, visible only to your team, to a Plain thread",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "customerId",
+          "title": "Customer ID",
+          "type": "string",
+          "description": "Plain customer ID. Looked up from the thread when omitted."
+        },
+        {
+          "name": "text",
+          "title": "Text",
+          "type": "string",
+          "description": "Plain-text note. Provide text or markdown."
+        },
+        {
+          "name": "markdown",
+          "title": "Markdown",
+          "type": "string",
+          "description": "Markdown note. Provide text or markdown."
+        }
+      ]
+    },
+    {
+      "name": "mark_thread_done",
+      "icon": "Plain",
+      "description": "Mark a Plain thread as Done",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "mark_thread_todo",
+      "icon": "Plain",
+      "description": "Move a Plain thread back to Todo (reopen or unsnooze)",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "assign_thread",
+      "icon": "Plain",
+      "description": "Assign a Plain thread to a user or machine user, replacing the primary assignee",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Plain user ID. Provide exactly one of userId or machineUserId."
+        },
+        {
+          "name": "machineUserId",
+          "title": "Machine user ID",
+          "type": "string",
+          "description": "Plain machine user ID"
+        },
+        {
+          "name": "onlyIfUnassigned",
+          "title": "Only if unassigned",
+          "type": "boolean",
+          "description": "Assign only when the thread has no assignee"
+        }
+      ]
+    },
+    {
+      "name": "unassign_thread",
+      "icon": "Plain",
+      "description": "Remove the primary assignee of a Plain thread",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "change_thread_priority",
+      "icon": "Plain",
+      "description": "Set the priority of a Plain thread",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "priority",
+          "title": "Priority",
+          "type": "number",
+          "description": "0 urgent, 1 high, 2 normal, 3 low",
+          "required": true
+        },
+        {
+          "name": "onlyIfDefault",
+          "title": "Only if default",
+          "type": "boolean",
+          "description": "Change only when the priority is still the default"
+        }
+      ]
+    },
+    {
+      "name": "add_thread_labels",
+      "icon": "Plain",
+      "description": "Add labels to a Plain thread",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "labelTypeIds",
+          "title": "Label type IDs",
+          "type": "array",
+          "description": "IDs of the label types to add",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "set_thread_fields",
+      "icon": "Plain",
+      "description": "Create or update thread field values on a Plain thread (up to 25 fields)",
+      "inputs": [
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. In self-service actions, map it from a plainThread catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "title": "Fields",
+          "type": "object",
+          "description": "Thread field values as { key: value }. Each value is typed from the workspace's thread field schema (ENUM values must match the allowed options).",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "send_discussion_message",
+      "icon": "Plain",
+      "description": "Send a message in an existing Plain discussion (Slack, email, Cursor or agent session)",
+      "inputs": [
+        {
+          "name": "discussionId",
+          "title": "Discussion ID",
+          "type": "string",
+          "description": "Plain discussion ID. In self-service actions, map it from a plainDiscussion catalog entity identifier.",
+          "required": true
+        },
+        {
+          "name": "markdownContent",
+          "title": "Message",
+          "type": "string",
+          "description": "Message body in Markdown",
+          "required": true
+        }
+      ]
+    }
+  ],
   "configurations": [
     {
       "name": "apiToken",
@@ -62,7 +361,7 @@
       "required": false,
       "type": "string",
       "sensitive": true,
-      "description": "Optional. Not required to register the Plain webhook target. When set (Plain Settings → Request signing), verifies Plain-Request-Signature on inbound events. When unset, signature verification is skipped."
+      "description": "Optional. Not required to register the Plain webhook target. When set (Plain Settings \u2192 Request signing), verifies Plain-Request-Signature on inbound events. When unset, signature verification is skipped."
     }
   ],
   "saas": {
