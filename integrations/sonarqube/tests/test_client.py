@@ -634,7 +634,7 @@ async def test_sanity_check_handles_errors(
     )
 
     mock_get = AsyncMock()
-    sonarqube_client.http_client.get = mock_get
+    monkeypatch.setattr(sonarqube_client.http_client, "get", mock_get)
 
     mock_get.return_value = httpx.Response(
         status_code=200,
