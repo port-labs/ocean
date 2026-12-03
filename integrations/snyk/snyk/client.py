@@ -101,13 +101,13 @@ class SnykClient:
                 if response_status in self._IGNORED_ERRORS:
                     log_message = self._IGNORED_ERRORS[response_status]
                     logger.warning(
-                        f"{log_message}: {e.response.url}; Error message: {e.response.text}"
+                        f"{log_message}: {e.response.url} (HTTP {e.response.status_code})"
                     )
                     return {}
                 logger.error(
                     f"Encountered an error while sending a request to {method} {url} with query_params: {query_params_parsed}, "
                     f"version: {version}, json: {json_data}. "
-                    f"Got HTTP error with status code: {e.response.status_code} and response: {e.response.text}"
+                    f"Got HTTP error with status code: {e.response.status_code}"
                 )
                 raise
 
@@ -135,9 +135,7 @@ class SnykClient:
                     url_path = ""
                     query_params = {}
             except httpx.HTTPStatusError as e:
-                logger.error(
-                    f"HTTP error with status code: {e.response.status_code} and response text: {e.response.text}"
-                )
+                logger.error(f"HTTP error with status code: {e.response.status_code}")
                 raise
 
     @cache_coroutine_result()
