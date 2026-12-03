@@ -90,9 +90,9 @@ def test_close_when_below_threshold_waits_until_reset() -> None:
 
 
 def test_threshold_is_exclusive() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=20))
+    rate_limit.record_rate_limit_headers(_headers(remaining=50))
     assert rate_limit.is_close_to_rate_limit() is False
-    rate_limit.record_rate_limit_headers(_headers(remaining=19))
+    rate_limit.record_rate_limit_headers(_headers(remaining=49))
     assert rate_limit.is_close_to_rate_limit() is True
 
 
