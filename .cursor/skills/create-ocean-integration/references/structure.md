@@ -34,14 +34,14 @@ integrations/<name>/                      # kebab-case directory
 │   │   ├── resync.py            # resync_kind / incremental_resync_kind: the generic engine (spec lookup, enabled_when, client, exporter)
 │   │   └── exporters/
 │   │       ├── abstract_exporter.py   # AbstractExporter[ClientT]: get_resource(options) etc.
-│   │       ├── abstract_enricher.py   # AbstractEnricher[ClientT]: name, enrich(items) -> fields per item + apply_enrichers() helper  (only if any kind has enrichers)
+│   │       ├── abstract_enricher.py   # AbstractEnricher[ClientT]: name, enrich(items) -> fields per item  (only if any kind has enrichers)
 │   │       └── <kind>/                # ONE FOLDER PER KIND
 │   │           ├── __init__.py        # re-exports Exporter + options
 │   │           ├── exporter.py        # <Kind>Exporter(AbstractExporter[<Name>Client]); endpoint paths as module constants
 │   │           ├── options.py         # Single<Kind>Options / List<Kind>Options
 │   │           ├── models.py          # optional: pydantic models of the vendor response for this kind
 │   │           ├── queries.py         # optional: GraphQL / JQL / KQL / NRQL query templates for this kind
-│   │           ├── enrichers.py       # optional: extra API calls that add data to items; DEFAULT + OPTIONAL sets
+│   │           ├── enrichers.py       # optional: extra API calls that add data to items; registered in the exporter's `enrichers` dict
 │   │           └── live_events.py     # optional: event names -> upsert/delete for this kind
 │   ├── webhook/                 # only if live events are supported
 │   │   ├── registry.py          # register_live_events(): static paths only
@@ -72,7 +72,7 @@ integrations/<name>/                      # kebab-case directory
 | Client | Transport-generic, never resource-specific: no `get_<resource>()` methods, whatever the transport. **http/** uses `http_async_client` / `OceanAsyncClient`. **graphql/** (optional) exposes `execute` / `execute_paginated` and handles GraphQL errors and cursor paging. **sdk/** (optional) wraps the vendor SDK, exposes async calls and keeps SDK types out of exporters. Every client is created through `client_factory.py`. |
 | Options | Per-kind `options.py` with `Single<Kind>Options` / `List<Kind>Options`. Use Pydantic models |
 | Models | Optional per-kind `models.py` holds pydantic models of the vendor response, used to validate or normalize before yielding. Exporters still yield `RAW_ITEM` dicts (`model.dict(by_alias=True)`), so mappings keep working against vendor field names. Models shared by several kinds go in `<pkg>/models.py`. |
-| Enrichment | Optional per-kind `enrichers.py` holds steps that add data needing extra API calls (tags, policies, members, required checks). Each step is an `AbstractEnricher` with a stable `name`. A kind declares `DEFAULT_ENRICHERS` (always run) and `OPTIONAL_ENRICHERS` (run only when listed in the selector's `include`). The exporter applies them after the base fetch through the shared `apply_enrichers()` helper, never the client or `main.py`. Optional ones are off by default. Data we define (derived or joined from another call, such as teams) goes under a `__<name>` key so mappings can tell it apart from vendor fields. An enricher that only completes the vendor's own resource (a "get details" call) merges the vendor's fields into the item as-is, with no prefix. Enrichments shared by several kinds go in `<pkg>/enrichments/<feature>/`. See [Enrichment](#enrichment). |
+| Enrichment | Optional per-kind `enrichers.py` holds steps that add data needing extra API calls (tags, policies, members, required checks). Each step is an `AbstractEnricher`. The exporter declares an `enrichers` dict (`name -> Enricher class`). The user turns them on through the selector's `enrichments` list, which reaches the exporter as `options.enrichments`. `AbstractExporter.get_resource` / `get_resources` run the selected ones after the base fetch, never the client or `main.py`. Nothing runs unless it is listed, so enrichment is off by default. Data we define (derived or joined from another call, such as teams) goes under a `__<name>` key so mappings can tell it apart from vendor fields. An enricher that only completes the vendor's own resource (a "get details" call) merges the vendor's fields into the item as-is, with no prefix. Enrichments shared by several kinds go in `<pkg>/enrichments/<feature>/`. See [Enrichment](#enrichment). |
 | Constants and queries | **Query templates** (GraphQL / JQL / KQL / NRQL) go in that kind's `queries.py`, never in one shared file. **Shared literals** (default base URL, API version, header names, page size) go in `helpers/constants.py`. |
 | Webhooks | Static paths only. `authenticate` does real signature verification. `validate_payload` checks exactly the fields `handle_event` reads. Events are declared in each kind's `live_events.py` and collected through the registry. |
 | Probe | Set `probe_permissions` on each ResourceConfig, put the probe in `<pkg>/probe/` (`@ocean.on_probe`), and add `debug_probe.py`. |
@@ -158,12 +158,11 @@ Notes:
 
 ## Enrichment
 
-Enrichers live in `<pkg>/core/exporters/<kind>/enrichers.py`.
+Enrichers live in `<pkg>/core/exporters/<kind>/enrichers.py`. The exporter declares which ones it supports in an `enrichers` dict, and the user picks from them through the selector.
 
 ```python
 # <pkg>/core/exporters/abstract_enricher.py
 class AbstractEnricher(ABC, Generic[ClientT]):
-    name: ClassVar[str]                                   # stable id used in the selector, e.g. "teams"
     namespaced: ClassVar[bool] = True                     # True: fields we define, merged under item["__<name>"]; False: vendor fields, merged as-is
 
     def __init__(self, client: ClientT) -> None:
@@ -175,44 +174,58 @@ class AbstractEnricher(ABC, Generic[ClientT]):
     # ({} for an item with nothing to add). It never mutates or returns the items themselves.
 
 
-async def apply_enrichers(client, batch, default, optional, include) -> list[RAW_ITEM]:
-    # 1. pick: default + the optional ones listed in `include`
-    # 2. run all picked enrichers concurrently (asyncio.gather over this small, static set)
-    # 3. isolate failures: an enricher that raises is logged and skipped, the batch and the other enrichers continue
-    # 4. merge each enricher's fields into its item by position: under `__<name>` when `namespaced` (data we define),
-    #    as-is when not (vendor fields)
+# <pkg>/core/exporters/abstract_exporter.py
+class BaseOptions(BaseModel):
+    enrichments: list[str] = []                           # names from the exporter's `enrichers`, taken from the selector
+
+
+class AbstractExporter(ABC, Generic[ClientT]):
+    enrichers: ClassVar[dict[str, type[AbstractEnricher]]] = {}    # name -> enricher; the name is what the user lists in the selector
+
+    async def get_resource(self, options) -> RAW_ITEM:
+        item = await self._get_resource(options)
+        return (await self._enrich([item], options.enrichments))[0]
+
+    async def get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        async for batch in self._get_resources(options):
+            yield await self._enrich(batch, options.enrichments)
+
+    async def _enrich(self, batch, names) -> list[RAW_ITEM]:
+        # 1. instantiate the selected enrichers with self.client
+        # 2. run them concurrently (asyncio.gather over this small, static set)
+        # 3. isolate failures: an enricher that raises is logged and skipped, the batch and the other enrichers continue
+        # 4. merge each enricher's fields into its item by position: under `__<name>` when `namespaced` (data we define),
+        #    as-is when not (vendor fields)
+
+    @abstractmethod
+    async def _get_resource(self, options) -> RAW_ITEM: ...                      # base fetch only, no enrichment
+    @abstractmethod
+    def _get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...        # base fetch only, no enrichment
 
 
 # <pkg>/core/exporters/repository/enrichers.py
 class TeamsEnricher(AbstractEnricher[AcmeClient]):
-    name = "teams"
-
     async def enrich(self, items: list[RAW_ITEM]) -> list[dict[str, Any]]: ...    # [{"teams": [...]}, ...], merged as item["__teams"]
-
-DEFAULT_ENRICHERS: tuple[type[AbstractEnricher], ...] = ()                  # always run (e.g. aws "get details")
-OPTIONAL_ENRICHERS: tuple[type[AbstractEnricher], ...] = (TeamsEnricher, CustomPropertiesEnricher)
-
-
-# <pkg>/config/selectors.py: the opt-in list is typed from the enricher names, so typos fail validation
-class AcmeRepositorySelector(Selector):
-    include: list[Literal["teams", "custom-properties"]] = Field(
-        default_factory=list,
-        description="Optional enrichments. Each adds API calls per batch.",
-    )
 
 
 # <pkg>/core/exporters/repository/exporter.py
-async for batch in self.client.send_paginated_request(REPOS_ENDPOINT, ...):
-    yield await apply_enrichers(
-        self.client, batch, DEFAULT_ENRICHERS, OPTIONAL_ENRICHERS, options["include"]
+class RepositoryExporter(AbstractExporter[AcmeClient]):
+    enrichers = {"teams": TeamsEnricher, "custom-properties": CustomPropertiesEnricher}
+
+
+# <pkg>/config/selectors.py: the list is typed from the enricher names, so typos fail validation
+class AcmeRepositorySelector(Selector):
+    enrichments: list[Literal["teams", "custom-properties"]] = Field(
+        default_factory=list,
+        description="Optional enrichments. Each adds API calls per batch.",
     )
 ```
 
 Rules:
-- **Fast defaults.** Optional enrichers are off by default, and anything that adds a call per item must be optional.
-- **Concurrency is managed, not hand-written.** `apply_enrichers()` runs the selected enrichers concurrently, Inside `enrich()`, per-item calls are bounded with core's `semaphore_async_iterator` or `process_in_queue`. Never use an unbounded `asyncio.gather` over items.
+- **Off by default.** Nothing runs unless it is listed in `enrichments`, and anything that adds a call per item must be opt-in. An always-needed completion of the vendor's own resource (a "get details" call) is not an enricher. It belongs in the exporter's base fetch.
+- **Concurrency is managed, not hand-written.** `_enrich()` runs the selected enrichers concurrently. Inside `enrich()`, per-item calls are bounded with core's `semaphore_async_iterator` or `process_in_queue`. Never use an unbounded `asyncio.gather` over items.
 - **Independent enrichers.** Because they run concurrently and each returns only its own fields, an enricher can't read another's output. If one needs it, make it a single enricher.
-- **Isolated failures.** `apply_enrichers()` catches them: a failing enricher logs and leaves that field un-enriched. It never drops the item or fails the batch. A permission error such as 403 logs the missing scope.
-- **Webhook parity.** `get_resource(options)` runs the same enricher set, so live-event entities match resync entities.
-- **Probe.** An optional enricher that needs extra scopes declares them, and the kind's `probe_permissions` includes them when the enricher is enabled.
+- **Isolated failures.** `_enrich()` catches them: a failing enricher logs and leaves that field un-enriched. It never drops the item or fails the batch. A permission error such as 403 logs the missing scope.
+- **Webhook parity.** `get_resource(options)` goes through the same `_enrich()`, so live-event entities match resync entities.
+- **Probe.** An enricher that needs extra scopes declares them, and the kind's `probe_permissions` includes them when the enricher is enabled.
 - **Cross-kind enrichments** used by several kinds go in `<pkg>/enrichments/<feature>/`, not in one kind's `enrichers.py`. Example: `included_files` in github, gitlab-v2 and azure-devops (`<pkg>/enrichments/included_files/`).
