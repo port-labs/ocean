@@ -4,7 +4,7 @@ import httpx
 from loguru import logger
 
 from port_ocean.context.ocean import ocean
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 from port_ocean.helpers.async_client import OceanAsyncClient
 from gitlab.clients.auth_client import AuthClient
 from gitlab.clients.rate_limiter import (
@@ -98,6 +98,36 @@ class HTTPBaseClient:
             except httpx.HTTPError as e:
                 logger.error(f"HTTP error for {method} request to {path}: {e}")
                 raise
+            finally:
+                if response is not None:
+                    await self._rate_limiter.record_rate_limit_response(
+                        response, context=url
+                    )
+
+    async def send_probe_request(
+        self, path: str, params: Optional[dict[str, Any]] = None
+    ) -> Any:
+        """GET used by the test connection probe.
+
+        Unlike ``send_api_request`` it is never retried, does not refresh the token
+        and raises on every error status: that method turns a GET 403 or 404 into
+        ``{}``, which would make missing access look like "no data".
+        """
+        url = f"{self.base_url}/{path}"
+
+        async with self._rate_limiter:
+            logger.info(f"Sending probe GET request to {url}")
+            response: Optional[httpx.Response] = None
+            try:
+                response = await self._client.request(
+                    method="GET",
+                    url=url,
+                    headers=self._headers,
+                    params=params,
+                    extensions={SKIP_RETRY_EXTENSION_KEY: True},
+                )
+                response.raise_for_status()
+                return response.json()
             finally:
                 if response is not None:
                     await self._rate_limiter.record_rate_limit_response(
