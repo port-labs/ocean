@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.0 (2026-12-03)
+
+
+### Features
+
+- Added cancel_agent action to cancel an active v1 run or stop a running v0 cloud agent.
+
+
 ## 0.4.0 (2026-12-02)
 
 

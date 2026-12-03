@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added cancel_agent action to cancel an active v1 run or stop a running v0 cloud agent.
