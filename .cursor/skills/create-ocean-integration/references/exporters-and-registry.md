@@ -6,9 +6,9 @@ This page covers how a kind gets from `main.py` to the vendor API: `kinds.py`, t
 
 ```
 main.py  @ocean.on_resync()  ──►  core/resync.py  resync_kind(kind, resource_config)
-                                        │  1. resolve KindSpec (registry → aliases → FALLBACK_SPEC)
+                                        │  1. resolve KindSpec (registry → FALLBACK_SPEC)
                                         │  2. check enabled_when
-                                        │  3. client from client_factory, options from build_options
+                                        │  3. client (per `client_type`) from client_factory, options from build_options
                                         ▼
                                   <Kind>Exporter(client).get_resources(options)
                                         │  endpoint constants, params, enrichers
@@ -36,29 +36,29 @@ class ObjectKind(StrEnum):
 - Pick kinds that add catalog value: services, infrastructure, security findings, ownership and teams, and the parents they hang off.
 - Resource configs use `kind: Literal[ObjectKind.X]` (see [port-config.md](port-config.md#selectors-and-resource-configs)).
 
-## Abstract exporter
+## Abstract exporter and enrichers
+
+The base classes (`AbstractExporter`, `AbstractEnricher`, `BaseOptions`) and the enrichment rules are defined in [structure.md](structure.md#enrichment). Exporters implement `_get_resource` and `_get_resources` (base fetch only). The base class's public `get_resource` / `get_resources` run the enrichers the user selected, so exporters never call enrichers themselves.
 
 ```python
-# <pkg>/core/exporters/abstract_exporter.py
-from abc import ABC, abstractmethod
-from typing import Any, AsyncGenerator, Generic, TypeVar
-
-from port_ocean.core.ocean_types import RAW_ITEM
-
-ClientT = TypeVar("ClientT")
+# <pkg>/core/exporters/abstract_exporter.py  (shape; full version in structure.md)
+class BaseOptions(BaseModel):
+    enrichments: list[str] = []          # names from the exporter's `enrichers`, taken from the selector
 
 
 class AbstractExporter(ABC, Generic[ClientT]):
+    enrichers: ClassVar[dict[str, type[AbstractEnricher]]] = {}
+
     def __init__(self, client: ClientT) -> None:
-        self.client = client                         # received, never built here
+        self.client = client             # received, never built here
+
+    async def get_resource(self, options) -> RAW_ITEM: ...      # _get_resource + _enrich
+    async def get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...   # _get_resources + _enrich per batch
 
     @abstractmethod
-    async def get_resource(self, options: Any) -> RAW_ITEM | None:
-        """Fetch one item. Used by webhooks and actions."""
-
+    async def _get_resource(self, options) -> RAW_ITEM: ...
     @abstractmethod
-    def get_resources(self, options: Any) -> AsyncGenerator[list[RAW_ITEM], None]:
-        """Yield batches of items for a resync."""
+    def _get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...
 ```
 
 ## One folder per kind
@@ -76,32 +76,28 @@ class AbstractExporter(ABC, Generic[ClientT]):
 
 ### options.py
 
-Typed options keep exporters independent of the selector models. `build_options` in the registry converts a resource config into these options.
+Typed options keep exporters independent of the selector models. `build_options` in the registry converts a resource config into these options. Options extend `BaseOptions` so `enrichments` reaches the base exporter.
 
 ```python
-from pydantic.v1 import BaseModel
+from <pkg>.core.exporters.abstract_exporter import BaseOptions
 
 
-class SingleProjectOptions(BaseModel):
+class SingleProjectOptions(BaseOptions):
     project_id: str
 
 
-class ListProjectOptions(BaseModel):
+class ListProjectOptions(BaseOptions):
     include_archived: bool = False
-    include: list[str] = []          # optional enricher names from the selector
 ```
 
 ### exporter.py
 
 ```python
-from typing import AsyncGenerator
-
-from port_ocean.core.ocean_types import RAW_ITEM
-
 from <pkg>.clients.http.acme_client import AcmeClient
 from <pkg>.core.exporters.abstract_exporter import AbstractExporter
-from <pkg>.core.exporters.abstract_enricher import apply_enrichers
-from .enrichers import DEFAULT_ENRICHERS, OPTIONAL_ENRICHERS
+from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+
+from .enrichers import MembersEnricher
 from .options import ListProjectOptions, SingleProjectOptions
 
 PROJECTS_ENDPOINT = "projects"
@@ -109,32 +105,24 @@ PROJECT_ENDPOINT = "projects/{project_id}"
 
 
 class ProjectExporter(AbstractExporter[AcmeClient]):
-    async def get_resource(self, options: SingleProjectOptions) -> RAW_ITEM | None:
-        item = await self.client.send_api_request(
+    enrichers = {"members": MembersEnricher}     # opt-in; names match the selector's Literal
+
+    async def _get_resource(self, options: SingleProjectOptions) -> RAW_ITEM:
+        return await self.client.send_api_request(
             PROJECT_ENDPOINT.format(project_id=options.project_id)
         )
-        if not item:
-            return None
-        [enriched] = await apply_enrichers(
-            self.client, [item], DEFAULT_ENRICHERS, OPTIONAL_ENRICHERS, []
-        )
-        return enriched
 
-    async def get_resources(
-        self, options: ListProjectOptions
-    ) -> AsyncGenerator[list[RAW_ITEM], None]:
+    async def _get_resources(self, options: ListProjectOptions) -> ASYNC_GENERATOR_RESYNC_TYPE:
         params = {"archived": str(options.include_archived).lower()}
         async for batch in self.client.send_paginated_request(PROJECTS_ENDPOINT, params=params):
-            yield await apply_enrichers(
-                self.client, batch, DEFAULT_ENRICHERS, OPTIONAL_ENRICHERS, options.include
-            )
+            yield batch
 ```
 
 Rules:
 - Endpoint paths are module constants in the kind's `exporter.py`. Query templates go in that kind's `queries.py`.
 - Yield `RAW_ITEM` dicts with vendor field names, so mappings match the vendor docs and `.port/examples`. If you validate with `models.py`, yield `model.dict(by_alias=True)`.
 - Yield each page as soon as it arrives. Don't collect everything into a list first.
-- `get_resource` applies the same enrichers as `get_resources`, so live-event entities match resync entities.
+- Enrichment lives in `enrichers.py` and is off unless listed in the selector's `enrichments`. `get_resource` goes through the same `_enrich()` as `get_resources`, so live-event entities match resync entities.
 
 ### Child kinds
 
@@ -184,8 +172,9 @@ KIND_REGISTRY: dict[ObjectKind, KindSpec] = {
 ```
 
 - `build_options` is the only place that reads the selector. Exporters only see options.
+- Set `client_type` only when the kind needs a non-HTTP client (GraphQL, SDK).
 - Set `incremental=True` only when the exporter applies an incremental strategy (see [structure.md](structure.md#kind-registry)).
-- Use `aliases`, `enabled_when` and `FALLBACK_SPEC` instead of extra handlers or early returns in `main.py`.
+- Use `enabled_when` and `FALLBACK_SPEC` instead of extra handlers or early returns in `main.py`.
 
 ## main.py
 
@@ -205,6 +194,6 @@ KIND_REGISTRY: dict[ObjectKind, KindSpec] = {
 - [ ] Every kind is in `kinds.py`. There are no string literals for kinds elsewhere.
 - [ ] There is one exporter folder per kind, and endpoint constants live in its `exporter.py`
 - [ ] Exporters take a client and call only its generic methods
-- [ ] `get_resource` and `get_resources` are implemented and apply the same enrichers
+- [ ] `_get_resource` and `_get_resources` are implemented, options extend `BaseOptions`, and enrichers are opt-in via the selector
 - [ ] Child fan-out is bounded by core helpers, and expensive parents are cached
 - [ ] Every kind has a `KIND_REGISTRY` entry, and `main.py` has no per-kind handlers

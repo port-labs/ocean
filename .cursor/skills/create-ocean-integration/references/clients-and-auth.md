@@ -34,11 +34,13 @@ class ProjectExporter(AbstractExporter[AcmeClient]):
 ├── http/
 │   ├── base_client.py       # ABC: request, errors, pagination mechanics
 │   └── <name>_client.py     # vendor specifics: page params, data key, error shape
-├── graphql/                 # optional: execute / execute_paginated
+├── graphql/                 # optional: <name>_graphql_client.py → execute / execute_paginated
 ├── auth/
 │   ├── abstract_authenticator.py
 │   └── <method>_authenticator.py   # one per auth method (api_key, oauth, basic, app)
-└── rate_limiter.py          # optional; subclass port_ocean.rate_limiting.RateLimitWrapper
+├── sdk/                     # optional: wrapper around a vendor SDK; async calls, SDK types stay out of exporters
+├── rate_limiter.py          # optional; in-process <Name>RateLimiter (no core types)
+└── rate_limit_wrapper.py    # optional; <Name>RateLimitWrapper(RateLimitWrapper), owns the limiter
 ```
 
 ## Base client

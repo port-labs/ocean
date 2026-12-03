@@ -76,7 +76,7 @@ class AcmeProjectSelector(Selector):
         alias="includeArchived",
         description="Also sync archived projects. Increases data volume.",
     )
-    include: list[Literal["members"]] = Field(
+    enrichments: list[Literal["members"]] = Field(
         default_factory=list,
         description="Optional enrichments. Each adds API calls per batch.",
     )
@@ -115,7 +115,7 @@ Design rules:
 - **Fast defaults.** Any flag that greatly increases data volume or adds a call per item defaults to `False` or empty.
 - **Describe the cost.** Each field's `description` says what it adds and what it costs.
 - **camelCase in YAML.** Use `alias="includeArchived"` so the mapping reads naturally.
-- **Typed enrichment lists.** Type `include` with `Literal[...]` of the enricher names, so typos fail validation (see [structure.md](structure.md#enrichment)).
+- **Typed enrichment lists.** Type `enrichments` with `Literal[...]` of the enricher names, so typos fail validation (see [structure.md](structure.md#enrichment)).
 - Selectors are read only in the registry's `build_options` ([exporters-and-registry.md](exporters-and-registry.md#registry-entry)).
 
 ## Blueprints

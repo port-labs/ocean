@@ -172,11 +172,11 @@ async def test_get_resource_returns_none_when_missing(mock_client: MagicMock) ->
 
 ### Enrichers
 
-Test each enricher's `enrich()` returns one dict per item, in order, and test `apply_enrichers()` once for selection, `__<name>` namespacing, and failure isolation (one enricher raises, the batch still comes back).
+Test each enricher's `enrich()` returns one dict per item, in order, and test the exporter's `_enrich()` once for selection, `__<name>` namespacing, and failure isolation (one enricher raises, the batch still comes back).
 
 ### Registry and resync engine
 
-- Every `ObjectKind` member has a `KIND_REGISTRY` entry, or is a documented alias.
+- Every `ObjectKind` member has a `KIND_REGISTRY` entry, or is covered by `FALLBACK_SPEC`.
 - `build_options` turns a sample resource config into the expected options.
 - `resync_kind` yields nothing and doesn't raise for an unknown kind or when `enabled_when` returns False.
 - `incremental_resync_kind` yields nothing for kinds with `incremental=False`.
