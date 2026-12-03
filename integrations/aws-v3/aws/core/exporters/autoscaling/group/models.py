@@ -2,7 +2,11 @@ from typing import Any
 
 from pydantic import ConfigDict, Field
 
-from aws.core.modeling.resource_models import BaseAWSPropertiesModel, ResourceModel, ResourceRequestModel
+from aws.core.modeling.resource_models import (
+    BaseAWSPropertiesModel,
+    ResourceModel,
+    ResourceRequestModel,
+)
 
 
 class AutoScalingGroupProperties(BaseAWSPropertiesModel):
@@ -29,7 +33,9 @@ class AutoScalingGroupProperties(BaseAWSPropertiesModel):
 
 class AutoScalingGroup(ResourceModel[AutoScalingGroupProperties]):
     Type: str = "AWS::AutoScaling::AutoScalingGroup"
-    Properties: AutoScalingGroupProperties = Field(default_factory=AutoScalingGroupProperties)
+    Properties: AutoScalingGroupProperties = Field(
+        default_factory=AutoScalingGroupProperties
+    )
 
 
 class SingleAutoScalingGroupRequest(ResourceRequestModel):

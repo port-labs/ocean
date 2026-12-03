@@ -4,4 +4,8 @@ from aws.core.exporters.autoscaling.group.models import (
     SingleAutoScalingGroupRequest,
 )
 
-__all__ = ["AutoScalingGroupExporter", "PaginatedAutoScalingGroupRequest", "SingleAutoScalingGroupRequest"]
+__all__ = [
+    "AutoScalingGroupExporter",
+    "PaginatedAutoScalingGroupRequest",
+    "SingleAutoScalingGroupRequest",
+]

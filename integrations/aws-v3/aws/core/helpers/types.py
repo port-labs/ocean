@@ -48,7 +48,7 @@ SupportedServices = Literal[
     "ecs",
     "ec2",
     "autoscaling",
-    "elasticloadbalancing",
+    "elbv2",
     "sqs",
     "organizations",
     "eks",

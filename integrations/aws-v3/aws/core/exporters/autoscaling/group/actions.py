@@ -9,5 +9,7 @@ class DescribeAutoScalingGroupsAction(Action[list[dict[str, Any]]]):
 
 
 class AutoScalingGroupActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: list[Type[Action[list[dict[str, Any]]]]] = [DescribeAutoScalingGroupsAction]
+    defaults: list[Type[Action[list[dict[str, Any]]]]] = [
+        DescribeAutoScalingGroupsAction
+    ]
     options: list[Type[Action[list[dict[str, Any]]]]] = []

@@ -1,6 +1,11 @@
 from typing import Any
 from pydantic import ConfigDict, Field
-from aws.core.modeling.resource_models import BaseAWSPropertiesModel, ResourceModel, ResourceRequestModel
+from aws.core.modeling.resource_models import (
+    BaseAWSPropertiesModel,
+    ResourceModel,
+    ResourceRequestModel,
+)
+
 
 class LoadBalancerProperties(BaseAWSPropertiesModel):
     model_config = ConfigDict(extra="allow")
@@ -18,12 +23,15 @@ class LoadBalancerProperties(BaseAWSPropertiesModel):
     IpAddressType: str | None = None
     Tags: list[dict[str, Any]] | None = None
 
+
 class LoadBalancer(ResourceModel[LoadBalancerProperties]):
     Type: str = "AWS::ElasticLoadBalancingV2::LoadBalancer"
     Properties: LoadBalancerProperties = Field(default_factory=LoadBalancerProperties)
 
+
 class SingleLoadBalancerRequest(ResourceRequestModel):
     load_balancer_arn: str = Field(..., description="The load balancer ARN")
+
 
 class PaginatedLoadBalancerRequest(ResourceRequestModel):
     pass
