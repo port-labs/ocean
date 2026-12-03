@@ -2,16 +2,19 @@ from typing import Any
 
 import pytest
 
-from actions.exceptions import InvalidPlainActionInputError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.thread_fields import build_field_values
+from plain.models import ThreadFieldSchema
 
 SCHEMAS = {
-    "name": {"key": "name", "type": "STRING", "enumValues": []},
-    "severity": {"key": "severity", "type": "ENUM", "enumValues": ["low", "high"]},
-    "escalated": {"key": "escalated", "type": "BOOL", "enumValues": []},
-    "hours": {"key": "hours", "type": "NUMBER", "enumValues": []},
-    "cost": {"key": "cost", "type": "CURRENCY", "enumValues": []},
-    "due": {"key": "due", "type": "DATE", "enumValues": []},
+    "name": ThreadFieldSchema(key="name", type="STRING", enumValues=[]),
+    "severity": ThreadFieldSchema(
+        key="severity", type="ENUM", enumValues=["low", "high"]
+    ),
+    "escalated": ThreadFieldSchema(key="escalated", type="BOOL", enumValues=[]),
+    "hours": ThreadFieldSchema(key="hours", type="NUMBER", enumValues=[]),
+    "cost": ThreadFieldSchema(key="cost", type="CURRENCY", enumValues=[]),
+    "due": ThreadFieldSchema(key="due", type="DATE", enumValues=[]),
 }
 
 
@@ -50,5 +53,5 @@ def test_builds_typed_values() -> None:
     ],
 )
 def test_rejects_invalid_values(fields: dict[str, Any], match: str) -> None:
-    with pytest.raises(InvalidPlainActionInputError, match=match):
+    with pytest.raises(InvalidActionParametersError, match=match):
         build_field_values(SCHEMAS, fields)

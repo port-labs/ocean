@@ -104,7 +104,7 @@ async def test_get_thread_field_schemas_paginates() -> None:
     )
     schemas = await client.get_thread_field_schemas()
     assert set(schemas) == {"a", "b"}
-    assert schemas["b"]["type"] == "BOOL"
+    assert schemas["b"].type == "BOOL"
 
 
 @pytest.mark.asyncio

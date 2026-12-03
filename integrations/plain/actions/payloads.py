@@ -1,28 +1,12 @@
 import json
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-
-from actions.exceptions import InvalidPlainActionInputError
-
-
-class PlainActionPayload(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-    @classmethod
-    def from_execution_properties(cls, execution_properties: dict[str, Any]) -> Self:
-        try:
-            return cls.model_validate(execution_properties)
-        except ValidationError as error:
-            raise InvalidPlainActionInputError(_format_validation(error)) from error
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from pydantic import Field, model_validator
 
 
-def _format_validation(error: ValidationError) -> str:
-    parts = []
-    for item in error.errors(include_url=False):
-        location = ".".join(str(part) for part in item["loc"]) or "input"
-        parts.append(f"{location}: {item['msg']}")
-    return "; ".join(parts)
+class PlainActionPayload(AbstractActionInput):
+    """Base for Plain action inputs, validated from a run's execution properties."""
 
 
 def _parse_object(value: Any) -> Any:

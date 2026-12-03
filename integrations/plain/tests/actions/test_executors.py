@@ -8,7 +8,9 @@ from actions.add_thread_note_executor import AddThreadNoteExecutor
 from actions.assign_thread_executor import AssignThreadExecutor
 from actions.change_thread_priority_executor import ChangeThreadPriorityExecutor
 from actions.create_thread_executor import CreateThreadExecutor
-from actions.exceptions import InvalidPlainActionInputError, PlainActionError
+from actions.exceptions import PlainActionError
+from plain.models import ThreadFieldSchema
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.mark_thread_done_executor import MarkThreadDoneExecutor
 from actions.mark_thread_todo_executor import MarkThreadTodoExecutor
 from actions.registry import register_action_executors
@@ -127,8 +129,10 @@ async def test_set_thread_fields_uses_schema_lookup(
     mock_port_client: MagicMock, mock_plain_client: MagicMock
 ) -> None:
     mock_plain_client.get_thread_field_schemas.return_value = {
-        "severity": {"key": "severity", "type": "ENUM", "enumValues": ["low", "high"]},
-        "escalated": {"key": "escalated", "type": "BOOL", "enumValues": []},
+        "severity": ThreadFieldSchema(
+            key="severity", type="ENUM", enumValues=["low", "high"]
+        ),
+        "escalated": ThreadFieldSchema(key="escalated", type="BOOL", enumValues=[]),
     }
     executor = create_executor(SetThreadFieldsExecutor, mock_plain_client)
     run = make_run(
@@ -165,7 +169,7 @@ async def test_set_thread_fields_unknown_key_fails_before_mutation(
     run = make_run("set_thread_fields", {"threadId": "th_1", "fields": {"nope": 1}})
     with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
         mock_ocean.port_client = mock_port_client
-        with pytest.raises(InvalidPlainActionInputError, match="Unknown thread field"):
+        with pytest.raises(InvalidActionParametersError, match="Unknown thread field"):
             await executor.execute(run)
     mock_plain_client.execute_mutation.assert_not_awaited()
 
@@ -175,7 +179,7 @@ async def test_create_thread_resolves_thread_fields(
     mock_port_client: MagicMock, mock_plain_client: MagicMock
 ) -> None:
     mock_plain_client.get_thread_field_schemas.return_value = {
-        "escalated": {"key": "escalated", "type": "BOOL", "enumValues": []}
+        "escalated": ThreadFieldSchema(key="escalated", type="BOOL", enumValues=[])
     }
     mock_plain_client.execute_mutation.return_value = {"thread": {"id": "th_1"}}
     executor = create_executor(CreateThreadExecutor, mock_plain_client)
@@ -236,7 +240,7 @@ async def test_invalid_inputs_raise(
     run = make_run("reply_to_thread", {"threadId": "th_1"})
     with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
         mock_ocean.port_client = mock_port_client
-        with pytest.raises(InvalidPlainActionInputError):
+        with pytest.raises(InvalidActionParametersError):
             await executor.execute(run)
 
 

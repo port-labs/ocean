@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Any
 
-from actions.exceptions import InvalidPlainActionInputError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+
+from plain.models import ThreadFieldSchema
 
 _TRUE = {"true", "1", "yes"}
 _FALSE = {"false", "0", "no"}
@@ -14,12 +16,12 @@ def _to_bool(key: str, value: Any) -> bool:
         return value
     if isinstance(value, str) and value.strip().lower() in _TRUE | _FALSE:
         return value.strip().lower() in _TRUE
-    raise InvalidPlainActionInputError(f"Thread field '{key}' expects a boolean")
+    raise InvalidActionParametersError(f"Thread field '{key}' expects a boolean")
 
 
 def _to_number(key: str, value: Any) -> float:
     if isinstance(value, bool):
-        raise InvalidPlainActionInputError(f"Thread field '{key}' expects a number")
+        raise InvalidActionParametersError(f"Thread field '{key}' expects a number")
     if isinstance(value, (int, float)):
         return float(value)
     if isinstance(value, str):
@@ -27,7 +29,7 @@ def _to_number(key: str, value: Any) -> float:
             return float(value)
         except ValueError:
             pass
-    raise InvalidPlainActionInputError(f"Thread field '{key}' expects a number")
+    raise InvalidActionParametersError(f"Thread field '{key}' expects a number")
 
 
 def _to_date(key: str, value: Any) -> str:
@@ -38,18 +40,18 @@ def _to_date(key: str, value: Any) -> str:
             pass
         else:
             return value
-    raise InvalidPlainActionInputError(
+    raise InvalidActionParametersError(
         f"Thread field '{key}' expects an ISO 8601 date/time string"
     )
 
 
 def build_field_values(
-    schemas: dict[str, dict[str, Any]], fields: dict[str, Any]
+    schemas: dict[str, ThreadFieldSchema], fields: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """Return ``[{key, type, <typed value>}]`` using each field's Plain schema."""
     unknown = sorted(key for key in fields if key not in schemas)
     if unknown:
-        raise InvalidPlainActionInputError(
+        raise InvalidActionParametersError(
             "Unknown thread field key(s): "
             + ", ".join(unknown)
             + ". Available keys: "
@@ -59,18 +61,18 @@ def build_field_values(
     result: list[dict[str, Any]] = []
     for key, value in fields.items():
         schema = schemas[key]
-        field_type = str(schema.get("type"))
+        field_type = schema.type
         if value is None:
-            raise InvalidPlainActionInputError(
+            raise InvalidActionParametersError(
                 f"Thread field '{key}' has no value; clearing fields is not supported"
             )
         entry: dict[str, Any] = {"key": key, "type": field_type}
         if field_type == "STRING":
             entry["stringValue"] = str(value)
         elif field_type == "ENUM":
-            allowed = schema.get("enumValues") or []
+            allowed = schema.enumValues
             if str(value) not in allowed:
-                raise InvalidPlainActionInputError(
+                raise InvalidActionParametersError(
                     f"Thread field '{key}' must be one of: {', '.join(allowed)}"
                 )
             entry["stringValue"] = str(value)
@@ -81,7 +83,7 @@ def build_field_values(
         elif field_type == "DATE":
             entry["dateValue"] = _to_date(key, value)
         else:
-            raise InvalidPlainActionInputError(
+            raise InvalidActionParametersError(
                 f"Thread field '{key}' has unsupported type {field_type}"
             )
         result.append(entry)

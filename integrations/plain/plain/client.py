@@ -8,6 +8,7 @@ from port_ocean.context.resource import resource
 from port_ocean.exceptions.context import ResourceContextNotFoundError
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.helpers.async_client import OceanAsyncClient
+from pydantic import ValidationError
 
 from plain.exceptions import (
     PlainGraphQLError,
@@ -50,6 +51,7 @@ from plain.queries import (
     GET_THREAD_CUSTOMER_ID,
     LIST_THREAD_FIELD_SCHEMAS,
 )
+from plain.models import ThreadFieldSchema
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
 
@@ -201,19 +203,21 @@ class PlainClient:
             )
         return result
 
-    async def get_thread_field_schemas(self) -> dict[str, dict[str, Any]]:
+    async def get_thread_field_schemas(self) -> dict[str, ThreadFieldSchema]:
         """Return every thread field schema in the workspace, keyed by field key."""
-        schemas: dict[str, dict[str, Any]] = {}
+        schemas: dict[str, ThreadFieldSchema] = {}
         async for batch in self.paginate_connection(
             LIST_THREAD_FIELD_SCHEMAS,
             "ListThreadFieldSchemas",
             None,
             "data.threadFieldSchemas",
         ):
-            for schema in batch:
-                key = schema.get("key")
-                if isinstance(key, str):
-                    schemas[key] = schema
+            for raw_schema in batch:
+                try:
+                    schema = ThreadFieldSchema.model_validate(raw_schema)
+                except ValidationError:
+                    continue
+                schemas[schema.key] = schema
         return schemas
 
     async def get_thread_customer_id(self, thread_id: str) -> str:
