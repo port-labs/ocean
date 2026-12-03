@@ -124,6 +124,8 @@ def _is_blocked(ip_str: str) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
     nets = _NETS_V4 if isinstance(ip, ipaddress.IPv4Address) else _NETS_V6
     return any(ip in n for n in nets)
 

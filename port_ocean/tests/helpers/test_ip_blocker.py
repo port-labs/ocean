@@ -21,6 +21,8 @@ class TestBlocked:
         assert _is_blocked("10.0.0.1") is True
         assert _is_blocked("127.0.0.1") is True
         assert _is_blocked("169.254.169.254") is True
+        assert _is_blocked("::ffff:169.254.169.254") is True
+        assert _is_blocked("::ffff:172.20.0.1") is True
 
 
 class TestIPBlockerTransport:
