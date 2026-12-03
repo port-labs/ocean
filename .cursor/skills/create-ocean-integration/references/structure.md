@@ -27,7 +27,8 @@ integrations/<name>/                      # kebab-case directory
 │   │   ├── http/                # REST: base_client.py + <name>_client.py → send_api_request / send_paginated_request
 │   │   ├── graphql/             # GraphQL: <name>_graphql_client.py → execute(query, variables) / execute_paginated(query, variables, path)
 │   │   ├── auth/
-│   │   └── rate_limiter.py      # optional; subclasses port_ocean.rate_limiting.RateLimitWrapper
+│   │   ├── rate_limiter.py            # optional; in-process `<Name>RateLimiter` (concurrency, vendor headers, proactive pacing)
+│   │   └── rate_limit_wrapper.py      # optional; `<Name>RateLimitWrapper(RateLimitWrapper)` — HTTP/Redis facade; owns the limiter
 │   │
 │   ├── core/
 │   │   ├── registry.py          # KIND_REGISTRY: ObjectKind -> KindSpec(...)  — see "Kind registry" below
