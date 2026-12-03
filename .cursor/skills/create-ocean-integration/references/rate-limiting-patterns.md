@@ -177,11 +177,3 @@ class ServiceClient:
             response.raise_for_status()
             return response.json()
 ```
-
-## Reference implementations
-
-Real subclasses to copy from:
-
-- `integrations/pagerduty/clients/rate_limit_wrapper.py`
-- `integrations/azure-devops/azure_devops/client/rate_limit_wrapper.py`
-- `integrations/jira/jira/rate_limit_wrapper.py`

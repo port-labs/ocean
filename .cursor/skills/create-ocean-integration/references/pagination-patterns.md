@@ -1,13 +1,5 @@
 # Pagination Patterns
 
-All snippets assume these imports and a client class exposing `PAGE_SIZE`:
-
-```python
-from typing import Any, AsyncGenerator
-```
-
-Use built-in generics (`dict`, `list`) and `X | None` instead of `typing.Dict` / `List` / `Optional` (Ocean targets Python 3.12).
-
 ## Pattern 1: Offset-Based (Most Common)
 
 Use when API supports `limit` + `offset` or `pageNumber` + `pageSize`.
