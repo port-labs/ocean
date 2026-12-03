@@ -23,6 +23,7 @@ from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
+    port_family_mcp_urls_on_agent,
 )
 from anthropic.types.beta.beta_managed_agents_session_usage import (
     BetaManagedAgentsSessionUsage,
@@ -129,14 +130,12 @@ def test_port_mcp_workflow_context_enters_when_agent_already_has_port_family() -
         prompt="hi",
         environmentId="env_1",
         enablePortMcp=False,
-        virtualMcpServerIds=[],
     )
 
     ctx = port_mcp_workflow_context(inputs, run, agent)
 
     assert ctx is not None
     assert ctx.enable_port_mcp is False
-    assert ctx.virtual_mcp_server_ids == []
 
 
 def test_port_mcp_workflow_context_skips_when_disabled_and_agent_has_no_port_family() -> (
@@ -148,7 +147,6 @@ def test_port_mcp_workflow_context_skips_when_disabled_and_agent_has_no_port_fam
         prompt="hi",
         environmentId="env_1",
         enablePortMcp=False,
-        virtualMcpServerIds=[],
     )
 
     assert port_mcp_workflow_context(inputs, run, sdk_agent()) is None
@@ -186,10 +184,11 @@ async def test_resolve_port_mcp_binding_ensures_on_miss_remints_on_hit() -> None
             AsyncMock(),
         ) as remint,
     ):
-        ctx_1 = PortMcpWorkflowContext(run_1, run_1.execution_identity, None, True, [])
-        ctx_2 = PortMcpWorkflowContext(run_2, run_2.execution_identity, None, True, [])
-        first = await executor._ensure_port_mcp_vault_ready(ctx_1, agent)
-        second = await executor._ensure_port_mcp_vault_ready(ctx_2, agent)
+        ctx_1 = PortMcpWorkflowContext(run_1, run_1.execution_identity, None, True)
+        ctx_2 = PortMcpWorkflowContext(run_2, run_2.execution_identity, None, True)
+        urls = port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+        first = await executor._ensure_port_mcp_vault_ready(ctx_1, urls)
+        second = await executor._ensure_port_mcp_vault_ready(ctx_2, urls)
 
     assert first == second == "vault_1"
     get_vault.assert_awaited_once()
@@ -253,14 +252,10 @@ async def test_resolve_port_mcp_skips_vault_fetch_when_any_url_cached() -> None:
             AsyncMock(),
         ) as remint,
     ):
-        ctx = PortMcpWorkflowContext(
-            run,
-            run.execution_identity,
-            None,
-            True,
-            ["payments"],
+        ctx = PortMcpWorkflowContext(run, run.execution_identity, None, True)
+        vault_id = await executor._ensure_port_mcp_vault_ready(
+            ctx, [port_url, virtual_url]
         )
-        vault_id = await executor._ensure_port_mcp_vault_ready(ctx, agent)
 
     assert vault_id == "vault_1"
     get_vault.assert_not_awaited()
@@ -293,9 +288,10 @@ async def test_ensure_port_mcp_vault_ready_remints_each_cached_url_once() -> Non
         "claude_managed_agents.actions.trigger_agent_executor.remint_port_mcp_credential",
         AsyncMock(),
     ) as remint:
+        agent = port_mcp_agent()
         vault_id = await executor._ensure_port_mcp_vault_ready(
-            PortMcpWorkflowContext(run, run.execution_identity, None, True, []),
-            port_mcp_agent(),
+            PortMcpWorkflowContext(run, run.execution_identity, None, True),
+            port_family_mcp_urls_on_agent(agent.mcp_servers or []),
         )
 
     assert vault_id == "vault_1"

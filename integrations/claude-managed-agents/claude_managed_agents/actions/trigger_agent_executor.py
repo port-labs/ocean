@@ -21,19 +21,22 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 from port_ocean.utils.ttl_cache import TTLCache
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.actions.port_mcp_utils import (
     PortMcpBinding,
     attach_port_mcp_settings_to_agent_config,
+    build_session_agent_overrides,
     ensure_port_mcp_credential,
     get_or_create_mcp_vault,
+    is_port_mcp_url,
     lock_for_vault,
     port_family_mcp_urls_on_agent,
     port_mcp_binding_cache_key,
     remint_port_mcp_credential,
+    _normalize_port_mcp_url,
 )
 from claude_managed_agents.actions.prompt_images import (
     load_prompt_images,
@@ -51,6 +54,7 @@ from claude_managed_agents.webhook_processors.registry import WEBHOOK_PATH
 from claude_managed_agents.webhook_processors.trigger_agent_webhook_processor import (
     TriggerAgentWebhookProcessor,
 )
+from urllib.parse import urlparse
 
 STARTING_STATUS_LABEL = "Sending prompt"
 SESSION_RUNNING_STATUS_LABEL = "Session running"
@@ -58,6 +62,7 @@ PROMPT_SENT_STATUS_LABEL = "Prompt sent"
 SESSION_NOT_CONTINUABLE_STATUS_LABEL = "Cannot continue"
 SESSION_START_FAILED_STATUS_LABEL = "Start failed"
 PORT_IDENTITY_ID_KEY = "port_identity_id"
+MANAGED_MCP_REQUIRES_IDENTITY = "Port MCP URLs in mcpServers require executionIdentity on the workflow node"
 
 # Claude refuses an image by its size or dimensions with a 400, and a request that is too large with a 413.
 IMAGES_REJECTED_STATUS = (400, 413)
@@ -76,9 +81,30 @@ class TriggerAgentInputs(AbstractActionInput):
     vaultName: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
     enablePortMcp: bool = True
-    virtualMcpServerIds: list[str] = Field(default_factory=list)
+    mcpServers: list[str] | None = None
     reportSessionStatus: bool = False
     gitAccessToken: str | None = Field(default=None, min_length=1)
+
+    @field_validator("mcpServers", mode="before")
+    @classmethod
+    def normalize_mcp_servers(cls, value: object) -> list[str] | None:
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            raise ValueError("mcpServers must be a list")
+        seen: set[str] = set()
+        normalized: list[str] = []
+        for item in value:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError("each mcpServers entry must be a non-empty URL string")
+            parsed = urlparse(item.strip())
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError(f"invalid MCP server URL: {item!r}")
+            url = _normalize_port_mcp_url(item.strip())
+            if url not in seen:
+                seen.add(url)
+                normalized.append(url)
+        return normalized
 
     @model_validator(mode="after")
     def require_environment_for_new_session(self) -> Self:
@@ -93,7 +119,6 @@ class PortMcpWorkflowContext:
     execution_identity: ResolvedExecutionIdentity
     vault_name: str | None
     enable_port_mcp: bool
-    virtual_mcp_server_ids: list[str]
 
 
 def port_mcp_workflow_context(
@@ -101,27 +126,22 @@ def port_mcp_workflow_context(
     run: IntegrationRun,
     agent: BetaManagedAgentsAgent | None = None,
 ) -> PortMcpWorkflowContext | None:
-    """Return vault context when this run should ensure and/or remint Port-family MCPs.
-
-    Input flags drive ensure/merge onto the agent. Remint targets come from the
-    agent after ensure (including Port/virtual already present when inputs omit them).
-    """
+    """Return vault context when this run should ensure and/or remint Port-family MCPs."""
     if not isinstance(run, WorkflowNodeRun) or run.execution_identity is None:
         return None
     identity = run.execution_identity
-    has_input = inputs.enablePortMcp or bool(inputs.virtualMcpServerIds)
+    if inputs.mcpServers is not None:
+        port_urls = [u for u in inputs.mcpServers if is_port_mcp_url(u)]
+        if not port_urls:
+            return None
+        return PortMcpWorkflowContext(run, identity, inputs.vaultName, False)
+    has_input = inputs.enablePortMcp
     has_existing = bool(
         agent is not None and port_family_mcp_urls_on_agent(agent.mcp_servers or [])
     )
     if not has_input and not has_existing:
         return None
-    return PortMcpWorkflowContext(
-        run,
-        identity,
-        inputs.vaultName,
-        inputs.enablePortMcp,
-        inputs.virtualMcpServerIds,
-    )
+    return PortMcpWorkflowContext(run, identity, inputs.vaultName, inputs.enablePortMcp)
 
 
 def session_config_with_port_mcp(
@@ -175,11 +195,10 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
     async def _ensure_port_mcp_vault_ready(
         self,
         port_mcp: PortMcpWorkflowContext,
-        agent: BetaManagedAgentsAgent,
+        mcp_urls: list[str],
     ) -> str:
         vault_name = port_mcp.vault_name or port_mcp.execution_identity.identifier
         async with await lock_for_vault(vault_name):
-            mcp_urls = port_family_mcp_urls_on_agent(agent.mcp_servers or [])
             vault_id: str | None = None
             urls_to_resolve: set[str] = set(mcp_urls)
 
@@ -248,12 +267,12 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             if identity is None:
                 raise ActionExecutionError(
                     f"Cannot continue session {session.id}: owned by {owner} "
-                    "without an execution identity"
+                    "without an execution identity",
                 )
             if owner != identity.identifier:
                 raise ActionExecutionError(
                     f"Cannot continue session {session.id}: owned by {owner}, "
-                    f"run is {identity.identifier}"
+                    f"run is {identity.identifier}",
                 )
 
         return session
@@ -265,7 +284,6 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             {},
             existing_agent=agent,
             enable_port_mcp=port_mcp.enable_port_mcp,
-            virtual_mcp_server_ids=port_mcp.virtual_mcp_server_ids,
         )
         if not changed:
             return agent
@@ -280,20 +298,21 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
     async def _create_new_trigger_session(
         self,
         inputs: TriggerAgentInputs,
+        session_agent: str | dict[str, Any],
         port_mcp: PortMcpWorkflowContext | None,
-        agent: BetaManagedAgentsAgent,
+        port_mcp_urls: list[str],
     ) -> BetaManagedAgentsSession:
         api_config = await normalize_session_config(
             inputs.config,
             mount_token=inputs.gitAccessToken,
         )
         if port_mcp is not None:
-            vault_id = await self._ensure_port_mcp_vault_ready(port_mcp, agent)
+            vault_id = await self._ensure_port_mcp_vault_ready(port_mcp, port_mcp_urls)
             api_config = session_config_with_port_mcp(
                 api_config, vault_id, port_mcp.execution_identity
             )
         session = await self.client.create_session(
-            inputs.agentId,
+            session_agent,
             inputs.environmentId,
             extra=api_config or None,
         )
@@ -303,6 +322,20 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                 status_label=SESSION_START_FAILED_STATUS_LABEL,
             )
         return session
+
+    def _assert_port_mcp_identity(
+        self, inputs: TriggerAgentInputs, run: IntegrationRun
+    ) -> None:
+        if inputs.mcpServers is None:
+            return
+        port_urls = [u for u in inputs.mcpServers if is_port_mcp_url(u)]
+        if not port_urls:
+            return
+        if not isinstance(run, WorkflowNodeRun) or run.execution_identity is None:
+            raise ActionExecutionError(
+                MANAGED_MCP_REQUIRES_IDENTITY,
+                status_label=SESSION_START_FAILED_STATUS_LABEL,
+            )
 
     async def _send_prompt(
         self, session_id: str, prompt: str, run: IntegrationRun
@@ -344,6 +377,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
+        self._assert_port_mcp_identity(inputs, run)
 
         await ocean.port_client.post_run_log(
             run,
@@ -360,16 +394,57 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
         agent = await self._agent_cache.get_or_fetch(
             inputs.agentId, lambda: self.client.get_agent(inputs.agentId)
         )
-        port_mcp = port_mcp_workflow_context(inputs, run, agent)
-        if port_mcp is not None:
-            agent = await self._ensure_agent_port_mcp_configured(agent, port_mcp)
 
-        if inputs.sessionId:
-            session = await self._ensure_session_continuable(inputs.sessionId, run)
-            if port_mcp is not None:
-                await self._ensure_port_mcp_vault_ready(port_mcp, agent)
+        use_session_overrides = inputs.mcpServers is not None
+
+        if use_session_overrides:
+            if inputs.enablePortMcp:
+                await self._warn(
+                    run,
+                    "enablePortMcp is ignored when mcpServers is set; session overrides define MCP servers",
+                )
+            port_mcp = port_mcp_workflow_context(inputs, run, agent)
+            port_urls = (
+                [u for u in inputs.mcpServers if is_port_mcp_url(u)]
+                if inputs.mcpServers
+                else []
+            )
+            if inputs.sessionId:
+                session = await self._ensure_session_continuable(inputs.sessionId, run)
+                session_urls = port_family_mcp_urls_on_agent(
+                    session.agent.mcp_servers or []
+                )
+                if session_urls and port_mcp is not None:
+                    await self._ensure_port_mcp_vault_ready(port_mcp, session_urls)
+            else:
+                session_agent = build_session_agent_overrides(agent, inputs.mcpServers)
+                session = await self._create_new_trigger_session(
+                    inputs,
+                    session_agent,
+                    port_mcp,
+                    port_urls,
+                )
         else:
-            session = await self._create_new_trigger_session(inputs, port_mcp, agent)
+            port_mcp = port_mcp_workflow_context(inputs, run, agent)
+            if port_mcp is not None:
+                agent = await self._ensure_agent_port_mcp_configured(agent, port_mcp)
+
+            if inputs.sessionId:
+                session = await self._ensure_session_continuable(inputs.sessionId, run)
+                if port_mcp is not None:
+                    await self._ensure_port_mcp_vault_ready(
+                        port_mcp,
+                        port_family_mcp_urls_on_agent(agent.mcp_servers or []),
+                    )
+            else:
+                session = await self._create_new_trigger_session(
+                    inputs,
+                    inputs.agentId,
+                    port_mcp,
+                    port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+                    if port_mcp
+                    else [],
+                )
 
         user_message = await self._send_prompt(session.id, inputs.prompt, run)
         logger.info(
