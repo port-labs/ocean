@@ -1,0 +1,4 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Tighten SaaS SSRF IP blocking for IPv6 global unicast and IPv4-mapped addresses.
