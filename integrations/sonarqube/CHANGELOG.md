@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## 0.1.517 (2026-12-03)
 
 
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
 ### Bug Fixes
 
 - >-
