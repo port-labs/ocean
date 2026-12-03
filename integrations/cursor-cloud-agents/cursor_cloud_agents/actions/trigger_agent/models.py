@@ -22,6 +22,7 @@ class TriggerAgentInputs(AbstractActionInput):
     model: object | None = None
     autoCreatePr: bool | None = None
     reportCompletion: bool = False
+    enablePortMcp: bool = False
     config: dict[str, Any] | None = None
 
 

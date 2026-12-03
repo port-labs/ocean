@@ -10,44 +10,46 @@ from port_ocean.utils.async_iterators import (
 )
 
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
-from gcp_core.search.resource_searches import search_all_projects
 
 
-async def iterate_per_available_project(
+async def iterate_per_project(
     project_dependent_callable: Any,
+    project_pages: ASYNC_GENERATOR_RESYNC_TYPE,
     *args: Any,
     max_concurrent_projects: int = MAXIMUM_CONCURRENT_REQUESTS,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """
-    Fans out `project_dependent_callable` across every available project, across
-    every page of projects.
+    """Fans out `project_dependent_callable` across the projects of every given page.
 
-    A failing project doesn't stop the others: errors are deferred and raised
-    together, as an `ExceptionGroup`, only after every project has finished.
+    `project_pages` is the run's scope, `gcp_core.audit_log.get_projects_in_scope`: the
+    whole listing on a full resync, only the changed projects on an incremental run.
+    Taking it as an argument is what keeps the choice out of here and out of every
+    caller - this fans out over whatever it is handed, and an empty scope fetches
+    nothing.
+
+    A failing project doesn't stop the others: errors are deferred across pages as well
+    as within one, and raised together as one flat `ExceptionGroup` once every project
+    has finished. Flat matters, because callers filter it by exception type.
     """
-    semaphore = BoundedSemaphore(max_concurrent_projects)
     asset_type = kwargs.get("asset_type", "unknown")
-    context = f"iterate_per_available_project[{asset_type}]"
+    context = f"iterate_per_project[{asset_type}]"
+    semaphore = BoundedSemaphore(max_concurrent_projects)
     errors: list[Exception] = []
 
-    async for projects in search_all_projects():
-        tasks = [
-            semaphore_async_iterator(
-                semaphore,
-                partial(project_dependent_callable, project, *args, **kwargs),
-            )
-            for project in projects
-        ]
-        if not tasks:
-            logger.warning(
-                f"Searched {len(projects)} projects and found no accessible resources for {asset_type}. This may be due to unset permissions or no currently existing projects."
-            )
+    async for projects in project_pages:
+        if not projects:
+            logger.debug(f"No project to search for {asset_type}, skipping the fan-out")
             continue
-
         try:
             async for batch in stream_independent_async_iterators(
-                *tasks, context=context
+                *[
+                    semaphore_async_iterator(
+                        semaphore,
+                        partial(project_dependent_callable, project, *args, **kwargs),
+                    )
+                    for project in projects
+                ],
+                context=context,
             ):
                 yield batch
         except ExceptionGroup as page_errors:  # noqa: F821

@@ -1075,6 +1075,152 @@ async def test_trigger_agent_executor_allows_unknown_config_keys() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_agent_executor_injects_port_mcp_on_v1() -> None:
+    client_mock = MagicMock()
+    client_mock.send_api_request = AsyncMock(
+        return_value={
+            "agent": {"id": "bc-1", "url": "https://cursor.com/agents/bc-1"},
+            "run": {"id": "run-1"},
+        }
+    )
+    executor = _build_executor(CreateAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "prompt": "Use Port MCP",
+        "repository": "https://github.com/org/repo",
+        "apiVersion": "v1",
+        "enablePortMcp": True,
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.config.port.mcp_url = "https://mcp.port.io/v1"
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    patches = _patch_common(
+        mock_ocean,
+        "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+    )
+    patches.extend(
+        [
+            patch(
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
+                return_value="port.jwt",
+            ),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
+        ]
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    create_body = client_mock.send_api_request.await_args.kwargs["json_body"]
+    port_servers = [s for s in create_body["mcpServers"] if s.get("name") == "port"]
+    assert len(port_servers) == 1
+    assert port_servers[0]["headers"]["Authorization"] == "Bearer port.jwt"
+
+
+@pytest.mark.asyncio
+async def test_create_agent_executor_injects_port_mcp_on_v0() -> None:
+    client_mock = MagicMock()
+    client_mock.get_console_host.return_value = "https://cursor.com"
+    client_mock.send_api_request = AsyncMock(return_value=_V0_LAUNCH_AGENT)
+    executor = _build_executor(CreateAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "prompt": "Use Port MCP",
+        "repository": "https://github.com/org/repo",
+        "apiVersion": "v0",
+        "reportCompletion": True,
+        "enablePortMcp": True,
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.config.port.mcp_url = "https://mcp.port.io/v1"
+    mock_ocean.integration_config = {"webhook_signing_secret": _WEBHOOK_SIGNING_SECRET}
+    mock_ocean.port_client.update_run_started = AsyncMock()
+    patches = _patch_common(
+        mock_ocean,
+        "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+    )
+    patches.append(_patch_v0_runs_exporter([{"id": "run-1", "status": "CREATING"}]))
+    patches.extend(
+        [
+            patch(
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
+                return_value="port.jwt",
+            ),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
+        ]
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    launch_body = client_mock.send_api_request.await_args.kwargs["json_body"]
+    assert launch_body["mcpServers"][-1]["name"] == "port"
+    assert (
+        launch_body["mcpServers"][-1]["headers"]["Authorization"] == "Bearer port.jwt"
+    )
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_follow_up_injects_port_mcp() -> None:
+    client_mock = MagicMock()
+    client_mock.send_api_request = AsyncMock(
+        return_value={"run": {"id": "run-2", "agentId": "bc-1"}}
+    )
+    executor = _build_executor(TriggerAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "agentId": "bc-1",
+        "prompt": "Report work item",
+        "enablePortMcp": True,
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.config.port.mcp_url = "https://mcp.port.io/v1"
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    patches = _patch_common(
+        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
+    )
+    patches.extend(
+        [
+            patch(
+                "cursor_cloud_agents.actions.utils.get_run_access_token",
+                return_value="port.jwt",
+            ),
+            patch("cursor_cloud_agents.actions.utils.ocean", mock_ocean),
+        ]
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    follow_up_body = client_mock.send_api_request.await_args.kwargs["json_body"]
+    assert follow_up_body["mcpServers"][-1]["name"] == "port"
+    assert (
+        follow_up_body["mcpServers"][-1]["headers"]["Authorization"]
+        == "Bearer port.jwt"
+    )
+
+
+@pytest.mark.asyncio
 async def test_abstract_executor_is_never_close_to_rate_limit() -> None:
     executor = _build_executor(CreateAgentExecutor, MagicMock())
     run = MagicMock()
