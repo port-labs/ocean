@@ -1,4 +1,5 @@
 bump: patch
-changelog-type: bugfix
+changelog-type: improvement
 changelog: >-
-  Tighten SaaS SSRF IP blocking for IPv6 global unicast and IPv4-mapped addresses.
+  Strengthen outbound HTTP IP validation in SaaS runtime for IPv6 global unicast
+  and IPv4-mapped address forms.

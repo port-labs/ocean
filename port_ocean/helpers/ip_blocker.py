@@ -57,10 +57,22 @@ _BLOCKED_IPV6 = [
 _NETS_V4 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV4)
 _NETS_V6 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV6)
 
-_TRUSTED_SUBDOMAINS = (
-    # Port domains
-    ".getport.io",
-    ".port.io",
+_GLOBAL_UNICAST_IPV6 = ipaddress.ip_network("2000::/3", strict=False)
+_EXCLUDED_GLOBAL_UNICAST_IPV6 = frozenset(
+    ipaddress.ip_network(c, strict=False)
+    for c in ("2001::/23", "2001:db8::/32", "2002::/16")
+)
+
+_TRUSTED_PORT_HOSTS = frozenset(
+    {
+        "api.getport.io",
+        "api.us.getport.io",
+        "ingest.getport.io",
+        "ingest.us.getport.io",
+    }
+)
+
+_TRUSTED_VENDOR_SUFFIXES = (
     # Third-party API domains
     ".aikido.dev",
     ".amplication.com",
@@ -100,6 +112,20 @@ _TRUSTED_SUBDOMAINS = (
 )
 
 
+def _is_trusted_hostname(hostname: str) -> bool:
+    if hostname in _TRUSTED_PORT_HOSTS:
+        return True
+    return any(hostname.endswith(suffix) for suffix in _TRUSTED_VENDOR_SUFFIXES)
+
+
+def _ipv6_global_unicast_allowed(ip: ipaddress.IPv6Address) -> bool:
+    if ip.ipv4_mapped is not None:
+        return False
+    if ip not in _GLOBAL_UNICAST_IPV6:
+        return False
+    return not any(ip in network for network in _EXCLUDED_GLOBAL_UNICAST_IPV6)
+
+
 async def _resolve_to_ip_addresses(hostname: str) -> list[str]:
     if not hostname:
         return []
@@ -123,11 +149,14 @@ def _is_blocked(ip_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    nets = _NETS_V4 if isinstance(ip, ipaddress.IPv4Address) else _NETS_V6
-    return any(ip in n for n in nets)
+        return True
+    if ip.is_multicast or not ip.is_global:
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        if not _ipv6_global_unicast_allowed(ip):
+            return True
+        return any(ip in network for network in _NETS_V6)
+    return any(ip in network for network in _NETS_V4)
 
 
 class IPBlockerTransport(httpx.AsyncBaseTransport):
@@ -138,7 +167,7 @@ class IPBlockerTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         hostname: str = request.url.host
-        if any(hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS):
+        if _is_trusted_hostname(hostname):
             return await self._wrapped.handle_async_request(request)
 
         ip_addresses: list[str] = await _resolve_to_ip_addresses(hostname)
