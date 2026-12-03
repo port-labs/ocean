@@ -1,0 +1,19 @@
+resources:
+  - kind: AWS::EC2::LaunchTemplate
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .Properties.LaunchTemplateId
+          title: .Properties.LaunchTemplateName
+          blueprint: '"ec2LaunchTemplate"'
+          properties:
+            launchTemplateId: .Properties.LaunchTemplateId
+            launchTemplateName: .Properties.LaunchTemplateName
+            defaultVersionNumber: .Properties.DefaultVersionNumber
+            latestVersionNumber: .Properties.LatestVersionNumber
+            createdBy: .Properties.CreatedBy
+            tags: .Properties.Tags
+          relations:
+            account: .__ExtraContext.AccountId

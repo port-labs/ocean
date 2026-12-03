@@ -1,0 +1,19 @@
+{
+  "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+  "Properties": {
+    "LoadBalancerArn": "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/web/0123456789abcdef",
+    "LoadBalancerName": "web-production",
+    "DNSName": "web-production-0123456789.us-east-1.elb.amazonaws.com",
+    "CanonicalHostedZoneId": "Z35SXDOTRQ7X7K",
+    "CreatedTime": "2025-01-15T10:45:00+00:00",
+    "Scheme": "internet-facing",
+    "VpcId": "vpc-0123456789abcdef0",
+    "State": {"Code": "active"},
+    "Type": "application",
+    "AvailabilityZones": [{"ZoneName": "us-east-1a"}, {"ZoneName": "us-east-1b"}],
+    "SecurityGroups": ["sg-0123456789abcdef0"],
+    "IpAddressType": "ipv4",
+    "Tags": [{"Key": "Environment", "Value": "production"}]
+  },
+  "__ExtraContext": {"AccountId": "123456789012", "Region": "us-east-1"}
+}

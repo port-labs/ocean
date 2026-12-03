@@ -1,0 +1,13 @@
+{
+  "Type": "AWS::EC2::LaunchTemplate",
+  "Properties": {
+    "LaunchTemplateId": "lt-0123456789abcdef0",
+    "LaunchTemplateName": "web-production",
+    "DefaultVersionNumber": 3,
+    "LatestVersionNumber": 3,
+    "CreateTime": "2025-01-15T10:30:00+00:00",
+    "CreatedBy": "arn:aws:iam::123456789012:user/platform",
+    "Tags": [{"Key": "Environment", "Value": "production"}]
+  },
+  "__ExtraContext": {"AccountId": "123456789012", "Region": "us-east-1"}
+}

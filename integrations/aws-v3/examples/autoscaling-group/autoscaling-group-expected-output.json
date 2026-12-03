@@ -1,0 +1,17 @@
+{
+  "identifier": "web-production",
+  "title": "web-production",
+  "blueprint": "autoScalingGroup",
+  "properties": {
+    "arn": "arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:12345678:autoScalingGroupName/web-production",
+    "minSize": 2,
+    "maxSize": 6,
+    "desiredCapacity": 3,
+    "healthCheckType": "EC2",
+    "availabilityZones": ["us-east-1a", "us-east-1b"],
+    "subnets": "subnet-0123456789abcdef0,subnet-0fedcba9876543210",
+    "targetGroupArns": ["arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/web/0123456789abcdef"],
+    "tags": [{"Key": "Environment", "Value": "production"}]
+  },
+  "relations": {"account": "123456789012"}
+}
