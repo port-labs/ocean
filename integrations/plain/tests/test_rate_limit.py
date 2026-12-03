@@ -13,7 +13,7 @@ from plain.constants import (
     MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS as ACTIONS,
     MIN_REMAINING_RATE_LIMIT_FOR_RESYNC as RESYNC,
 )
-from plain.exceptions import PlainHTTPError
+from plain.exceptions import PlainHTTPError, PlainRateLimitError
 
 API_URL = "https://core-api.uk.plain.com/graphql/v1"
 
@@ -246,3 +246,53 @@ async def test_resync_waits_but_an_action_does_not_between_the_thresholds() -> N
         await rate_limit.wait_if_resync_close_to_rate_limit()
     sleep.assert_awaited_once()
     assert rate_limit.seconds_until_rate_limit_reset(ACTIONS) == 0.0
+
+
+def test_429_is_a_retryable_http_error() -> None:
+    from port_ocean.exceptions.webhook_processor import RetryableError
+
+    error = PlainRateLimitError(429, "slow down")
+    assert isinstance(error, PlainHTTPError)
+    assert isinstance(error, RetryableError)
+    assert not isinstance(PlainHTTPError(500, "boom"), RetryableError)
+
+
+@pytest.mark.asyncio
+async def test_client_raises_retryable_error_on_429_only() -> None:
+    client_429 = _client(lambda request: httpx.Response(429, text="slow down"))
+    with pytest.raises(PlainRateLimitError):
+        await client_429.execute("query { ok }")
+
+    client_500 = _client(lambda request: httpx.Response(500, text="boom"))
+    with pytest.raises(PlainHTTPError) as caught:
+        await client_500.execute("query { ok }")
+    assert not isinstance(caught.value, PlainRateLimitError)
+
+
+def _processor() -> Any:
+    from webhook_processors.discussion_webhook_processor import (
+        DiscussionWebhookProcessor,
+    )
+
+    return DiscussionWebhookProcessor(MagicMock())
+
+
+def test_live_event_processor_retries_only_rate_limit_errors() -> None:
+    processor = _processor()
+    assert processor.should_retry(PlainRateLimitError(429, "slow down")) is True
+    assert processor.should_retry(PlainHTTPError(500, "boom")) is False
+
+
+def test_live_event_retry_waits_for_the_rate_limit_window() -> None:
+    processor = _processor()
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=40))
+    assert 30 < processor.calculate_retry_delay() <= 40
+
+
+def test_live_event_retry_delay_is_capped_and_defaults_to_backoff() -> None:
+    processor = _processor()
+    assert processor.calculate_retry_delay() == processor.initial_retry_delay_seconds
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=600))
+    assert processor.calculate_retry_delay() == 60.0
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=-1))
+    assert processor.calculate_retry_delay() == processor.initial_retry_delay_seconds

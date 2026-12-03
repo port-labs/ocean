@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ from pydantic import ValidationError
 from plain.exceptions import (
     PlainGraphQLError,
     PlainHTTPError,
+    PlainRateLimitError,
     PlainMutationError,
     missing_permission_names,
 )
@@ -152,6 +154,8 @@ class PlainClient:
         record_rate_limit_headers(response.headers)
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise PlainRateLimitError(response.status_code, response.text)
             raise PlainHTTPError(response.status_code, response.text)
 
         try:
