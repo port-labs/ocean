@@ -52,6 +52,7 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
+from plain.rate_limit import record_rate_limit_headers
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
 
@@ -144,6 +145,7 @@ class PlainClient:
             },
             extensions=extensions,
         )
+        record_rate_limit_headers(response.headers)
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
             raise PlainHTTPError(response.status_code, response.text)

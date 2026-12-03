@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Track Plain's x-ratelimit-* response headers and make integration actions wait for the rate limit window to reset when little quota is left, instead of failing with a 429.
