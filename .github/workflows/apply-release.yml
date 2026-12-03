@@ -39,7 +39,7 @@ jobs:
             echo "::error::version input is required"
             exit 1
           fi
-          pr_name="[Integration] Apply Ocean version $version to all integrations"
+          pr_name="[BumpAll] Apply Ocean version $version to all integrations"
           branch_name="apply-ocean-$version-to-all-integrations"
           echo "Branch Name: $branch_name"
           echo "PR Name: $pr_name"
@@ -114,7 +114,7 @@ jobs:
         id: open_pr
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+          token: ${{ secrets.PORT_OCEAN_CI_TOKEN }}
           title: ${{ steps.version.outputs.pr_name }}
           branch: ${{ steps.version.outputs.branch_name }}
           base: main

@@ -5,9 +5,9 @@ import httpx
 import pytest
 
 from azure_devops.actions.exceptions import (
-    InvalidActionParametersError,
     MergePullRequestError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.merge_pull_request_executor import (
     MergePullRequestExecutor,
     MergePullRequestInputs,

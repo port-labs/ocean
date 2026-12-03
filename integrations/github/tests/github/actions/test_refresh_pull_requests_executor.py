@@ -12,7 +12,7 @@ from github.actions.refresh_pull_requests_executor import (
     RefreshPullRequestsExecutor,
 )
 from github.core.options import SinglePullRequestOptions
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.utils import GithubClientType, ObjectKind
 from integration import GithubPullRequestConfig, GithubPullRequestSelector
 from port_ocean.core.handlers.port_app_config.models import (
@@ -355,7 +355,7 @@ class TestRefreshPullRequestsExecutor:
             }
         )
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match=f"at most {MAX_PULL_REQUESTS_TO_REFRESH}",
         ):
             await executor.execute(run)
@@ -603,7 +603,7 @@ class TestRefreshPullRequestsExecutor:
     async def test_missing_pull_requests_input_raises(
         self, executor: RefreshPullRequestsExecutor
     ) -> None:
-        with pytest.raises(InvalidActionParametersException):
+        with pytest.raises(InvalidActionParametersError):
             await executor.execute(make_run({}))
 
     @pytest.mark.asyncio

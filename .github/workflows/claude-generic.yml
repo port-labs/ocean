@@ -15,7 +15,7 @@ permissions:
 jobs:
   claude-generic:
     env:
-      GITHUB_TOKEN: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.PORT_OCEAN_CI_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     permissions:
       contents: write

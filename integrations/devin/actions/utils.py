@@ -4,7 +4,7 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
-from actions.abstract_action_input import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from clients.models import SessionResponse
 from core.tracking.tags import MANAGED_TAG, reserved_tags
 
@@ -18,7 +18,7 @@ def merge_config(
     if config:
         unknown = set(config) - ALLOWED_CONFIG_KEYS
         if unknown:
-            raise InvalidActionParametersException(
+            raise InvalidActionParametersError(
                 "config may only set "
                 f"{sorted(ALLOWED_CONFIG_KEYS)}; unsupported keys: {sorted(unknown)}"
             )
@@ -29,14 +29,14 @@ def merge_config(
 
 def ensure_no_reserved_tags(tags: list[str]) -> None:
     if reserved := reserved_tags(tags):
-        raise InvalidActionParametersException(
+        raise InvalidActionParametersError(
             f"Tags starting with 'port:' are reserved for the integration: {reserved}"
         )
 
 
 def ensure_port_managed_session(session: SessionResponse) -> None:
     if MANAGED_TAG not in session.tags:
-        raise InvalidActionParametersException(
+        raise InvalidActionParametersError(
             f"Session {session.session_id} was not created through Port "
             f"({MANAGED_TAG} tag missing)"
         )
@@ -58,7 +58,7 @@ def ensure_session_continuable(session: SessionResponse) -> None:
     if message := _session_continuity_error(
         session.status, session.status_detail, session.session_id
     ):
-        raise InvalidActionParametersException(message)
+        raise InvalidActionParametersError(message)
 
 
 async def upsert_raw_best_effort(

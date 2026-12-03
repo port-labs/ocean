@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.0 (2026-12-02)
+
+
+### Features
+
+- Added incremental sync, which asks Cloud Audit Logs which projects changed since the last run and re-reads only those projects, so changes reach Port within the incremental interval instead of at the next full resync.
+
+
+## 0.5.9 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 0.5.8 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.5.7 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
 ## 0.5.6 (2026-11-29)
 
 

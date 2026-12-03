@@ -6,7 +6,7 @@ import pytest
 
 from github.actions.delete_pr_comment_executor import DeletePrCommentExecutor
 from github.actions.exceptions import DeleteCommentError
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import ActionRun
 from tests.github.actions.conftest import make_action_run
 
@@ -83,7 +83,7 @@ class TestDeletePrCommentExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 await executor.execute(run)
 
     @pytest.mark.asyncio

@@ -450,7 +450,7 @@ async def test_search_all_resources_in_project_reraises_unexpected_error(
     `search_all_resources_in_project` so the kind's resync is correctly reported as
     failed (Ocean then skips the delete phase, avoiding deletion of entities that
     still exist but simply failed to be fetched this run). Isolating this from
-    sibling projects is handled one level up, in `iterate_per_available_project`.
+    sibling projects is handled one level up, in `iterate_per_project`.
     """
     from gcp_core.search import resource_searches
 
