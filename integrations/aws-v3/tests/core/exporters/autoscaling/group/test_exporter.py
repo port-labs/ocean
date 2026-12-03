@@ -85,10 +85,13 @@ async def test_get_paginated_resources_handles_multiple_pages_and_empty_page(
 def test_model_accepts_aws_fields() -> None:
     model = AutoScalingGroup(
         Properties=AutoScalingGroupProperties(
-            AutoScalingGroupName="web", DesiredCapacity=2
+            AutoScalingGroupName="web",
+            DesiredCapacity=2,
+            VPCZoneIdentifier="subnet-123,subnet-456",
         )
     )
     assert model.Type == "AWS::AutoScaling::AutoScalingGroup"
+    assert model.Properties.VPCZoneIdentifier == "subnet-123,subnet-456"
 
 
 @pytest.mark.asyncio

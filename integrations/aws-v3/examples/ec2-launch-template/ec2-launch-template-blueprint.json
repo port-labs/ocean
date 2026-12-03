@@ -1,0 +1,18 @@
+{
+  "identifier": "ec2LaunchTemplate",
+  "title": "EC2 Launch Template",
+  "icon": "AWS",
+  "schema": {
+    "properties": {
+      "launchTemplateId": {"type": "string", "title": "Launch Template ID"},
+      "launchTemplateName": {"type": "string", "title": "Launch Template Name"},
+      "defaultVersionNumber": {"type": "number", "title": "Default Version"},
+      "latestVersionNumber": {"type": "number", "title": "Latest Version"},
+      "createdBy": {"type": "string", "title": "Created By"},
+      "tags": {"type": "array", "title": "Tags", "items": {"type": "object"}}
+    },
+    "required": []
+  },
+  "calculationProperties": {},
+  "relations": {"account": {"title": "Account", "target": "awsAccount", "required": false, "many": false}}
+}

@@ -1,0 +1,21 @@
+{
+  "identifier": "autoScalingGroup",
+  "title": "Auto Scaling Group",
+  "icon": "AWS",
+  "schema": {
+    "properties": {
+      "arn": {"type": "string", "title": "ARN"},
+      "minSize": {"type": "number", "title": "Minimum Size"},
+      "maxSize": {"type": "number", "title": "Maximum Size"},
+      "desiredCapacity": {"type": "number", "title": "Desired Capacity"},
+      "healthCheckType": {"type": "string", "title": "Health Check Type"},
+      "availabilityZones": {"type": "array", "title": "Availability Zones", "items": {"type": "string"}},
+      "subnets": {"type": "string", "title": "Subnet IDs"},
+      "targetGroupArns": {"type": "array", "title": "Target Group ARNs", "items": {"type": "string"}},
+      "tags": {"type": "array", "title": "Tags", "items": {"type": "object"}}
+    },
+    "required": []
+  },
+  "calculationProperties": {},
+  "relations": {"account": {"title": "Account", "target": "awsAccount", "required": false, "many": false}}
+}

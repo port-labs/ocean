@@ -1,0 +1,22 @@
+resources:
+  - kind: AWS::AutoScaling::AutoScalingGroup
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .Properties.AutoScalingGroupName
+          title: .Properties.AutoScalingGroupName
+          blueprint: '"autoScalingGroup"'
+          properties:
+            arn: .Properties.AutoScalingGroupARN
+            minSize: .Properties.MinSize
+            maxSize: .Properties.MaxSize
+            desiredCapacity: .Properties.DesiredCapacity
+            healthCheckType: .Properties.HealthCheckType
+            availabilityZones: .Properties.AvailabilityZones
+            subnets: .Properties.VPCZoneIdentifier
+            targetGroupArns: .Properties.TargetGroupARNs
+            tags: .Properties.Tags
+          relations:
+            account: .__ExtraContext.AccountId

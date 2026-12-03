@@ -23,7 +23,7 @@ class AutoScalingGroupProperties(BaseAWSPropertiesModel):
     HealthCheckGracePeriod: int | None = None
     Instances: list[dict[str, Any]] | None = None
     AvailabilityZones: list[str] | None = None
-    VPCZoneIdentifier: list[str] | None = None
+    VPCZoneIdentifier: str | None = None
     TargetGroupARNs: list[str] | None = None
     LoadBalancerNames: list[str] | None = None
     Status: str | None = None

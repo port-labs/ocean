@@ -1,0 +1,14 @@
+{
+  "identifier": "lt-0123456789abcdef0",
+  "title": "web-production",
+  "blueprint": "ec2LaunchTemplate",
+  "properties": {
+    "launchTemplateId": "lt-0123456789abcdef0",
+    "launchTemplateName": "web-production",
+    "defaultVersionNumber": 3,
+    "latestVersionNumber": 3,
+    "createdBy": "arn:aws:iam::123456789012:user/platform",
+    "tags": [{"Key": "Environment", "Value": "production"}]
+  },
+  "relations": {"account": "123456789012"}
+}
