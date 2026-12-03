@@ -15,6 +15,7 @@ from cursor_cloud_agents.actions.utils import (
     WEBHOOK_PATH,
     build_agent_link,
     build_v1_run_body,
+    merge_port_mcp_into_config,
 )
 from cursor_cloud_agents.clients.endpoints import v1_agent_runs
 from cursor_cloud_agents.integration import ObjectKind
@@ -63,7 +64,12 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
     ) -> None:
         report_completion = inputs.reportCompletion
 
-        body = build_v1_run_body(prompt=inputs.prompt, config=inputs.config or {})
+        config = merge_port_mcp_into_config(
+            dict(inputs.config or {}),
+            run,
+            enable_port_mcp=inputs.enablePortMcp,
+        )
+        body = build_v1_run_body(prompt=inputs.prompt, config=config)
         parse_v1_run_body(body)
 
         await ocean.port_client.post_run_log(
