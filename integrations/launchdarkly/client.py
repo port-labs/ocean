@@ -92,9 +92,7 @@ class LaunchDarklyClient:
                     break
 
             except httpx.HTTPStatusError as e:
-                logger.error(
-                    f"HTTP error with status code: {e.response.status_code} and response text: {e.response.text}"
-                )
+                logger.error(f"HTTP error with status code: {e.response.status_code}")
                 raise
             except httpx.HTTPError as e:
                 logger.error(
@@ -126,9 +124,7 @@ class LaunchDarklyClient:
                 return response.json()
 
         except httpx.HTTPStatusError as e:
-            logger.error(
-                f"HTTP error on {endpoint}: {e.response.status_code} - {e.response.text}"
-            )
+            logger.error(f"HTTP error on {endpoint}: {e.response.status_code}")
             raise
         except httpx.HTTPError as e:
             logger.error(f"HTTP error on {endpoint}: {str(e)}")
