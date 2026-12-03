@@ -1,4 +1,0 @@
-bump: patch
-changelog-type: improvement
-changelog: >-
-  Bump port-ocean dependency for strengthened SaaS outbound HTTP IP validation.
