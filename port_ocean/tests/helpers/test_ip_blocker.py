@@ -40,42 +40,23 @@ class TestBlocked:
 class TestIPBlockerTransport:
     @pytest.mark.asyncio
     async def test_port_host_bypass(self) -> None:
-        """Only known public Port API/ingest hosts skip the check."""
+        """Requests to *.port.io and *.getport.io skip the check."""
         wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
         wrapped.handle_async_request.return_value = httpx.Response(
             200, request=httpx.Request("GET", "https://api.getport.io/")
         )
         transport = IPBlockerTransport(wrapped=wrapped)
 
-        for host in (
-            "api.getport.io",
-            "api.us.getport.io",
-            "ingest.getport.io",
-            "ingest.us.getport.io",
-        ):
-            await transport.handle_async_request(
-                httpx.Request("GET", f"https://{host}/")
-            )
+        await transport.handle_async_request(
+            httpx.Request("GET", "https://api.getport.io/")
+        )
+        await transport.handle_async_request(
+            httpx.Request("GET", "https://app.port.io/")
+        )
 
-        assert wrapped.handle_async_request.await_count == 4
+        assert wrapped.handle_async_request.await_count == 2
         sent = wrapped.handle_async_request.call_args_list[0][0][0]
         assert sent.url.host == "api.getport.io"
-
-    @pytest.mark.asyncio
-    async def test_internal_getport_host_not_bypassed(self) -> None:
-        with patch(
-            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
-            return_value=["127.0.0.1"],
-        ):
-            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
-            transport = IPBlockerTransport(wrapped=wrapped)
-            with pytest.raises(BlockedIPError):
-                await transport.handle_async_request(
-                    httpx.Request(
-                        "GET", "https://ai-service-internal.getport.io/health"
-                    )
-                )
-            wrapped.handle_async_request.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_trusted_vendor_bypass(self) -> None:

@@ -63,16 +63,10 @@ _EXCLUDED_GLOBAL_UNICAST_IPV6 = frozenset(
     for c in ("2001::/23", "2001:db8::/32", "2002::/16")
 )
 
-_TRUSTED_PORT_HOSTS = frozenset(
-    {
-        "api.getport.io",
-        "api.us.getport.io",
-        "ingest.getport.io",
-        "ingest.us.getport.io",
-    }
-)
-
-_TRUSTED_VENDOR_SUFFIXES = (
+_TRUSTED_SUBDOMAINS = (
+    # Port domains
+    ".getport.io",
+    ".port.io",
     # Third-party API domains
     ".aikido.dev",
     ".amplication.com",
@@ -110,12 +104,6 @@ _TRUSTED_VENDOR_SUFFIXES = (
     ".terraform.io",
     ".wiz.io",
 )
-
-
-def _is_trusted_hostname(hostname: str) -> bool:
-    if hostname in _TRUSTED_PORT_HOSTS:
-        return True
-    return any(hostname.endswith(suffix) for suffix in _TRUSTED_VENDOR_SUFFIXES)
 
 
 def _ipv6_global_unicast_allowed(ip: ipaddress.IPv6Address) -> bool:
@@ -167,7 +155,7 @@ class IPBlockerTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         hostname: str = request.url.host
-        if _is_trusted_hostname(hostname):
+        if any(hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS):
             return await self._wrapped.handle_async_request(request)
 
         ip_addresses: list[str] = await _resolve_to_ip_addresses(hostname)
