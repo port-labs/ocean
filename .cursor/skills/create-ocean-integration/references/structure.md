@@ -6,7 +6,7 @@ This is the target layout for every Ocean integration: new integrations are buil
 
 ```
 integrations/<name>/                      # kebab-case directory
-├── main.py                 # wiring only: lifecycle hooks, register_resync_handlers(), register_*() calls
+├── main.py                 # wiring only: lifecycle hooks, one @ocean.on_resync(), one @ocean.on_incremental_resync(), register_*() calls
 ├── integration.py          # thin: <Name>Integration(BaseIntegration) + AppConfigHandlerClass
 ├── debug_resync.py         # local resync entry point
 ├── debug_probe.py          # local probe entry point (only if a probe exists)
@@ -31,7 +31,7 @@ integrations/<name>/                      # kebab-case directory
 │   │
 │   ├── core/
 │   │   ├── registry.py          # KIND_REGISTRY: ObjectKind -> KindSpec(...)  — see "Kind registry" below
-│   │   ├── resync.py            # register_resync_handlers() + resync_kind / incremental_resync_kind: the generic engine
+│   │   ├── resync.py            # resync_kind / incremental_resync_kind: the generic engine (spec lookup, enabled_when, client, exporter)
 │   │   └── exporters/
 │   │       ├── abstract_exporter.py   # AbstractExporter[ClientT]: get_resource(options) etc.
 │   │       ├── abstract_enricher.py   # AbstractEnricher[ClientT]: name, enrich(items) -> fields per item + apply_enrichers() helper  (only if any kind has enrichers)
@@ -65,7 +65,7 @@ integrations/<name>/                      # kebab-case directory
 
 | Topic | Rule |
 |---|---|
-| Kind dispatch | `main.py` calls `register_resync_handlers()` from `core/resync.py`. It registers a **per-kind** `ocean.on_resync(kind)` for every `KIND_REGISTRY` entry and its aliases, plus `ocean.on_incremental_resync(kind)` for every spec with `incremental`. A catch-all `on_resync()` is registered **only** when `FALLBACK_SPEC` is set, and it skips registered kinds. A new kind is a new folder plus one registry entry, **never** an edit to `main.py`. An explicit handler in `main.py` is allowed only for a kind that is **not** in the registry, with a comment saying why. See [Dispatch](#dispatch). |
+| Kind dispatch | `main.py` has **one** `@ocean.on_resync()` and **one** `@ocean.on_incremental_resync()`, each a few lines that call `resync_kind` / `incremental_resync_kind` from `core/resync.py`, as aws-v3 does. The engine looks the kind up in `KIND_REGISTRY` (then aliases, then `FALLBACK_SPEC`). A new kind is a new folder plus one registry entry, **never** an edit to `main.py`. A kind that doesn't fit the registry gets an explicit handler in `main.py` with a comment saying why. Live events are registered through a function (`register_live_events()`), not decorators. See [Dispatch](#dispatch). |
 | Kinds | Every kind lives in `<pkg>/kinds.py` as an `ObjectKind` `StrEnum` member with a kebab-case value. Resource configs use `kind: Literal[ObjectKind.X]`. |
 | Config models | Selectors, resource configs and the `PortAppConfig` live in `<pkg>/config/`. |
 | Exporter base | `get_resource(options)` and `get_resources(options)`. Exporters receive a client and never build one. |
@@ -91,7 +91,7 @@ class KindSpec:
     exporter: type[AbstractExporter]                        # required
     build_options: Callable[[ResourceConfig], Any]          # required: resource config -> List<Kind>Options
     client_type: ClientType = ClientType.HTTP               # which client the factory hands the exporter; one value per transport in clients/
-    incremental: IncrementalStrategy | None = None          # register @ocean.on_incremental_resync for this kind
+    incremental: bool = False                               # True = this kind supports incremental sync; False = full resync only
     aliases: tuple[str, ...] = ()                           # extra kinds served by the same exporter
     enabled_when: Callable[[], bool] | None = None          # deployment gating (on-prem vs SaaS, enterprise vs org, API version)
     live_events: LiveEvents | None = None                   # event names -> upsert/delete, from the kind's live_events.py
@@ -100,7 +100,7 @@ KIND_REGISTRY: dict[ObjectKind, KindSpec] = {...}
 FALLBACK_SPEC: KindSpec | None = None                       # exporter for user-defined kinds (custom kinds)
 ```
 
-`IncrementalStrategy` is core's base class in `port_ocean/core/incremental/strategies.py` (`ServerSideTimestampStrategy`, `ClientSideCutoffStrategy`).
+`incremental` is only a flag. The strategy itself lives in the exporter, as a module constant built from core's `port_ocean/core/incremental/strategies.py` (`ServerSideTimestampStrategy`, `ClientSideCutoffStrategy`). The exporter reads the cursor with `active_incremental_cursor()` (`port_ocean/core/incremental/cursor_context.py`) and applies the strategy to its own request, e.g. github's `ISSUE_INCREMENTAL.merge_params(params, cursor)`.
 
 The resync engine runs these steps for each kind:
 1. **Resolve the spec:** registry, then aliases, then `FALLBACK_SPEC`. If nothing matches, log "unsupported kind" and yield nothing.
@@ -117,40 +117,46 @@ Each optional field replaces ad-hoc code found in today's integrations:
 
 ## Dispatch
 
-`<pkg>/core/resync.py` and `main.py` register handlers **per kind, generated from the registry**, not through one catch-all. This follows from how Ocean core dispatches, so it is not a style preference. The behavior is in `port_ocean/core/integrations/mixins/sync_raw.py`:
-
-- **A catch-all runs alongside kind handlers.** `_collect_resync_functions` runs `[*event_mapping[kind], *event_mapping[None]]`, so a catch-all also runs for every kind that has its own handler. That is why wiz, opsgenie and pagerduty need `if kind in <special-handling set>: return` guards in their catch-all (`ObjectKindWithSpecialHandling`, `ResourceKindsWithSpecialHandling`, `OBJECTS_WITH_SPECIAL_HANDLING`).
-- **With a catch-all, Ocean can't report unsupported kinds.** `_get_resource_raw_results` returns `unsupported_kind_response` only when neither `event_mapping.get(kind)` nor `event_mapping.get(None)` exists. A catch-all makes every kind look handled, so a typo in a mapping silently syncs nothing.
-- **A catch-all incremental handler opts every kind into incremental.** `sync_incremental` selects a kind when `incremental.get(kind)` or `incremental.get(None)` exists. A catch-all `on_incremental_resync()` therefore runs incremental for every mapped kind, including kinds whose API can't filter by cursor. Registering per kind limits incremental to specs that set `incremental`.
+`main.py` registers **one** resync handler and **one** incremental handler. Both delegate to the generic engine in `<pkg>/core/resync.py`, which finds the kind's `KindSpec`. This is the aws-v3 shape (`@ocean.on_resync()` calling `resync_from_resource_config`), and it avoids a decorator per kind.
 
 ```python
-# <pkg>/core/resync.py
-def register_resync_handlers() -> None:
-    for kind, spec in KIND_REGISTRY.items():
-        for k in (kind, *spec.aliases):
-            ocean.on_resync(k)(_make_resync_handler(spec))
-            if spec.incremental:
-                ocean.on_incremental_resync(k)(_make_incremental_handler(spec))
-    if FALLBACK_SPEC:
-        ocean.on_resync()(_fallback_handler)     # skips kinds already in KIND_REGISTRY or aliases
-
-
-def _make_resync_handler(spec: KindSpec) -> RESYNC_EVENT_LISTENER:
-    async def handler(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        async for batch in resync_kind(spec, kind, event.resource_config):
-            yield batch
-    return handler
-
-
 # main.py
-register_resync_handlers()
+@ocean.on_resync()
+async def resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for batch in resync_kind(kind, event.resource_config):
+        yield batch
+
+
+@ocean.on_incremental_resync()
+async def incremental_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for batch in incremental_resync_kind(kind, event.resource_config):
+        yield batch
+
+
 register_live_events()
 ```
 
-- **Shared logic** lives in `resync_kind(spec, kind, resource_config)` and `incremental_resync_kind(spec, kind, resource_config, cursor)`: check `enabled_when`, get the client for `client_type`, call `build_options`, and run the exporter.
-- **Use factory closures.** `_make_resync_handler(spec)` binds each spec correctly. A lambda inside the loop would capture the last spec.
-- **Registering is always safe.** `ocean.on_incremental_resync` returns `None` when incremental sync is disabled in config, and `ocean.on_resync` returns `None` when the event listener doesn't resync (`port_ocean/context/ocean.py`). Nothing extra is needed.
-- **Types** `RESYNC_EVENT_LISTENER`, `ASYNC_GENERATOR_RESYNC_TYPE` and `RAW_ITEM` come from `port_ocean/core/ocean_types.py`.
+```python
+# <pkg>/core/resync.py
+async def resync_kind(kind: str, resource_config: ResourceConfig) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    spec = resolve_spec(kind)                    # registry -> aliases -> FALLBACK_SPEC
+    if spec is None:
+        logger.warning(f"Unsupported kind {kind}, skipping")
+        return
+    ...                                          # enabled_when, client, build_options, exporter (steps above)
+
+
+async def incremental_resync_kind(kind, resource_config) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    spec = resolve_spec(kind)
+    if spec is None or not spec.incremental:
+        return                                   # full-resync-only kind: nothing to do incrementally
+    ...                                          # same steps as resync_kind; the exporter applies its own strategy
+```
+
+Notes:
+- **Shared logic** lives in `resync_kind(kind, resource_config)` and `incremental_resync_kind(kind, resource_config)`: resolve the spec, check `enabled_when`, get the client for `client_type`, call `build_options`, and run the exporter.
+- **Live events** are registered by `register_live_events()` in a loop over `spec.live_events`, never as one decorator per event.
+- **Types** `ASYNC_GENERATOR_RESYNC_TYPE` and `RAW_ITEM` come from `port_ocean/core/ocean_types.py`.
 
 ## Enrichment
 
