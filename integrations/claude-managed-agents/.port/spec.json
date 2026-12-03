@@ -147,13 +147,6 @@
           "required": false
         },
         {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
-          "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to attach as `{MCP host}/v1/virtual-server/{id}`. Independent of Enable Port MCP.",
-          "required": false
-        },
-        {
           "name": "systemPrompt",
           "title": "System prompt",
           "type": "string",
@@ -212,10 +205,10 @@
           "required": false
         },
         {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
+          "name": "mcpServers",
+          "title": "MCP server URLs",
           "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to ensure are attached and authenticated for this run. Only adds/ensures these servers; does not replace the agent's MCP list or remove existing Port/virtual MCP servers.",
+          "description": "Full MCP server URLs for this session only. Replaces Port MCP and Port virtual MCP servers on the session (not on the agent). Customer MCP servers on the agent are kept. Port URLs receive a managed vault credential when executionIdentity is set. Ignored enablePortMcp when present.",
           "required": false
         },
         {
@@ -337,13 +330,6 @@
           "title": "Enable Port MCP",
           "type": "boolean",
           "description": "When true, connects the agent to the Port MCP endpoint for the integration's Port region. trigger_agent attaches a managed credential for Actor or Service Account execution identities. Omit to leave the agent's MCP config unchanged.",
-          "required": false
-        },
-        {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
-          "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to attach. Omit to leave the agent's virtual MCP config unchanged.",
           "required": false
         },
         {
