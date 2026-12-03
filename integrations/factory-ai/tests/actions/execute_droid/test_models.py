@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from factory_ai.actions.exceptions import InvalidActionParametersError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from factory_ai.actions.execute_droid.models import (
     ExecuteDroidComputerInputs,
     ExecuteDroidEnvironmentInputs,

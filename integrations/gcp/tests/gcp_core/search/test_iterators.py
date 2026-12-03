@@ -1,6 +1,6 @@
 import asyncio
 from typing import Any, Generator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import port_ocean.context.ocean as ocean_module
@@ -36,9 +36,15 @@ def mock_shared_clients(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setitem(clients._instances, name, default_mock)
 
 
+async def pages(*project_pages: list[dict[str, Any]]) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """A project scope, in the shape `get_projects_in_scope` yields it."""
+    for page in project_pages:
+        yield page
+
+
 @pytest.mark.asyncio
 async def test_bounded_concurrency_respected() -> None:
-    from gcp_core.search.iterators import iterate_per_available_project
+    from gcp_core.search.iterators import iterate_per_project
 
     max_concurrent = 2
     active_count = 0
@@ -59,19 +65,13 @@ async def test_bounded_concurrency_respected() -> None:
 
     projects = [{"name": f"project_{i}"} for i in range(6)]
 
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield projects
-
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
+    results: list[Any] = []
+    async for batch in iterate_per_project(
+        mock_callable,
+        pages(projects),
+        max_concurrent_projects=max_concurrent,
     ):
-        results: list[Any] = []
-        async for batch in iterate_per_available_project(
-            mock_callable,
-            max_concurrent_projects=max_concurrent,
-        ):
-            results.extend(batch)
+        results.extend(batch)
 
     assert max_active <= max_concurrent
     assert len(results) == 6
@@ -79,7 +79,7 @@ async def test_bounded_concurrency_respected() -> None:
 
 @pytest.mark.asyncio
 async def test_default_concurrency_processes_all_projects() -> None:
-    from gcp_core.search.iterators import iterate_per_available_project
+    from gcp_core.search.iterators import iterate_per_project
 
     async def mock_callable(
         project: dict[str, Any], **kwargs: Any
@@ -88,41 +88,36 @@ async def test_default_concurrency_processes_all_projects() -> None:
 
     projects = [{"name": f"project_{i}"} for i in range(3)]
 
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield projects
-
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
-    ):
-        results: list[Any] = []
-        async for batch in iterate_per_available_project(mock_callable):
-            results.extend(batch)
+    results: list[Any] = []
+    async for batch in iterate_per_project(mock_callable, pages(projects)):
+        results.extend(batch)
 
     assert len(results) == 3
 
 
 @pytest.mark.asyncio
-async def test_empty_projects_returns_nothing() -> None:
-    from gcp_core.search.iterators import iterate_per_available_project
+async def test_an_empty_scope_fetches_nothing() -> None:
+    """An incremental run where nothing changed yields one empty page.
+
+    Narrowing to nothing means fetching nothing, so the per-project callable must not
+    run at all - fanning out over an empty page would be harmless, but calling the
+    callable without a project would not be.
+    """
+    from gcp_core.search.iterators import iterate_per_project
+
+    called = False
 
     async def mock_callable(
         project: dict[str, Any], **kwargs: Any
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal called
+        called = True
         yield [project]
 
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield []
+    batches = [batch async for batch in iterate_per_project(mock_callable, pages([]))]
 
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
-    ):
-        results: list[Any] = []
-        async for batch in iterate_per_available_project(mock_callable):
-            results.extend(batch)
-
-    assert len(results) == 0
+    assert batches == []
+    assert called is False
 
 
 @pytest.mark.asyncio
@@ -134,7 +129,7 @@ async def test_failing_project_does_not_stop_other_projects() -> None:
     failed (so Ocean skips the delete phase rather than deleting still-existing
     entities that simply failed to fetch this run).
     """
-    from gcp_core.search.iterators import iterate_per_available_project
+    from gcp_core.search.iterators import iterate_per_project
 
     async def mock_callable(
         project: dict[str, Any], **kwargs: Any
@@ -149,17 +144,10 @@ async def test_failing_project_does_not_stop_other_projects() -> None:
         {"name": "project_good_2"},
     ]
 
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield projects
-
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
-    ):
-        results: list[Any] = []
-        with pytest.raises(ExceptionGroup) as exc_info:  # noqa: F821
-            async for batch in iterate_per_available_project(mock_callable):
-                results.extend(batch)
+    results: list[Any] = []
+    with pytest.raises(ExceptionGroup) as exc_info:  # noqa: F821
+        async for batch in iterate_per_project(mock_callable, pages(projects)):
+            results.extend(batch)
 
     # The two healthy projects' results were still yielded before the error surfaced
     assert {r["name"] for r in results} == {"project_good_1", "project_good_2"}
@@ -171,12 +159,11 @@ async def test_failing_project_does_not_stop_other_projects() -> None:
 @pytest.mark.asyncio
 async def test_failing_project_in_one_page_does_not_stop_later_pages() -> None:
     """
-    `search_all_projects` yields projects page by page. A failing project in an
-    earlier page must not prevent later pages from being processed - the error
-    should only surface, combined across all pages, once every page has been
-    streamed.
+    A full resync's scope arrives page by page. A failing project in an earlier page
+    must not prevent later pages from being processed - the error should only surface,
+    combined across all pages, once every page has been streamed.
     """
-    from gcp_core.search.iterators import iterate_per_available_project
+    from gcp_core.search.iterators import iterate_per_project
 
     async def mock_callable(
         project: dict[str, Any], **kwargs: Any
@@ -188,18 +175,10 @@ async def test_failing_project_in_one_page_does_not_stop_later_pages() -> None:
     page_1 = [{"name": "page1_good"}, {"name": "page1_bad"}]
     page_2 = [{"name": "page2_good_1"}, {"name": "page2_good_2"}]
 
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield page_1
-        yield page_2
-
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
-    ):
-        results: list[Any] = []
-        with pytest.raises(ExceptionGroup) as exc_info:  # noqa: F821
-            async for batch in iterate_per_available_project(mock_callable):
-                results.extend(batch)
+    results: list[Any] = []
+    with pytest.raises(ExceptionGroup) as exc_info:  # noqa: F821
+        async for batch in iterate_per_project(mock_callable, pages(page_1, page_2)):
+            results.extend(batch)
 
     # Every healthy project across both pages was still processed
     assert {r["name"] for r in results} == {
@@ -213,7 +192,7 @@ async def test_failing_project_in_one_page_does_not_stop_later_pages() -> None:
 
 @pytest.mark.asyncio
 async def test_kwargs_passed_through_to_callable() -> None:
-    from gcp_core.search.iterators import iterate_per_available_project
+    from gcp_core.search.iterators import iterate_per_project
 
     received_kwargs: dict[str, Any] = {}
 
@@ -223,21 +202,13 @@ async def test_kwargs_passed_through_to_callable() -> None:
         received_kwargs.update(kwargs)
         yield [project]
 
-    projects = [{"name": "p1"}]
-
-    async def mock_search_all_projects() -> ASYNC_GENERATOR_RESYNC_TYPE:
-        yield projects
-
-    with patch(
-        "gcp_core.search.iterators.search_all_projects",
-        new=mock_search_all_projects,
+    async for _ in iterate_per_project(
+        mock_callable,
+        pages([{"name": "p1"}]),
+        asset_type="compute.googleapis.com/Instance",
+        max_concurrent_projects=5,
     ):
-        async for _ in iterate_per_available_project(
-            mock_callable,
-            asset_type="compute.googleapis.com/Instance",
-            max_concurrent_projects=5,
-        ):
-            pass
+        pass
 
     assert received_kwargs["asset_type"] == "compute.googleapis.com/Instance"
     assert "max_concurrent_projects" not in received_kwargs

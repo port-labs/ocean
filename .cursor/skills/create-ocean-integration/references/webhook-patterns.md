@@ -1,5 +1,16 @@
 # Webhook Patterns
 
+Snippets below omit the imports shown here and in the base processor section:
+
+```python
+from port_ocean.core.handlers.port_app_config.models import ResourceConfig
+from port_ocean.core.handlers.webhook.webhook_event import (
+    EventPayload,
+    WebhookEvent,
+    WebhookEventRawResults,
+)
+```
+
 ## Event-to-Kind Mapping
 
 Map each webhook event type to the corresponding ObjectKind:
@@ -8,12 +19,17 @@ Map each webhook event type to the corresponding ObjectKind:
 # webhook/events.py
 from enum import StrEnum
 
+from helpers.utils import ObjectKind
+
+
 class EventType(StrEnum):
     PROJECT_CREATED = "project.created"
     PROJECT_UPDATED = "project.updated"
     PROJECT_DELETED = "project.deleted"
     ISSUE_CREATED = "issue.created"
     ISSUE_UPDATED = "issue.updated"
+    RESOURCE_CREATED = "resource.created"
+    RESOURCE_UPDATED = "resource.updated"
 
 # Event to Kind mapping (ObjectKind is defined in helpers/utils.py)
 EVENT_KIND_MAP: dict[EventType, ObjectKind] = {
@@ -32,39 +48,66 @@ Use this mapping in webhook processors to route events correctly.
 
 ## Base Webhook Processor Structure
 
+`WebhookEvent` has **no** `body` attribute. It exposes the parsed JSON as `event.payload`, the headers as `event.headers`, and the raw request through `event._original_request` (a `WebhookOriginalRequest` with an async `body()` method). Signature verification must run on the **raw bytes**, so read them with `await event._original_request.body()`. `_original_request` is also populated for events delivered through Redis (via `WebhookRequestAdapter`), but guard against `None` anyway.
+
+`authenticate(payload, headers)` receives no raw body, so it cannot verify an HMAC. Do the verification in `should_process_event`, where the full event is available, and have `authenticate` return `True` only because that check already happened there.
+
 ```python
-from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
-from port_ocean.context.event import event
+import hashlib
+import hmac
+from abc import abstractmethod
+
+from loguru import logger
+from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
+    WebhookProcessorType,
 )
-from port_ocean.core.handlers.webhook.webhook_event import EventPayload, EventHeaders
+from port_ocean.core.handlers.webhook.webhook_event import (
+    EventHeaders,
+    EventPayload,
+    WebhookEvent,
+    WebhookOriginalRequest,
+)
+
 
 class AbstractServiceWebhookProcessor(AbstractWebhookProcessor):
     """Base processor with signature verification."""
 
+    @classmethod
+    def get_processor_type(cls) -> WebhookProcessorType:
+        # WEBHOOK (the default) maps events to Port entities.
+        # Use WebhookProcessorType.ACTION for processors that update action runs.
+        return WebhookProcessorType.WEBHOOK
+
     async def authenticate(self, payload: EventPayload, headers: EventHeaders) -> bool:
-        return True  # Verification happens in should_process_event
+        # No raw body here, so the HMAC check lives in should_process_event.
+        return True
 
     async def should_process_event(self, event: WebhookEvent) -> bool:
         if not await self._should_process_event(event):
             return False
-        return self._verify_signature(event)
+        if not event._original_request:
+            logger.error("Webhook event is missing the original request")
+            return False
+        return await self._verify_signature(event._original_request)
 
-    def _verify_signature(self, event: WebhookEvent) -> bool:
+    async def _verify_signature(self, request: WebhookOriginalRequest) -> bool:
         webhook_secret = ocean.integration_config.get("webhook_secret")
         if not webhook_secret:
-            return True  # No secret configured
+            logger.warning(
+                "No webhook_secret configured, skipping signature verification"
+            )
+            return True
 
-        signature = event.headers.get("x-signature-header")
+        signature = request.headers.get("x-signature")
         if not signature:
             logger.warning("Missing signature header")
             return False
 
+        body = await request.body()  # raw bytes, exactly as the provider signed them
         expected = hmac.new(
-            webhook_secret.encode(),
-            event.body,
-            hashlib.sha256
+            webhook_secret.encode(), body, hashlib.sha256
         ).hexdigest()
 
         return hmac.compare_digest(signature, expected)
@@ -73,6 +116,8 @@ class AbstractServiceWebhookProcessor(AbstractWebhookProcessor):
     async def _should_process_event(self, event: WebhookEvent) -> bool:
         pass
 ```
+
+Header names: request headers are lower-cased by Starlette, so use lower-case keys (`x-signature`). Always compare with `hmac.compare_digest`, never `==`.
 
 ## Payload Validation Strategy
 
@@ -236,9 +281,9 @@ ocean.add_webhook_processor("/webhook", MyProcessor)
 
 | Provider | Header | Format | Algorithm |
 |----------|--------|--------|-----------|
-| GitHub | `x-hub-signature-256` | `sha256=...` | HMAC-SHA256 |
+| GitHub | `x-hub-signature-256` | `sha256=<hex>` (strip prefix or compare with it) | HMAC-SHA256 over the raw body |
 | Okta | `Authorization` | Custom token | String match |
-| Generic | `x-signature` | Hex digest | HMAC-SHA256 |
+| Generic | `x-signature` | Hex digest | HMAC-SHA256 over the raw body |
 
 ## Webhook Challenge Verification
 

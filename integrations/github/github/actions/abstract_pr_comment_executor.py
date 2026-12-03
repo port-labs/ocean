@@ -2,18 +2,19 @@ from abc import abstractmethod
 from typing import Any, ClassVar, Generic, TypeVar
 
 import httpx
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun
-
-from github.actions.abstract_github_action_input import AbstractGithubActionInput
 from github.actions.abstract_github_executor import AbstractGithubExecutor
 from github.actions.exceptions import CommentActionError
 from github.clients.http.rest_client import GithubRestClient
 
 
-class PrCommentInputs(AbstractGithubActionInput):
+class PrCommentInputs(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
+
     org: str = Field(min_length=1)
     repo: str = Field(min_length=1)
 
