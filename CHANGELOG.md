@@ -7,6 +7,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.65.2 (2026-12-03)
+
+
+### Improvements
+
+- >-
+    Strengthen outbound HTTP IP validation in SaaS runtime for IPv6 global unicast
+    and IPv4-mapped address forms.
+
+
 ## 0.65.1 (2026-12-01)
 
 
