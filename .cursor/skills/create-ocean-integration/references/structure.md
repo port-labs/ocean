@@ -72,7 +72,7 @@ integrations/<name>/                      # kebab-case directory
 | Client | Transport-generic, never resource-specific: no `get_<resource>()` methods, whatever the transport. **http/** uses `http_async_client` / `OceanAsyncClient`. **graphql/** (optional) exposes `execute` / `execute_paginated` and handles GraphQL errors and cursor paging. **sdk/** (optional) wraps the vendor SDK, exposes async calls and keeps SDK types out of exporters. Every client is created through `client_factory.py`. |
 | Options | Per-kind `options.py` with `Single<Kind>Options` / `List<Kind>Options`. Use Pydantic models |
 | Models | Optional per-kind `models.py` holds pydantic models of the vendor response, used to validate or normalize before yielding. Exporters still yield `RAW_ITEM` dicts (`model.dict(by_alias=True)`), so mappings keep working against vendor field names. Models shared by several kinds go in `<pkg>/models.py`. |
-| Enrichment | Optional per-kind `enrichers.py` holds steps that add data needing extra API calls (tags, policies, members, required checks). Each step is an `AbstractEnricher` with a stable `name`. A kind declares `DEFAULT_ENRICHERS` (always run) and `OPTIONAL_ENRICHERS` (run only when listed in the selector's `include`). The exporter applies them after the base fetch through the shared `apply_enrichers()` helper, never the client or `main.py`. Optional ones are off by default. Enriched fields go under `__<name>` keys so mappings can tell them apart from vendor fields. Enrichments shared by several kinds go in `<pkg>/enrichments/<feature>/`. See [Enrichment](#enrichment). |
+| Enrichment | Optional per-kind `enrichers.py` holds steps that add data needing extra API calls (tags, policies, members, required checks). Each step is an `AbstractEnricher` with a stable `name`. A kind declares `DEFAULT_ENRICHERS` (always run) and `OPTIONAL_ENRICHERS` (run only when listed in the selector's `include`). The exporter applies them after the base fetch through the shared `apply_enrichers()` helper, never the client or `main.py`. Optional ones are off by default. Data we define (derived or joined from another call, such as teams) goes under a `__<name>` key so mappings can tell it apart from vendor fields. An enricher that only completes the vendor's own resource (a "get details" call) merges the vendor's fields into the item as-is, with no prefix. Enrichments shared by several kinds go in `<pkg>/enrichments/<feature>/`. See [Enrichment](#enrichment). |
 | Constants and queries | **Query templates** (GraphQL / JQL / KQL / NRQL) go in that kind's `queries.py`, never in one shared file. **Shared literals** (default base URL, API version, header names, page size) go in `helpers/constants.py`. |
 | Webhooks | Static paths only. `authenticate` does real signature verification. `validate_payload` checks exactly the fields `handle_event` reads. Events are declared in each kind's `live_events.py` and collected through the registry. |
 | Probe | Set `probe_permissions` on each ResourceConfig, put the probe in `<pkg>/probe/` (`@ocean.on_probe`), and add `debug_probe.py`. |
@@ -166,6 +166,7 @@ Enrichers live in `<pkg>/core/exporters/<kind>/enrichers.py`.
 # <pkg>/core/exporters/abstract_enricher.py
 class AbstractEnricher(ABC, Generic[ClientT]):
     name: ClassVar[str]                                   # stable id used in the selector, e.g. "teams"
+    namespaced: ClassVar[bool] = True                     # True: fields we define, merged under item["__<name>"]; False: vendor fields, merged as-is
 
     def __init__(self, client: ClientT) -> None:
         self.client = client
@@ -180,7 +181,8 @@ async def apply_enrichers(client, batch, default, optional, include) -> list[RAW
     # 1. pick: default + the optional ones listed in `include`
     # 2. run all picked enrichers concurrently (asyncio.gather over this small, static set)
     # 3. isolate failures: an enricher that raises is logged and skipped, the batch and the other enrichers continue
-    # 4. merge each enricher's fields into its item by position, under `__<name>` keys
+    # 4. merge each enricher's fields into its item by position: under `__<name>` when `namespaced` (data we define),
+    #    as-is when not (vendor fields)
 
 
 # <pkg>/core/exporters/repository/enrichers.py
