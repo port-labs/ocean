@@ -3,6 +3,8 @@
   "title": "GitLab",
   "icon": "GitLab",
   "formMappingEnabled": true,
+  "testConnectionAvailable": true,
+  "testConnectionScopes": [{ "key": "group", "title": "Group" }],
   "features": [
     {
       "type": "exporter",
