@@ -1,0 +1,5 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Run startup connectivity check through the shared Ocean HTTP client instead of
+  a direct httpx call, and log HTTP status codes without response bodies on errors.
