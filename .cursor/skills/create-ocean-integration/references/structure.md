@@ -202,6 +202,7 @@ class AbstractExporter(ABC, Generic[ClientT]):
     @abstractmethod
     def _get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...        # base fetch only, no enrichment
 
+Note: use RAW_ITEM or dedicated modal
 
 # <pkg>/core/exporters/repository/enrichers.py
 class TeamsEnricher(AbstractEnricher[AcmeClient]):
