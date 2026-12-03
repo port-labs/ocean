@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 from typing import Any, cast
+from urllib.parse import urlparse
 
 from anthropic import APIStatusError
 from anthropic.types.beta import (
@@ -47,23 +49,56 @@ def _normalize_port_mcp_url(url: str) -> str:
     return url.rstrip("/")
 
 
-def get_virtual_mcp_server_url(identifier: str) -> str:
-    return _normalize_port_mcp_url(
-        f"{_required_port_mcp_url()}/virtual-server/{identifier}"
+def _canonical_mcp_host(hostname: str | None) -> str:
+    if not hostname:
+        return ""
+    return hostname.replace(".getport.io", ".port.io")
+
+
+def is_port_mcp_url(url: str) -> bool:
+    """True when ``url`` targets this integration's Port MCP host and path prefix."""
+    try:
+        port_base = _required_port_mcp_url()
+    except RuntimeError:
+        return False
+    parsed = urlparse(url)
+    base_parsed = urlparse(
+        port_base if "://" in port_base else f"https://{port_base}"
     )
+    if parsed.scheme != base_parsed.scheme:
+        return False
+    if _canonical_mcp_host(parsed.hostname) != _canonical_mcp_host(base_parsed.hostname):
+        return False
+    if parsed.port != base_parsed.port:
+        return False
+    base_path = (base_parsed.path or "").rstrip("/")
+    path = (parsed.path or "").rstrip("/")
+    return path == base_path or path.startswith(f"{base_path}/")
 
 
 def port_family_mcp_urls_on_agent(
     mcp_servers: list[BetaManagedAgentsMCPServerURLDefinition],
 ) -> list[str]:
-    """Port MCP + virtual-server URLs already bound on an agent."""
-    port_base = _normalize_port_mcp_url(_required_port_mcp_url())
+    """Port MCP + virtual-server URLs on an agent or session agent snapshot."""
     urls: list[str] = []
     for server in mcp_servers:
         normalized = _normalize_port_mcp_url(server.url)
-        if normalized.startswith(port_base):
+        if is_port_mcp_url(normalized):
             urls.append(normalized)
     return urls
+
+
+def mcp_server_name_for_url(url: str) -> str:
+    normalized = _normalize_port_mcp_url(url)
+    port_base = _normalize_port_mcp_url(_required_port_mcp_url())
+    if normalized == port_base:
+        return PORT_MCP_SERVER_NAME
+    prefix = f"{port_base}/virtual-server/"
+    if normalized.startswith(prefix):
+        identifier = normalized[len(prefix) :].split("?")[0]
+        return f"port-virtual-mcp-{identifier}"
+    digest = hashlib.sha256(normalized.encode()).hexdigest()[:8]
+    return f"mcp-{digest}"
 
 
 def _is_port_family_mcp_name(name: str) -> bool:
@@ -147,20 +182,66 @@ def _credential_display_name(url: str) -> str:
     return f"port-virtual-{normalized.rsplit('/', maxsplit=1)[-1]}"
 
 
+def _dump_mcp_server(
+    server: BetaManagedAgentsMCPServerURLDefinition | dict[str, Any],
+) -> dict[str, Any]:
+    if isinstance(server, dict):
+        return dict(server)
+    return {"type": server.type, "name": server.name, "url": server.url}
+
+
+def _dump_tool(tool: Tool | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(tool, dict):
+        return dict(tool)
+    if hasattr(tool, "model_dump"):
+        return tool.model_dump(mode="json", exclude_none=True)
+    raise TypeError(f"unsupported tool type: {type(tool)!r}")
+
+
+def build_session_agent_overrides(
+    agent: BetaManagedAgentsAgent,
+    mcp_urls: list[str],
+) -> dict[str, Any]:
+    """Per-session MCP list: drop Port-family bindings, keep customer MCP, add ``mcp_urls``."""
+    target_urls = {_normalize_port_mcp_url(url) for url in mcp_urls}
+    mcp_servers = [
+        _dump_mcp_server(server)
+        for server in agent.mcp_servers or []
+        if not _is_port_family_mcp_name(server.name)
+        and _normalize_port_mcp_url(server.url) not in target_urls
+    ]
+    tools = [
+        _dump_tool(tool)
+        for tool in agent.tools or []
+        if (name := _tool_mcp_server_name(tool)) is None
+        or not _is_port_family_mcp_name(name)
+    ]
+    for url in mcp_urls:
+        normalized = _normalize_port_mcp_url(url)
+        name = mcp_server_name_for_url(normalized)
+        mcp_servers.append({"type": "url", "name": name, "url": normalized})
+        tools.append(_port_mcp_toolset(name))
+    return {
+        "type": "agent_with_overrides",
+        "id": agent.id,
+        "version": agent.version,
+        "mcp_servers": mcp_servers,
+        "tools": tools,
+    }
+
+
 def attach_port_mcp_settings_to_agent_config(
     proposed_config: dict[str, Any],
     existing_agent: BetaManagedAgentsAgent | None = None,
     *,
     enable_port_mcp: bool,
-    virtual_mcp_server_ids: list[str],
     replace: bool = False,
 ) -> tuple[dict[str, Any], bool]:
-    """Attach Port MCP and optional virtual MCP servers + toolsets.
+    """Attach Port MCP + toolset on the agent resource (create/update/trigger legacy path).
 
     ``replace=False`` (trigger): ensure/merge onto the existing agent.
-    ``replace=True`` (update): drop existing Port/virtual MCP bindings first,
-    then set exactly ``enable_port_mcp`` + ``virtual_mcp_server_ids``.
-    Non-Port MCP servers/tools are always kept.
+    ``replace=True`` (update): drop existing Port/virtual MCP bindings first, then
+    set ``enable_port_mcp``. Non-Port MCP servers/tools are always kept.
     """
     agent_servers = (existing_agent.mcp_servers or []) if existing_agent else []
     agent_tools = (existing_agent.tools or []) if existing_agent else []
@@ -191,10 +272,6 @@ def attach_port_mcp_settings_to_agent_config(
     targets: list[tuple[str, str]] = []
     if enable_port_mcp:
         targets.append((_required_port_mcp_url(), PORT_MCP_SERVER_NAME))
-    for identifier in virtual_mcp_server_ids:
-        targets.append(
-            (get_virtual_mcp_server_url(identifier), f"port-virtual-mcp-{identifier}")
-        )
 
     for url, name in targets:
         if _agent_has_mcp_url(url, mcp_servers):

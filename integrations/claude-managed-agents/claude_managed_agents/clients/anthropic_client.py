@@ -412,18 +412,23 @@ class AnthropicClient:
 
     async def create_session(
         self,
-        agent_id: str,
+        agent: str | dict[str, Any],
         environment_id: str,
         extra: dict[str, Any] | None = None,
     ) -> BetaManagedAgentsSession:
         payload: dict[str, Any] = {
             k: v for k, v in (extra or {}).items() if v is not None
         }
-        payload["agent"] = agent_id
+        payload["agent"] = agent
         payload["environment_id"] = environment_id
 
+        agent_label = (
+            agent
+            if isinstance(agent, str)
+            else f"{agent.get('id', '?')} (session overrides)"
+        )
         logger.info(
-            f"Creating Claude session for agent '{agent_id}' in environment '{environment_id}'"
+            f"Creating Claude session for agent '{agent_label}' in environment '{environment_id}'"
         )
         return await self._client.beta.sessions.create(**payload)
 
