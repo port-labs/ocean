@@ -6,7 +6,7 @@ import pytest
 
 from github.actions.create_pr_comment_executor import CreatePrCommentExecutor
 from github.actions.exceptions import CreateCommentError
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import ActionRun
 from tests.github.actions.conftest import make_action_run
 
@@ -92,7 +92,7 @@ class TestCreatePrCommentExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 await executor.execute(run)
 
     @pytest.mark.asyncio

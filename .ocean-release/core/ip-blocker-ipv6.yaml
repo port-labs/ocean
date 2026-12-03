@@ -1,0 +1,5 @@
+bump: patch
+changelog-type: improvement
+changelog: >-
+  Strengthen outbound HTTP IP validation in SaaS runtime for IPv6 global unicast
+  and IPv4-mapped address forms.

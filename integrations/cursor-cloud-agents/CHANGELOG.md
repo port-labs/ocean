@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.0 (2026-12-03)
+
+
+### Features
+
+- Added cancel_agent action to cancel an active v1 run or stop a running v0 cloud agent.
+
+
+## 0.4.0 (2026-12-02)
+
+
+### Features
+
+- >-
+    Add enablePortMcp on create_agent and trigger_agent to inject Port MCP as an
+    HTTP mcpServers entry with the workflow run's Port access token (v0/v1 launch
+    and v1 follow-up).
+
+
+## 0.3.2 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 0.3.1 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 0.3.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    trigger_agent can launch a new Cursor cloud agent or send a follow-up when
+    agentId is set. Omit or leave agentId blank to launch (apiVersion and workspace
+    fields); reuse the same create handlers as create_agent. Follow-up behavior is
+    unchanged.
+
+
+## 0.2.53 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.2.52 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
 ## 0.2.51 (2026-11-29)
 
 

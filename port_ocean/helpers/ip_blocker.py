@@ -57,6 +57,12 @@ _BLOCKED_IPV6 = [
 _NETS_V4 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV4)
 _NETS_V6 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV6)
 
+_GLOBAL_UNICAST_IPV6 = ipaddress.ip_network("2000::/3", strict=False)
+_EXCLUDED_GLOBAL_UNICAST_IPV6 = frozenset(
+    ipaddress.ip_network(c, strict=False)
+    for c in ("2001::/23", "2001:db8::/32", "2002::/16")
+)
+
 _TRUSTED_SUBDOMAINS = (
     # Port domains
     ".getport.io",
@@ -100,6 +106,14 @@ _TRUSTED_SUBDOMAINS = (
 )
 
 
+def _ipv6_global_unicast_allowed(ip: ipaddress.IPv6Address) -> bool:
+    if ip.ipv4_mapped is not None:
+        return False
+    if ip not in _GLOBAL_UNICAST_IPV6:
+        return False
+    return not any(ip in network for network in _EXCLUDED_GLOBAL_UNICAST_IPV6)
+
+
 async def _resolve_to_ip_addresses(hostname: str) -> list[str]:
     if not hostname:
         return []
@@ -123,9 +137,14 @@ def _is_blocked(ip_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
-        return False
-    nets = _NETS_V4 if isinstance(ip, ipaddress.IPv4Address) else _NETS_V6
-    return any(ip in n for n in nets)
+        return True
+    if ip.is_multicast or not ip.is_global:
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        if not _ipv6_global_unicast_allowed(ip):
+            return True
+        return any(ip in network for network in _NETS_V6)
+    return any(ip in network for network in _NETS_V4)
 
 
 class IPBlockerTransport(httpx.AsyncBaseTransport):

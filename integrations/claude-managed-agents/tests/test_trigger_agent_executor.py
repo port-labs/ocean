@@ -9,7 +9,7 @@ import httpx
 import pytest
 from anthropic import APIStatusError
 
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.trigger_agent_executor import (
     PORT_IDENTITY_ID_KEY,
     PortMcpWorkflowContext,
@@ -898,7 +898,7 @@ async def test_trigger_agent_executor_requires_config_object() -> None:
         "config": "not-an-object",
     }
 
-    with pytest.raises(InvalidActionParametersException, match="config"):
+    with pytest.raises(InvalidActionParametersError, match="config"):
         await executor.execute(run)
 
 
@@ -1078,7 +1078,7 @@ async def test_trigger_agent_requires_environment_for_new_session() -> None:
     with patch(
         "claude_managed_agents.actions.trigger_agent_executor.ocean", build_mock_ocean()
     ):
-        with pytest.raises(InvalidActionParametersException, match="environmentId"):
+        with pytest.raises(InvalidActionParametersError, match="environmentId"):
             await executor.execute(run)
 
 
