@@ -5,8 +5,8 @@ Plain returns ``x-ratelimit-limit``, ``x-ratelimit-remaining`` and
 latest values are kept at module level because syncs and actions use separate
 ``PlainClient`` instances that share one API key, so they share one quota.
 
-Actions and resync requests wait for the window to reset when little quota is
-left. Live events (webhook handling) never wait on it, so they only back off on a
+Actions (below 25 remaining) and resync requests (below 50) wait for the window
+to reset when little quota is left. Live events (webhook handling) never wait on it, so they only back off on a
 real 429.
 """
 
@@ -20,7 +20,9 @@ from port_ocean.context.event import EventType, event
 from port_ocean.exceptions.context import EventContextNotFoundError
 from pydantic import BaseModel
 
-from plain.constants import MIN_REMAINING_RATE_LIMIT
+from plain.constants import (
+    MIN_REMAINING_RATE_LIMIT_FOR_RESYNC,
+)
 
 LIMIT_HEADER = "x-ratelimit-limit"
 REMAINING_HEADER = "x-ratelimit-remaining"
@@ -84,12 +86,10 @@ def reset_rate_limit_status() -> None:
     _latest = None
 
 
-def is_close_to_rate_limit(
-    min_remaining: int = MIN_REMAINING_RATE_LIMIT,
-) -> bool:
-    """True when too little quota is left to start an action.
+def is_close_to_rate_limit(min_remaining: int) -> bool:
+    """True when fewer than ``min_remaining`` requests are left in the window.
 
-    Deferred actions send no requests, so ``remaining`` is never refreshed while
+    Deferred runs send no requests, so ``remaining`` is never refreshed while
     they wait. Once the window has reset, let the run proceed; its response
     refreshes the status.
     """
@@ -99,9 +99,10 @@ def is_close_to_rate_limit(
     return status.remaining < min_remaining
 
 
-def seconds_until_rate_limit_reset() -> float:
+def seconds_until_rate_limit_reset(min_remaining: int) -> float:
+    """Seconds to wait for the window to reset, or 0 when below no threshold."""
     status = _latest
-    if status is None or not is_close_to_rate_limit():
+    if status is None or not is_close_to_rate_limit(min_remaining):
         return 0.0
     return status.seconds_until_reset()
 
@@ -120,9 +121,11 @@ async def wait_if_resync_close_to_rate_limit() -> None:
     Only resync requests are paced. Live events and everything else outside a
     resync send immediately.
     """
-    if not _is_resync_event() or not is_close_to_rate_limit():
+    if not _is_resync_event():
         return
-    delay = seconds_until_rate_limit_reset()
+    if not is_close_to_rate_limit(MIN_REMAINING_RATE_LIMIT_FOR_RESYNC):
+        return
+    delay = seconds_until_rate_limit_reset(MIN_REMAINING_RATE_LIMIT_FOR_RESYNC)
     if delay <= 0:
         return
     logger.warning(

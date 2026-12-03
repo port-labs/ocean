@@ -1,3 +1,3 @@
 bump: patch
 changelog-type: improvement
-changelog: Track Plain's x-ratelimit-* response headers. Integration actions and resync requests now wait for the rate limit window to reset when fewer than 50 requests remain, instead of failing with a 429. Live events are never paused by this threshold.
+changelog: Track Plain's x-ratelimit-* response headers. Resync requests now wait for the rate limit window to reset when fewer than 50 requests remain, and integration actions wait when fewer than 25 remain, instead of failing with a 429. Live events are never paused by these thresholds.
