@@ -5,7 +5,7 @@ resources:
     port:
       entity:
         mappings:
-          identifier: .Properties.AutoScalingGroupName
+          identifier: .Properties.AutoScalingGroupARN
           title: .Properties.AutoScalingGroupName
           blueprint: '"autoScalingGroup"'
           properties:
