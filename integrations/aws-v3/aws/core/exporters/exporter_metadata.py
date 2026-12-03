@@ -57,6 +57,9 @@ from aws.core.exporters.ec2.instance.live_events import EC2_INSTANCE_LIVE_EVENTS
 from aws.core.exporters.ec2.volume import EbsVolumeExporter
 from aws.core.exporters.ec2.volume.live_events import EC2_VOLUME_LIVE_EVENTS
 from aws.core.exporters.ec2.volume.models import PaginatedEbsVolumeRequest
+from aws.core.exporters.autoscaling import AutoScalingGroupExporter, PaginatedAutoScalingGroupRequest
+from aws.core.exporters.ec2.launch_template import LaunchTemplateExporter, PaginatedLaunchTemplateRequest
+from aws.core.exporters.elasticloadbalancingv2 import ElasticLoadBalancingV2Exporter, PaginatedLoadBalancerRequest
 from aws.core.exporters.ecr import EcrRepositoryExporter
 from aws.core.exporters.ecr.repository.live_events import ECR_REPOSITORY_LIVE_EVENTS
 from aws.core.exporters.ecr.repository.models import PaginatedRepositoryRequest
@@ -213,6 +216,9 @@ kind_to_export_metadata: dict[ObjectKind, ExporterMetadata] = {
         PaginatedEbsVolumeRequest,
         live_events=EC2_VOLUME_LIVE_EVENTS,
     ),
+    ObjectKind.AUTOSCALING_GROUP: ExporterMetadata(AutoScalingGroupExporter, PaginatedAutoScalingGroupRequest),
+    ObjectKind.EC2_LAUNCH_TEMPLATE: ExporterMetadata(LaunchTemplateExporter, PaginatedLaunchTemplateRequest),
+    ObjectKind.ELBV2_LOAD_BALANCER: ExporterMetadata(ElasticLoadBalancingV2Exporter, PaginatedLoadBalancerRequest),
     ObjectKind.CODEBUILD_PROJECT: ExporterMetadata(
         CodeBuildProjectExporter,
         PaginatedCodeBuildProjectRequest,

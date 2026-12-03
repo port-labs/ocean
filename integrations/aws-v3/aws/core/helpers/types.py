@@ -21,6 +21,9 @@ class ObjectKind(StrEnum):
     MSK_CLUSTER = "AWS::MSK::Cluster"
     ELASTICACHE_CLUSTER = "AWS::ElastiCache::Cluster"
     EC2_VOLUME = "AWS::EC2::Volume"
+    AUTOSCALING_GROUP = "AWS::AutoScaling::AutoScalingGroup"
+    EC2_LAUNCH_TEMPLATE = "AWS::EC2::LaunchTemplate"
+    ELBV2_LOAD_BALANCER = "AWS::ElasticLoadBalancingV2::LoadBalancer"
     CODEBUILD_PROJECT = "AWS::CodeBuild::Project"
     CODEBUILD_BUILD_RUN = "AWS::CodeBuild::BuildRun"
     CODEDEPLOY_APPLICATION = "AWS::CodeDeploy::Application"
@@ -44,6 +47,8 @@ SupportedServices = Literal[
     "s3",
     "ecs",
     "ec2",
+    "autoscaling",
+    "elasticloadbalancing",
     "sqs",
     "organizations",
     "eks",
