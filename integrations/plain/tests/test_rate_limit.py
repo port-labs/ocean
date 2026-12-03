@@ -1,10 +1,12 @@
 import time
 from datetime import datetime, timezone
 from typing import Any, Iterator
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import httpx
 import pytest
+from port_ocean.context.event import EventType
+from port_ocean.exceptions.context import EventContextNotFoundError
 
 from plain import rate_limit
 from plain.exceptions import PlainHTTPError
@@ -139,3 +141,84 @@ async def test_client_records_headers_on_error_responses() -> None:
         await client.execute("query { ok }")
     status = rate_limit.get_rate_limit_status()
     assert status is not None and status.remaining == 0
+
+
+def _event(event_type: str) -> MagicMock:
+    mock_event = MagicMock()
+    mock_event.event_type = event_type
+    return mock_event
+
+
+@pytest.mark.asyncio
+async def test_resync_waits_for_the_window_when_close_to_the_limit() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=49, reset_in=30))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.RESYNC)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_awaited_once()
+    assert sleep.await_args is not None
+    assert 0 < sleep.await_args.args[0] <= 30
+
+
+@pytest.mark.asyncio
+async def test_resync_does_not_wait_with_enough_quota() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=50, reset_in=30))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.RESYNC)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resync_does_not_wait_after_the_window_reset() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=-1))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.RESYNC)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_events_never_wait_on_the_threshold() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=30))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.HTTP_REQUEST)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_requests_outside_an_event_context_never_wait() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=30))
+    mock_event = MagicMock()
+    type(mock_event).event_type = PropertyMock(side_effect=EventContextNotFoundError())
+    with (
+        patch("plain.rate_limit.event", mock_event),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_client_pauses_a_resync_request_but_not_a_live_event_request() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            200, json={"data": {"ok": {}}}, headers=_headers(remaining=10)
+        )
+    )
+    with patch("plain.rate_limit.asyncio.sleep") as sleep:
+        with patch("plain.rate_limit.event", _event(EventType.HTTP_REQUEST)):
+            await client.execute("query { ok }")
+        sleep.assert_not_awaited()
+        with patch("plain.rate_limit.event", _event(EventType.RESYNC)):
+            await client.execute("query { ok }")
+        sleep.assert_awaited_once()

@@ -1,18 +1,26 @@
-"""Track Plain's API rate limit from response headers.
+"""Track Plain's API rate limit from response headers and pace requests with it.
 
 Plain returns ``x-ratelimit-limit``, ``x-ratelimit-remaining`` and
 ``x-ratelimit-reset`` (an ISO 8601 timestamp) on every API-key request. The
 latest values are kept at module level because syncs and actions use separate
 ``PlainClient`` instances that share one API key, so they share one quota.
+
+Actions and resync requests wait for the window to reset when little quota is
+left. Live events (webhook handling) never wait on it, so they only back off on a
+real 429.
 """
 
+import asyncio
 import time
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
+from loguru import logger
+from port_ocean.context.event import EventType, event
+from port_ocean.exceptions.context import EventContextNotFoundError
 from pydantic import BaseModel
 
-from plain.constants import MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS
+from plain.constants import MIN_REMAINING_RATE_LIMIT
 
 LIMIT_HEADER = "x-ratelimit-limit"
 REMAINING_HEADER = "x-ratelimit-remaining"
@@ -77,7 +85,7 @@ def reset_rate_limit_status() -> None:
 
 
 def is_close_to_rate_limit(
-    min_remaining: int = MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS,
+    min_remaining: int = MIN_REMAINING_RATE_LIMIT,
 ) -> bool:
     """True when too little quota is left to start an action.
 
@@ -96,3 +104,28 @@ def seconds_until_rate_limit_reset() -> float:
     if status is None or not is_close_to_rate_limit():
         return 0.0
     return status.seconds_until_reset()
+
+
+def _is_resync_event() -> bool:
+    try:
+        return event.event_type == EventType.RESYNC
+    except EventContextNotFoundError:
+        # Outside an event context (an action run) nothing here paces requests.
+        return False
+
+
+async def wait_if_resync_close_to_rate_limit() -> None:
+    """Pause a resync request until the window resets when quota is nearly used up.
+
+    Only resync requests are paced. Live events and everything else outside a
+    resync send immediately.
+    """
+    if not _is_resync_event() or not is_close_to_rate_limit():
+        return
+    delay = seconds_until_rate_limit_reset()
+    if delay <= 0:
+        return
+    logger.warning(
+        "Plain rate limit nearly used up; pausing resync requests for {:.1f}s", delay
+    )
+    await asyncio.sleep(delay)
