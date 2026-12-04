@@ -10,12 +10,16 @@ from port_ocean.exceptions.context import EventContextNotFoundError
 
 from plain import rate_limit
 from plain.constants import (
-    MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS as ACTIONS,
-    MIN_REMAINING_RATE_LIMIT_FOR_RESYNC as RESYNC,
+    RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS as ACTIONS,
+    RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC as RESYNC,
 )
 from plain.exceptions import PlainHTTPError, PlainRateLimitError
 
 API_URL = "https://core-api.uk.plain.com/graphql/v1"
+
+# With the 1000-request budget used by _headers: 10% and 20% of it.
+ACTIONS_MIN = 100
+RESYNC_MIN = 200
 
 
 @pytest.fixture(autouse=True)
@@ -71,11 +75,34 @@ def test_parses_plains_iso_reset_timestamp() -> None:
         {**_headers(5), "x-ratelimit-reset": "soon"},
     ],
 )
-def test_ignores_missing_or_malformed_headers(headers: dict[str, str]) -> None:
+def test_missing_or_malformed_headers_count_one_request_in_the_open_window(
+    headers: dict[str, str],
+) -> None:
     rate_limit.record_rate_limit_headers(_headers(remaining=500))
-    before = rate_limit.get_rate_limit_status()
     rate_limit.record_rate_limit_headers(headers)
-    assert rate_limit.get_rate_limit_status() == before
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None
+    assert (status.limit, status.remaining) == (1000, 499)
+
+
+def test_headerless_responses_never_go_below_zero() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=1))
+    for _ in range(3):
+        rate_limit.record_rate_limit_headers({})
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 0
+
+
+def test_headerless_response_does_not_touch_an_expired_window() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=500, reset_in=-1))
+    rate_limit.record_rate_limit_headers({})
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 500
+
+
+def test_headerless_response_without_any_status_stays_unknown() -> None:
+    rate_limit.record_rate_limit_headers({})
+    assert rate_limit.get_rate_limit_status() is None
 
 
 def test_not_close_without_any_status() -> None:
@@ -96,9 +123,9 @@ def test_close_when_below_threshold_waits_until_reset() -> None:
 
 
 def test_threshold_is_exclusive() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS))
+    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN))
     assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS - 1))
+    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN - 1))
     assert rate_limit.is_close_to_rate_limit(ACTIONS) is True
 
 
@@ -155,7 +182,9 @@ def _event(event_type: str) -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_resync_waits_for_the_window_when_close_to_the_limit() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=RESYNC - 1, reset_in=30))
+    rate_limit.record_rate_limit_headers(
+        _headers(remaining=RESYNC_MIN - 1, reset_in=30)
+    )
     with (
         patch("plain.rate_limit.event", _event(EventType.RESYNC)),
         patch("plain.rate_limit.asyncio.sleep") as sleep,
@@ -168,7 +197,7 @@ async def test_resync_waits_for_the_window_when_close_to_the_limit() -> None:
 
 @pytest.mark.asyncio
 async def test_resync_does_not_wait_with_enough_quota() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=RESYNC, reset_in=30))
+    rate_limit.record_rate_limit_headers(_headers(remaining=RESYNC_MIN, reset_in=30))
     with (
         patch("plain.rate_limit.event", _event(EventType.RESYNC)),
         patch("plain.rate_limit.asyncio.sleep") as sleep,
@@ -228,17 +257,38 @@ async def test_client_pauses_a_resync_request_but_not_a_live_event_request() -> 
         sleep.assert_awaited_once()
 
 
+def test_thresholds_are_a_share_of_the_budget() -> None:
+    assert (ACTIONS, RESYNC) == (0.1, 0.2)
+    rate_limit.record_rate_limit_headers(_headers(remaining=150, limit=1000))
+    assert rate_limit.is_close_to_rate_limit(RESYNC) is True
+    assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
+    # The same remaining count is plenty on a bigger budget.
+    rate_limit.record_rate_limit_headers(_headers(remaining=150, limit=10000))
+    assert rate_limit.is_close_to_rate_limit(RESYNC) is True
+    rate_limit.record_rate_limit_headers(_headers(remaining=150, limit=500))
+    assert rate_limit.is_close_to_rate_limit(RESYNC) is False
+
+
+def test_zero_fraction_only_counts_an_exhausted_window() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=1))
+    assert rate_limit.is_close_to_rate_limit(0.0) is False
+    rate_limit.record_rate_limit_headers(_headers(remaining=0))
+    assert rate_limit.is_close_to_rate_limit(0.0) is True
+
+
 def test_actions_and_resync_use_different_thresholds() -> None:
     assert ACTIONS < RESYNC
     # Between the two thresholds a resync request waits but an action still runs.
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS + 1))
+    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN + 1))
     assert rate_limit.is_close_to_rate_limit(RESYNC) is True
     assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
 
 
 @pytest.mark.asyncio
 async def test_resync_waits_but_an_action_does_not_between_the_thresholds() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS + 1, reset_in=30))
+    rate_limit.record_rate_limit_headers(
+        _headers(remaining=ACTIONS_MIN + 1, reset_in=30)
+    )
     with (
         patch("plain.rate_limit.event", _event(EventType.RESYNC)),
         patch("plain.rate_limit.asyncio.sleep") as sleep,
