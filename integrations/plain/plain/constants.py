@@ -6,8 +6,10 @@ TIMELINE_NESTED_PAGE_SIZE = 50
 # A new action run waits for the rate-limit window to reset when fewer requests
 # than this remain. Resync requests stop earlier (higher threshold), which keeps
 # the quota between the two thresholds free for actions. Live events never wait.
-MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS = 25
-MIN_REMAINING_RATE_LIMIT_FOR_RESYNC = 50
+# Share of the rate limit budget (x-ratelimit-limit) that must stay free.
+# Actions wait below 10% remaining, resync below 20%; the 10-20% band is kept for actions.
+RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS = 0.1
+RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC = 0.2
 # Longest a live event waits before retrying after a 429 (one rate-limit window).
 MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
 

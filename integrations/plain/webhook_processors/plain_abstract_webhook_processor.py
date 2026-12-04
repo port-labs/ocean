@@ -29,7 +29,7 @@ class PlainAbstractWebhookProcessor(AbstractWebhookProcessor):
         again. Plain's window is about a minute, so wait for it when known.
         """
         delay = super().calculate_retry_delay()
-        until_reset = seconds_until_rate_limit_reset(min_remaining=1)
+        until_reset = seconds_until_rate_limit_reset(reserve_fraction=0.0)
         return min(max(delay, until_reset), MAX_LIVE_EVENT_RETRY_DELAY_SECONDS)
 
     @abstractmethod
