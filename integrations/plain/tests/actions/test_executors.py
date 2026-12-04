@@ -1,0 +1,319 @@
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from actions.add_thread_labels_executor import AddThreadLabelsExecutor
+from actions.add_thread_note_executor import AddThreadNoteExecutor
+from actions.assign_thread_executor import AssignThreadExecutor
+from actions.change_thread_priority_executor import ChangeThreadPriorityExecutor
+from actions.create_thread_executor import CreateThreadExecutor
+from actions.exceptions import PlainActionError
+from plain.models import ThreadFieldSchema
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from actions.mark_thread_done_executor import MarkThreadDoneExecutor
+from actions.mark_thread_todo_executor import MarkThreadTodoExecutor
+from actions.registry import register_action_executors
+from actions.reply_to_thread_executor import ReplyToThreadExecutor
+from actions.send_discussion_message_executor import SendDiscussionMessageExecutor
+from actions.set_thread_fields_executor import SetThreadFieldsExecutor
+from actions.unassign_thread_executor import UnassignThreadExecutor
+from plain.exceptions import PlainMutationError
+from tests.actions.conftest import create_executor, make_run
+
+# (executor, props, mutation result, expected mutation input, expected output)
+CASES: list[
+    tuple[Any, dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]
+] = [
+    (
+        CreateThreadExecutor,
+        {"customerEmail": "a@b.c", "title": "Hi", "priority": 2},
+        {"thread": {"id": "th_1", "ref": "T-1", "title": "Hi"}},
+        {"customerIdentifier": {"emailAddress": "a@b.c"}, "title": "Hi", "priority": 2},
+        {"threadId": "th_1", "ref": "T-1", "title": "Hi"},
+    ),
+    (
+        ReplyToThreadExecutor,
+        {"threadId": "th_1", "textContent": "hello"},
+        {},
+        {"threadId": "th_1", "textContent": "hello"},
+        {"threadId": "th_1"},
+    ),
+    (
+        AddThreadNoteExecutor,
+        {"threadId": "th_1", "text": "note"},
+        {"note": {"id": "n_1"}},
+        {"threadId": "th_1", "customerId": "c_1", "text": "note"},
+        {"noteId": "n_1", "threadId": "th_1"},
+    ),
+    (
+        MarkThreadDoneExecutor,
+        {"threadId": "th_1"},
+        {"thread": {"status": "DONE"}},
+        {"threadId": "th_1"},
+        {"threadId": "th_1", "status": "DONE"},
+    ),
+    (
+        MarkThreadTodoExecutor,
+        {"threadId": "th_1"},
+        {"thread": {"status": "TODO"}},
+        {"threadId": "th_1"},
+        {"threadId": "th_1", "status": "TODO"},
+    ),
+    (
+        UnassignThreadExecutor,
+        {"threadId": "th_1"},
+        {"thread": {"status": "TODO"}},
+        {"threadId": "th_1"},
+        {"threadId": "th_1", "status": "TODO"},
+    ),
+    (
+        AssignThreadExecutor,
+        {"threadId": "th_1", "userId": "u_1", "onlyIfUnassigned": True},
+        {},
+        {"threadId": "th_1", "userId": "u_1", "onlyIfUnassigned": True},
+        {"threadId": "th_1", "assigneeId": "u_1"},
+    ),
+    (
+        ChangeThreadPriorityExecutor,
+        {"threadId": "th_1", "priority": 0},
+        {},
+        {"threadId": "th_1", "priority": 0},
+        {"threadId": "th_1", "priority": 0},
+    ),
+    (
+        AddThreadLabelsExecutor,
+        {"threadId": "th_1", "labelTypeIds": ["lt_1"]},
+        {},
+        {"threadId": "th_1", "labelTypeIds": ["lt_1"]},
+        {"threadId": "th_1", "labelTypeIds": ["lt_1"]},
+    ),
+    (
+        SendDiscussionMessageExecutor,
+        {"discussionId": "d_1", "markdownContent": "hi"},
+        {"discussionMessage": {"id": "dm_1"}},
+        {"discussionId": "d_1", "markdownContent": "hi"},
+        {"messageId": "dm_1", "discussionId": "d_1"},
+    ),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "executor_cls,props,result,expected_input,expected_output", CASES
+)
+async def test_happy_path(
+    executor_cls: Any,
+    props: dict[str, Any],
+    result: dict[str, Any],
+    expected_input: dict[str, Any],
+    expected_output: dict[str, Any],
+    mock_port_client: MagicMock,
+    mock_plain_client: MagicMock,
+) -> None:
+    mock_plain_client.execute_mutation.return_value = result
+    executor = create_executor(executor_cls, mock_plain_client)
+    run = make_run(executor.ACTION_NAME, props)
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+
+    assert mock_plain_client.execute_mutation.await_args.args[1] == expected_input
+    assert run.output == expected_output
+    mock_port_client.report_run_completed.assert_awaited_once()
+    assert mock_port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_set_thread_fields_uses_schema_lookup(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_thread_field_schemas.return_value = {
+        "severity": ThreadFieldSchema(
+            key="severity", type="ENUM", enumValues=["low", "high"]
+        ),
+        "escalated": ThreadFieldSchema(key="escalated", type="BOOL", enumValues=[]),
+    }
+    executor = create_executor(SetThreadFieldsExecutor, mock_plain_client)
+    run = make_run(
+        "set_thread_fields",
+        {"threadId": "th_1", "fields": {"severity": "high", "escalated": "false"}},
+    )
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+
+    sent = mock_plain_client.execute_mutation.await_args.args[1]
+    assert sent == {
+        "inputs": [
+            {
+                "identifier": {"threadId": "th_1", "key": "severity"},
+                "type": "ENUM",
+                "stringValue": "high",
+            },
+            {
+                "identifier": {"threadId": "th_1", "key": "escalated"},
+                "type": "BOOL",
+                "booleanValue": False,
+            },
+        ]
+    }
+    assert run.output == {"threadId": "th_1", "fields": ["severity", "escalated"]}
+
+
+@pytest.mark.asyncio
+async def test_set_thread_fields_unknown_key_fails_before_mutation(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    executor = create_executor(SetThreadFieldsExecutor, mock_plain_client)
+    run = make_run("set_thread_fields", {"threadId": "th_1", "fields": {"nope": 1}})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(InvalidActionParametersError, match="Unknown thread field"):
+            await executor.execute(run)
+    mock_plain_client.execute_mutation.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_thread_resolves_thread_fields(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_thread_field_schemas.return_value = {
+        "escalated": ThreadFieldSchema(key="escalated", type="BOOL", enumValues=[])
+    }
+    mock_plain_client.execute_mutation.return_value = {"thread": {"id": "th_1"}}
+    executor = create_executor(CreateThreadExecutor, mock_plain_client)
+    run = make_run(
+        "create_thread",
+        {"customerId": "c_1", "threadFields": {"escalated": True}},
+    )
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+    sent = mock_plain_client.execute_mutation.await_args.args[1]
+    assert sent["threadFields"] == [
+        {"key": "escalated", "type": "BOOL", "booleanValue": True}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_note_uses_given_customer_without_lookup(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.return_value = {"note": {"id": "n_1"}}
+    executor = create_executor(AddThreadNoteExecutor, mock_plain_client)
+    run = make_run(
+        "add_thread_note", {"threadId": "th_1", "customerId": "c_9", "markdown": "*x*"}
+    )
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+    mock_plain_client.get_thread_customer_id.assert_not_awaited()
+    assert mock_plain_client.execute_mutation.await_args.args[1]["customerId"] == "c_9"
+
+
+@pytest.mark.asyncio
+async def test_mutation_error_becomes_action_error_with_permission(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {
+            "message": "Forbidden",
+            "code": "forbidden",
+            "permissionDenials": [{"permission": "thread:setStatus"}],
+        }
+    )
+    executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(PlainActionError, match='missing the "thread:setStatus"'):
+            await executor.execute(run)
+    mock_port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_invalid_inputs_raise(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    executor = create_executor(ReplyToThreadExecutor, mock_plain_client)
+    run = make_run("reply_to_thread", {"threadId": "th_1"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(InvalidActionParametersError):
+            await executor.execute(run)
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_hooks_are_noop(mock_plain_client: MagicMock) -> None:
+    executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    assert await executor.is_close_to_rate_limit(run) is False
+    assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
+
+
+def test_registry_registers_every_spec_action() -> None:
+    import json
+    from pathlib import Path
+
+    spec = json.loads(Path(".port/spec.json").read_text())
+    expected = {action["name"] for action in spec["actions"]}
+    registered: list[Any] = []
+    with (
+        patch("actions.registry.ocean", new=MagicMock()) as mock_ocean,
+        patch("actions.abstract_plain_executor.PlainClient"),
+    ):
+        mock_ocean.register_action_executor.side_effect = registered.append
+        register_action_executors()
+    assert {executor.ACTION_NAME for executor in registered} == expected
+    assert len(registered) == len(expected)
+
+
+@pytest.mark.asyncio
+async def test_missing_read_permission_fails_the_run_cleanly(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    from port_ocean.exceptions.core import OceanAbortException
+
+    mock_plain_client.get_thread_customer_id.side_effect = OceanAbortException(
+        'The Plain API key is missing the "customer:read" permission'
+    )
+    executor = create_executor(AddThreadNoteExecutor, mock_plain_client)
+    run = make_run("add_thread_note", {"threadId": "th_1", "text": "x"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(PlainActionError, match="customer:read"):
+            await executor.execute(run)
+
+
+@pytest.mark.asyncio
+async def test_reply_internal_error_adds_delivery_hint(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {"message": "Unexpected error.", "code": "internal"}
+    )
+    executor = create_executor(ReplyToThreadExecutor, mock_plain_client)
+    run = make_run("reply_to_thread", {"threadId": "th_1", "textContent": "hi"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(PlainActionError, match="archived") as raised:
+            await executor.execute(run)
+    assert "Unexpected error" in str(raised.value)
+    assert raised.value.status_label == "Delivery failed"
+
+
+@pytest.mark.asyncio
+async def test_reply_other_errors_have_no_delivery_hint(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {"message": "Thread is locked", "code": "forbidden"}
+    )
+    executor = create_executor(ReplyToThreadExecutor, mock_plain_client)
+    run = make_run("reply_to_thread", {"threadId": "th_1", "textContent": "hi"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(PlainActionError) as raised:
+            await executor.execute(run)
+    assert "archived" not in str(raised.value)
