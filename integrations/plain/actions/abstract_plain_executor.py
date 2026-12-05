@@ -15,8 +15,11 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from actions.exceptions import PlainActionError
 from plain.client import PlainClient
-from plain.constants import RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS
-from plain.rate_limit import is_close_to_rate_limit, seconds_until_rate_limit_reset
+from plain.constants import (
+    RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
+    RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS,
+)
+from plain.rate_limit import is_close_to_rate_limit, seconds_until_quota_recovers
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
 
@@ -44,14 +47,17 @@ class AbstractPlainExecutor(AbstractExecutor):
         self.client = PlainClient()
 
     # Plain sends x-ratelimit-* headers on every response; syncs and actions share
-    # one quota, so a run waits for the window to reset when it is nearly used up.
+    # one quota, so a run waits for the quota to recover when it is nearly used up.
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
         return is_close_to_rate_limit(RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS)
 
     async def get_remaining_seconds_until_rate_limit(
         self, run: IntegrationRun
     ) -> float:
-        return seconds_until_rate_limit_reset(RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS)
+        return seconds_until_quota_recovers(
+            RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
+            RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS,
+        )
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         """Run actions on the same thread sequentially."""

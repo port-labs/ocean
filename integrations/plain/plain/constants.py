@@ -3,13 +3,20 @@ WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
 WEBHOOK_TARGET_VERSION = "2026-09-11"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
-# A new action run waits for the rate-limit window to reset when fewer requests
-# than this remain. Resync requests stop earlier (higher threshold), which keeps
-# the quota between the two thresholds free for actions. Live events never wait.
 # Share of the rate limit budget (x-ratelimit-limit) that must stay free.
-# Actions wait below 10% remaining, resync below 20%; the 10-20% band is kept for actions.
+# Actions start waiting below 10% remaining, resync below 20%; the 10-20% band is
+# kept for actions.
 RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS = 0.1
 RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC = 0.2
+# Once waiting, they wait until this share of the budget is back (not just back
+# above the trigger), so they do not stop again after a few requests.
+RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS = 0.3
+RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC = 0.7
+# Plain counts usage in full for the clock minute it was made in, then fades it
+# out linearly over the next minute; the budget is whole again after that.
+RATE_LIMIT_FADE_SECONDS = 60.0
+# Plain's counting can be off by a request or two, so wait a little extra.
+RATE_LIMIT_RECOVERY_MARGIN_SECONDS = 1.0
 # Longest a live event waits before retrying after a 429 (one rate-limit window).
 MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
 

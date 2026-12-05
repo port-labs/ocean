@@ -29,8 +29,15 @@ class PlainRateLimitError(PlainHTTPError, RetryableError):
     """Raised when Plain still answers 429 after the HTTP layer's own retries.
 
     It is a ``RetryableError`` so a live event that hits it is retried by the
-    webhook manager instead of being dropped.
+    webhook manager instead of being dropped. ``retry_after`` is Plain's own
+    wait (the ``retry-after`` header), the most accurate one after a 429.
     """
+
+    def __init__(
+        self, status_code: int, body: str, retry_after: float | None = None
+    ) -> None:
+        super().__init__(status_code, body)
+        self.retry_after = retry_after
 
 
 class PlainMutationError(Exception):

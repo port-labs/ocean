@@ -5,10 +5,16 @@ Plain returns ``x-ratelimit-limit``, ``x-ratelimit-remaining`` and
 latest values are kept at module level because syncs and actions use separate
 ``PlainClient`` instances that share one API key, so they share one quota.
 
-Thresholds are a share of the budget Plain reports in ``x-ratelimit-limit``:
-actions wait for the window to reset below 10% remaining and resync requests
-below 20%. Live events (webhook handling) never wait on it, so they only back
-off on a real 429.
+Plain's window is anchored to UTC clock minutes and usage fades out linearly:
+requests made in a minute count in full until it ends, then count less at a
+steady rate over the next 60 seconds. ``x-ratelimit-reset`` is therefore where
+the fade starts, not where the budget is back; it is full 60 seconds later.
+
+Thresholds are a share of the budget Plain reports in ``x-ratelimit-limit``.
+Actions start waiting below 10% remaining and resync requests below 20%; once
+waiting, they wait until 30% (actions) or 70% (resync) of the budget is back, so
+they do not stop again after a few requests. Live events (webhook handling) never wait on it, so they only back off on a
+real 429.
 """
 
 import asyncio
@@ -22,24 +28,53 @@ from port_ocean.context.event import EventType, event
 from port_ocean.exceptions.context import EventContextNotFoundError
 from pydantic import BaseModel
 
-from plain.constants import RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC
+from plain.constants import (
+    RATE_LIMIT_FADE_SECONDS,
+    RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
+    RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC,
+    RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC,
+)
 
 LIMIT_HEADER = "x-ratelimit-limit"
 REMAINING_HEADER = "x-ratelimit-remaining"
 RESET_HEADER = "x-ratelimit-reset"
+RETRY_AFTER_HEADER = "retry-after"
 
 
 class RateLimitStatus(BaseModel):
     limit: int
     remaining: int
-    reset_at: float  # epoch seconds
+    reset_at: float  # epoch seconds: when the usage seen so far starts to fade
 
     def seconds_until_reset(self) -> float:
         return max(0.0, self.reset_at - time.time())
 
     @property
-    def is_expired(self) -> bool:
-        return self.reset_at <= time.time()
+    def is_recovered(self) -> bool:
+        """The usage seen so far has fully faded out: the whole budget is back."""
+        return time.time() >= self.reset_at + RATE_LIMIT_FADE_SECONDS
+
+    def estimated_remaining(self, now: float | None = None) -> float:
+        """Best estimate of the requests left, assuming we send nothing meanwhile.
+
+        Before the reset the observed value is used as is (it can only be
+        higher in reality). After it, the usage fades linearly over a minute.
+        """
+        now = time.time() if now is None else now
+        if now < self.reset_at:
+            return float(self.remaining)
+        faded = min(1.0, (now - self.reset_at) / RATE_LIMIT_FADE_SECONDS)
+        used = max(0, self.limit - self.remaining)
+        return self.limit - used * (1.0 - faded)
+
+    def seconds_until_remaining_at_least(self, threshold: float) -> float:
+        """Seconds until the estimate reaches ``threshold`` (0 if it already has)."""
+        used = self.limit - self.remaining
+        if self.estimated_remaining() >= threshold or used <= 0:
+            return 0.0
+        needed_fade = 1.0 - (self.limit - threshold) / used
+        ready_at = self.reset_at + max(0.0, needed_fade) * RATE_LIMIT_FADE_SECONDS
+        return max(0.0, ready_at - time.time())
 
 
 _latest: RateLimitStatus | None = None
@@ -59,7 +94,7 @@ def record_rate_limit_headers(headers: Mapping[str, str]) -> None:
     """Store the rate limit from a response.
 
     A response without usable headers still consumed a request, so while the
-    last known window is still open its ``remaining`` drops by one.
+    last known usage has not fully faded its ``remaining`` drops by one.
     """
     global _latest
     limit, remaining, reset = (
@@ -83,9 +118,21 @@ def record_rate_limit_headers(headers: Mapping[str, str]) -> None:
 
 def _count_request_without_headers() -> None:
     status = _latest
-    if status is None or status.is_expired:
+    if status is None or status.is_recovered:
         return
     status.remaining = max(0, status.remaining - 1)
+
+
+def parse_retry_after(headers: Mapping[str, str]) -> float | None:
+    """Seconds from a ``retry-after`` header; ``None`` if absent or not a number."""
+    value = headers.get(RETRY_AFTER_HEADER)
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
 
 
 def get_rate_limit_status() -> RateLimitStatus | None:
@@ -97,28 +144,45 @@ def reset_rate_limit_status() -> None:
     _latest = None
 
 
+def _threshold(status: RateLimitStatus, reserve_fraction: float) -> int:
+    return max(1, math.ceil(status.limit * reserve_fraction))
+
+
 def is_close_to_rate_limit(reserve_fraction: float) -> bool:
-    """True when less than ``reserve_fraction`` of the budget is left in the window.
+    """True when less than ``reserve_fraction`` of the budget is estimated left.
 
     The threshold is ``reserve_fraction * limit`` requests (at least 1, so a
-    fraction of 0 means only an exhausted window counts).
+    fraction of 0 means only an exhausted budget counts).
 
     Deferred runs send no requests, so ``remaining`` is never refreshed while
-    they wait. Once the window has reset, let the run proceed; its response
-    refreshes the status.
+    they wait. Instead the fade-out is estimated from the last status, and once
+    it is over the run proceeds; its response refreshes the status.
     """
     status = _latest
-    if status is None or status.is_expired:
+    if status is None:
         return False
-    return status.remaining < max(1, math.ceil(status.limit * reserve_fraction))
+    return status.estimated_remaining() < _threshold(status, reserve_fraction)
 
 
-def seconds_until_rate_limit_reset(reserve_fraction: float) -> float:
-    """Seconds to wait for the window to reset, or 0 when below no threshold."""
+def seconds_until_quota_recovers(
+    reserve_fraction: float, resume_fraction: float | None = None
+) -> float:
+    """Seconds to wait when below the ``reserve_fraction`` trigger (0 otherwise).
+
+    The wait lasts until ``resume_fraction`` of the budget is back (the trigger
+    itself when not given).
+    """
     status = _latest
     if status is None or not is_close_to_rate_limit(reserve_fraction):
         return 0.0
-    return status.seconds_until_reset()
+    target = max(
+        _threshold(status, reserve_fraction),
+        _threshold(status, resume_fraction or 0.0),
+    )
+    return (
+        status.seconds_until_remaining_at_least(target)
+        + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
+    )
 
 
 def _is_resync_event() -> bool:
@@ -130,7 +194,7 @@ def _is_resync_event() -> bool:
 
 
 async def wait_if_resync_close_to_rate_limit() -> None:
-    """Pause a resync request until the window resets when quota is nearly used up.
+    """Pause a resync request until the quota recovers when it is nearly used up.
 
     Only resync requests are paced. Live events and everything else outside a
     resync send immediately.
@@ -139,7 +203,9 @@ async def wait_if_resync_close_to_rate_limit() -> None:
         return
     if not is_close_to_rate_limit(RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC):
         return
-    delay = seconds_until_rate_limit_reset(RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC)
+    delay = seconds_until_quota_recovers(
+        RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC, RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC
+    )
     if delay <= 0:
         return
     logger.warning(
