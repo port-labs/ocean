@@ -15,6 +15,11 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from actions.exceptions import PlainActionError
 from actions.payloads import PlainActionPayload
 from plain.client import PlainClient
+from plain.constants import (
+    RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
+    RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS,
+)
+from plain.rate_limit import is_close_to_rate_limit, seconds_until_quota_recovers
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
 
@@ -41,14 +46,18 @@ class AbstractPlainExecutor(AbstractExecutor):
     def __init__(self) -> None:
         self.client = PlainClient()
 
-    # Plain does not document rate-limit headers; rely on the client's 429 handling.
+    # Plain sends x-ratelimit-* headers on every response; syncs and actions share
+    # one quota, so a run waits for the quota to recover when it is nearly used up.
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
-        return False
+        return is_close_to_rate_limit(RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS)
 
     async def get_remaining_seconds_until_rate_limit(
         self, run: IntegrationRun
     ) -> float:
-        return 0.0
+        return seconds_until_quota_recovers(
+            RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
+            RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS,
+        )
 
     @abstractmethod
     async def perform(self, payload: Any) -> ActionResult:

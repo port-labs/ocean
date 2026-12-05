@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ from pydantic import ValidationError
 from plain.exceptions import (
     PlainGraphQLError,
     PlainHTTPError,
+    PlainRateLimitError,
     PlainMutationError,
     missing_permission_names,
 )
@@ -52,6 +54,11 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
+from plain.rate_limit import (
+    parse_retry_after,
+    record_rate_limit_headers,
+    wait_if_resync_close_to_rate_limit,
+)
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
 
@@ -134,6 +141,7 @@ class PlainClient:
             extensions["retryable"] = True
         # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
+        await wait_if_resync_close_to_rate_limit()
         response = await self._http_client.post(
             self._api_url,
             json=body,
@@ -144,8 +152,15 @@ class PlainClient:
             },
             extensions=extensions,
         )
+        record_rate_limit_headers(response.headers)
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise PlainRateLimitError(
+                    response.status_code,
+                    response.text,
+                    retry_after=parse_retry_after(response.headers),
+                )
             raise PlainHTTPError(response.status_code, response.text)
 
         try:
