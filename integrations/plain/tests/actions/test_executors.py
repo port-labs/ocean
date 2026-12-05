@@ -262,7 +262,9 @@ async def test_rate_limit_hooks_follow_plain_headers(
             limit=1000, remaining=3, reset_at=time.time() + 30
         )
         assert await executor.is_close_to_rate_limit(run) is True
-        assert 0 < await executor.get_remaining_seconds_until_rate_limit(run) <= 30
+        # 997 used: 300 (30%) are back about 18s after the reset, plus the margin.
+        wait = await executor.get_remaining_seconds_until_rate_limit(run)
+        assert 30 < wait <= 55
     finally:
         rate_limit.reset_rate_limit_status()
 

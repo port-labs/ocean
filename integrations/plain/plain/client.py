@@ -55,6 +55,7 @@ from plain.queries import (
 )
 from plain.models import ThreadFieldSchema
 from plain.rate_limit import (
+    parse_retry_after,
     record_rate_limit_headers,
     wait_if_resync_close_to_rate_limit,
 )
@@ -155,7 +156,11 @@ class PlainClient:
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
             if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                raise PlainRateLimitError(response.status_code, response.text)
+                raise PlainRateLimitError(
+                    response.status_code,
+                    response.text,
+                    retry_after=parse_retry_after(response.headers),
+                )
             raise PlainHTTPError(response.status_code, response.text)
 
         try:
