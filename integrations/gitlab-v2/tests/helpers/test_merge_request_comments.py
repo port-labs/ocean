@@ -7,6 +7,7 @@ import pytest
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_comments import (
     has_merge_request_note_body,
+    merge_request_note_body,
     normalize_merge_request_note,
 )
 from gitlab.helpers.utils import ObjectKind
@@ -57,6 +58,14 @@ DIFF_NOTE = {
 }
 
 SYSTEM_NOTE = {**NOTE, "id": 304, "system": True, "body": "changed the description"}
+
+
+def test_merge_request_note_body_prefers_body_then_note() -> None:
+    assert merge_request_note_body(NOTE) == "Please split this change."
+    assert (
+        merge_request_note_body({**NOTE, "body": None, "note": "From webhook"})
+        == "From webhook"
+    )
 
 
 def test_normalize_discussion_and_diff_notes() -> None:
@@ -111,7 +120,7 @@ async def test_attaches_all_notes_including_system() -> None:
     )
     result = await client.enrich_merge_requests(
         [MERGE_REQUEST.copy()],
-        include_comments=True,
+        enrich_with_review_discussion=True,
         max_concurrent=1,
     )
     comments = result[0]["__comments"]
@@ -146,7 +155,7 @@ async def test_comments_load_for_old_missing_or_unparseable_updated_at(
     )
     result = await client.enrich_merge_requests(
         [merge_request.copy()],
-        include_comments=True,
+        enrich_with_review_discussion=True,
         max_concurrent=1,
     )
     assert result[0]["__comments"][0]["__commentId"] == "99/302"
@@ -157,14 +166,16 @@ def _processor() -> MergeRequestCommentWebhookProcessor:
     return MergeRequestCommentWebhookProcessor(event=MagicMock())
 
 
-def _config(*, include_comments: bool = True) -> GitlabMergeRequestResourceConfig:
+def _config(
+    *, enrich_with_review_discussion: bool = True
+) -> GitlabMergeRequestResourceConfig:
     return GitlabMergeRequestResourceConfig(
         kind="merge-request",
         selector=GitlabMergeRequestSelector.parse_obj(
             {
                 "query": "true",
                 "states": ["opened"],
-                "includeComments": include_comments,
+                "enrichWithReviewDiscussion": enrich_with_review_discussion,
             }
         ),
         port=PortResourceConfig(
@@ -212,36 +223,40 @@ async def test_webhook_returns_merge_request_kind_with_comments() -> None:
 
     fetched_mr = MERGE_REQUEST.copy()
     processor._gitlab_webhook_client = MagicMock()
-    processor._gitlab_webhook_client.fetch_single_merge_request = AsyncMock(
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock(
         return_value={**fetched_mr, "__comments": [{"__commentId": "99/302"}]}
     )
 
-    result = await processor.handle_event(_payload(), _config(include_comments=True))
+    result = await processor.handle_event(
+        _payload(), _config(enrich_with_review_discussion=True)
+    )
     assert result.updated_raw_results[0]["__comments"][0]["__commentId"] == "99/302"
     assert result.deleted_raw_results == []
-    processor._gitlab_webhook_client.fetch_single_merge_request.assert_awaited_once()
+    processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
     assert (
-        processor._gitlab_webhook_client.fetch_single_merge_request.await_args.kwargs[
-            "include_comments"
+        processor._gitlab_webhook_client.get_merge_request.await_args.kwargs[
+            "enrich_with_review_discussion"
         ]
         is True
     )
 
 
 @pytest.mark.asyncio
-async def test_webhook_noops_when_include_comments_false() -> None:
+async def test_webhook_noops_when_review_discussion_false() -> None:
     processor = _processor()
     processor._gitlab_webhook_client = MagicMock()
-    processor._gitlab_webhook_client.fetch_single_merge_request = AsyncMock()
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock()
 
-    result = await processor.handle_event(_payload(), _config(include_comments=False))
+    result = await processor.handle_event(
+        _payload(), _config(enrich_with_review_discussion=False)
+    )
     assert result.updated_raw_results == []
     assert result.deleted_raw_results == []
-    processor._gitlab_webhook_client.fetch_single_merge_request.assert_not_called()
+    processor._gitlab_webhook_client.get_merge_request.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_webhook_system_note_upserts_when_include_comments_true() -> None:
+async def test_webhook_system_note_upserts_when_review_discussion_true() -> None:
     processor = _processor()
     event = MagicMock()
     event.headers = {"x-gitlab-event": "Note Hook"}
@@ -265,21 +280,21 @@ async def test_webhook_system_note_upserts_when_include_comments_true() -> None:
     fetched_mr = MERGE_REQUEST.copy()
     system_comment = normalize_merge_request_note(SYSTEM_NOTE, MERGE_REQUEST)
     processor._gitlab_webhook_client = MagicMock()
-    processor._gitlab_webhook_client.fetch_single_merge_request = AsyncMock(
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock(
         return_value={**fetched_mr, "__comments": [system_comment]}
     )
 
     result = await processor.handle_event(
-        system_payload, _config(include_comments=True)
+        system_payload, _config(enrich_with_review_discussion=True)
     )
     assert result.updated_raw_results[0]["__comments"][0]["__commentId"] == "99/304"
     assert result.updated_raw_results[0]["__comments"][0]["system"] is True
     assert result.updated_raw_results[0]["__comments"][0]["__commentType"] == "comment"
     assert result.deleted_raw_results == []
-    processor._gitlab_webhook_client.fetch_single_merge_request.assert_awaited_once()
+    processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
     assert (
-        processor._gitlab_webhook_client.fetch_single_merge_request.await_args.kwargs[
-            "include_comments"
+        processor._gitlab_webhook_client.get_merge_request.await_args.kwargs[
+            "enrich_with_review_discussion"
         ]
         is True
     )
@@ -289,16 +304,18 @@ async def test_webhook_system_note_upserts_when_include_comments_true() -> None:
 async def test_webhook_deletes_when_state_not_in_selector() -> None:
     processor = _processor()
     processor._gitlab_webhook_client = MagicMock()
-    processor._gitlab_webhook_client.fetch_single_merge_request = AsyncMock()
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock()
 
     payload = _payload(
         merge_request={**MERGE_REQUEST, "state": "merged"},
     )
-    result = await processor.handle_event(payload, _config(include_comments=True))
+    result = await processor.handle_event(
+        payload, _config(enrich_with_review_discussion=True)
+    )
 
     assert not result.updated_raw_results
     assert result.deleted_raw_results == [payload["merge_request"]]
-    processor._gitlab_webhook_client.fetch_single_merge_request.assert_not_called()
+    processor._gitlab_webhook_client.get_merge_request.assert_not_called()
 
 
 @pytest.mark.asyncio

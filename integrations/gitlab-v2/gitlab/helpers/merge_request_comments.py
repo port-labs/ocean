@@ -3,6 +3,14 @@ from typing import Any
 GITLAB_NOTEABLE_TYPE_MERGE_REQUEST = "MergeRequest"
 
 
+def merge_request_note_body(note: dict[str, Any]) -> str:
+    """Return note text from REST ``body`` or webhook ``note`` field."""
+    body = note.get("body")
+    if body is None:
+        return note.get("note") or ""
+    return body
+
+
 def normalize_merge_request_note(
     note: dict[str, Any], merge_request: dict[str, Any]
 ) -> dict[str, Any]:
@@ -13,9 +21,7 @@ def normalize_merge_request_note(
     use ``note`` for the body; that is copied onto ``body`` when missing so
     mappings can always read ``.item.body``.
     """
-    body = note.get("body")
-    if body is None:
-        body = note.get("note") or ""
+    body = merge_request_note_body(note)
     comment_type = "review" if note.get("type") == "DiffNote" else "comment"
     merge_request_id = merge_request["id"]
     note_id = note["id"]
@@ -34,7 +40,4 @@ def normalize_merge_request_note(
 
 def has_merge_request_note_body(note: dict[str, Any]) -> bool:
     """Return True when the note has non-empty body or note text."""
-    body = note.get("body")
-    if body is None:
-        body = note.get("note") or ""
-    return bool(str(body).strip())
+    return bool(str(merge_request_note_body(note)).strip())

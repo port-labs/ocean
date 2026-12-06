@@ -79,6 +79,5 @@ class MergeRequestCommentWebhookProcessor(_GitlabAbstractWebhookProcessor):
             state=state,
             updated_at_raw=merge_request_payload.get("updated_at"),
             delete_payload=merge_request_payload,
-            require_include_comments=True,
-            include_comments_override=True,
+            require_review_discussion=True,
         )

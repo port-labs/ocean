@@ -206,28 +206,18 @@ class GitLabClient:
         return await self.rest.send_api_request("GET", f"groups/{group_id}")
 
     async def get_merge_request(
-        self, project_id: int, merge_request_id: int
-    ) -> dict[str, Any]:
-        return await self.rest.send_api_request(
-            "GET", f"projects/{project_id}/merge_requests/{merge_request_id}"
-        )
-
-    async def fetch_single_merge_request(
         self,
         project_id: int,
-        merge_request_iid: int,
+        merge_request_id: int,
         *,
         enrich_with_commits: bool = False,
         enrich_with_review_discussion: bool = False,
-        include_comments: bool = False,
-    ) -> Optional[dict[str, Any]]:
-        """Fetch one merge request and apply selector-driven enrichment."""
-        merge_request = await self.get_merge_request(project_id, merge_request_iid)
-        if not merge_request:
-            return None
-
-        if not (
-            enrich_with_commits or enrich_with_review_discussion or include_comments
+    ) -> dict[str, Any]:
+        merge_request = await self.rest.send_api_request(
+            "GET", f"projects/{project_id}/merge_requests/{merge_request_id}"
+        )
+        if not merge_request or not (
+            enrich_with_commits or enrich_with_review_discussion
         ):
             return merge_request
 
@@ -235,7 +225,6 @@ class GitLabClient:
             [merge_request],
             enrich_with_commits=enrich_with_commits,
             enrich_with_review_discussion=enrich_with_review_discussion,
-            include_comments=include_comments,
             max_concurrent=1,
         )
         return enriched[0] if enriched else merge_request
@@ -1022,25 +1011,20 @@ class GitLabClient:
         *,
         enrich_with_commits: bool = False,
         enrich_with_review_discussion: bool = False,
-        include_comments: bool = False,
         max_concurrent: int = 10,
     ) -> list[dict[str, Any]]:
-        """Attach opt-in commits, notes, and comments onto a merge-request batch.
+        """Attach opt-in commits, notes, and normalized comments onto a batch.
 
-        Notes are fetched once when either review discussion or comments is on.
-        ``__notes`` is written only for review discussion. ``__comments`` is written
-        only for comments.
+        When review discussion enrichment is on, notes are fetched once and both
+        ``__notes`` (raw) and ``__comments`` (normalized for itemsToParse) are set.
         """
-        if not batch or not (
-            enrich_with_commits or enrich_with_review_discussion or include_comments
-        ):
+        if not batch or not (enrich_with_commits or enrich_with_review_discussion):
             return batch
 
         logger.info(
             f"Enriching {len(batch)} merge requests "
             f"(commits={enrich_with_commits}, "
-            f"reviewDiscussion={enrich_with_review_discussion}, "
-            f"comments={include_comments})"
+            f"reviewDiscussion={enrich_with_review_discussion})"
         )
         return await self._enrich_batch(
             batch,
@@ -1048,7 +1032,6 @@ class GitLabClient:
                 self._attach_merge_request_enrichment,
                 enrich_with_commits=enrich_with_commits,
                 enrich_with_review_discussion=enrich_with_review_discussion,
-                include_comments=include_comments,
             ),
             max_concurrent,
         )
@@ -1059,7 +1042,6 @@ class GitLabClient:
         *,
         enrich_with_commits: bool,
         enrich_with_review_discussion: bool,
-        include_comments: bool,
     ) -> dict[str, Any]:
         project_id = merge_request.get("project_id")
         iid = merge_request.get("iid")
@@ -1076,7 +1058,7 @@ class GitLabClient:
                 fetchers.append(
                     ("commits", self.get_merge_request_commits(project_id, iid))
                 )
-            if enrich_with_review_discussion or include_comments:
+            if enrich_with_review_discussion:
                 fetchers.append(
                     ("notes", self.get_merge_request_notes(project_id, iid))
                 )
@@ -1094,7 +1076,6 @@ class GitLabClient:
                         project_id=project_id,
                         iid=iid,
                         enrich_with_review_discussion=enrich_with_review_discussion,
-                        include_comments=include_comments,
                     )
                     continue
                 field = _MR_ENRICHMENT_FIELDS[label]
@@ -1122,7 +1103,6 @@ class GitLabClient:
         project_id: Any,
         iid: Any,
         enrich_with_review_discussion: bool,
-        include_comments: bool,
     ) -> None:
         if not isinstance(notes, list):
             logger.warning(
@@ -1135,7 +1115,6 @@ class GitLabClient:
 
         if enrich_with_review_discussion:
             merge_request["__notes"] = notes
-        if include_comments:
             merge_request["__comments"] = [
                 normalize_merge_request_note(note, merge_request)
                 for note in notes

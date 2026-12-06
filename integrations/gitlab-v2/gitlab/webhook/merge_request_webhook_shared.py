@@ -18,12 +18,13 @@ async def handle_merge_request_webhook_event(
     state: str,
     updated_at_raw: str | None,
     delete_payload: dict[str, Any],
-    require_include_comments: bool = False,
-    include_comments_override: bool | None = None,
+    require_review_discussion: bool = False,
 ) -> WebhookEventRawResults:
     """Shared upsert/delete path for merge-request and merge-request note webhooks."""
-    if require_include_comments and not selector.include_comments:
-        logger.debug("Skipping merge request note event; includeComments is false")
+    if require_review_discussion and not selector.enrich_with_review_discussion:
+        logger.debug(
+            "Skipping merge request note event; enrichWithReviewDiscussion is false"
+        )
         return WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
 
     if state not in selector.states:
@@ -48,18 +49,11 @@ async def handle_merge_request_webhook_event(
                 deleted_raw_results=[delete_payload],
             )
 
-    include_comments = (
-        include_comments_override
-        if include_comments_override is not None
-        else selector.include_comments
-    )
-
-    merge_request = await client.fetch_single_merge_request(
+    merge_request = await client.get_merge_request(
         project_id,
         merge_request_iid,
         enrich_with_commits=selector.enrich_with_commits,
         enrich_with_review_discussion=selector.enrich_with_review_discussion,
-        include_comments=include_comments,
     )
     if not merge_request:
         logger.warning(

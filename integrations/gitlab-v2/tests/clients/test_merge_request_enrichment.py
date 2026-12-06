@@ -179,12 +179,14 @@ class TestEnrichMergeRequests:
         batch = [_merge_request()]
         notes = [
             {
+                "id": 1,
                 "body": "requested changes",
                 "created_at": "2026-09-09T18:03:03.070Z",
                 "system": True,
                 "author": {"id": 1001},
             },
             {
+                "id": 2,
                 "body": "approved this merge request",
                 "created_at": "2026-09-09T18:49:31.754Z",
                 "system": True,
@@ -205,6 +207,7 @@ class TestEnrichMergeRequests:
             )
 
         assert result[0]["__notes"] == notes
+        assert "__comments" in result[0]
         mock_notes.assert_called_once_with(123, 2)
         mock_commits.assert_not_called()
 
@@ -305,47 +308,51 @@ class TestEnrichMergeRequests:
         mock_commits.assert_not_called()
         mock_notes.assert_not_called()
 
-    async def test_fetch_single_merge_request_without_enrichment(
+    async def test_get_merge_request_applies_enrichment_flags(
         self, client: GitLabClient
     ) -> None:
         fetched = _merge_request()
+        enriched = {**fetched, "__notes": [], "__comments": []}
         with (
             patch.object(
-                client, "get_merge_request", AsyncMock(return_value=fetched)
-            ) as mock_get,
-            patch.object(client, "enrich_merge_requests", AsyncMock()) as mock_enrich,
-        ):
-            result = await client.fetch_single_merge_request(123, 2)
-
-        assert result == fetched
-        mock_get.assert_awaited_once_with(123, 2)
-        mock_enrich.assert_not_called()
-
-    async def test_fetch_single_merge_request_applies_enrichment_flags(
-        self, client: GitLabClient
-    ) -> None:
-        fetched = _merge_request()
-        enriched = {**fetched, "__comments": []}
-        with (
-            patch.object(client, "get_merge_request", AsyncMock(return_value=fetched)),
+                client.rest,
+                "send_api_request",
+                AsyncMock(return_value=fetched),
+            ) as mock_api,
             patch.object(
                 client,
                 "enrich_merge_requests",
                 AsyncMock(return_value=[enriched]),
             ) as mock_enrich,
         ):
-            result = await client.fetch_single_merge_request(
+            result = await client.get_merge_request(
                 123,
                 2,
-                include_comments=True,
                 enrich_with_review_discussion=True,
             )
 
         assert result == enriched
+        mock_api.assert_awaited_once()
         mock_enrich.assert_awaited_once_with(
             [fetched],
             enrich_with_commits=False,
             enrich_with_review_discussion=True,
-            include_comments=True,
             max_concurrent=1,
         )
+
+    async def test_get_merge_request_skips_enrichment_when_flags_off(
+        self, client: GitLabClient
+    ) -> None:
+        fetched = _merge_request()
+        with (
+            patch.object(
+                client.rest,
+                "send_api_request",
+                AsyncMock(return_value=fetched),
+            ),
+            patch.object(client, "enrich_merge_requests", AsyncMock()) as mock_enrich,
+        ):
+            result = await client.get_merge_request(123, 2)
+
+        assert result == fetched
+        mock_enrich.assert_not_called()
