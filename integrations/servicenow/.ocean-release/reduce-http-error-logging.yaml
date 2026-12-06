@@ -1,5 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: >-
-  Log HTTP error status codes without third-party response bodies on API and
-  connectivity check failures.
