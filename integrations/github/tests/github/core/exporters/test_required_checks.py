@@ -75,7 +75,6 @@ class TestIsEligibleForRequiredChecksEnrichment:
         )
 
     def test_state_is_compared_case_insensitively(self) -> None:
-        # GraphQL returns the state in upper case until the exporter normalizes it.
         assert is_eligible_for_required_checks_enrichment({"state": "OPEN"}) is True
         assert is_eligible_for_required_checks_enrichment({"state": "CLOSED"}) is False
         assert is_eligible_for_required_checks_enrichment({"state": "MERGED"}) is False
