@@ -128,6 +128,58 @@ class TestGraphQLRequiredChecksEnricher:
 
         summarize.assert_awaited_once_with([1])
 
+    async def test_enrich_skips_closed_and_merged_pull_requests(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        enricher = GraphQLRequiredChecksEnricher(
+            graphql_client, "test-org", "repo1", []
+        )
+        open_pr: dict[str, Any] = {"number": 1, "state": "open"}
+        closed_pr: dict[str, Any] = {"number": 2, "state": "closed"}
+        merged_pr: dict[str, Any] = {"number": 3, "state": "merged"}
+        with patch.object(
+            enricher, "_summarize_chunk", AsyncMock(return_value={1: None})
+        ) as summarize:
+            await enricher.enrich([open_pr, closed_pr, merged_pr])
+
+        summarize.assert_awaited_once_with([1])
+        assert "required_checks_status" in open_pr
+        assert "required_checks_status" not in closed_pr
+        assert "required_checks_status" not in merged_pr
+
+    async def test_enrich_skips_rest_style_draft_pull_requests(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        enricher = GraphQLRequiredChecksEnricher(
+            graphql_client, "test-org", "repo1", []
+        )
+        ready_pr: dict[str, Any] = {"number": 1, "state": "open", "draft": False}
+        draft_pr: dict[str, Any] = {"number": 2, "state": "open", "draft": True}
+        with patch.object(
+            enricher, "_summarize_chunk", AsyncMock(return_value={1: None})
+        ) as summarize:
+            await enricher.enrich([ready_pr, draft_pr])
+
+        summarize.assert_awaited_once_with([1])
+        assert "required_checks_status" in ready_pr
+        assert "required_checks_status" not in draft_pr
+
+    async def test_enrich_does_nothing_when_no_pull_request_is_eligible(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        enricher = GraphQLRequiredChecksEnricher(
+            graphql_client, "test-org", "repo1", []
+        )
+        with patch.object(enricher, "_summarize_chunk", AsyncMock()) as summarize:
+            await enricher.enrich(
+                [
+                    {"number": 1, "state": "open", "isDraft": True},
+                    {"number": 2, "state": "closed"},
+                ]
+            )
+
+        summarize.assert_not_awaited()
+
     async def test_uses_is_required_and_ignores_the_ignored_check(
         self, graphql_client: GithubGraphQLClient
     ) -> None:
@@ -691,6 +743,54 @@ class TestExportersRequiredChecks:
             )
 
         enricher_cls.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "include, expect_draft_field",
+        [(True, True), (False, False)],
+    )
+    async def test_graphql_get_resource_keeps_the_draft_field_for_required_checks(
+        self,
+        graphql_client: GithubGraphQLClient,
+        include: bool,
+        expect_draft_field: bool,
+    ) -> None:
+        exporter = GraphQLPullRequestExporter(graphql_client)
+        pr_node = {"id": 1, "number": 7, "state": "OPEN", "isDraft": True}
+        queries: list[str] = []
+        build_payload = graphql_client.build_graphql_payload
+
+        def capture_payload(query: str, *args: Any, **kwargs: Any) -> Any:
+            queries.append(query)
+            return build_payload(query, *args, **kwargs)
+
+        with (
+            patch(
+                "github.core.exporters.pull_request_exporter.core.GraphQLRequiredChecksEnricher"
+            ),
+            patch.object(
+                graphql_client, "build_graphql_payload", side_effect=capture_payload
+            ),
+            patch.object(
+                graphql_client,
+                "send_api_request",
+                AsyncMock(
+                    return_value={"data": {"repository": {"pullRequest": pr_node}}}
+                ),
+            ),
+        ):
+            await exporter.get_resource(
+                SinglePullRequestOptions(
+                    organization="test-org",
+                    repo_name="repo1",
+                    pr_number=7,
+                    repo={"name": "repo1"},
+                    exclude_graphql_fields=["isDraft"],
+                    include_required_checks_status=include,
+                )
+            )
+
+        assert len(queries) == 1
+        assert ("isDraft" in queries[0]) is expect_draft_field
 
     async def test_graphql_paginated_enriches_open_batches_but_not_closed(
         self, graphql_client: GithubGraphQLClient

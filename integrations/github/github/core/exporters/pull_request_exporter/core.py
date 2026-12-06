@@ -37,6 +37,7 @@ from github.helpers.utils import (
 )
 from github.core.exporters.pull_request_exporter.required_checks import (
     is_eligible_for_required_checks_enrichment,
+    keep_draft_field,
 )
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
@@ -224,6 +225,24 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             yield batch
 
 
+def _build_graphql_options(
+    params: dict[str, Any], include_required_checks: bool
+) -> PullRequestGraphQLOptions:
+    """The GraphQL options of a pull request query.
+
+    With required checks on, ``isDraft`` is always selected, even when the mapping
+    lists it in ``excludeGraphqlFields``, because it is how drafts are skipped.
+    """
+    options = PullRequestGraphQLOptions(**params)
+    if not include_required_checks:
+        return options
+    return options.copy(
+        update={
+            "exclude_graphql_fields": keep_draft_field(options.exclude_graphql_fields)
+        }
+    )
+
+
 class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self, options: ExporterOptionsT
@@ -235,7 +254,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
-        pr_gql_options = PullRequestGraphQLOptions(**params)
+        pr_gql_options = _build_graphql_options(params, include_required_checks)
 
         variables = {
             "organization": organization,
@@ -302,7 +321,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         closed_after = extras.get("closed_after")
         repo = extras["repo"]
         repo_name = repo["name"]
-        pr_gql_options = PullRequestGraphQLOptions(**extras)
+        pr_gql_options = _build_graphql_options(extras, include_required_checks)
 
         if "open" in states:
             logger.info(
