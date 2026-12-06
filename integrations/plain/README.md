@@ -11,10 +11,10 @@ Ocean integration that syncs [Plain](https://www.plain.com/) support data into P
 | Kind | Plain query | Permission(s) |
 |------|-------------|---------------|
 | `company` | `companies` | `company:read` |
-| `account` | `accounts` | `account:read` |
+| `account` | `accounts` | `account:read`, `accountField:read`, `tier:read` |
 | `user` | `users` | `user:read`, `roles:read` |
 | `machine-user` | `machineUsers` | `machineUser:read` |
-| `customer` | `customers` | `customer:read`, `customerAccountMembership:read` |
+| `customer` | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` |
 | `thread` | `threads` | `thread:read`, `tier:read`, `account:read` |
 | `thread-message` | `thread.timelineEntries` | `thread:read`, `timeline:read` |
 | `discussion` | `discussions` filtered by thread | `thread:read`, `threadDiscussion:read` |
@@ -37,7 +37,7 @@ The account selector supports, besides `pageSize`:
 
 `logoUrl` is not synced because Plain's logo URLs carry a token in the query string. The `isDeleted` filter of Plain's accounts query made no difference when tried, so it is not used; deleted accounts leave Port through their `account.account_deleted` event.
 
-**Migrating from `tenant`:** rename `kind: tenant` to `kind: account` and point it at the `plainAccount` blueprint (replacing `plainTenant`). The customer relation `tenants` is now `accounts`, and the thread relation `tenant` is now `account`. Existing `plainTenant` entities are not removed automatically; delete them in Port once the account kind is syncing. The API key needs `account:read` (grant `accountField:read` too for the field values); threads also need `account:read`, and customers need `customerAccountMembership:read` instead of `customerTenantMembership:read`.
+**Migrating from `tenant`:** rename `kind: tenant` to `kind: account` and point it at the `plainAccount` blueprint (replacing `plainTenant`). The customer relation `tenants` is now `accounts`, and the thread relation `tenant` is now `account`. Existing `plainTenant` entities are not removed automatically; delete them in Port once the account kind is syncing. The API key needs `account:read`, `accountField:read` (for the field values) and `tier:read` for the account kind. Threads also need `account:read`, and customers need `customerAccountMembership:read` (instead of `customerTenantMembership:read`) and `account:read`. The permission probe checks these for every kind in your mapping. Plain's own docs still list these under the old tenant names (`tenant:read`), but the API checks the `account:*` names.
 
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.

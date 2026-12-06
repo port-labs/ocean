@@ -89,10 +89,10 @@ All five are root `Query` fields. Connection path for the paginator is `data.<fi
 | Kind | Field | Permission | Connection path |
 |------|--------|------------|-----------------|
 | company | `companies` | `company:read` | `data.companies` |
-| account | `accounts` | `account:read` | `data.accounts` |
+| account | `accounts` | `account:read`, `accountField:read`, `tier:read` | `data.accounts` |
 | user | `users` | `user:read`, `roles:read` | `data.users` |
 | machine-user | `machineUsers` | `machineUser:read` | `data.machineUsers` |
-| customer | `customers` | `customer:read`, `customerAccountMembership:read` | `data.customers` |
+| customer | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` | `data.customers` |
 | thread | `threads` | `thread:read`, `tier:read`, `account:read` | `data.threads` |
 | thread-message | `thread.timelineEntries` | `thread:read`, `timeline:read` | lists threads, then timeline entries |
 | discussion | `discussions` | `thread:read`, `threadDiscussion:read` | lists threads, then per-thread discussions |
@@ -174,10 +174,10 @@ Also present, if later stubs want them: `company(companyId: ID!)`, `account(acco
 Confirmed via `myPermissions` (2026-10-26). Required for sync/probe kinds:
 
 - `company:read`
-- `account:read` (and `accountField:read` for field values)
+- `account:read`, `accountField:read`, `tier:read`
 - `user:read`, `roles:read`
 - `machineUser:read`
-- `customer:read`, `customerAccountMembership:read`
+- `customer:read`, `customerAccountMembership:read`, `account:read`
 - `thread:read`, `tier:read`, `account:read`
 - `thread:read` + `timeline:read` for thread messages (`get_thread_ids` then `timelineEntries`)
 - `thread:read` + `threadDiscussion:read` for discussions

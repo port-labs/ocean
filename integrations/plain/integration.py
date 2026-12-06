@@ -67,7 +67,11 @@ class AccountResourceConfig(ResourceConfig):
         description="Account selector",
         title="Selector",
     )
-    probe_permissions: ClassVar[tuple[str, ...]] = ("account:read",)
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "account:read",
+        "accountField:read",
+        "tier:read",
+    )
 
 
 class UserResourceConfig(ResourceConfig):
@@ -119,6 +123,7 @@ class CustomerResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "customer:read",
         "customerAccountMembership:read",
+        "account:read",
     )
 
 
