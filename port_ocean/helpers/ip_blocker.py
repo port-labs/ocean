@@ -64,10 +64,8 @@ _EXCLUDED_GLOBAL_UNICAST_IPV6 = frozenset(
 )
 
 _TRUSTED_SUBDOMAINS = (
-    # Port domains
-    ".getport.io",
-    ".port.io",
-    # Third-party API domains
+    # Third-party API domains. These skip the IP check so the hostname is not
+    # rewritten, which breaks TLS for these APIs.
     ".aikido.dev",
     ".amplication.com",
     "api.anthropic.com",

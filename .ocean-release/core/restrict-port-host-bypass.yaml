@@ -1,0 +1,5 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Resolve Port hostnames and block the request when the address is private,
+  instead of skipping the IP check for every getport.io and port.io name.

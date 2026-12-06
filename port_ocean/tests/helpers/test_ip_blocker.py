@@ -1,4 +1,4 @@
-"""Tests for IP blocker: SSRF protection, DNS rebinding prevention, port.io bypass."""
+"""Tests for IP blocker: SSRF protection, DNS rebinding prevention, exact Port hosts."""
 
 import pytest
 from unittest.mock import AsyncMock, patch
@@ -39,24 +39,58 @@ class TestBlocked:
 
 class TestIPBlockerTransport:
     @pytest.mark.asyncio
-    async def test_port_host_bypass(self) -> None:
-        """Requests to *.port.io and *.getport.io skip the check."""
-        wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
-        wrapped.handle_async_request.return_value = httpx.Response(
-            200, request=httpx.Request("GET", "https://api.getport.io/")
-        )
-        transport = IPBlockerTransport(wrapped=wrapped)
+    async def test_public_port_host_rewritten_to_resolved_ip(self) -> None:
+        """Exact public Port hosts are IP-checked and rewritten, not skipped."""
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+            return_value=["93.184.216.34"],
+        ):
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            wrapped.handle_async_request.return_value = httpx.Response(
+                200, request=httpx.Request("GET", "https://api.getport.io/")
+            )
+            transport = IPBlockerTransport(wrapped=wrapped)
 
-        await transport.handle_async_request(
-            httpx.Request("GET", "https://api.getport.io/")
-        )
-        await transport.handle_async_request(
-            httpx.Request("GET", "https://app.port.io/")
-        )
+            await transport.handle_async_request(
+                httpx.Request("GET", "https://api.getport.io/v1/blueprints")
+            )
 
-        assert wrapped.handle_async_request.await_count == 2
-        sent = wrapped.handle_async_request.call_args_list[0][0][0]
-        assert sent.url.host == "api.getport.io"
+            sent = wrapped.handle_async_request.call_args[0][0]
+            assert sent.url.host == "93.184.216.34"
+            assert sent.headers.get("host") == "api.getport.io"
+            assert sent.extensions.get("sni_hostname") == "api.getport.io"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ip_address", ["10.0.0.1", "169.254.169.254"])
+    async def test_public_port_host_private_ip_blocked(self, ip_address: str) -> None:
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+            return_value=[ip_address],
+        ):
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            transport = IPBlockerTransport(wrapped=wrapped)
+            with pytest.raises(BlockedIPError) as exc_info:
+                await transport.handle_async_request(
+                    httpx.Request("GET", "https://api.getport.io/")
+                )
+            assert ip_address in str(exc_info.value)
+            wrapped.handle_async_request.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_port_zone_host_blocked_when_resolved_ip_is_private(self) -> None:
+        """Any Port hostname is resolved; a private address is blocked."""
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+            return_value=["10.0.0.1"],
+        ):
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            transport = IPBlockerTransport(wrapped=wrapped)
+            with pytest.raises(BlockedIPError) as exc_info:
+                await transport.handle_async_request(
+                    httpx.Request("GET", "https://not-listed.getport.io/")
+                )
+            assert "10.0.0.1" in str(exc_info.value)
+            wrapped.handle_async_request.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_trusted_vendor_bypass(self) -> None:
