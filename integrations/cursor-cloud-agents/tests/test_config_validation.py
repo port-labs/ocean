@@ -1,7 +1,12 @@
 import pytest
+from pydantic import ValidationError
 from unittest.mock import MagicMock
 
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
+from cursor_cloud_agents.actions.cursor_models import (
+    CreateAgentV1Response,
+    V1AgentRun,
+)
 from cursor_cloud_agents.actions.trigger_agent.models import (
     TriggerAgentInputs,
     TriggerAgentResponse,
@@ -54,17 +59,15 @@ def test_parse_api_version_rejects_invalid() -> None:
         )
 
 
-def test_validate_report_completion_policy_rejects_v1() -> None:
-    with pytest.raises(
-        InvalidActionParametersError,
-        match="only supported on create_agent with apiVersion v0",
-    ):
-        _context_from_props(
-            prompt="go",
-            repository="https://github.com/org/repo",
-            apiVersion="v1",
-            reportCompletion=True,
-        )
+def test_validate_report_completion_allowed_on_v1() -> None:
+    ctx = _context_from_props(
+        prompt="go",
+        repository="https://github.com/org/repo",
+        apiVersion="v1",
+        reportCompletion=True,
+    )
+    assert ctx.report_completion is True
+    assert ctx.api_version == "v1"
 
 
 def test_parse_v0_create_body_rejects_webhook_with_report_completion() -> None:
@@ -383,3 +386,36 @@ def test_trigger_agent_response_parses_run_id() -> None:
     response = TriggerAgentResponse.model_validate({"run": {"id": "run-2"}})
     assert response.run is not None
     assert response.run.id == "run-2"
+
+
+def test_create_agent_v1_response_parses_agent_and_run() -> None:
+    response = CreateAgentV1Response.model_validate(
+        {
+            "agent": {"id": "bc-1", "url": "https://cursor.com/agents/bc-1"},
+            "run": {"id": "run-1"},
+        }
+    )
+    assert response.agent.id == "bc-1"
+    assert response.run is not None
+    assert response.run.id == "run-1"
+
+
+def test_create_agent_v1_response_requires_agent_id() -> None:
+    with pytest.raises(ValidationError):
+        CreateAgentV1Response.model_validate({"agent": {"url": "https://cursor.com"}})
+
+
+def test_v1_agent_run_parses_poll_response() -> None:
+    run = V1AgentRun.model_validate(
+        {
+            "id": "run-2",
+            "status": "FINISHED",
+            "summary": "Done",
+            "durationMs": 1200,
+            "prUrls": ["https://github.com/org/repo/pull/1"],
+        }
+    )
+    assert run.id == "run-2"
+    assert run.status_is_terminal() is True
+    assert run.completion_message("bc-1", "run-2") == "Done"
+    assert run.port_output_extras()["durationMs"] == 1200

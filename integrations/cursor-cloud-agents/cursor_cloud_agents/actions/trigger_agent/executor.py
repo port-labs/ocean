@@ -17,6 +17,9 @@ from cursor_cloud_agents.actions.utils import (
     build_v1_run_body,
     merge_port_mcp_into_config,
 )
+from cursor_cloud_agents.actions.v1_run_wait import (
+    wait_for_v1_run_and_complete_port_run,
+)
 from cursor_cloud_agents.clients.endpoints import v1_agent_runs
 from cursor_cloud_agents.integration import ObjectKind
 from cursor_cloud_agents.webhook_processors.cursor_agent_webhook_processor import (
@@ -38,9 +41,9 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
     originally created via v0. Runs targeting the same agent are serialized via
     ``PARTITION_KEY``.
 
-    On follow-up, when ``reportCompletion`` is set and the agent already has a
-    webhook registered (v0 create with tracking), leaves the Port run
-    ``IN_PROGRESS`` until ``CursorAgentWebhookProcessor`` concludes it.
+    Launch ``reportCompletion`` is handled by the create handler (v0 webhook, v1
+    poll). Follow-ups always use the v1 run API, so ``reportCompletion`` polls
+    the new run until a terminal status.
     """
 
     ACTION_NAME = "trigger_agent"
@@ -91,7 +94,7 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
 
         parsed_response = TriggerAgentResponse.model_validate(response)
         run_id = parsed_response.run.id if parsed_response.run is not None else None
-        output = {"agentId": agent_id, "runId": run_id}
+        output: dict[str, object] = {"agentId": agent_id, "runId": run_id}
 
         logger.info(
             f"Triggered Cursor agent {agent_id} via run {run_id} (v1 follow-up) "
@@ -105,41 +108,32 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
         if isinstance(run, WorkflowNodeRun):
             run.output.update(output)
 
-        if report_completion and await self._agent_has_registered_webhook(agent_id):
+        if report_completion:
             if not run_id:
                 raise ActionExecutionError(
                     f"Cursor agent {agent_id} returned no run id for follow-up",
                     status_label=TRIGGER_FAILED_STATUS_LABEL,
                 )
+            agent_link = build_agent_link(self.client.get_console_host(), agent_id)
             await ocean.port_client.update_run_started(
                 run,
-                build_agent_link(self.client.get_console_host(), agent_id),
+                agent_link,
                 run_id,
                 extra_output=output,
                 status_label=AGENT_RUNNING_STATUS_LABEL,
             )
-        else:
-            await ocean.port_client.report_run_completed(
+            await wait_for_v1_run_and_complete_port_run(
+                self,
                 run,
-                True,
-                f"Follow-up sent to agent {agent_id}",
-                status_label=FOLLOW_UP_SENT_STATUS_LABEL,
+                agent_id=agent_id,
+                run_id=run_id,
+                console_link=agent_link,
             )
+            return
 
-    async def _agent_has_registered_webhook(self, agent_id: str) -> bool:
-        """Whether this agent was ever tracked via v0 create with a webhook.
-
-        Cursor only registers a webhook at v0 agent launch time. The integration
-        records that on the initial ``create_agent`` run by setting the Cursor
-        agent id as ``externalRunId``. Best-effort: treated as untracked if the
-        lookup fails.
-        """
-        try:
-            prior_run = await ocean.port_client.find_run_by_external_id(agent_id)
-        except Exception as error:
-            logger.warning(
-                f"Failed to look up webhook-tracked runs for Cursor agent {agent_id} "
-                f"(treating as untracked): {error}"
-            )
-            return False
-        return prior_run is not None
+        await ocean.port_client.report_run_completed(
+            run,
+            True,
+            f"Follow-up sent to agent {agent_id}",
+            status_label=FOLLOW_UP_SENT_STATUS_LABEL,
+        )
