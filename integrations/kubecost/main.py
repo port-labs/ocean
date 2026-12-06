@@ -42,4 +42,4 @@ async def on_cloud_cost_resync(kind: str) -> list[dict[Any, Any]]:
 @ocean.on_start()
 async def on_start() -> None:
     client = init_client()
-    client.sanity_check()
+    await client.sanity_check()

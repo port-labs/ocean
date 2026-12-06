@@ -620,7 +620,8 @@ async def test_get_all_portfolios_processes_subportfolios(
     assert portfolio_keys == {"portfolio1", "portfolio2"}
 
 
-def test_sanity_check_handles_errors(
+@pytest.mark.asyncio
+async def test_sanity_check_handles_errors(
     mock_ocean_context: Any,
     monkeypatch: Any,
 ) -> None:
@@ -632,27 +633,26 @@ def test_sanity_check_handles_errors(
         False,
     )
 
-    # Test successful response
-    with patch("httpx.get") as mock_get:
-        mock_get.return_value = httpx.Response(
-            status_code=200,
-            json={"status": "UP", "version": "1.0"},
-            headers={"content-type": "application/json"},
-            request=httpx.Request("GET", "https://sonarqube.com"),
-        )
-        sonarqube_client.sanity_check()
+    mock_get = AsyncMock()
+    monkeypatch.setattr(sonarqube_client.http_client, "get", mock_get)
 
-    # Test HTTP error
-    with patch("httpx.get") as mock_get:
-        mock_get.side_effect = httpx.HTTPStatusError(
-            "Error",
-            request=httpx.Request("GET", "https://sonarqube.com"),
-            response=httpx.Response(
-                500, request=httpx.Request("GET", "https://sonarqube.com")
-            ),
-        )
-        with pytest.raises(httpx.HTTPStatusError):
-            sonarqube_client.sanity_check()
+    mock_get.return_value = httpx.Response(
+        status_code=200,
+        json={"status": "UP", "version": "1.0"},
+        headers={"content-type": "application/json"},
+        request=httpx.Request("GET", "https://sonarqube.com"),
+    )
+    await sonarqube_client.sanity_check()
+
+    mock_get.side_effect = httpx.HTTPStatusError(
+        "Error",
+        request=httpx.Request("GET", "https://sonarqube.com"),
+        response=httpx.Response(
+            500, request=httpx.Request("GET", "https://sonarqube.com")
+        ),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        await sonarqube_client.sanity_check()
 
 
 async def test_get_pull_requests_for_project(

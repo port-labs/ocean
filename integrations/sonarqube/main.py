@@ -116,7 +116,7 @@ async def on_start() -> None:
             )
 
     sonar_client = init_sonar_client()
-    sonar_client.sanity_check()
+    await sonar_client.sanity_check()
 
     if ocean.event_listener_type == "ONCE":
         logger.info("Skipping webhook creation because the event listener is ONCE")
