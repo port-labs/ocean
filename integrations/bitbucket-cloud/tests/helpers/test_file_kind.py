@@ -318,8 +318,8 @@ async def test_the_emitted_object_carries_the_listing_repository_and_the_entry()
 async def test_one_unreadable_file_costs_only_itself() -> None:
     """Three files on one page, the first unreadable: the other two still reach Port.
 
-    aiostream cancels an iterator's siblings when one raises, so a file that raised
-    would take the rest of its own page with it, unfetched.
+    stream_async_iterators_tasks cancels an iterator's siblings when one raises, so a
+    file that raised would take the rest of its own page with it, unfetched.
     """
     client = FakeClient(
         [repo("repo-one")],
