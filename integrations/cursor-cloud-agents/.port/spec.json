@@ -209,7 +209,7 @@
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "When true, keeps the Port run IN_PROGRESS until the agent run reaches a terminal status. When agentId is omitted: on apiVersion v0, uses an integration webhook (requires OCEAN__BASE_URL); on apiVersion v1 polls progress. When agentId is set (follow-up): uses the v0 agent webhook when the agent was v0-launched with reportCompletion and tracking; otherwise polls the v1 run for the new follow-up run. When false, the Port run completes right after Cursor accepts the request.",
+          "description": "When true, keeps the Port run IN_PROGRESS until the agent run reaches a terminal status. When agentId is omitted: on apiVersion v0, uses an integration webhook (requires OCEAN__BASE_URL); on apiVersion v1, polls progress. When agentId is set (follow-up), always polls the new v1 run. When false, the Port run completes right after Cursor accepts the request.",
           "default": false,
           "required": false
         },
