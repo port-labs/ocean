@@ -48,7 +48,7 @@ Use Ocean's shared `http_async_client` (an `OceanAsyncClient` with retries built
 
 Example in Github integration: (multiple auth methods, GraphQL, rate limiting): [`clients/http/base_client.py`](../../../../integrations/github/github/clients/http/base_client.py), [`clients/http/rest_client.py`](../../../../integrations/github/github/clients/http/rest_client.py), [`clients/http/graphql_client.py`](../../../../integrations/github/github/clients/http/graphql_client.py), [`clients/auth/`](../../../../integrations/github/github/clients/auth/), [`clients/client_factory.py`](../../../../integrations/github/github/clients/client_factory.py).
 
-The vendor client (`<name>_client.py`) subclasses `BaseClient` (If needed, when the integration have multiple clients) and implements `send_paginated_request` the way the docs describe it ([pagination-patterns.md](pagination-patterns.md)). Rate limiting wraps the request call ([rate-limiting-patterns.md](rate-limiting-patterns.md)). Take page sizes and limits from the [API evidence](api-evidence.md); don't guess them.
+The vendor client (`<name>_client.py`) subclasses `BaseClient` (If needed, when the integration has multiple clients) and implements `send_paginated_request` the way the docs describe it ([pagination-patterns.md](pagination-patterns.md)). Rate limiting wraps the request call ([rate-limiting-patterns.md](rate-limiting-patterns.md)). Take page sizes and limits from the [API evidence](api-evidence.md); don't guess them.
 
 ## Authenticators
 
