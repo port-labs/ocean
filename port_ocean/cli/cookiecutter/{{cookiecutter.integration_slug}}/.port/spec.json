@@ -16,11 +16,15 @@
     {
       "name": "my{{ cookiecutter.integration_slug}}Token",
       "type": "string",
+      "required": true,
+      "description": "The API token used to authenticate with {{cookiecutter.integration_name}}.",
       "sensitive": true
     },
     {
       "name": "someApplicationUrl",
-      "type": "url"
+      "type": "url",
+      "required": false,
+      "description": "The base URL of your {{cookiecutter.integration_name}} instance."
     }
   ]
 }

@@ -214,6 +214,12 @@ exclude = '''
 )/
 '''
 
+[tool.coverage.report]
+# Tests that exercise integration loading exec a throwaway integration.py under
+# pytest's tmp dir. It is gone by the time `coverage html` runs in a later job,
+# and a missing source aborts the whole report.
+omit = ["*/pytest-of-*/*"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

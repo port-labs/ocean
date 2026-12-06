@@ -1,7 +1,9 @@
 import asyncio
+from typing import Type
 
 from loguru import logger
 
+from port_ocean.config.dynamic import IntegrationConfigModel
 from port_ocean.context.event import (
     event_context,
     EventType,
@@ -13,7 +15,10 @@ from port_ocean.core.event_listener.factory import (
 from port_ocean.core.integrations.mixins import SyncRawMixin, SyncMixin
 from port_ocean.core.probe import ProbeConfig, ProbeContext, ProbeStatus
 from port_ocean.core.probe.reporters import REPORTER_MODES
-from port_ocean.exceptions.core import IntegrationAlreadyStartedException, ModeNotSupportedException
+from port_ocean.exceptions.core import (
+    IntegrationAlreadyStartedException,
+    ModeNotSupportedException,
+)
 from port_ocean.exceptions.probe import ProbeFailedError
 
 
@@ -34,6 +39,9 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         context (PortOceanContext): The PortOceanContext object containing integration context.
         event_listener_factory (EventListenerFactory): Factory to create event listeners for
             handling integration events.
+        IntegrationConfigClass (Type[IntegrationConfigModel] | None): The settings model
+            ``.port/spec.json``'s configurations array is generated from. When unset, the
+            config model is built from the committed spec instead.
 
     Raises:
         IntegrationAlreadyStartedException: Raised if the integration is attempted to be started
@@ -43,6 +51,8 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         ModeNotSupportedException: Raised if probe mode is invoked but no ``on_probe``
             handler is registered.
     """
+
+    IntegrationConfigClass: Type[IntegrationConfigModel] | None = None
 
     def __init__(self, context: PortOceanContext):
         SyncRawMixin.__init__(self)
@@ -78,6 +88,7 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         self.started = True
 
         if self.event_strategy.start:
+
             async def run_on_start_tasks() -> None:
                 try:
                     async with event_context(
