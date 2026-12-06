@@ -8,6 +8,22 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 CommentType = Literal["comment", "review", "review-summary"]
 
+ALL_PULL_REQUEST_COMMENT_TYPES: tuple[CommentType, ...] = (
+    "comment",
+    "review",
+    "review-summary",
+)
+
+
+def comment_type_for_webhook_header(header: str | None) -> CommentType | None:
+    if header == "issue_comment":
+        return "comment"
+    if header == "pull_request_review_comment":
+        return "review"
+    if header == "pull_request_review":
+        return "review-summary"
+    return None
+
 
 def matches_pull_request_selector_states(
     state: str | None, selector_states: Iterable[str]
@@ -127,7 +143,9 @@ async def _fetch_pull_request_comments(
     organization: str,
     repo_name: str,
     pr_number: int,
+    comment_types: tuple[CommentType, ...] | None = None,
 ) -> list[dict[str, Any]]:
+    selected_types = set(comment_types or ALL_PULL_REQUEST_COMMENT_TYPES)
     repo_url = _repo_url(client, organization, repo_name)
     list_endpoints: tuple[tuple[str, CommentType], ...] = (
         (f"{repo_url}/issues/{pr_number}/comments", "comment"),
@@ -136,6 +154,8 @@ async def _fetch_pull_request_comments(
     )
     comments: list[dict[str, Any]] = []
     for endpoint, comment_type in list_endpoints:
+        if comment_type not in selected_types:
+            continue
         async for batch in client.send_paginated_request(endpoint):
             normalized = [
                 normalize_pull_request_comment(
@@ -160,6 +180,7 @@ async def attach_comments_to_pull_request(
     pull_request: dict[str, Any],
     *,
     organization: str,
+    comment_types: tuple[CommentType, ...] | None = None,
 ) -> dict[str, Any]:
     """Attach ``__comments`` on one pull request via the REST list comment APIs."""
     repo_name = cast(str, pull_request.get("__repository") or "")
@@ -174,6 +195,7 @@ async def attach_comments_to_pull_request(
         organization=organization,
         repo_name=repo_name,
         pr_number=pull_request["number"],
+        comment_types=comment_types,
     )
     with_comments = dict(pull_request)
     with_comments["__comments"] = comments
@@ -185,11 +207,15 @@ async def attach_pull_request_comments(
     pull_requests: list[dict[str, Any]],
     *,
     organization: str,
+    comment_types: tuple[CommentType, ...] | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch all comments for every pull request and set ``__comments``."""
     return [
         await attach_comments_to_pull_request(
-            client, pull_request, organization=organization
+            client,
+            pull_request,
+            organization=organization,
+            comment_types=comment_types,
         )
         for pull_request in pull_requests
     ]
@@ -201,6 +227,7 @@ async def attach_comments_if_requested(
     *,
     organization: str,
     include_comments: bool,
+    comment_types: tuple[CommentType, ...] | None = None,
 ) -> list[dict[str, Any]]:
     if not include_comments or not pull_requests:
         return pull_requests
@@ -208,5 +235,8 @@ async def attach_comments_if_requested(
         logger.warning("Skipping pull request comments; no REST client")
         return pull_requests
     return await attach_pull_request_comments(
-        client, pull_requests, organization=organization
+        client,
+        pull_requests,
+        organization=organization,
+        comment_types=comment_types,
     )

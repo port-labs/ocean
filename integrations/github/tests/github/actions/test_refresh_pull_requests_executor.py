@@ -215,6 +215,7 @@ class TestRefreshPullRequestsExecutor:
                 include_required_checks_status=False,
                 excluded_required_checks=[],
                 include_comments=False,
+                comment_types=(),
             )
         )
         rest_exporter.get_resource.assert_not_called()
@@ -426,6 +427,7 @@ class TestRefreshPullRequestsExecutor:
                 include_required_checks_status=False,
                 excluded_required_checks=[],
                 include_comments=False,
+                comment_types=(),
             )
         )
         graphql_exporter.get_resource.assert_not_called()

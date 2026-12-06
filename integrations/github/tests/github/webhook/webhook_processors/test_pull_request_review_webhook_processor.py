@@ -196,6 +196,7 @@ class TestPullRequestReviewWebhookProcessor:
                     include_required_checks_status=False,
                     excluded_required_checks=[],
                     include_comments=False,
+                    comment_types=(),
                 )
             )
 

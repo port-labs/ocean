@@ -9,6 +9,9 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from github.core.exporters.pull_request_exporter import fetch_single_pull_request
+from github.core.exporters.pull_request_exporter.utils import (
+    comment_type_for_webhook_header,
+)
 from github.helpers.utils import ObjectKind
 from github.webhook.events import (
     PULL_REQUEST_COMMENT_EVENTS,
@@ -67,12 +70,20 @@ class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
         config = cast(GithubPullRequestConfig, resource_config)
-        if not config.selector.include_comments:
+        if not config.selector.include_comments_enabled:
             return WebhookEventRawResults(
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
         header = self.event.headers.get("x-github-event")
+        event_comment_type = comment_type_for_webhook_header(header)
+        if (
+            event_comment_type is None
+            or not config.selector.includes_comment_type(event_comment_type)
+        ):
+            return WebhookEventRawResults(
+                updated_raw_results=[], deleted_raw_results=[]
+            )
         parent = self._parent_pull_request(payload, header)
         repo = payload["repository"]
         repo_name = repo["name"]

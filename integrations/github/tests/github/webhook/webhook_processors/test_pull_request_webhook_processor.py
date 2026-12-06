@@ -181,6 +181,7 @@ class TestPullRequestWebhookProcessor:
                         include_required_checks_status=False,
                         excluded_required_checks=[],
                         include_comments=False,
+                        comment_types=(),
                     )
                 )
             elif expected_delete:
@@ -267,7 +268,9 @@ class TestPullRequestWebhookProcessor:
         pull_request_webhook_processor: PullRequestWebhookProcessor,
         resource_config: GithubPullRequestConfig,
     ) -> None:
-        resource_config.selector.include_comments = True
+        from integration import GithubIncludeCommentsSelector
+
+        resource_config.selector.include_comments = GithubIncludeCommentsSelector()
         pr_data = {"id": 1, "number": 101, "title": "Test PR", "state": "open"}
         payload = {
             "action": "synchronize",

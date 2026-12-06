@@ -651,7 +651,12 @@ async def resync_pull_requests(
                                 exclude_graphql_fields=config.selector.exclude_graphql_fields,
                                 include_required_checks_status=config.selector.include_required_checks_status,
                                 excluded_required_checks=config.selector.excluded_required_checks,
-                                include_comments=config.selector.include_comments,
+                                include_comments=config.selector.include_comments_enabled,
+                                comment_types=(
+                                    config.selector.enabled_comment_types()
+                                    if config.selector.include_comments_enabled
+                                    else ()
+                                ),
                             )
                         )
                     )

@@ -162,6 +162,36 @@ class TestPullRequestCommentWebhookProcessor:
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
 
+    async def test_handle_event_noops_when_event_type_not_in_include_comments(
+        self,
+        processor: PullRequestCommentWebhookProcessor,
+        resource_config: GithubPullRequestConfig,
+    ) -> None:
+        resource_config.selector = GithubPullRequestSelector.parse_obj(
+            {
+                "query": "true",
+                "states": ["open"],
+                "includeComments": {"types": ["review"]},
+            }
+        )
+        processor.event.headers = {"x-github-event": "issue_comment"}
+        with (
+            patch(
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
+                new_callable=AsyncMock,
+            ) as mock_fetch,
+            patch.object(
+                processor, "should_process_repo_search", AsyncMock(return_value=True)
+            ),
+        ):
+            result = await processor.handle_event(
+                _issue_comment_payload(), resource_config
+            )
+
+        mock_fetch.assert_not_called()
+        assert result.updated_raw_results == []
+        assert result.deleted_raw_results == []
+
     async def test_handle_event_returns_pull_request_with_comments_when_enabled(
         self,
         processor: PullRequestCommentWebhookProcessor,

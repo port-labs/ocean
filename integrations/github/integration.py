@@ -562,6 +562,20 @@ class GithubFolderResourceConfig(ResourceConfig):
     )
 
 
+class GithubIncludeCommentsSelector(BaseModel):
+    """Which pull request comment kinds to sync when includeComments is enabled."""
+
+    types: List[Literal["comment", "review", "review-summary"]] = Field(
+        title="Comment types",
+        default=["comment", "review", "review-summary"],
+        min_items=1,
+        description=(
+            "Comment kinds to attach under __comments. Each kind uses one paginated REST "
+            "list call (issue comments, inline review comments, or reviews)."
+        ),
+    )
+
+
 class GithubPullRequestSelector(RepoSearchSelector):
     states: list[Literal["open", "closed"]] = Field(
         title="Pull requests states",
@@ -645,19 +659,39 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "queue check that stays pending. Only used with includeRequiredChecksStatus."
         ),
     )
-    include_comments: bool = Field(
+    include_comments: Optional[GithubIncludeCommentsSelector] = Field(
         title="Include Comments",
         alias="includeComments",
-        default=False,
+        default=None,
         description=(
-            "When true, attach each pull request's comments under `__comments` so "
-            "they can be mapped with itemsToParse. Comments are always fetched via "
-            "the GitHub REST comment list APIs (issue comments, review comments, "
-            "reviews). When api is graphql, the pull request body still comes from "
-            "GraphQL and comments are attached with a separate REST client; there is "
-            "no GraphQL-only comment attach path today."
+            "When true or a non-empty types object, attach pull request comments under "
+            "`__comments` for itemsToParse. Set to false (default) to skip comment APIs. "
+            "`true` enables all three kinds (conversation, inline review, review summary). "
+            "Use a types object to sync only the kinds you need and avoid extra paginated "
+            "REST calls. When api is graphql, the pull request body still comes from GraphQL "
+            "and comments are attached with a separate REST client."
         ),
     )
+
+    @validator("include_comments", pre=True)
+    def _coerce_include_comments(cls, value: Any) -> Any:
+        if value is False or value is None:
+            return None
+        if value is True:
+            return {}
+        return value
+
+    @property
+    def include_comments_enabled(self) -> bool:
+        return self.include_comments is not None
+
+    def enabled_comment_types(self) -> tuple[str, ...]:
+        if self.include_comments is None:
+            return ()
+        return tuple(self.include_comments.types)
+
+    def includes_comment_type(self, comment_type: str) -> bool:
+        return comment_type in self.enabled_comment_types()
 
     @property
     def updated_after(self) -> Optional[datetime]:

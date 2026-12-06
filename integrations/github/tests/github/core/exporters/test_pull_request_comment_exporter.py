@@ -167,6 +167,28 @@ class TestPullRequestCommentExporter:
         assert "__comments" in enriched[0]
         assert len(enriched[0]["__comments"]) == 4
 
+    async def test_attach_comments_fetches_only_selected_types(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        pull_request = {
+            "id": 700,
+            "number": 7,
+            "__repository": "repo1",
+        }
+
+        with patch.object(
+            rest_client, "send_paginated_request", side_effect=_mock_paginated_for_pr_7
+        ) as mock_request:
+            enriched = await attach_comments_to_pull_request(
+                rest_client,
+                pull_request,
+                organization="test-org",
+                comment_types=("comment",),
+            )
+
+        assert mock_request.call_count == 1
+        assert [c["__commentType"] for c in enriched["__comments"]] == ["comment"]
+
     async def test_attach_comments_fetches_when_updated_at_unparseable(
         self, rest_client: GithubRestClient
     ) -> None:

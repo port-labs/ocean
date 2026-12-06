@@ -23,10 +23,12 @@ async def fetch_single_pull_request(
     """Fetch one PR with the mapping's API (GraphQL or REST)."""
     is_graphql = resource_config.selector.api == GithubClientType.GRAPHQL
     exporter: AbstractGithubExporter[Any]
+    selector = resource_config.selector
+    comment_types = selector.enabled_comment_types()
     if is_graphql:
         rest_client = (
             await create_github_client_for_org(organization)
-            if resource_config.selector.include_comments
+            if selector.include_comments_enabled
             else None
         )
         exporter = GraphQLPullRequestExporter(
@@ -52,6 +54,7 @@ async def fetch_single_pull_request(
                 resource_config.selector.include_required_checks_status
             ),
             excluded_required_checks=resource_config.selector.excluded_required_checks,
-            include_comments=resource_config.selector.include_comments,
+            include_comments=selector.include_comments_enabled,
+            comment_types=comment_types if selector.include_comments_enabled else (),
         )
     )

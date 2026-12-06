@@ -43,10 +43,21 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
     GraphQLRequiredChecksEnricher,
 )
 from github.core.exporters.pull_request_exporter.utils import (
+    CommentType,
     attach_comments_if_requested,
     attach_comments_to_pull_request,
     paginate_closed_pull_requests,
 )
+
+
+def _pop_comment_attach_options(
+    options: dict[str, Any],
+) -> tuple[bool, tuple[CommentType, ...] | None]:
+    include_comments = bool(options.pop("include_comments", False))
+    raw_types = options.pop("comment_types", None)
+    if not raw_types:
+        return include_comments, None
+    return include_comments, tuple(cast(CommentType, item) for item in raw_types)
 from port_ocean.core.incremental.strategies import (
     ClientSideCutoffStrategy,
     paginate_with_strategy,
@@ -83,7 +94,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         options_dict = dict(options)
         # Required checks status needs GraphQL: the REST exporter has nothing to do with it.
         pop_required_checks_options(options_dict)
-        include_comments = bool(options_dict.pop("include_comments", False))
+        include_comments, comment_types = _pop_comment_attach_options(options_dict)
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number = params["pr_number"]
 
@@ -106,7 +117,10 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         )
         if include_comments:
             pull_request = await attach_comments_to_pull_request(
-                self.client, pull_request, organization=organization
+                self.client,
+                pull_request,
+                organization=organization,
+                comment_types=comment_types,
             )
         return pull_request
 
@@ -123,7 +137,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 "required_checks_* fields will not be set for pull requests fetched "
                 "with the rest api"
             )
-        include_comments = bool(options_dict.pop("include_comments", False))
+        include_comments, comment_types = _pop_comment_attach_options(options_dict)
         repo_name, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
         max_results = extras["max_results"]
@@ -147,6 +161,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                     open_batch,
                     organization=organization,
                     include_comments=include_comments,
+                    comment_types=comment_types,
                 )
 
         if "closed" in states:
@@ -165,6 +180,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                     closed_batch,
                     organization=organization,
                     include_comments=include_comments,
+                    comment_types=comment_types,
                 )
 
     def _build_pull_request_paginated_endpoint(
@@ -257,7 +273,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         self, options: ExporterOptionsT
     ) -> Optional[RAW_ITEM]:
         options_dict = dict(options)
-        include_comments = bool(options_dict.pop("include_comments", False))
+        include_comments, comment_types = _pop_comment_attach_options(options_dict)
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
@@ -317,7 +333,10 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 logger.warning("Skipping pull request comments; no REST client")
             else:
                 pull_request = await attach_comments_to_pull_request(
-                    self.rest_client, pull_request, organization=organization
+                    self.rest_client,
+                    pull_request,
+                    organization=organization,
+                    comment_types=comment_types,
                 )
         return pull_request
 
@@ -325,8 +344,8 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         options_dict = dict(options)
+        include_comments, comment_types = _pop_comment_attach_options(options_dict)
         _, organization, extras = parse_github_options(options_dict)
-        include_comments = bool(extras.pop("include_comments", False))
         states = extras["states"]
         max_results = extras["max_results"]
         incremental_cursor = extras.pop("incremental_cursor", None)
@@ -358,6 +377,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                     batch,
                     organization=organization,
                     include_comments=include_comments,
+                    comment_types=comment_types,
                 )
 
         if "closed" in states:
@@ -377,6 +397,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                     batch,
                     organization=organization,
                     include_comments=include_comments,
+                    comment_types=comment_types,
                 )
 
     def _build_pr_queries(
