@@ -11,7 +11,7 @@ integrations/<name>/                      # kebab-case directory
 ├── debug_resync.py         # local resync entry point
 ├── debug_probe.py          # local probe entry point (only if a probe exists)
 ├── Makefile                # include ../_infra/Makefile
-├── pyproject.toml  CHANGELOG.md  README.md  CONTRIBUTING.md  .env.example
+├── pyproject.toml  CHANGELOG.md  README.md  CONTRIBUTING.md  KNOWLEDGE.md  .env.example
 ├── .port/
 │   ├── spec.json
 │   ├── resources/{blueprints.json, port-app-config.yml}
