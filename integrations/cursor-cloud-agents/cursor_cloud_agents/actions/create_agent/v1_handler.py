@@ -1,4 +1,5 @@
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
@@ -6,10 +7,16 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
+from cursor_cloud_agents.actions.cursor_models import CreateAgentV1Response
 from cursor_cloud_agents.actions.request_bodies import parse_v1_create_body
 from cursor_cloud_agents.actions.utils import (
+    build_agent_link,
     build_v1_create_body,
     merge_port_mcp_into_config,
+)
+from cursor_cloud_agents.actions.v1_run_wait import (
+    AGENT_RUNNING_STATUS_LABEL,
+    wait_for_v1_run_and_complete_port_run,
 )
 from cursor_cloud_agents.clients.endpoints import V1_AGENTS
 from cursor_cloud_agents.integration import ObjectKind
@@ -57,28 +64,58 @@ class CreateAgentV1Handler(CreateAgentHandler):
                 status_label=CREATE_FAILED_STATUS_LABEL,
             ) from error
 
-        agent = response.get("agent") or {}
-        run_obj = response.get("run") or {}
-        agent_id = agent.get("id")
-        run_id = run_obj.get("id")
-        if not agent_id:
+        try:
+            parsed = CreateAgentV1Response.model_validate(response)
+        except ValidationError as error:
             raise ActionExecutionError(
-                "Cursor agent was created but no id was returned",
+                f"Cursor agent was created but the response was invalid: {error}",
                 status_label=CREATE_FAILED_STATUS_LABEL,
-            )
+            ) from error
+
+        agent_id = parsed.agent.id
+        run_id = parsed.run.id if parsed.run is not None else None
 
         logger.info(f"Created Cursor agent {agent_id} (v1) for run {run.id}")
 
-        await executor.register_entity(ObjectKind.AGENT, agent, run)
-        if run_id:
-            run_raw = dict(run_obj)
-            run_raw.setdefault("agentId", agent_id)
+        await executor.register_entity(
+            ObjectKind.AGENT, parsed.agent.model_dump(), run
+        )
+        if run_id and parsed.run is not None:
+            run_raw = {**parsed.run.model_dump(), "agentId": agent_id}
             await executor.register_entity(ObjectKind.RUN, run_raw, run)
 
+        agent_url = parsed.agent.url or build_agent_link(
+            executor.client.get_console_host(), agent_id
+        )
+        output: dict[str, object] = {
+            "agentId": agent_id,
+            "runId": run_id,
+            "url": agent_url,
+        }
         if isinstance(run, WorkflowNodeRun):
-            run.output["agentId"] = agent_id
-            run.output["runId"] = run_id
-            run.output["url"] = agent.get("url")
+            run.output.update(output)
+
+        if ctx.report_completion:
+            if not run_id:
+                raise ActionExecutionError(
+                    f"Cursor agent {agent_id} returned no run id for v1 wait",
+                    status_label=CREATE_FAILED_STATUS_LABEL,
+                )
+            await ocean.port_client.update_run_started(
+                run,
+                agent_url,
+                run_id,
+                extra_output=output,
+                status_label=AGENT_RUNNING_STATUS_LABEL,
+            )
+            await wait_for_v1_run_and_complete_port_run(
+                executor,
+                run,
+                agent_id=agent_id,
+                run_id=run_id,
+                console_link=agent_url,
+            )
+            return
 
         await ocean.port_client.report_run_completed(
             run,
