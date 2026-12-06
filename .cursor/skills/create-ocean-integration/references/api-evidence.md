@@ -20,9 +20,8 @@ Record what the vendor's official docs say before you write any code. Every valu
 1. Search for `<service> API reference` and `<service> developer docs`. Prefer the vendor's own docs over blogs or SDK source.
 2. Find the pages for authentication, pagination, rate limits, permissions or scopes, and webhooks.
 3. Fill in the template below and link the source for every entry.
-4. If the user has credentials, confirm response shapes with a real call. Save trimmed payloads to `.port/examples/<kind>/a.json` (see [port-config.md](port-config.md#examples)).
-5. Write `UNKNOWN` for anything the docs don't cover, and ask the user. Don't fill the gap with a guess.
-6. Commit the filled record to `integrations/<name>/KNOWLEDGE.md` as soon as that directory exists (right after `make new`). Keep it updated through implementation.
+4. Write `UNKNOWN` for anything the docs don't cover, and ask the user. Don't fill the gap with a guess.
+5. Commit the filled record to `integrations/<name>/KNOWLEDGE.md` as soon as that directory exists (right after `make new`). Keep it updated through implementation.
 
 ## Template (`KNOWLEDGE.md`)
 

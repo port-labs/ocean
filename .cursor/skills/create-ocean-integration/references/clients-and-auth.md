@@ -159,7 +159,7 @@ class MissingScopeError(Exception):
 
 - Name the endpoint that failed and the scope that's missing. Take the endpoint-to-scope mapping from the [API evidence](api-evidence.md).
 - Link to the vendor's or Port's permissions docs.
-- **Degrade per kind, not per resync.** A 403 on one kind fails that kind only, and the other kinds keep syncing. For optional child calls (enrichers, per-item lookups), log the missing scope and skip the data instead of raising. See the enrichment rules in [structure.md](structure.md#enrichment).
+- **Fail per kind, not per resync.** A 403 on one kind fails that kind only, and the other kinds keep syncing. For optional child calls (enrichers, per-item lookups), log the missing scope and skip the data instead of raising. See the enrichment rules in [structure.md](structure.md#enrichment).
 - Declare the same scopes in each ResourceConfig's `probe_permissions` so the permission probe reports them before a resync runs.
 
 ## Checklist
