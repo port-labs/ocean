@@ -600,11 +600,14 @@ async def resync_pull_requests(
     sync_cursor = active_incremental_cursor()
 
     is_graphql_api = config.selector.api == GithubClientType.GRAPHQL
-    pull_request_exporter: AbstractGithubExporter[Any] = (
-        GraphQLPullRequestExporter(graphql_client, rest_client)
-        if is_graphql_api
-        else RestPullRequestExporter(rest_client)
-    )
+    if is_graphql_api:
+        pull_request_exporter: AbstractGithubExporter[Any] = (
+            GraphQLPullRequestExporter(graphql_client, rest_client)
+            if config.selector.include_comments_enabled
+            else GraphQLPullRequestExporter(graphql_client)
+        )
+    else:
+        pull_request_exporter = RestPullRequestExporter(rest_client)
 
     fetch_errors: list[Exception] = []
 

@@ -219,24 +219,3 @@ async def attach_pull_request_comments(
         )
         for pull_request in pull_requests
     ]
-
-
-async def attach_comments_if_requested(
-    client: GithubRestClient | None,
-    pull_requests: list[dict[str, Any]],
-    *,
-    organization: str,
-    include_comments: bool,
-    comment_types: tuple[CommentType, ...] | None = None,
-) -> list[dict[str, Any]]:
-    if not include_comments or not pull_requests:
-        return pull_requests
-    if client is None:
-        logger.warning("Skipping pull request comments; no REST client")
-        return pull_requests
-    return await attach_pull_request_comments(
-        client,
-        pull_requests,
-        organization=organization,
-        comment_types=comment_types,
-    )

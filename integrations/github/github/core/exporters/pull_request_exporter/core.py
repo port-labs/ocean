@@ -44,20 +44,10 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
 )
 from github.core.exporters.pull_request_exporter.utils import (
     CommentType,
-    attach_comments_if_requested,
     attach_comments_to_pull_request,
+    attach_pull_request_comments,
     paginate_closed_pull_requests,
 )
-
-
-def _pop_comment_attach_options(
-    options: dict[str, Any],
-) -> tuple[bool, tuple[CommentType, ...] | None]:
-    include_comments = bool(options.pop("include_comments", False))
-    raw_types = options.pop("comment_types", None)
-    if not raw_types:
-        return include_comments, None
-    return include_comments, tuple(cast(CommentType, item) for item in raw_types)
 from port_ocean.core.incremental.strategies import (
     ClientSideCutoffStrategy,
     paginate_with_strategy,
@@ -84,6 +74,16 @@ OPEN_PULL_REQUEST_INCREMENTAL_GRAPHQL = ClientSideCutoffStrategy(
     stop_field=GRAPHQL_UPDATED_AT_FIELD,
 )
 _UNRECOVERED_FIELD = object()
+
+
+def _pop_comment_attach_options(
+    options: dict[str, Any],
+) -> tuple[bool, tuple[CommentType, ...] | None]:
+    include_comments = bool(options.pop("include_comments", False))
+    raw_types = options.pop("comment_types", None)
+    if not raw_types:
+        return include_comments, None
+    return include_comments, tuple(cast(CommentType, item) for item in raw_types)
 
 
 class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
@@ -156,13 +156,15 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             async for open_batch in self._fetch_open_pull_requests(
                 organization, cast(str, repo_name), incremental_cursor
             ):
-                yield await attach_comments_if_requested(
-                    self.client,
-                    open_batch,
-                    organization=organization,
-                    include_comments=include_comments,
-                    comment_types=comment_types,
-                )
+                if include_comments:
+                    yield await attach_pull_request_comments(
+                        self.client,
+                        open_batch,
+                        organization=organization,
+                        comment_types=comment_types,
+                    )
+                else:
+                    yield open_batch
 
         if "closed" in states:
             logger.info(
@@ -175,13 +177,15 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 updated_after,
                 None if incremental_cursor is not None else closed_after,
             ):
-                yield await attach_comments_if_requested(
-                    self.client,
-                    closed_batch,
-                    organization=organization,
-                    include_comments=include_comments,
-                    comment_types=comment_types,
-                )
+                if include_comments:
+                    yield await attach_pull_request_comments(
+                        self.client,
+                        closed_batch,
+                        organization=organization,
+                        comment_types=comment_types,
+                    )
+                else:
+                    yield closed_batch
 
     def _build_pull_request_paginated_endpoint(
         self, organization: str, repo_name: str
@@ -328,16 +332,13 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 cast(str, repo_name),
                 pr_gql_options.excluded_required_checks,
             ).enrich([pull_request])
-        if include_comments:
-            if self.rest_client is None:
-                logger.warning("Skipping pull request comments; no REST client")
-            else:
-                pull_request = await attach_comments_to_pull_request(
-                    self.rest_client,
-                    pull_request,
-                    organization=organization,
-                    comment_types=comment_types,
-                )
+        if include_comments and self.rest_client is not None:
+            pull_request = await attach_comments_to_pull_request(
+                self.rest_client,
+                pull_request,
+                organization=organization,
+                comment_types=comment_types,
+            )
         return pull_request
 
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
@@ -372,13 +373,14 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                         repo_name,
                         pr_gql_options.excluded_required_checks,
                     ).enrich(batch)
-                yield await attach_comments_if_requested(
-                    self.rest_client,
-                    batch,
-                    organization=organization,
-                    include_comments=include_comments,
-                    comment_types=comment_types,
-                )
+                if include_comments and self.rest_client is not None:
+                    batch = await attach_pull_request_comments(
+                        self.rest_client,
+                        batch,
+                        organization=organization,
+                        comment_types=comment_types,
+                    )
+                yield batch
 
         if "closed" in states:
             logger.info(
@@ -392,13 +394,14 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 None if incremental_cursor is not None else closed_after,
                 pr_gql_options,
             ):
-                yield await attach_comments_if_requested(
-                    self.rest_client,
-                    batch,
-                    organization=organization,
-                    include_comments=include_comments,
-                    comment_types=comment_types,
-                )
+                if include_comments and self.rest_client is not None:
+                    batch = await attach_pull_request_comments(
+                        self.rest_client,
+                        batch,
+                        organization=organization,
+                        comment_types=comment_types,
+                    )
+                yield batch
 
     def _build_pr_queries(
         self,

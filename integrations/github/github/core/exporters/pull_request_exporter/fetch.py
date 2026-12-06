@@ -26,15 +26,14 @@ async def fetch_single_pull_request(
     selector = resource_config.selector
     comment_types = selector.enabled_comment_types()
     if is_graphql:
-        rest_client = (
-            await create_github_client_for_org(organization)
-            if selector.include_comments_enabled
-            else None
+        graphql_client = await create_github_client_for_org(
+            organization, GithubClientType.GRAPHQL
         )
-        exporter = GraphQLPullRequestExporter(
-            await create_github_client_for_org(organization, GithubClientType.GRAPHQL),
-            rest_client,
-        )
+        if selector.include_comments_enabled:
+            rest_client = await create_github_client_for_org(organization)
+            exporter = GraphQLPullRequestExporter(graphql_client, rest_client)
+        else:
+            exporter = GraphQLPullRequestExporter(graphql_client)
         repo_option = repo if repo is not None else {"name": repo_name}
     else:
         exporter = RestPullRequestExporter(
