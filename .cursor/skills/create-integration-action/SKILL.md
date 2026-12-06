@@ -118,13 +118,6 @@ Integration Python code lives in the snake_case `<pkg>/` tree defined in
 | Shared helpers (external ids, request bodies) | `<pkg>/actions/utils.py` or a subpackage |
 | Abstract executor + registry | `<pkg>/actions/abstract_<name>_executor.py`, `<pkg>/actions/registry.py` |
 
-`github` groups related actions under `<pkg>/actions/external_custom_properties/` when several
-executors share helpers. A single action stays as one module in `<pkg>/actions/`.
-
-Some older integrations still import from a root-level `actions/` folder; follow that layout
-only when adding to one of those integrations without a broader refactor. New actions on
-standard integrations never go at the integration root.
-
 ### Step 2: Decide sync vs webhook completion
 
 Settle this before writing anything, because it determines what `execute` does at the end.
@@ -343,8 +336,8 @@ Notes on the shape above:
 
 A pydantic model beats dict access once inputs are structured (nested objects or lists),
 following whatever pydantic version the integration already imports. Keep it beside the executor
-and give it a `from_execution_properties` classmethod;
-`integrations/cursor-cloud-agents/cursor_cloud_agents/actions/request_bodies.py` is the
+and subclass `AbstractActionInput` for `from_execution_properties`;
+`integrations/cursor-cloud-agents/cursor_cloud_agents/actions/trigger_agent/models.py` is the
 reference for that shape.
 
 ### Step 6: Add exceptions
@@ -442,12 +435,6 @@ def register_action_executors() -> None:
 
 Call it from `main.py` at module level (after webhook registration), as in
 [structure.md](../create-ocean-integration/references/structure.md):
-
-```python
-from <pkg>.actions.registry import register_action_executors
-
-register_action_executors()
-```
 
 Executors are instantiated at import time, so keep `__init__` cheap and safe — see the
 lazy-client note in Step 3. Two executors sharing an `ACTION_NAME` raise
