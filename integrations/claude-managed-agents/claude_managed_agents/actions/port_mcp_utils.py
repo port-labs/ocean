@@ -212,18 +212,18 @@ def build_session_agent_overrides(
     ]
     for url in mcp_urls:
         normalized = _normalize_port_mcp_url(url)
-        name = mcp_server_name_for_url(normalized)
-        mcp_servers.append({"type": "url", "name": name, "url": normalized})
+        server_name = mcp_server_name_for_url(normalized)
+        mcp_servers.append({"type": "url", "name": server_name, "url": normalized})
     kept_names = {server["name"] for server in mcp_servers}
     tools = [
         _dump_tool(tool)
         for tool in agent.tools or []
-        if (name := _tool_mcp_server_name(tool)) is None or name in kept_names
+        if (mcp_name := _tool_mcp_server_name(tool)) is None or mcp_name in kept_names
     ]
     for url in mcp_urls:
         normalized = _normalize_port_mcp_url(url)
-        name = mcp_server_name_for_url(normalized)
-        tools.append(_port_mcp_toolset(name))
+        server_name = mcp_server_name_for_url(normalized)
+        tools.append(_port_mcp_toolset(server_name))
     return {
         "type": "agent_with_overrides",
         "id": agent.id,
