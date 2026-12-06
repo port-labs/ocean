@@ -1109,8 +1109,6 @@ class GitLabClient:
                 f"notes enrichment failed for merge request "
                 f"{project_id}!{iid}: {notes}"
             )
-            if enrich_with_review_discussion:
-                merge_request["__notes"] = None
             return
 
         if enrich_with_review_discussion:

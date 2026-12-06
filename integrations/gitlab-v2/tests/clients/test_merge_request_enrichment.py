@@ -289,7 +289,8 @@ class TestEnrichMergeRequests:
             )
 
         assert result[0]["__commits"] == commits
-        assert result[0]["__notes"] is None
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
 
     async def test_missing_project_or_iid_skips_without_api_calls(
         self, client: GitLabClient
@@ -302,11 +303,32 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch, enrich_with_commits=True)
+            result = await client.enrich_merge_requests(
+                batch, enrich_with_commits=True, enrich_with_review_discussion=True
+            )
 
         assert "__commits" not in result[0]
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
         mock_commits.assert_not_called()
         mock_notes.assert_not_called()
+
+    async def test_review_discussion_failure_leaves_notes_and_comments_unset(
+        self, client: GitLabClient
+    ) -> None:
+        batch = [_merge_request()]
+
+        with patch.object(
+            client,
+            "get_merge_request_notes",
+            AsyncMock(side_effect=RuntimeError("forbidden")),
+        ):
+            result = await client.enrich_merge_requests(
+                batch, enrich_with_review_discussion=True
+            )
+
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
 
     async def test_get_merge_request_applies_enrichment_flags(
         self, client: GitLabClient
