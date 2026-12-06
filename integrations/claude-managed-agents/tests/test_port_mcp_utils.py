@@ -327,6 +327,38 @@ def test_build_session_agent_overrides_replaces_port_family() -> None:
     assert toolset_names == {"other", "port-virtual-mcp-_factory_executer"}
 
 
+def test_build_session_agent_overrides_drops_toolset_when_session_url_replaces_agent_server() -> (
+    None
+):
+    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+        BetaManagedAgentsMCPServerURLDefinition,
+    )
+
+    shared_url = "https://example.com/mcp"
+    agent = MagicMock()
+    agent.id = "agent_1"
+    agent.version = 1
+    agent.mcp_servers = [
+        BetaManagedAgentsMCPServerURLDefinition(
+            type="url", name="other", url=shared_url
+        ),
+    ]
+    agent.tools = [
+        {"type": "mcp_toolset", "mcp_server_name": "other", "default_config": {}},
+    ]
+
+    overrides = build_session_agent_overrides(agent, [shared_url])
+
+    assert len(overrides["mcp_servers"]) == 1
+    session_name = overrides["mcp_servers"][0]["name"]
+    toolset_names = {
+        t["mcp_server_name"]
+        for t in overrides["tools"]
+        if t.get("type") == "mcp_toolset"
+    }
+    assert toolset_names == {session_name}
+
+
 def test_attach_replace_swaps_port_family_keeps_other_mcp() -> None:
     from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
         BetaManagedAgentsMCPServerURLDefinition,

@@ -402,11 +402,6 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
 
         if use_session_overrides:
             assert mcp_servers is not None
-            if inputs.enablePortMcp:
-                await self._warn(
-                    run,
-                    "enablePortMcp is ignored when mcpServers is set; session overrides define MCP servers",
-                )
             port_mcp = port_mcp_workflow_context(inputs, run, agent)
             port_urls = [u for u in mcp_servers if is_port_mcp_url(u)]
             if inputs.sessionId:
