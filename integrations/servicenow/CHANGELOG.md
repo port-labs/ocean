@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.87 (2026-12-04)
+
+
+### Bug Fixes
+
+- >-
+    Log HTTP error status codes without third-party response bodies on API and
+    connectivity check failures.
+
+
+## 0.5.86 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
 ## 0.5.85 (2026-12-01)
 
 

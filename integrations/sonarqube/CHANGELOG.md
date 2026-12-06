@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.518 (2026-12-04)
+
+
+### Bug Fixes
+
+- >-
+    Run startup connectivity check through the shared Ocean HTTP client instead of
+    a direct httpx call, and limit connectivity logs to status codes and parsed fields.
+
+
+## 0.1.517 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
 ## 0.1.516 (2026-12-01)
 
 
