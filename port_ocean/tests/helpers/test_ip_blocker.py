@@ -77,6 +77,45 @@ class TestIPBlockerTransport:
             wrapped.handle_async_request.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_configured_trusted_host_skips_check(self) -> None:
+        """Configured exact hosts (e.g. PrivateLink endpoints) keep their hostname."""
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+        ) as resolve:
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            wrapped.handle_async_request.return_value = httpx.Response(
+                200, request=httpx.Request("GET", "https://api.example-port.test/")
+            )
+            transport = IPBlockerTransport(
+                wrapped=wrapped, trusted_hosts=[" API.example-port.test "]
+            )
+
+            await transport.handle_async_request(
+                httpx.Request("GET", "https://api.example-port.test/v1/blueprints")
+            )
+
+            resolve.assert_not_called()
+            sent = wrapped.handle_async_request.call_args[0][0]
+            assert sent.url.host == "api.example-port.test"
+            assert "sni_hostname" not in sent.extensions
+
+    @pytest.mark.asyncio
+    async def test_trusted_host_match_is_exact(self) -> None:
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+            return_value=["10.0.0.1"],
+        ):
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            transport = IPBlockerTransport(
+                wrapped=wrapped, trusted_hosts=["api.example-port.test"]
+            )
+            with pytest.raises(BlockedIPError):
+                await transport.handle_async_request(
+                    httpx.Request("GET", "https://other.example-port.test/")
+                )
+            wrapped.handle_async_request.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_port_zone_host_blocked_when_resolved_ip_is_private(self) -> None:
         """Any Port hostname is resolved; a private address is blocked."""
         with patch(

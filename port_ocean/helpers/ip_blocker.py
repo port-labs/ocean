@@ -6,6 +6,7 @@ and other non-public IP ranges. Resolve host from URL to IP(s), block if any fal
 import asyncio
 import ipaddress
 import socket
+from collections.abc import Iterable
 
 import httpx
 from loguru import logger
@@ -148,12 +149,21 @@ def _is_blocked(ip_str: str) -> bool:
 class IPBlockerTransport(httpx.AsyncBaseTransport):
     """Blocks requests whose host resolves to a private/loopback/link-local/etc IP."""
 
-    def __init__(self, wrapped: httpx.AsyncBaseTransport) -> None:
+    def __init__(
+        self,
+        wrapped: httpx.AsyncBaseTransport,
+        trusted_hosts: Iterable[str] = (),
+    ) -> None:
         self._wrapped = wrapped
+        self._trusted_hosts = frozenset(
+            host.strip().lower() for host in trusted_hosts if host.strip()
+        )
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         hostname: str = request.url.host
-        if any(hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS):
+        if hostname in self._trusted_hosts or any(
+            hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS
+        ):
             return await self._wrapped.handle_async_request(request)
 
         ip_addresses: list[str] = await _resolve_to_ip_addresses(hostname)

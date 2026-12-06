@@ -1,5 +1,6 @@
 bump: patch
 changelog-type: bugfix
 changelog: >-
-  Resolve Port hostnames and block the request when the address is private,
-  instead of skipping the IP check for every getport.io and port.io name.
+  Stop skipping the outbound IP check for every getport.io and port.io host.
+  Exact hosts that should skip the check are now configured with
+  OCEAN__TRUSTED_OUTBOUND_HOSTS.
