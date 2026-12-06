@@ -99,9 +99,7 @@ def test_apply_port_mcp_adds_server_and_toolset() -> None:
 
 
 def test_apply_port_mcp_is_idempotent() -> None:
-    once, _ = attach_port_mcp_settings_to_agent_config(
-        {}, enable_port_mcp=True
-    )
+    once, _ = attach_port_mcp_settings_to_agent_config({}, enable_port_mcp=True)
     agent = MagicMock()
     agent.mcp_servers = once["mcp_servers"]
     agent.tools = once["tools"]
@@ -322,7 +320,9 @@ def test_build_session_agent_overrides_replaces_port_family() -> None:
     names = {s["name"] for s in overrides["mcp_servers"]}
     assert names == {"other", "port-virtual-mcp-_factory_executer"}
     toolset_names = {
-        t["mcp_server_name"] for t in overrides["tools"] if t.get("type") == "mcp_toolset"
+        t["mcp_server_name"]
+        for t in overrides["tools"]
+        if t.get("type") == "mcp_toolset"
     }
     assert toolset_names == {"other", "port-virtual-mcp-_factory_executer"}
 

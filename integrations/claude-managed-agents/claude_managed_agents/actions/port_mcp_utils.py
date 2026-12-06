@@ -62,12 +62,12 @@ def is_port_mcp_url(url: str) -> bool:
     except RuntimeError:
         return False
     parsed = urlparse(url)
-    base_parsed = urlparse(
-        port_base if "://" in port_base else f"https://{port_base}"
-    )
+    base_parsed = urlparse(port_base if "://" in port_base else f"https://{port_base}")
     if parsed.scheme != base_parsed.scheme:
         return False
-    if _canonical_mcp_host(parsed.hostname) != _canonical_mcp_host(base_parsed.hostname):
+    if _canonical_mcp_host(parsed.hostname) != _canonical_mcp_host(
+        base_parsed.hostname
+    ):
         return False
     if parsed.port != base_parsed.port:
         return False

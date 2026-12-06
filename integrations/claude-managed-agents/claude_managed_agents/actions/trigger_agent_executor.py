@@ -62,7 +62,9 @@ PROMPT_SENT_STATUS_LABEL = "Prompt sent"
 SESSION_NOT_CONTINUABLE_STATUS_LABEL = "Cannot continue"
 SESSION_START_FAILED_STATUS_LABEL = "Start failed"
 PORT_IDENTITY_ID_KEY = "port_identity_id"
-MANAGED_MCP_REQUIRES_IDENTITY = "Port MCP URLs in mcpServers require executionIdentity on the workflow node"
+MANAGED_MCP_REQUIRES_IDENTITY = (
+    "Port MCP URLs in mcpServers require executionIdentity on the workflow node"
+)
 
 # Claude refuses an image by its size or dimensions with a 400, and a request that is too large with a 413.
 IMAGES_REJECTED_STATUS = (400, 413)
@@ -396,19 +398,17 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
         )
 
         use_session_overrides = inputs.mcpServers is not None
+        mcp_servers = inputs.mcpServers
 
         if use_session_overrides:
+            assert mcp_servers is not None
             if inputs.enablePortMcp:
                 await self._warn(
                     run,
                     "enablePortMcp is ignored when mcpServers is set; session overrides define MCP servers",
                 )
             port_mcp = port_mcp_workflow_context(inputs, run, agent)
-            port_urls = (
-                [u for u in inputs.mcpServers if is_port_mcp_url(u)]
-                if inputs.mcpServers
-                else []
-            )
+            port_urls = [u for u in mcp_servers if is_port_mcp_url(u)]
             if inputs.sessionId:
                 session = await self._ensure_session_continuable(inputs.sessionId, run)
                 session_urls = port_family_mcp_urls_on_agent(
@@ -417,7 +417,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                 if session_urls and port_mcp is not None:
                     await self._ensure_port_mcp_vault_ready(port_mcp, session_urls)
             else:
-                session_agent = build_session_agent_overrides(agent, inputs.mcpServers)
+                session_agent = build_session_agent_overrides(agent, mcp_servers)
                 session = await self._create_new_trigger_session(
                     inputs,
                     session_agent,
@@ -441,9 +441,11 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                     inputs,
                     inputs.agentId,
                     port_mcp,
-                    port_family_mcp_urls_on_agent(agent.mcp_servers or [])
-                    if port_mcp
-                    else [],
+                    (
+                        port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+                        if port_mcp
+                        else []
+                    ),
                 )
 
         user_message = await self._send_prompt(session.id, inputs.prompt, run)
