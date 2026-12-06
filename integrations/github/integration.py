@@ -651,7 +651,11 @@ class GithubPullRequestSelector(RepoSearchSelector):
         default=False,
         description=(
             "When true, attach each pull request's comments under `__comments` so "
-            "they can be mapped with itemsToParse."
+            "they can be mapped with itemsToParse. Comments are always fetched via "
+            "the GitHub REST comment list APIs (issue comments, review comments, "
+            "reviews). When api is graphql, the pull request body still comes from "
+            "GraphQL and comments are attached with a separate REST client; there is "
+            "no GraphQL-only comment attach path today."
         ),
     )
 

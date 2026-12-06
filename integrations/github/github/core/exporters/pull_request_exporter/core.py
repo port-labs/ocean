@@ -44,6 +44,7 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
 )
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_if_requested,
+    attach_comments_to_pull_request,
     paginate_closed_pull_requests,
 )
 from port_ocean.core.incremental.strategies import (
@@ -103,13 +104,11 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         pull_request = enrich_with_organization(
             enrich_with_repository(response, cast(str, repo_name)), organization
         )
-        enriched = await attach_comments_if_requested(
-            self.client,
-            [pull_request],
-            organization=organization,
-            include_comments=include_comments,
-        )
-        return enriched[0]
+        if include_comments:
+            pull_request = await attach_comments_to_pull_request(
+                self.client, pull_request, organization=organization
+            )
+        return pull_request
 
     async def get_paginated_resources[ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT
@@ -313,13 +312,14 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 cast(str, repo_name),
                 pr_gql_options.excluded_required_checks,
             ).enrich([pull_request])
-        enriched = await attach_comments_if_requested(
-            self.rest_client,
-            [pull_request],
-            organization=organization,
-            include_comments=include_comments,
-        )
-        return enriched[0]
+        if include_comments:
+            if self.rest_client is None:
+                logger.warning("Skipping pull request comments; no REST client")
+            else:
+                pull_request = await attach_comments_to_pull_request(
+                    self.rest_client, pull_request, organization=organization
+                )
+        return pull_request
 
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT

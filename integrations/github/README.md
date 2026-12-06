@@ -12,6 +12,8 @@ An integration used to import github resources into Port.
 
 Limit that block with `repoSearch` and `states`. The integration applies both before it calls the comments API.
 
+When the `pull-request` selector uses `api: graphql`, pull requests are still read from GraphQL. `includeComments` always loads comments through REST list endpoints (three paginated calls per pull request: conversation comments, inline review comments, and reviews). There is no GraphQL-only comment sync today.
+
 ```yaml
 - kind: pull-request
   selector:

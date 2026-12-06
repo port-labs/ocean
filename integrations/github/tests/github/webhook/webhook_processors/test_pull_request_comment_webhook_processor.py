@@ -147,9 +147,9 @@ class TestPullRequestCommentWebhookProcessor:
         processor.event.headers = {"x-github-event": "issue_comment"}
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
                 new_callable=AsyncMock,
-            ) as mock_client,
+            ) as mock_fetch,
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
             ),
@@ -158,7 +158,7 @@ class TestPullRequestCommentWebhookProcessor:
                 _issue_comment_payload(), resource_config_comments_off
             )
 
-        mock_client.assert_not_called()
+        mock_fetch.assert_not_called()
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
 
@@ -182,20 +182,12 @@ class TestPullRequestCommentWebhookProcessor:
             }
         ]
 
-        mock_pr_exporter = MagicMock()
-        mock_pr_exporter.get_resource = AsyncMock(
-            return_value={**fetched_pr, "__comments": comments}
-        )
+        mock_fetch = AsyncMock(return_value={**fetched_pr, "__comments": comments})
 
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
-                new_callable=AsyncMock,
-                return_value=MagicMock(),
-            ),
-            patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
-                return_value=mock_pr_exporter,
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
+                mock_fetch,
             ),
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
@@ -210,8 +202,8 @@ class TestPullRequestCommentWebhookProcessor:
         updated = result.updated_raw_results[0]
         assert updated["id"] == 700
         assert updated["__comments"] == comments
-        called_opts = mock_pr_exporter.get_resource.await_args.args[0]
-        assert called_opts["include_comments"] is True
+        mock_fetch.assert_awaited_once()
+        assert mock_fetch.await_args.kwargs["resource_config"] is resource_config
 
     async def test_handle_event_deleted_comment_still_returns_pr_with_comments(
         self,
@@ -224,20 +216,10 @@ class TestPullRequestCommentWebhookProcessor:
         fetched_pr = _fetched_pull_request()
         remaining_comments: list[dict[str, Any]] = []
 
-        mock_pr_exporter = MagicMock()
-        mock_pr_exporter.get_resource = AsyncMock(
-            return_value={**fetched_pr, "__comments": remaining_comments}
-        )
-
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
-                new_callable=AsyncMock,
-                return_value=MagicMock(),
-            ),
-            patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
-                return_value=mock_pr_exporter,
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
+                AsyncMock(return_value={**fetched_pr, "__comments": remaining_comments}),
             ),
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
@@ -268,20 +250,10 @@ class TestPullRequestCommentWebhookProcessor:
             }
         ]
 
-        mock_pr_exporter = MagicMock()
-        mock_pr_exporter.get_resource = AsyncMock(
-            return_value={**fetched_pr, "__comments": comments}
-        )
-
         with (
             patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.create_github_client_for_org",
-                new_callable=AsyncMock,
-                return_value=MagicMock(),
-            ),
-            patch(
-                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.RestPullRequestExporter",
-                return_value=mock_pr_exporter,
+                "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
+                AsyncMock(return_value={**fetched_pr, "__comments": comments}),
             ),
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
@@ -291,5 +263,3 @@ class TestPullRequestCommentWebhookProcessor:
 
         assert result.deleted_raw_results == []
         assert result.updated_raw_results[0]["__comments"] == comments
-        called_opts = mock_pr_exporter.get_resource.await_args.args[0]
-        assert called_opts["include_comments"] is True

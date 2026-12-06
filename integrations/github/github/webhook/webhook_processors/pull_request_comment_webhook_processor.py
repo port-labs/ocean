@@ -8,13 +8,8 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEventRawResults,
 )
 
-from github.clients.client_factory import create_github_client_for_org
-from github.core.exporters.pull_request_exporter import (
-    GraphQLPullRequestExporter,
-    RestPullRequestExporter,
-)
-from github.core.options import SinglePullRequestOptions
-from github.helpers.utils import GithubClientType, ObjectKind
+from github.core.exporters.pull_request_exporter import fetch_single_pull_request
+from github.helpers.utils import ObjectKind
 from github.webhook.events import (
     PULL_REQUEST_COMMENT_EVENTS,
     PULL_REQUEST_REVIEW_EVENTS,
@@ -95,28 +90,12 @@ class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
-        is_graphql_api = config.selector.api == GithubClientType.GRAPHQL
-        rest_client = await create_github_client_for_org(organization)
-        pr_exporter = (
-            GraphQLPullRequestExporter(
-                await create_github_client_for_org(
-                    organization, GithubClientType.GRAPHQL
-                ),
-                rest_client,
-            )
-            if is_graphql_api
-            else RestPullRequestExporter(rest_client)
-        )
-        data_to_upsert = await pr_exporter.get_resource(
-            SinglePullRequestOptions(
-                organization=organization,
-                repo_name=repo_name,
-                pr_number=pr_number,
-                repo=repo if is_graphql_api else None,
-                enrich_with_first_commit=config.selector.enrich_with_first_commit,
-                exclude_graphql_fields=config.selector.exclude_graphql_fields,
-                include_comments=True,
-            )
+        data_to_upsert = await fetch_single_pull_request(
+            organization=organization,
+            repo_name=repo_name,
+            pr_number=pr_number,
+            resource_config=config,
+            repo=repo,
         )
         if not data_to_upsert:
             logger.warning(

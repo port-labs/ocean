@@ -4,17 +4,9 @@ from typing import Any, AsyncIterator, Callable, Iterable, Literal, Optional, ca
 from loguru import logger
 
 from github.clients.http.rest_client import GithubRestClient
-from github.core.options import ListPullRequestCommentOptions
-from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 CommentType = Literal["comment", "review", "review-summary"]
-
-_COMMENT_ENDPOINTS: dict[CommentType, str] = {
-    # GET .../issues/comments/{id} (not nested under the issue/PR number)
-    "comment": "issues/comments/{comment_id}",
-    "review": "pulls/comments/{comment_id}",
-    "review-summary": "pulls/{pr_number}/reviews/{comment_id}",
-}
 
 
 def matches_pull_request_selector_states(
@@ -129,48 +121,20 @@ def _repo_url(client: GithubRestClient, organization: str, repo_name: str) -> st
     return f"{client.base_url}/repos/{organization}/{repo_name}"
 
 
-async def get_pull_request_comment(
+async def _fetch_pull_request_comments(
     client: GithubRestClient,
     *,
     organization: str,
     repo_name: str,
     pr_number: int,
-    comment_id: int,
-    comment_type: CommentType,
-) -> Optional[RAW_ITEM]:
-    endpoint = _COMMENT_ENDPOINTS[comment_type].format(
-        pr_number=pr_number, comment_id=comment_id
-    )
-    response = await client.send_api_request(
-        f"{_repo_url(client, organization, repo_name)}/{endpoint}"
-    )
-    if not response:
-        logger.warning(
-            f"No pull request {comment_type} {comment_id} found "
-            f"for {organization}/{repo_name}#{pr_number}"
-        )
-        return None
-    return normalize_pull_request_comment(
-        response,
-        repo_name=repo_name,
-        pull_request_number=pr_number,
-        comment_type=comment_type,
-    )
-
-
-async def iter_pull_request_comments(
-    client: GithubRestClient, options: ListPullRequestCommentOptions
-) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    organization = options["organization"]
-    repo_name = options["repo_name"]
-    pr_number = options["pr_number"]
+) -> list[dict[str, Any]]:
     repo_url = _repo_url(client, organization, repo_name)
-
     list_endpoints: tuple[tuple[str, CommentType], ...] = (
         (f"{repo_url}/issues/{pr_number}/comments", "comment"),
         (f"{repo_url}/pulls/{pr_number}/comments", "review"),
         (f"{repo_url}/pulls/{pr_number}/reviews", "review-summary"),
     )
+    comments: list[dict[str, Any]] = []
     for endpoint, comment_type in list_endpoints:
         async for batch in client.send_paginated_request(endpoint):
             normalized = [
@@ -187,7 +151,33 @@ async def iter_pull_request_comments(
                     f"Fetched {len(normalized)} pull request {comment_type} "
                     f"items for {organization}/{repo_name}#{pr_number}"
                 )
-                yield normalized
+                comments.extend(normalized)
+    return comments
+
+
+async def attach_comments_to_pull_request(
+    client: GithubRestClient,
+    pull_request: dict[str, Any],
+    *,
+    organization: str,
+) -> dict[str, Any]:
+    """Attach ``__comments`` on one pull request via the REST list comment APIs."""
+    repo_name = cast(str, pull_request.get("__repository") or "")
+    if not repo_name:
+        logger.warning(
+            "Skipping comments fetch: pull request is missing __repository"
+        )
+        return pull_request
+
+    comments = await _fetch_pull_request_comments(
+        client,
+        organization=organization,
+        repo_name=repo_name,
+        pr_number=pull_request["number"],
+    )
+    with_comments = dict(pull_request)
+    with_comments["__comments"] = comments
+    return with_comments
 
 
 async def attach_pull_request_comments(
@@ -197,29 +187,12 @@ async def attach_pull_request_comments(
     organization: str,
 ) -> list[dict[str, Any]]:
     """Fetch all comments for every pull request and set ``__comments``."""
-    enriched: list[dict[str, Any]] = []
-    for pull_request in pull_requests:
-        repo_name = cast(str, pull_request.get("__repository") or "")
-        if not repo_name:
-            logger.warning(
-                "Skipping comments fetch: pull request is missing __repository"
-            )
-            enriched.append(pull_request)
-            continue
-
-        list_options = ListPullRequestCommentOptions(
-            organization=organization,
-            repo_name=repo_name,
-            pr_number=pull_request["number"],
-            pull_request_id=pull_request["id"],
+    return [
+        await attach_comments_to_pull_request(
+            client, pull_request, organization=organization
         )
-        comments: list[dict[str, Any]] = []
-        async for batch in iter_pull_request_comments(client, list_options):
-            comments.extend(batch)
-        with_comments = dict(pull_request)
-        with_comments["__comments"] = comments
-        enriched.append(with_comments)
-    return enriched
+        for pull_request in pull_requests
+    ]
 
 
 async def attach_comments_if_requested(
