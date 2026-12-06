@@ -21,11 +21,18 @@ There is no root `examples/` folder. The release workflow uploads `.port/example
   "description": "Acme integration for Port Ocean",
   "icon": "Acme",
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/<category>/<integration>",
+  "recommendedInstallationMethod": "Saas",
+  "formMappingEnabled": true,
+  "testConnectionAvailable": true,
   "features": [
     {
       "type": "exporter",
       "section": "Code Quality & Security",
-      "resources": [{ "kind": "project" }, { "kind": "issue" }]
+      "resources": [
+        { "kind": "project" },
+        { "kind": "issue" },
+        { "kind": "scan-result" }
+      ]
     }
   ],
   "configurations": [
@@ -41,13 +48,56 @@ There is no root `examples/` folder. The release workflow uploads `.port/example
       "required": true,
       "type": "string",
       "sensitive": true,
-      "description": "Acme API key with the projects:read and issues:read scopes. See <link> to create one."
+      "description": "Acme API key with projects:read and issues:read scopes. See <link> to create one."
+    },
+    {
+      "name": "acmeWebhookSecret",
+      "required": false,
+      "type": "string",
+      "sensitive": true,
+      "description": "Shared secret for verifying Acme webhook signatures. Required when live events are enabled."
     }
   ],
   "saas": {
     "enabled": true,
-    "liveEvents": { "enabled": false }
-  }
+    "oauthConfiguration": {
+      "requiredSecrets": [
+        {
+          "name": "acmeApiKey",
+          "value": ".oauthData.accessToken",
+          "description": "OAuth access token used as the Acme API credential."
+        }
+      ]
+    },
+    "liveEvents": {
+      "enabled": true
+    }
+  },
+  "actionsProcessingEnabled": true,
+  "actions": [
+    {
+      "name": "create_issue",
+      "icon": "Acme",
+      "description": "Open a new issue on an Acme project.",
+      "allowedExecutionIdentities": ["actor", "service_account"],
+      "inputs": [
+        {
+          "name": "projectId",
+          "title": "Project ID",
+          "type": "string",
+          "description": "Acme project identifier.",
+          "required": true
+        },
+        {
+          "name": "title",
+          "title": "Title",
+          "type": "string",
+          "description": "Issue title.",
+          "required": true
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -56,7 +106,11 @@ JSON can't hold comments, so the rules are listed here:
 - `section` is the catalog category, for example `Code Quality & Security`, `Git Providers` or `Cloud`. Copy it from a similar integration.
 - Configuration `name`s are camelCase and read as snake_case in code (`acmeApiKey` becomes `ocean.integration_config["acme_api_key"]`).
 - Mark secrets as `"sensitive": true`. Each description should say which scopes the credential needs and link to how to create it.
-- Set `saas.liveEvents.enabled` to `true` only when webhooks are implemented.
+- Set `formMappingEnabled` to `true` when default blueprints and mapping are provisioned from `.port/resources/`.
+- Set `testConnectionAvailable` to `true` when a probe is implemented (`@ocean.on_probe`).
+- Set `saas.liveEvents.enabled` to `true` only when webhooks are implemented; add a webhook secret (or equivalent) to `configurations` if the vendor signs payloads.
+- Add `saas.oauthConfiguration` when Port OAuth installs should map tokens into integration secrets (see gitlab-v2).
+- Set `actionsProcessingEnabled` to `true` and list `actions` when the integration registers `@ocean.on_action` handlers; action `name` must match the handler identifier. Input `name` values are camelCase in JSON and snake_case in Python. Omit `actions` / set `actionsProcessingEnabled` to `false` when there are no actions.
 
 ## Selectors and resource configs
 
@@ -113,14 +167,13 @@ class AcmePortAppConfig(PortAppConfig):
 
 Design rules:
 - **Fast defaults.** Any flag that greatly increases data volume or adds a call per item defaults to `False` or empty.
-- **Describe the cost.** Each field's `description` says what it adds and what it costs.
 - **camelCase in YAML.** Use `alias="includeArchived"` so the mapping reads naturally.
 - **Typed enrichment lists.** Type `enrichments` with `Literal[...]` of the enricher names, so typos fail validation (see [structure.md](structure.md#enrichment)).
 - Selectors are read only in the registry's `build_options` ([exporters-and-registry.md](exporters-and-registry.md#registry-entry)).
 
 ## Blueprints
 
-`.port/resources/blueprints.json` holds one blueprint per kind. Order parents before children so relation targets exist.
+`.port/resources/blueprints.json` defines the **default** blueprints Port provisions on install (see the tree above). Include an entry for each blueprint the default mapping targets—not necessarily one blueprint per kind in `spec.json`. Several kinds can share a blueprint.
 
 ### Property types
 
@@ -202,7 +255,7 @@ Don't use names, URLs or any field that can change.
 
 ## Mappings
 
-`.port/resources/port-app-config.yml` holds one resource per kind, with the same kinds and order as `spec.json`.
+`.port/resources/port-app-config.yml` is the **default** mapping Port provisions on install. It need not list every kind in `spec.json`—only those you ship out of the box.
 
 ```yaml
 deleteDependentEntities: true

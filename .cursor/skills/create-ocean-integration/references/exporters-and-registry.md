@@ -38,28 +38,7 @@ class ObjectKind(StrEnum):
 
 ## Abstract exporter and enrichers
 
-The base classes (`AbstractExporter`, `AbstractEnricher`, `BaseOptions`) and the enrichment rules are defined in [structure.md](structure.md#enrichment). Exporters implement `_get_resource` and `_get_resources` (base fetch only). The base class's public `get_resource` / `get_resources` run the enrichers the user selected, so exporters never call enrichers themselves.
-
-```python
-# <pkg>/core/exporters/abstract_exporter.py  (shape; full version in structure.md)
-class BaseOptions(BaseModel):
-    enrichments: list[str] = []          # names from the exporter's `enrichers`, taken from the selector
-
-
-class AbstractExporter(ABC, Generic[ClientT]):
-    enrichers: ClassVar[dict[str, type[AbstractEnricher]]] = {}
-
-    def __init__(self, client: ClientT) -> None:
-        self.client = client             # received, never built here
-
-    async def get_resource(self, options) -> RAW_ITEM: ...      # _get_resource + _enrich
-    async def get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...   # _get_resources + _enrich per batch
-
-    @abstractmethod
-    async def _get_resource(self, options) -> RAW_ITEM: ...
-    @abstractmethod
-    def _get_resources(self, options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...
-```
+The base classes (`AbstractExporter`, `AbstractEnricher`, `BaseOptions`), `_enrich` behavior, and selector wiring live in [structure.md — Enrichment](structure.md#enrichment). Exporters implement `_get_resource` / `_get_resources` (base fetch only); public `get_resource` / `get_resources` on the base class run the enrichers the user selected, so kind exporters never call enrichers themselves.
 
 ## One folder per kind
 
