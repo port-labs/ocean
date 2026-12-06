@@ -25,6 +25,25 @@ RequiredChecksStatus = Literal["success", "failure", "pending", "no_required_che
 # never holds it.
 UNKNOWN_REQUIRED_CHECKS_STATUS = "unknown"
 
+
+def is_eligible_for_required_checks_enrichment(
+    pull_request: Mapping[str, Any],
+) -> bool:
+    """Whether ``includeRequiredChecksStatus`` should run for this pull request.
+
+    Required checks are a merge gate: they apply only to open pull requests that are
+    not drafts.     Closed or merged pull requests are skipped during resync list export; this guard
+    also covers single-PR fetches, live events, and open batches that mix drafts with
+    ready-for-review pull requests.
+    """
+    state = pull_request.get("state")
+    if state is not None and state != "open":
+        return False
+    if pull_request.get("isDraft") is True or pull_request.get("draft") is True:
+        return False
+    return True
+
+
 REQUIRED_CHECKS_STATUS_FIELD = "required_checks_status"
 REQUIRED_CHECKS_FAILING_FIELD = "required_checks_failing"
 REQUIRED_CHECKS_PENDING_FIELD = "required_checks_pending"

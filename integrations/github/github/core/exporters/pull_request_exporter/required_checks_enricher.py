@@ -17,6 +17,7 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     PullRequestChecks,
     RequiredChecksSummary,
     apply_required_checks,
+    is_eligible_for_required_checks_enrichment,
     parse_pull_request_node,
     summarize_required_checks,
 )
@@ -91,7 +92,12 @@ class GraphQLRequiredChecksEnricher:
 
     async def enrich(self, pull_requests: list[dict[str, Any]]) -> None:
         """Set the required checks fields on each pull request, in place."""
-        numbers = [pr["number"] for pr in pull_requests if pr.get("number")]
+        eligible = [
+            pr
+            for pr in pull_requests
+            if pr.get("number") and is_eligible_for_required_checks_enrichment(pr)
+        ]
+        numbers = [pr["number"] for pr in eligible]
         if not numbers:
             return
 
@@ -102,7 +108,7 @@ class GraphQLRequiredChecksEnricher:
         ):
             summaries.update(chunk_summaries)
 
-        for pull_request in pull_requests:
+        for pull_request in eligible:
             number = pull_request.get("number")
             apply_required_checks(
                 pull_request, summaries.get(number) if number else None

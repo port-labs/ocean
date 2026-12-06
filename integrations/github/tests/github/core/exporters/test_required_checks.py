@@ -6,6 +6,7 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     CheckOutcome,
     ObservedCheck,
     check_run_outcome,
+    is_eligible_for_required_checks_enrichment,
     status_context_outcome,
     summarize_required_checks,
 )
@@ -38,6 +39,39 @@ def _summarize(
     return summarize_required_checks(
         expected=expected, observed=observed, excluded=excluded or [], sha="abc"
     )
+
+
+class TestIsEligibleForRequiredChecksEnrichment:
+    def test_open_non_draft_is_eligible(self) -> None:
+        assert is_eligible_for_required_checks_enrichment({"state": "open"}) is True
+        assert (
+            is_eligible_for_required_checks_enrichment(
+                {"state": "open", "isDraft": False, "draft": False}
+            )
+            is True
+        )
+
+    def test_draft_open_is_not_eligible(self) -> None:
+        assert (
+            is_eligible_for_required_checks_enrichment(
+                {"state": "open", "isDraft": True}
+            )
+            is False
+        )
+        assert (
+            is_eligible_for_required_checks_enrichment(
+                {"state": "open", "draft": True}
+            )
+            is False
+        )
+
+    def test_closed_or_merged_is_not_eligible(self) -> None:
+        assert (
+            is_eligible_for_required_checks_enrichment({"state": "closed"}) is False
+        )
+        assert (
+            is_eligible_for_required_checks_enrichment({"state": "merged"}) is False
+        )
 
 
 class TestOutcomes:

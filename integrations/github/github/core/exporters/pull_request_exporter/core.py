@@ -35,6 +35,9 @@ from github.helpers.utils import (
     parse_github_options,
     pop_required_checks_options,
 )
+from github.core.exporters.pull_request_exporter.required_checks import (
+    is_eligible_for_required_checks_enrichment,
+)
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
 )
@@ -273,9 +276,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
             organization,
             gql_options=pr_gql_options,
         )
-        # ``state`` can be missing (excludeGraphqlFields): the enricher then checks the
-        # PR state itself, so that selector does not change whether this runs.
-        if include_required_checks and pull_request.get("state", "open") == "open":
+        if include_required_checks and is_eligible_for_required_checks_enrichment(
+            pull_request
+        ):
             await GraphQLRequiredChecksEnricher(
                 self.client,
                 organization,

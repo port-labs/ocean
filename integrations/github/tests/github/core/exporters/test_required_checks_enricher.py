@@ -110,6 +110,24 @@ async def _enrich_one(
 
 @pytest.mark.asyncio
 class TestGraphQLRequiredChecksEnricher:
+    async def test_enrich_skips_draft_pull_requests(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        enricher = GraphQLRequiredChecksEnricher(
+            graphql_client, "test-org", "repo1", []
+        )
+        with patch.object(
+            enricher, "_summarize_chunk", AsyncMock(return_value={1: None})
+        ) as summarize:
+            await enricher.enrich(
+                [
+                    {"number": 1, "state": "open", "isDraft": False},
+                    {"number": 2, "state": "open", "isDraft": True},
+                ]
+            )
+
+        summarize.assert_awaited_once_with([1])
+
     async def test_uses_is_required_and_ignores_the_ignored_check(
         self, graphql_client: GithubGraphQLClient
     ) -> None:
@@ -643,6 +661,36 @@ class TestExportersRequiredChecks:
                 )
 
             enricher_cls.assert_not_called()
+
+    async def test_graphql_get_resource_skips_draft_open_pull_requests(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        exporter = GraphQLPullRequestExporter(graphql_client)
+        pr_node = {"id": 1, "number": 7, "state": "OPEN", "isDraft": True}
+
+        with (
+            patch(
+                "github.core.exporters.pull_request_exporter.core.GraphQLRequiredChecksEnricher"
+            ) as enricher_cls,
+            patch.object(
+                graphql_client,
+                "send_api_request",
+                AsyncMock(
+                    return_value={"data": {"repository": {"pullRequest": pr_node}}}
+                ),
+            ),
+        ):
+            await exporter.get_resource(
+                SinglePullRequestOptions(
+                    organization="test-org",
+                    repo_name="repo1",
+                    pr_number=7,
+                    repo={"name": "repo1"},
+                    include_required_checks_status=True,
+                )
+            )
+
+        enricher_cls.assert_not_called()
 
     async def test_graphql_paginated_enriches_open_batches_but_not_closed(
         self, graphql_client: GithubGraphQLClient
