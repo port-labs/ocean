@@ -319,6 +319,29 @@ async def test_webhook_deletes_when_state_not_in_selector() -> None:
 
 
 @pytest.mark.asyncio
+async def test_webhook_skips_when_project_or_mr_iid_missing() -> None:
+    processor = _processor()
+    processor._gitlab_webhook_client = MagicMock()
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock()
+
+    missing_iid = _payload()
+    missing_iid["merge_request"] = {k: v for k, v in MERGE_REQUEST.items() if k != "iid"}
+    result = await processor.handle_event(
+        missing_iid, _config(enrich_with_review_discussion=True)
+    )
+    assert result.updated_raw_results == []
+    assert result.deleted_raw_results == []
+    processor._gitlab_webhook_client.get_merge_request.assert_not_called()
+
+    bad_shape = _payload(project="not-a-dict")
+    result = await processor.handle_event(
+        bad_shape, _config(enrich_with_review_discussion=True)
+    )
+    assert result.updated_raw_results == []
+    processor._gitlab_webhook_client.get_merge_request.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_webhook_ignores_issue_notes() -> None:
     processor = _processor()
     issue_event = MagicMock()
