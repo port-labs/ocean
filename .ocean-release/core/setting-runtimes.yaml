@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added a `runtimes` keyword to `config_field`, so a setting can declare which runtimes publish it instead of Port matching its name against a hardcoded regex list. Ocean reads nothing from the key and publishes it verbatim, so its shape stays Port's to decide, and no published spec changes until an integration declares it.
