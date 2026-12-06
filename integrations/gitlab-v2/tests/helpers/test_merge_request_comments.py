@@ -325,7 +325,9 @@ async def test_webhook_skips_when_project_or_mr_iid_missing() -> None:
     processor._gitlab_webhook_client.get_merge_request = AsyncMock()
 
     missing_iid = _payload()
-    missing_iid["merge_request"] = {k: v for k, v in MERGE_REQUEST.items() if k != "iid"}
+    missing_iid["merge_request"] = {
+        k: v for k, v in MERGE_REQUEST.items() if k != "iid"
+    }
     result = await processor.handle_event(
         missing_iid, _config(enrich_with_review_discussion=True)
     )
