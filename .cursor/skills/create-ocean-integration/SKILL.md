@@ -171,7 +171,7 @@ Open a docs PR in `port-docs` alongside the integration PR. It should cover:
 
 Before finalizing, run through each reference's checklist:
 
-- [ ] Every API fact traces to [api-evidence.md](references/api-evidence.md), and nothing is assumed
+- [ ] `KNOWLEDGE.md` is filled per [api-evidence.md](references/api-evidence.md); every API fact in code traces to it, and nothing is assumed
 - [ ] The layout and rules match [structure.md](references/structure.md)
 - [ ] [clients-and-auth.md](references/clients-and-auth.md#checklist)
 - [ ] [exporters-and-registry.md](references/exporters-and-registry.md#checklist)
@@ -190,3 +190,4 @@ Before finalizing, run through each reference's checklist:
 | okta | Webhook verification challenge, user enrichment with nested pagination |
 | checkmarx-one | OAuth token caching, several pagination styles, parent scan to child results |
 | armorcode | A minimal integration: 3 kinds, no webhooks, simple client hierarchy |
+| factory-ai | Committed `KNOWLEDGE.md`: vendor API facts, kind notes, and actions |

@@ -22,72 +22,75 @@ Record what the vendor's official docs say before you write any code. Every valu
 3. Fill in the template below and link the source for every entry.
 4. If the user has credentials, confirm response shapes with a real call. Save trimmed payloads to `.port/examples/<kind>/a.json` (see [port-config.md](port-config.md#examples)).
 5. Write `UNKNOWN` for anything the docs don't cover, and ask the user. Don't fill the gap with a guess.
+6. Commit the filled record to `integrations/<name>/KNOWLEDGE.md` as soon as that directory exists (right after `make new`). Keep it updated through implementation.
 
-## Template
+## Template (`KNOWLEDGE.md`)
 
-Keep this record in the PR description, or share it with the user before you start implementing. Don't commit it to the integration.
+Store vendor facts in **`integrations/<name>/KNOWLEDGE.md`** at the integration root (committed to the repo). This file is the source of truth for humans and agents working on the integration; implementation code should trace back to it. Keep it short and to the point.
+
+Filled example: [`integrations/factory-ai/KNOWLEDGE.md`](../../../../integrations/factory-ai/KNOWLEDGE.md).
+
+Use the structure below. Add sections such as **Actions** or **Kind notes** when the integration has them (see the factory-ai example). Record implementation decisions and trade-offs in **Integration-wide** or the relevant **Kind notes** section.
 
 ```markdown
-## API evidence: <Service>
+# <Service> integration knowledge
 
-### Base URL
-- Default: <https://api.service.com/v1>
-- Variants: <regional / self-hosted URL pattern, or "none">
-- Source: <link>
+## Docs
 
-### Authentication
-- Method: <Bearer token | API key header | Basic | OAuth2 client credentials>
-- Header: <Authorization: Bearer <token> | X-API-Key: <key>>
-- Token lifetime / refresh: <never expires | expires in N s, refresh via POST /oauth/token>
-- Source: <link>
+- <primary API reference URL>
+- <OpenAPI / Postman / changelog, if any>
 
-### Pagination
-- Type: <offset | page number | cursor | Link header>
-- Page size param: <limit | per_page | pageSize>, max <N>
-- Next-page indicator: <next cursor field | hasMore | Link rel="next" | empty page>
-- Source: <link>
+## Integration-wide
 
-### Rate limits
-- Overall: <N requests per minute/hour, per token or per org>
-- Concurrency: <N simultaneous requests, or "not documented">
-- Headers: <X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After>
-- Behaviour on limit: <429 + Retry-After | 403 with message>
-- Source: <link>
+- Base URL: `<default>` (what the customer configures in spec — host only vs includes `/v1`; regional / self-hosted variants)
+- App host (deep links): `<https://app.service.com>` or "none"
+- Auth: <method, header, token shape, expiry / refresh> — Source: <link>
+- Pagination (default pattern): <type, params, max page size, next-page indicator> — Source: <link>
+- Rate limits: <limits, headers, behaviour on 429> — Source: <link>
+- Webhooks: <supported or resync-only; signature + registration> — Source: <link>
+- Error envelope: <shape if documented>
 
-### Resources
+### Resources (sync kinds)
+
 | Kind | List endpoint | Get-one endpoint | Parent | Notes |
 |---|---|---|---|---|
 | project | GET /projects | GET /projects/{id} | none | |
-| issue | GET /projects/{id}/issues | GET /issues/{id} | project | |
 
 ### Permissions / scopes
+
 | Kind / feature | Scope | Required? |
 |---|---|---|
 | project | projects:read | yes |
 | issue | issues:read | yes |
 | project enrichment "members" | members:read | only if enabled |
-- Source: <link>
+
+Source: <link>
 
 ### Data formats
+
 - Timestamps: <ISO8601 | epoch ms>
 - Enums: <field: value1, value2, ...>
 
-### Webhooks (if supported)
-- Signature: <HMAC-SHA256 of raw body in X-Signature header, secret = ...>
-- Registration: <manual in UI | API POST /webhooks>
-| Event | Kind | Action |
-|---|---|---|
-| project.created | project | upsert |
-| project.deleted | project | delete |
-- Source: <link>
+## Kind notes
 
-### Open questions
+### <kind>
+
+- <pagination, filters, identifier field, relations on payload, exporter soft-fail rules, …>
+
+## Actions (if any)
+
+### <action_name>
+
+- <method path, inputs, async behaviour, partition key, …>
+
+## Open questions
+
 - <anything marked UNKNOWN above>
 ```
 
 ## Where the evidence goes
 
-| Evidence | Used in |
+| Evidence in `KNOWLEDGE.md` | Used in |
 |---|---|
 | Auth, base URL, error codes | [clients-and-auth.md](clients-and-auth.md) |
 | Pagination | `send_paginated_request` in the client, see [pagination-patterns.md](pagination-patterns.md) |

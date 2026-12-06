@@ -35,10 +35,9 @@ class ProjectExporter(AbstractExporter[AcmeClient]):
 │   ├── base_client.py       # ABC: request, errors, pagination mechanics
 │   └── <name>_client.py     # vendor specifics: page params, data key, error shape
 ├── graphql/                 # optional: <name>_graphql_client.py → execute / execute_paginated
-├── auth/
+├── auth/                    # optional
 │   ├── abstract_authenticator.py
 │   └── <method>_authenticator.py   # one per auth method (api_key, oauth, basic, app)
-├── sdk/                     # optional: wrapper around a vendor SDK; async calls, SDK types stay out of exporters
 ├── rate_limiter.py          # optional; in-process <Name>RateLimiter (no core types)
 └── rate_limit_wrapper.py    # optional; <Name>RateLimitWrapper(RateLimitWrapper), owns the limiter
 ```
@@ -47,67 +46,13 @@ class ProjectExporter(AbstractExporter[AcmeClient]):
 
 Use Ocean's shared `http_async_client` (an `OceanAsyncClient` with retries built in). Don't create your own `httpx.AsyncClient`.
 
-```python
-# <pkg>/clients/http/base_client.py
-from abc import ABC, abstractmethod
-from typing import Any, AsyncGenerator
+Example in Github integration: (multiple auth methods, GraphQL, rate limiting): [`clients/http/base_client.py`](../../../../integrations/github/github/clients/http/base_client.py), [`clients/http/rest_client.py`](../../../../integrations/github/github/clients/http/rest_client.py), [`clients/http/graphql_client.py`](../../../../integrations/github/github/clients/http/graphql_client.py), [`clients/auth/`](../../../../integrations/github/github/clients/auth/), [`clients/client_factory.py`](../../../../integrations/github/github/clients/client_factory.py).
 
-import httpx
-from loguru import logger
-from port_ocean.utils import http_async_client
-
-from <pkg>.clients.auth.abstract_authenticator import AbstractAuthenticator
-from <pkg>.helpers.exceptions import MissingScopeError
-from <pkg>.helpers.utils import IgnoredError
-
-
-class BaseClient(ABC):
-    def __init__(self, base_url: str, authenticator: AbstractAuthenticator) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.authenticator = authenticator
-        self.http_client = http_async_client
-
-    async def send_api_request(
-        self,
-        endpoint: str,
-        method: str = "GET",
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
-    ) -> dict[str, Any]:
-        url = f"{self.base_url}/{endpoint.lstrip('/')}"
-        try:
-            response = await self.http_client.request(
-                method=method,
-                url=url,
-                params=params,
-                json=json_data,
-                headers=await self.authenticator.get_headers(),
-            )
-            response.raise_for_status()
-            return response.json()
-        except httpx.HTTPStatusError as e:
-            if self._should_ignore(e, endpoint, ignored_errors):
-                return {}
-            if e.response.status_code == 403:
-                raise MissingScopeError(endpoint, self.required_scope(endpoint)) from e
-            logger.error(
-                f"{method} {endpoint} failed with {e.response.status_code}: {e.response.text}"
-            )
-            raise
-
-    @abstractmethod
-    def send_paginated_request(
-        self, endpoint: str, params: dict[str, Any] | None = None, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Implement the documented pagination. See pagination-patterns.md."""
-```
-
-The vendor client (`<name>_client.py`) subclasses `BaseClient` and implements `send_paginated_request` the way the docs describe it ([pagination-patterns.md](pagination-patterns.md)). Rate limiting wraps the request call ([rate-limiting-patterns.md](rate-limiting-patterns.md)). Take page sizes and limits from the [API evidence](api-evidence.md); don't guess them.
+The vendor client (`<name>_client.py`) subclasses `BaseClient` (If needed, when the integration have multiple clients) and implements `send_paginated_request` the way the docs describe it ([pagination-patterns.md](pagination-patterns.md)). Rate limiting wraps the request call ([rate-limiting-patterns.md](rate-limiting-patterns.md)). Take page sizes and limits from the [API evidence](api-evidence.md); don't guess them.
 
 ## Authenticators
 
-Each auth method is one class that returns headers. The client calls `get_headers()` before each request, so tokens can refresh without the client knowing.
+Only add `clients/auth/` when you need multiple auth methods, token refresh, or shared auth logic; otherwise set headers in `client_factory.py` or the HTTP client, and when you do use it each auth method is one class whose `get_headers()` the client calls before each request.
 
 ```python
 # <pkg>/clients/auth/abstract_authenticator.py
