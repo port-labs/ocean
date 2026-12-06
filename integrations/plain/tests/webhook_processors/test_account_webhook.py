@@ -72,9 +72,16 @@ async def _handle(
             client.get_account = AsyncMock(side_effect=client_result)
         else:
             client.get_account = AsyncMock(
-                return_value=client_result
-                if client_result is not None
-                else {"id": "te_1", "name": "Acme", "source": "HUBSPOT", "fields": {}}
+                return_value=(
+                    client_result
+                    if client_result is not None
+                    else {
+                        "id": "te_1",
+                        "name": "Acme",
+                        "source": "HUBSPOT",
+                        "fields": {},
+                    }
+                )
             )
         result = await processor.handle_event(
             processor.event.payload,
