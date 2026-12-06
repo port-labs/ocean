@@ -187,6 +187,12 @@ def committed_problems(entries: Any) -> list[str]:
                     f"{where} has a dependency whose then has no required: "
                     f"{dependency['then']!r}"
                 )
+            elif not {"equals", "in"} & set(dependency.get("when") or {}):
+                # _render_dependency reads one or the other directly.
+                problems.append(
+                    f"{where} has a dependency whose when has neither equals nor in: "
+                    f"{dependency['when']!r}"
+                )
     return problems
 
 
@@ -247,11 +253,22 @@ def classify(
                     f"{line} — making a setting required rejects every existing "
                     "install that left it unset."
                 )
-            elif key == "enum" and not set(was or []) <= set(now or []):
-                out["breaking"].append(
-                    f"{line} — dropping an option rejects installs storing it: "
-                    f"{sorted(set(was or []) - set(now or []))}."
-                )
+            elif key == "enum":
+                if was is None:
+                    out["breaking"].append(
+                        f"{line} — a spec publishing no enum accepts any value, so "
+                        "publishing one rejects every install storing a value "
+                        "outside it."
+                    )
+                elif now is not None and not set(was) <= set(now):
+                    out["breaking"].append(
+                        f"{line} — dropping an option rejects installs storing it: "
+                        f"{sorted(set(was) - set(now))}."
+                    )
+                else:
+                    # The enum is gone, making the field free text again, or it
+                    # only gained options. Every stored value still validates.
+                    out["visible"].append(line)
             elif key == "sensitive" and bool(was) != bool(now):
                 # integ-service builds sensitiveKeys off this flag and resolves
                 # those values as secret NAMES against the org secret store

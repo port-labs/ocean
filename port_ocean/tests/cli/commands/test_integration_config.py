@@ -20,6 +20,7 @@ import pytest
 from click.testing import CliRunner
 
 from port_ocean.cli.commands.integration_config import (
+    ANNOTATIONS,
     build_model_from_source,
     classify,
     committed_problems,
@@ -27,6 +28,7 @@ from port_ocean.cli.commands.integration_config import (
     render_model_source,
 )
 from port_ocean.config.dynamic import (
+    SPEC_TYPES,
     IntegrationConfigModel,
     NoTrailingSlashUrl,
     config_field,
@@ -281,6 +283,23 @@ def test_every_committed_spec_is_readable(spec_path: Path) -> None:
             "missing on, when or then",
         ),
         (
+            "dependency when has neither equals nor in",
+            [
+                {
+                    "name": "x",
+                    "type": "string",
+                    "dependencies": [
+                        {
+                            "on": "y",
+                            "when": {"notEquals": "z"},
+                            "then": {"required": True},
+                        }
+                    ],
+                }
+            ],
+            "when has neither equals nor in",
+        ),
+        (
             "dependency then has no required",
             [
                 {
@@ -386,18 +405,91 @@ def test_only_tightening_required_is_breaking(
         assert result.exit_code == 0
 
 
+def _enum_model(options: list[str] | None) -> Any:
+    """_Config, with gitlabToken carrying an enum. None publishes no enum."""
+
+    class _EnumConfig(IntegrationConfigModel):
+        gitlab_token: str = config_field(
+            name="gitlabToken",
+            required=True,
+            description="d",
+            sensitive=True,
+            enum=options,
+        )
+        gitlab_host: NoTrailingSlashUrl = config_field(
+            name="gitlabHost",
+            required=False,
+            description="d",
+            default="https://gitlab.com",
+        )
+
+    return _EnumConfig
+
+
 def test_dropping_an_enum_option_is_breaking(tmp_path: Path) -> None:
     # Arrange: the spec offers an option the model no longer does
     entries = [{**COMMITTED[0], "enum": ["a", "b"]}, COMMITTED[1]]
     path = _integration(tmp_path, entries)
 
     # Act
-    result = _run(path, _Config, "--check")
+    result = _run(path, _enum_model(["a"]), "--check")
 
     # Assert
     assert result.exit_code == 1
-    assert "dropping an option rejects installs storing it" in result.output
+    assert "dropping an option rejects installs storing it: ['b']" in result.output
     assert "--write" not in result.output
+
+
+def test_publishing_an_enum_where_the_spec_had_none_is_breaking(
+    tmp_path: Path,
+) -> None:
+    """The direction classify used to call visible.
+
+    A spec with no enum accepts any string, so the install form and
+    integ-service accept any stored value. Publishing an enum narrows that, and
+    "review them, then run with --write" is the wrong advice for it.
+    """
+    # Arrange
+    path = _integration(tmp_path, COMMITTED)
+
+    # Act
+    result = _run(path, _enum_model(["a", "b"]), "--check")
+
+    # Assert
+    assert result.exit_code == 1
+    assert "rejects every install storing a value outside it" in result.output
+    assert "--write" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("spec_enum", "model_enum", "label"),
+    [(["a", "b"], None, "the enum is gone"), (["a"], ["a", "b"], "an option added")],
+)
+def test_loosening_an_enum_is_visible(
+    tmp_path: Path, spec_enum: list[str], model_enum: list[str] | None, label: str
+) -> None:
+    # Arrange: both directions leave every stored value valid
+    entries = [{**COMMITTED[0], "enum": spec_enum}, COMMITTED[1]]
+    path = _integration(tmp_path, entries)
+
+    # Act
+    result = _run(path, _enum_model(model_enum), "--check")
+
+    # Assert
+    assert result.exit_code == 1, label
+    assert "rejects" not in result.output, label
+    assert "--write" in result.output, label
+
+
+def test_the_cli_knows_every_spec_type_the_registry_enforces() -> None:
+    """ANNOTATIONS is the third copy of the spec-type set and the unguarded one.
+
+    SPEC_TYPES and the derivation grid are tied together by parametrisation, so
+    a new type fails those loudly. A type missing here instead makes
+    committed_problems report a valid committed spec as unreadable, which points
+    the reader at the spec rather than at this list.
+    """
+    assert set(ANNOTATIONS) == set(SPEC_TYPES)
 
 
 def test_losing_a_published_default_is_breaking(tmp_path: Path) -> None:

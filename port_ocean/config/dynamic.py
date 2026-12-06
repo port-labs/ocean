@@ -121,8 +121,9 @@ def spec_type_of(field: FieldInfo) -> str:
     if best is None:
         raise TypeError(
             f"no spec type enforces {base!r}. Use one of the types in SPEC_TYPES "
-            f"({', '.join(sorted(SPEC_TYPES))}), or add it to the registry and to "
-            "default_config_factory together."
+            f"({', '.join(sorted(SPEC_TYPES))}), or add it to SPEC_TYPES, to "
+            "default_config_factory and to the CLI's ANNOTATIONS together — three "
+            "places, and only the first two fail loudly."
         )
     return best[1]
 
@@ -283,11 +284,22 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        declared_by: dict[Any, str] = {}
         for field_name, field in cls.model_fields.items():
             where = f"Field '{field_name}' in '{cls.__name__}'"
             extra = field.json_schema_extra
             if not isinstance(extra, dict) or "name" not in extra:
                 raise TypeError(f"{where} must be declared with config_field()")
+
+            published_name = extra["name"]
+            if published_name in declared_by:
+                raise TypeError(
+                    f"{where} declares name={published_name!r}, already declared by "
+                    f"'{declared_by[published_name]}'. The published name is the key "
+                    "integ-service matches a customer's stored value on, so the "
+                    "generated array cannot carry it twice."
+                )
+            declared_by[published_name] = field_name
 
             if not extra["required"] and field.is_required():
                 raise TypeError(

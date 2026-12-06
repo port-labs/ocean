@@ -183,6 +183,21 @@ def test_required_false_without_a_default_is_rejected() -> None:
             token: str = config_field(name="token", required=False, description="d")
 
 
+def test_two_fields_cannot_declare_the_same_published_name() -> None:
+    """The generated array is only trustworthy if the model is.
+
+    classify keys both sides by name, so a duplicate collapses: --check
+    compares one of the two, reports no difference, and --write publishes an
+    array carrying the name twice.
+    """
+    # Act / Assert
+    with pytest.raises(TypeError, match="already declared by"):
+
+        class Duplicate(IntegrationConfigModel):
+            token: str = config_field(name="token", required=True, description="d")
+            token2: str = config_field(name="token", required=True, description="d")
+
+
 def test_a_setting_may_be_required_and_still_carry_a_default() -> None:
     # Arrange: 7 committed settings do this, and Pydantic cannot express it
     class Model(IntegrationConfigModel):
