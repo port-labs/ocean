@@ -4,7 +4,7 @@ from typing import Any
 
 class ObjectKind(StrEnum):
     COMPANY = "company"
-    TENANT = "tenant"
+    ACCOUNT = "account"
     USER = "user"
     MACHINE_USER = "machine-user"
     CUSTOMER = "customer"

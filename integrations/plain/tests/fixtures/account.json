@@ -1,0 +1,14 @@
+{
+  "id": "te_1",
+  "externalId": "account-ext",
+  "name": "Acme EU",
+  "url": "https://acme.example",
+  "source": "HUBSPOT",
+  "primaryDomain": "acme.example",
+  "alternateDomains": ["acme.eu"],
+  "isDomainAutoJoinEnabled": false,
+  "tier": {"id": "tier_1", "name": "Strategic"},
+  "fields": {"lifecyclestage": "Customer", "hs_object_id": 123},
+  "createdAt": {"iso8601": "2026-01-01T00:00:00Z"},
+  "updatedAt": {"iso8601": "2026-01-02T00:00:00Z"}
+}

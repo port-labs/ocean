@@ -99,7 +99,7 @@ async def test_probe_fails_when_permissions_query_returns_graphql_error(
             side_effect=PlainGraphQLError([{"message": "boom"}])
         ),
     )
-    probe_context.available_kinds = ["company", "tenant"]
+    probe_context.available_kinds = ["company", "account"]
 
     await PlainPermissionProbe(probe_context).run()
 

@@ -67,8 +67,24 @@ def discussion_message_id(body: dict[str, Any]) -> str | None:
     return entity_id(body.get("message")) or entity_id(body.get("messageId"))
 
 
-def tenant_id_from_payload(body: dict[str, Any]) -> str | None:
-    return entity_id(body.get("tenant"))
+def account_id_from_payload(body: dict[str, Any]) -> str | None:
+    """Account id from any ``account.*`` event.
+
+    Account events carry ``account`` (or ``previousAccount`` on delete); field
+    events carry an ``accountField`` (or ``previousAccountField``) that names
+    its account in ``accountId``.
+    """
+    for key in ("account", "previousAccount"):
+        account_id = entity_id(body.get(key))
+        if account_id:
+            return account_id
+    for key in ("accountField", "previousAccountField"):
+        field = body.get(key)
+        if isinstance(field, dict):
+            account_id = entity_id(field.get("accountId"))
+            if account_id:
+                return account_id
+    return None
 
 
 def _thread_assignee(body: dict[str, Any]) -> dict[str, Any] | None:
