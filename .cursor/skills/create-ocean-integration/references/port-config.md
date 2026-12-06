@@ -179,15 +179,13 @@ Design rules:
 
 | Data | Type | Format / notes |
 |---|---|---|
-| Status or state | `string` | `enum` + `enumColors` |
+| Status or state | `string` | `enum` + `enumColors`: green for healthy/done, red for failing/critical, orange for high, yellow for pending/medium, blue for low, lightGray for inactive/unknown. Use the same palette for severity and priority. |
 | URL | `string` | `format: "url"` |
 | Date and time | `string` | `format: "date-time"` (ISO8601) |
 | Long text (README, description) | `string` | `format: "markdown"` |
 | Count | `number` | |
 | List of strings | `array` | |
 | Flag | `boolean` | |
-
-Use consistent enum colors: green for healthy or done, red for failing or critical, orange for high, yellow for pending or medium, blue for low, and lightGray for inactive or unknown.
 
 ### What to include
 
