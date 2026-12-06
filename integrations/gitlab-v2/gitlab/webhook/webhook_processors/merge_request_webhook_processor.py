@@ -6,23 +6,15 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEventRawResults,
 )
 
-from gitlab.helpers.utils import ObjectKind
-from gitlab.webhook.merge_request_webhook_shared import (
-    handle_merge_request_webhook_event,
+from gitlab.webhook.webhook_processors._merge_request_webhook_processor_base import (
+    MergeRequestWebhookDispatchContext,
+    _MergeRequestWebhookProcessorBase,
 )
-from gitlab.webhook.webhook_processors._gitlab_abstract_webhook_processor import (
-    _GitlabAbstractWebhookProcessor,
-)
-from integration import GitlabMergeRequestResourceConfig
-from typing import cast
 
 
-class MergeRequestWebhookProcessor(_GitlabAbstractWebhookProcessor):
+class MergeRequestWebhookProcessor(_MergeRequestWebhookProcessorBase):
     events = ["merge_request"]
     hooks = ["Merge Request Hook"]
-
-    async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
-        return [ObjectKind.MERGE_REQUEST]
 
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
@@ -38,15 +30,15 @@ class MergeRequestWebhookProcessor(_GitlabAbstractWebhookProcessor):
             f"Handling merge request webhook event for project {project_id} and merge request {merge_request_id} with state {state}"
         )
 
-        config = cast(GitlabMergeRequestResourceConfig, resource_config)
-        result = await handle_merge_request_webhook_event(
-            self._gitlab_webhook_client,
-            config.selector,
-            project_id=project_id,
-            merge_request_iid=merge_request_id,
-            state=state,
-            updated_at_raw=object_attrs.get("updated_at"),
-            delete_payload=object_attrs,
+        result = await self._dispatch_merge_request_webhook(
+            resource_config,
+            MergeRequestWebhookDispatchContext(
+                project_id=project_id,
+                merge_request_iid=merge_request_id,
+                state=state,
+                updated_at_raw=object_attrs.get("updated_at"),
+                delete_payload=object_attrs,
+            ),
         )
 
         if result.updated_raw_results:

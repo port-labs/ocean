@@ -1,5 +1,3 @@
-from typing import Any, cast
-
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -9,38 +7,16 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from gitlab.helpers.merge_request_comments import GITLAB_NOTEABLE_TYPE_MERGE_REQUEST
-from gitlab.helpers.utils import ObjectKind
-from gitlab.webhook.merge_request_webhook_shared import (
-    handle_merge_request_webhook_event,
+from gitlab.webhook.webhook_processors._merge_request_webhook_processor_base import (
+    MergeRequestWebhookDispatchContext,
+    _MergeRequestWebhookProcessorBase,
+    parse_note_webhook_project_and_mr_iid,
 )
-from gitlab.webhook.webhook_processors._gitlab_abstract_webhook_processor import (
-    _GitlabAbstractWebhookProcessor,
-)
-from integration import GitlabMergeRequestResourceConfig
 
 
-def _note_webhook_project_and_mr_iid(
-    payload: EventPayload,
-) -> tuple[Any, Any, dict[str, Any]] | None:
-    merge_request_payload = payload.get("merge_request")
-    project = payload.get("project")
-    if not isinstance(merge_request_payload, dict) or not isinstance(project, dict):
-        return None
-
-    project_id = project.get("id")
-    merge_request_iid = merge_request_payload.get("iid")
-    if project_id is None or merge_request_iid is None:
-        return None
-
-    return project_id, merge_request_iid, merge_request_payload
-
-
-class MergeRequestCommentWebhookProcessor(_GitlabAbstractWebhookProcessor):
+class MergeRequestCommentWebhookProcessor(_MergeRequestWebhookProcessorBase):
     events = ["note"]
     hooks = ["Note Hook"]
-
-    async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
-        return [ObjectKind.MERGE_REQUEST]
 
     async def should_process_event(self, event: WebhookEvent) -> bool:
         if not await super().should_process_event(event):
@@ -51,9 +27,7 @@ class MergeRequestCommentWebhookProcessor(_GitlabAbstractWebhookProcessor):
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
-        config = cast(GitlabMergeRequestResourceConfig, resource_config)
-
-        parsed = _note_webhook_project_and_mr_iid(payload)
+        parsed = parse_note_webhook_project_and_mr_iid(payload)
         if parsed is None:
             logger.warning(
                 "Skipping merge request note event; missing project id or merge request iid"
@@ -69,13 +43,14 @@ class MergeRequestCommentWebhookProcessor(_GitlabAbstractWebhookProcessor):
             f"merge request {merge_request_iid} (state={state})"
         )
 
-        return await handle_merge_request_webhook_event(
-            self._gitlab_webhook_client,
-            config.selector,
-            project_id=project_id,
-            merge_request_iid=merge_request_iid,
-            state=state,
-            updated_at_raw=merge_request_payload.get("updated_at"),
-            delete_payload=merge_request_payload,
-            require_review_discussion=True,
+        return await self._dispatch_merge_request_webhook(
+            resource_config,
+            MergeRequestWebhookDispatchContext(
+                project_id=project_id,
+                merge_request_iid=merge_request_iid,
+                state=state,
+                updated_at_raw=merge_request_payload.get("updated_at"),
+                delete_payload=merge_request_payload,
+                require_review_discussion=True,
+            ),
         )
