@@ -21,6 +21,20 @@ class TestBlocked:
         assert _is_blocked("10.0.0.1") is True
         assert _is_blocked("127.0.0.1") is True
         assert _is_blocked("169.254.169.254") is True
+        assert _is_blocked("::ffff:169.254.169.254") is True
+        assert _is_blocked("::ffff:172.20.0.1") is True
+
+    def test_ipv6_metadata_and_tunnel_forms_blocked(self) -> None:
+        assert _is_blocked("::169.254.169.254") is True
+        assert _is_blocked("::ffff:0:169.254.169.254") is True
+        assert _is_blocked("64:ff9b::169.254.169.254") is True
+        assert _is_blocked("2002:a9fe:a9fe::1") is True
+
+    def test_unparseable_ip_blocked_fail_closed(self) -> None:
+        assert _is_blocked("not-an-ip") is True
+
+    def test_ipv6_global_unicast_public_allowed(self) -> None:
+        assert _is_blocked("2600:1406::") is False
 
 
 class TestIPBlockerTransport:
@@ -41,7 +55,6 @@ class TestIPBlockerTransport:
         )
 
         assert wrapped.handle_async_request.await_count == 2
-        # Request passed through as-is (no rewrite to IP)
         sent = wrapped.handle_async_request.call_args_list[0][0][0]
         assert sent.url.host == "api.getport.io"
 
@@ -58,6 +71,9 @@ class TestIPBlockerTransport:
         )
         sent: httpx.Request = wrapped.handle_async_request.call_args[0][0]
         assert sent.url.host == "api.github.com"
+
+    @pytest.mark.asyncio
+    async def test_hostname_rewritten_to_resolved_ip(self) -> None:
         """URL is rewritten to validated IP (rebinding mitigation); Host + sni_hostname keep TLS working."""
         with patch(
             "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
@@ -78,6 +94,24 @@ class TestIPBlockerTransport:
             assert sent.headers.get("host") == "example.com"
             assert sent.extensions.get("sni_hostname") == "example.com"
             assert str(sent.url) == "https://93.184.216.34/foo?q=1"
+
+    @pytest.mark.asyncio
+    async def test_bracketed_ipv6_literal_resolves_and_blocks(self) -> None:
+        with patch(
+            "port_ocean.helpers.ip_blocker._resolve_to_ip_addresses",
+            return_value=["::169.254.169.254"],
+        ):
+            wrapped = AsyncMock(spec=httpx.AsyncBaseTransport)
+            transport = IPBlockerTransport(wrapped=wrapped)
+            with pytest.raises(BlockedIPError) as exc_info:
+                await transport.handle_async_request(
+                    httpx.Request(
+                        "GET",
+                        "https://[2600:3c00::f03c:91ff:fe89:6d0b]/metadata",
+                    )
+                )
+            assert "::169.254.169.254" in str(exc_info.value)
+            wrapped.handle_async_request.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_https_sni_hostname_extension_set(self) -> None:
