@@ -75,5 +75,9 @@ jobs:
       - name: Install dependencies
         run: make install
 
+      # -o addopts="": pyproject pins the suite's paths in addopts, so naming a
+      # file adds to them instead of narrowing, and this would run all of core.
       - name: Check every migrated integration against its committed spec
-        run: poetry run pytest port_ocean/tests/test_settings_models.py -q
+        run: |
+          poetry run pytest -o addopts="" -q \
+            port_ocean/tests/test_settings_models.py

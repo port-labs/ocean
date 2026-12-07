@@ -14,6 +14,19 @@ from port_ocean.utils.misc import get_integration_class, get_spec_file, load_mod
 _config_factory_cache: dict[str, Type[BaseModel] | None] = {}
 
 
+class _NotLoaded:
+    """The caller has not loaded the integration class.
+
+    Distinct from ``None``, which means it was loaded and there was nothing to
+    load: without the distinction, a caller handing over a genuine ``None``
+    makes ``resolve_config_factory`` execute a failing integration.py a second
+    time and log its warning twice.
+    """
+
+
+_NOT_LOADED = _NotLoaded()
+
+
 def _integration_class_or_none(path: str) -> Type[BaseIntegration] | None:
     added_to_sys_path = path not in sys.path
     if added_to_sys_path:
@@ -58,7 +71,7 @@ def _assert_model_belongs_to(model: Type[BaseModel], path: str) -> None:
 
 def resolve_config_factory(
     path: str,
-    integration_class: Type[BaseIntegration] | None = None,
+    integration_class: Type[BaseIntegration] | None | _NotLoaded = _NOT_LOADED,
 ) -> Type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
@@ -75,7 +88,7 @@ def resolve_config_factory(
     if cache_key in _config_factory_cache:
         return _config_factory_cache[cache_key]
 
-    if integration_class is None:
+    if isinstance(integration_class, _NotLoaded):
         integration_class = _integration_class_or_none(path)
     factory: Type[BaseModel] | None = None
     if integration_class is not None and integration_class.IntegrationConfigClass:

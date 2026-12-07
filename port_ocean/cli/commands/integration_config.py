@@ -339,8 +339,12 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
     the key. --check compares the two and exits non-zero if they differ;
     whether a difference is safe for an existing installation is a question
     about the previously published spec, and nothing here answers it.
-    Integrations that declare no IntegrationConfigClass report that and exit
-    zero, so --check is safe to run across the repository.
+
+    Resolving the model goes through the integration's own integration.py, so
+    run this from inside that integration's environment; from core's it fails
+    on the integration's imports. The repository-wide check is the settings
+    model test in core, which reads settings.py directly. An integration that
+    declares no IntegrationConfigClass reports that and exits zero.
     """
     if write and check:
         click.echo("--write and --check are mutually exclusive", err=True)
