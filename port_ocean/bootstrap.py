@@ -1,7 +1,7 @@
 import sys
 from inspect import getmembers
 from pathlib import Path
-from typing import Any, Type
+from typing import Any, NamedTuple, Type
 
 from loguru import logger
 from pydantic import BaseModel
@@ -14,33 +14,33 @@ from port_ocean.utils.misc import get_integration_class, get_spec_file, load_mod
 _config_factory_cache: dict[str, Type[BaseModel] | None] = {}
 
 
-class _NotLoaded:
-    """The caller has not loaded the integration class.
+class LoadedIntegration(NamedTuple):
+    """What an integration directory declares, and why it declares nothing.
 
-    Distinct from ``None``, which means it was loaded and there was nothing to
-    load: without the distinction, a caller handing over a genuine ``None``
-    makes ``resolve_config_factory`` execute a failing integration.py a second
-    time and log its warning twice.
+    The loader used to answer with a bare ``None`` for three different
+    situations -- no integration.py, a module that raised, and a module that
+    declares no integration class -- and the spec fallback is only right for
+    the third. One value cannot carry that, so callers either guessed or, as
+    ``create_default_app`` did, loaded a second time to find out.
     """
 
+    integration_class: Type[BaseIntegration] | None
+    module_raised: bool
 
-_NOT_LOADED = _NotLoaded()
 
-
-def _integration_class_or_none(path: str) -> Type[BaseIntegration] | None:
+def _load_integration(path: str) -> LoadedIntegration:
     added_to_sys_path = path not in sys.path
     if added_to_sys_path:
         sys.path.append(path)
     try:
-        return get_integration_class(path)
+        return LoadedIntegration(get_integration_class(path), module_raised=False)
     except FileNotFoundError:
-        return None
+        return LoadedIntegration(None, module_raised=False)
     except Exception:
         logger.opt(exception=True).warning(
-            f"Could not load the integration class from {path}, falling back to the "
-            "committed spec for the config model"
+            f"Could not load the integration class from {path}"
         )
-        return None
+        return LoadedIntegration(None, module_raised=True)
     finally:
         if added_to_sys_path and path in sys.path:
             sys.path.remove(path)
@@ -71,7 +71,7 @@ def _assert_model_belongs_to(model: Type[BaseModel], path: str) -> None:
 
 def resolve_config_factory(
     path: str,
-    integration_class: Type[BaseIntegration] | None | _NotLoaded = _NOT_LOADED,
+    loaded: LoadedIntegration | None = None,
 ) -> Type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
@@ -81,19 +81,29 @@ def resolve_config_factory(
     integration is validated against the same model in production, under the
     validation harness and in unit tests.
 
-    *integration_class* is accepted so ``create_default_app`` can load it once
-    and hand it over rather than having it loaded twice per app.
+    *loaded* is accepted so ``create_default_app`` can load the integration once
+    and hand the result over rather than having it loaded twice per app.
     """
     cache_key = str(Path(path).resolve())
     if cache_key in _config_factory_cache:
         return _config_factory_cache[cache_key]
 
-    if isinstance(integration_class, _NotLoaded):
-        integration_class = _integration_class_or_none(path)
+    if loaded is None:
+        loaded = _load_integration(path)
+
     factory: Type[BaseModel] | None = None
+    integration_class = loaded.integration_class
     if integration_class is not None and integration_class.IntegrationConfigClass:
         factory = integration_class.IntegrationConfigClass
         _assert_model_belongs_to(factory, path)
+    elif loaded.module_raised:
+        raise TypeError(
+            f"{path}/integration.py could not be imported -- the preceding warning "
+            "says why. Its settings model cannot be read, and the committed spec is "
+            "not a substitute for it: a spec-derived model parses every setting with "
+            "whatever the spec declares, so an integration that declares its own "
+            "would run on values it never wrote."
+        )
     else:
         spec = get_spec_file(Path(path))
         if spec:
@@ -114,10 +124,10 @@ def create_default_app(
     caller still passing one positionally would otherwise have it land silently
     in ``config_override``.
     """
-    integration_class = _integration_class_or_none(path)
+    loaded = _load_integration(path)
     return Ocean(
-        integration_class=integration_class,
-        config_factory=resolve_config_factory(path, integration_class),
+        integration_class=loaded.integration_class,
+        config_factory=resolve_config_factory(path, loaded),
         config_override=config_override,
     )
 

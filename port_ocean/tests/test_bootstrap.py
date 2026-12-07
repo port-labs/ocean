@@ -189,43 +189,39 @@ def test_resolve_falls_back_to_the_committed_spec_when_unmigrated(
     assert "gitlab_host" in factory.model_fields
 
 
-def test_resolve_falls_back_when_the_integration_class_cannot_be_imported(
-    tmp_path: Path,
-) -> None:
+def test_an_integration_module_that_raises_is_fatal(tmp_path: Path) -> None:
+    """The spec is not a substitute for a model the integration declares.
+
+    The loader used to answer "nothing here" for a module that raised, which is
+    indistinguishable from an integration that declares no model, so the app
+    booted on a spec-derived model and every settings_as call raised inside a
+    handler instead.
+    """
+    # Arrange
+    path = _integration(tmp_path)
+
+    # Act / Assert
+    with patch(
+        "port_ocean.bootstrap.get_integration_class", side_effect=ImportError("boom")
+    ):
+        with pytest.raises(TypeError, match="could not be imported"):
+            resolve_config_factory(path)
+
+
+def test_an_integration_with_no_module_still_falls_back(tmp_path: Path) -> None:
+    """A directory with a spec and no integration.py is simply unmigrated."""
     # Arrange
     path = _integration(tmp_path)
 
     # Act
     with patch(
-        "port_ocean.bootstrap.get_integration_class", side_effect=ImportError("boom")
+        "port_ocean.bootstrap.get_integration_class",
+        side_effect=FileNotFoundError("no integration.py"),
     ):
         factory = resolve_config_factory(path)
 
     # Assert
-    assert factory is not None
-    assert "gitlab_host" in factory.model_fields
-
-
-def test_a_handed_over_none_is_not_reloaded(tmp_path: Path) -> None:
-    """None means "loaded, nothing there", not "not loaded".
-
-    Measured before the sentinel: create_default_app handing over a genuine
-    None made resolve_config_factory execute a failing integration.py a second
-    time and log its warning twice.
-    """
-    # Arrange
-    path = _integration(tmp_path)
-    calls = []
-
-    # Act
-    with patch(
-        "port_ocean.bootstrap._integration_class_or_none",
-        side_effect=lambda p: calls.append(p),
-    ):
-        resolve_config_factory(path, None)
-
-    # Assert
-    assert calls == []
+    assert factory is not None and "gitlab_host" in factory.model_fields
 
 
 def test_resolve_is_cached_so_a_model_is_never_built_twice(tmp_path: Path) -> None:

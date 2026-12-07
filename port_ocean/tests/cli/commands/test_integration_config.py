@@ -257,7 +257,7 @@ def test_every_committed_spec_is_readable(spec_path: Path) -> None:
         (
             "malformed dependency",
             [{"name": "x", "type": "string", "dependencies": [{"on": "y"}]}],
-            "missing on, when or then",
+            "when: Field required",
         ),
         (
             "dependency when has neither equals nor in",
@@ -274,7 +274,7 @@ def test_every_committed_spec_is_readable(spec_path: Path) -> None:
                     ],
                 }
             ],
-            "when has neither equals nor in",
+            "needs exactly one of equals or in",
         ),
         (
             "dependency then has no required",
@@ -285,7 +285,7 @@ def test_every_committed_spec_is_readable(spec_path: Path) -> None:
                     "dependencies": [{"on": "y", "when": {}, "then": {}}],
                 }
             ],
-            "then has no required",
+            "then.required: Field required",
         ),
         ("configurations is not a list", "x", "expected a list"),
         ("entry is not an object", ["x"], "expected an object"),
@@ -481,9 +481,14 @@ def test_check_reports_how_many_settings_it_compared(tmp_path: Path) -> None:
     assert "2 settings compared" in result.output
 
 
-def test_check_exits_zero_for_an_integration_that_is_not_migrated(
+def test_check_fails_when_there_is_no_model_to_compare_against(
     tmp_path: Path,
 ) -> None:
+    """Nothing compared is not a pass.
+
+    This returned 0, so anything reading only the exit code saw a green check
+    over an integration whose spec had never been compared with anything.
+    """
     # Arrange
     path = _integration(tmp_path, COMMITTED)
 
@@ -491,8 +496,8 @@ def test_check_exits_zero_for_an_integration_that_is_not_migrated(
     result = _run(path, None, "--check")
 
     # Assert
-    assert result.exit_code == 0
-    assert "not migrated" in result.output
+    assert result.exit_code == 1
+    assert "no IntegrationConfigClass" in result.output
 
 
 def test_write_replaces_only_the_configurations_array(tmp_path: Path) -> None:
@@ -500,8 +505,9 @@ def test_write_replaces_only_the_configurations_array(tmp_path: Path) -> None:
     path = _integration(tmp_path, [{"name": "stale", "type": "string"}], icon="GitLab")
     spec_path = tmp_path / ".port" / "spec.json"
 
-    # Act
-    result = _run(path, _Config, "--write")
+    # Act: stale is published and the model does not declare it, which --write
+    # now refuses without being told the setting is going away on purpose
+    result = _run(path, _Config, "--write", "--allow-dropped-names")
 
     # Assert
     assert result.exit_code == 0
@@ -509,6 +515,31 @@ def test_write_replaces_only_the_configurations_array(tmp_path: Path) -> None:
     assert spec["title"] == "GitLab" and spec["icon"] == "GitLab"
     assert spec["configurations"] == COMMITTED
     assert spec_path.read_text().endswith("\n")
+
+
+def test_write_refuses_to_stop_publishing_a_setting(tmp_path: Path) -> None:
+    """The rename that --check could not catch.
+
+    --check reports a rename as one name added and one dropped, but the fix it
+    recommends is --write, which used to publish the rename and make the next
+    --check green. The stored value under the old name is matched on that name
+    and would be dropped with no error.
+    """
+    # Arrange
+    renamed = [{**COMMITTED[0], "name": "gitlabPat"}, COMMITTED[1]]
+    path = _integration(tmp_path, renamed)
+
+    # Act
+    result = _run(path, _Config, "--write")
+
+    # Assert
+    assert result.exit_code == 1
+    assert "publishes gitlabPat, which the model does not" in result.output
+    assert "config_field(name=...)" in result.output
+    assert (
+        json.loads((tmp_path / ".port" / "spec.json").read_text())["configurations"]
+        == renamed
+    )
 
 
 def test_write_keeps_non_ascii_characters_unescaped(tmp_path: Path) -> None:

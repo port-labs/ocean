@@ -21,6 +21,7 @@ from pydantic import (
     TypeAdapter,
     create_model,
     field_validator,
+    model_validator,
 )
 from pydantic.fields import FieldInfo
 
@@ -196,6 +197,21 @@ class DependencyWhen(BaseModel):
     equals: str | None = None
     in_: list[str] | None = Field(default=None, alias="in")
 
+    @model_validator(mode="after")
+    def _exactly_one_operator(self) -> "DependencyWhen":
+        """One rule for every consumer of a dependency.
+
+        Port drives conditional-required from this, and a ``when`` with neither
+        operator matches nothing, so the setting it governs would never become
+        required. The scaffold reads one or the other directly.
+        """
+        if (self.equals is None) == (self.in_ is None):
+            raise ValueError(
+                "a dependency's when needs exactly one of equals or in, "
+                f"got equals={self.equals!r} and in={self.in_!r}"
+            )
+        return self
+
 
 class DependencyThen(BaseModel):
     required: bool
@@ -207,32 +223,44 @@ class SettingDependency(BaseModel):
     then: DependencyThen
 
 
-SPEC_KEY_ORDER = (
-    "name",
-    "title",
-    "description",
-    "type",
-    "items",
-    "enum",
-    "format",
-    "example",
-    "required",
-    "default",
-    "sensitive",
-    "dependencies",
-    "runtimes",
+class SpecKey(NamedTuple):
+    """One key of a ``configurations`` entry, and how each consumer treats it.
+
+    Three questions used to be answered by three separate literals, which is
+    how ``runtimes`` came to be added to two of them and missed by the third.
+    They are all answered here, once per key, and the tuples below are derived.
+    """
+
+    name: str
+    declared: bool  # read off json_schema_extra rather than derived from the field
+    optional: bool  # left out of the entry when there is no value for it
+    kwarg: bool  # `ocean integration-config init` renders it as a config_field kwarg
+
+
+SPEC_KEYS: tuple[SpecKey, ...] = (
+    SpecKey("name", declared=True, optional=False, kwarg=False),
+    SpecKey("title", declared=False, optional=True, kwarg=True),
+    SpecKey("description", declared=False, optional=False, kwarg=False),
+    SpecKey("type", declared=False, optional=False, kwarg=False),
+    SpecKey("items", declared=True, optional=True, kwarg=True),
+    SpecKey("enum", declared=True, optional=True, kwarg=True),
+    SpecKey("format", declared=True, optional=True, kwarg=True),
+    SpecKey("example", declared=True, optional=True, kwarg=True),
+    SpecKey("required", declared=True, optional=False, kwarg=False),
+    SpecKey("default", declared=False, optional=True, kwarg=False),
+    SpecKey("sensitive", declared=True, optional=True, kwarg=False),
+    SpecKey("dependencies", declared=True, optional=True, kwarg=False),
+    SpecKey("runtimes", declared=True, optional=True, kwarg=True),
 )
 
-# Declared on the field and copied through only when present. The keys outside
-# this tuple each have their own emission rule in `spec_entry`.
-PASS_THROUGH_KEYS = (
-    "enum",
-    "format",
-    "example",
-    "items",
-    "sensitive",
-    "dependencies",
-    "runtimes",
+# Tuple order is the order the published array uses, which is the install
+# form's field order.
+SPEC_KEY_ORDER = tuple(key.name for key in SPEC_KEYS)
+
+# Declared on the field and copied through only when present. `name` and
+# `required` are declared but never absent; the rest are derived from the field.
+PASS_THROUGH_KEYS = tuple(
+    key.name for key in SPEC_KEYS if key.declared and key.optional
 )
 
 
