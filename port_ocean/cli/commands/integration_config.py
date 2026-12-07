@@ -11,6 +11,11 @@ from typing import Any
 import click
 from humps import decamelize
 
+try:
+    import black
+except ImportError:  # pragma: no cover - black is a dev dependency
+    black = None  # type: ignore[assignment]
+
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
 from port_ocean.config.dynamic import (
@@ -129,9 +134,7 @@ def _format(source: str) -> str:
     black is a dev dependency and `init` is a dev-time command, but an
     unformatted model is still correct, so a missing formatter is not fatal.
     """
-    try:
-        import black
-    except ImportError:  # pragma: no cover - black is a dev dependency
+    if black is None:  # pragma: no cover - black is a dev dependency
         return source
     return black.format_str(source, mode=black.Mode())
 

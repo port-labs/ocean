@@ -20,7 +20,7 @@ def get_integration_ocean_app(
     init_signal_handler()
     default_app = create_default_app(
         integration_path,
-        {
+        config_override={
             **(config_overrides or {}),
             **{
                 "port": {
