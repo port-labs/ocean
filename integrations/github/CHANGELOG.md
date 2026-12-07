@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.28.6 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 6.28.5 (2026-12-03)
+
+
+### Features
+
+- Added the in-flight concurrency hooks to the GitHub rate limit wrapper, so the REST and GraphQL in-flight caps apply while the Redis rate limiter is on.
+
+
 ## 6.28.4 (2026-12-01)
 
 

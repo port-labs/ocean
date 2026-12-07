@@ -608,19 +608,25 @@ class SonarQubeClient:
                         f"Error occurred while fetching portfolio details: {e}"
                     )
 
-    def sanity_check(self) -> None:
+    async def sanity_check(self) -> None:
         try:
-            response = httpx.get(f"{self.base_url}/api/system/status", timeout=5)
+            response = await self.http_client.get(
+                f"{self.base_url}/api/system/status", timeout=5
+            )
             response.raise_for_status()
             logger.info("Sonarqube sanity check passed")
             if response.headers.get("content-type") == "application/json":
-                logger.info(f"Sonarqube status: {response.json().get('status')}")
-                logger.info(f"Sonarqube version: {response.json().get('version')}")
+                payload = response.json()
+                logger.info(f"Sonarqube status: {payload.get('status')}")
+                logger.info(f"Sonarqube version: {payload.get('version')}")
             else:
-                logger.info(f"Sonarqube sanity check response: {response.text}")
+                logger.info(
+                    "Sonarqube sanity check passed (non-JSON response, body omitted)"
+                )
         except httpx.HTTPStatusError as e:
             logger.error(
-                f"Sonarqube failed connectivity check to the sonarqube instance because of HTTP error: {e.response.status_code} and response text: {e.response.text}"
+                "Sonarqube failed connectivity check because of HTTP error: "
+                f"{e.response.status_code}"
             )
             raise
         except httpx.HTTPError as e:

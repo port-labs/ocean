@@ -95,9 +95,7 @@ class OAuthClientCredentialsAuthenticator(AbstractServiceNowAuthenticator):
                 token_type=token_data.get("token_type", "Bearer"),
             )
         except httpx.HTTPStatusError as e:
-            logger.error(
-                f"Failed to fetch OAuth token: HTTP {e.response.status_code} - {e.response.text}"
-            )
+            logger.error(f"Failed to fetch OAuth token: HTTP {e.response.status_code}")
             raise
         except httpx.HTTPError as e:
             logger.error(f"Failed to fetch OAuth token: {e}")
