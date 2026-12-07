@@ -20,6 +20,8 @@ def test_v1_agent_run_status_is_terminal_recognizes_lifecycle() -> None:
     assert (
         V1AgentRun(status="WAITING_FOR_BACKGROUND_WORK").status_is_terminal() is False
     )
+    assert V1AgentRun(status="CREATING").status_is_terminal() is False
+    assert V1AgentRun(status="FUTURE_IN_PROGRESS_STATUS").status_is_terminal() is False
 
 
 @pytest.mark.asyncio

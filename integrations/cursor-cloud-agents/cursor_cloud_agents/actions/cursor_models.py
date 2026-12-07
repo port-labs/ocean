@@ -5,9 +5,6 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 # Cursor v1 run lifecycle (see Cloud Agents API + catalog blueprint).
-_V1_ACTIVE_RUN_STATUSES = frozenset(
-    {"CREATING", "RUNNING", "WAITING_FOR_BACKGROUND_WORK"}
-)
 _V1_TERMINAL_RUN_STATUSES = frozenset({"FINISHED", "ERROR", "CANCELLED", "EXPIRED"})
 
 _PORT_RUN_OUTPUT_KEYS = frozenset(
@@ -40,12 +37,7 @@ class V1AgentRun(BaseModel):
     branches: list[str] | None = None
 
     def status_is_terminal(self) -> bool:
-        status = self.status
-        if not isinstance(status, str):
-            return False
-        if status in _V1_TERMINAL_RUN_STATUSES:
-            return True
-        return status not in _V1_ACTIVE_RUN_STATUSES and status != ""
+        return isinstance(self.status, str) and self.status in _V1_TERMINAL_RUN_STATUSES
 
     def reported_status(self) -> str:
         if isinstance(self.status, str) and self.status:
