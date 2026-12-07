@@ -7,6 +7,8 @@ factory, so no caller can supply a different one.
 
 import inspect
 import json
+import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -15,6 +17,7 @@ import pytest
 
 from port_ocean import bootstrap
 from port_ocean.bootstrap import create_default_app, resolve_config_factory
+from port_ocean.utils.misc import load_module
 from port_ocean.config.dynamic import (
     IntegrationConfigModel,
     NoTrailingSlashUrl,
@@ -52,9 +55,42 @@ def _clear_resolver_cache() -> Any:
 
 def _integration(tmp_path: Path) -> str:
     spec_path = tmp_path / ".port" / "spec.json"
-    spec_path.parent.mkdir(parents=True)
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
     spec_path.write_text(json.dumps(SPEC, indent=2) + "\n")
     return str(tmp_path)
+
+
+def _model_beside(path: str, class_name: str = "Config") -> Any:
+    """Write and load a settings.py next to the integration.
+
+    A model defined in this test module belongs to this test module, which is
+    exactly what `resolve_config_factory` now rejects, so the fixtures build the
+    real shape instead of a stand-in.
+    """
+    source = (
+        "from port_ocean.config.dynamic import (\n"
+        "    IntegrationConfigModel,\n"
+        "    NoTrailingSlashUrl,\n"
+        "    config_field,\n"
+        ")\n\n\n"
+        f"class {class_name}(IntegrationConfigModel):\n"
+        "    gitlab_host: NoTrailingSlashUrl = config_field(\n"
+        "        name='gitlabHost',\n"
+        "        required=False,\n"
+        "        description='d',\n"
+        "        default='https://gitlab.com',\n"
+        "    )\n"
+    )
+    settings_path = Path(path) / "settings.py"
+    settings_path.write_text(source)
+    module_spec = spec_from_file_location(
+        f"ocean_settings_{Path(path).name}", settings_path
+    )
+    assert module_spec is not None and module_spec.loader is not None
+    module = module_from_spec(module_spec)
+    sys.modules[module_spec.name] = module
+    module_spec.loader.exec_module(module)
+    return getattr(module, class_name)
 
 
 def _resolve(path: str, config_class: Any) -> Any:
@@ -78,11 +114,53 @@ def test_no_caller_can_supply_a_config_factory() -> None:
 
 
 def test_resolve_prefers_the_integration_config_class(tmp_path: Path) -> None:
-    # Arrange / Act
-    factory = _resolve(_integration(tmp_path), _Config)
+    # Arrange
+    path = _integration(tmp_path)
+    declared = _model_beside(path)
+
+    # Act
+    factory = _resolve(path, declared)
 
     # Assert
-    assert factory is _Config
+    assert factory is declared
+
+
+def test_a_model_from_another_integration_is_rejected(tmp_path: Path) -> None:
+    """Every settings.py is the module `settings`, so the second import wins.
+
+    Measured: with two migrated integrations in one process, the second
+    `from settings import <Model>` returns the first one's module. Nothing about
+    the class says so -- its __module__ is "settings" either way -- so the check
+    is where the module's file lives.
+    """
+    # Arrange
+    alpha = _integration(tmp_path / "alpha")
+    beta = _integration(tmp_path / "beta")
+    alphas_model = _model_beside(alpha)
+
+    # Act / Assert
+    with pytest.raises(TypeError, match="not beside it"):
+        _resolve(beta, alphas_model)
+
+
+def test_a_model_defined_in_integration_py_is_rejected(tmp_path: Path) -> None:
+    """load_module never registers the module, so the class is new every load."""
+    # Arrange
+    path = _integration(tmp_path)
+    Path(path, "integration.py").write_text(
+        "from port_ocean.config.dynamic import IntegrationConfigModel, config_field\n"
+        "\n\n"
+        "class Inline(IntegrationConfigModel):\n"
+        "    gitlab_host: str = config_field(\n"
+        "        name='gitlabHost', required=False, description='d', default='x'\n"
+        "    )\n"
+    )
+    inline = load_module(str(Path(path, "integration.py"))).Inline
+    assert inline.__module__ == "module.name"
+
+    # Act / Assert
+    with pytest.raises(TypeError, match="not beside it"):
+        _resolve(path, inline)
 
 
 def test_resolve_falls_back_to_the_committed_spec_when_unmigrated(
@@ -92,7 +170,7 @@ def test_resolve_falls_back_to_the_committed_spec_when_unmigrated(
     factory = _resolve(_integration(tmp_path), None)
 
     # Assert
-    assert factory is not None and factory is not _Config
+    assert factory is not None and factory.__name__ == "Config"
     assert "gitlab_host" in factory.model_fields
 
 
@@ -138,7 +216,7 @@ def test_the_typed_model_and_the_spec_derived_one_are_not_interchangeable(
     """
     # Arrange
     path = _integration(tmp_path)
-    typed = _resolve(path, _Config)
+    typed = _resolve(path, _model_beside(path))
     bootstrap._config_factory_cache.clear()
     spec_derived = _resolve(path, None)
 

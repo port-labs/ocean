@@ -13,18 +13,17 @@ from humps import decamelize
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
-from port_ocean.config.dynamic import generate_configurations
-
-ANNOTATIONS = {
-    "string": "str",
-    "url": "NoTrailingSlashUrl",
-    "integer": "int",
-    "boolean": "bool",
-    "object": "dict[str, Any]",
-    "array": "list[Any]",
-}
+from port_ocean.config.dynamic import (
+    SPEC_KEY_ORDER,
+    SPEC_TYPES,
+    generate_configurations,
+)
 
 PASS_THROUGH = ("title", "enum", "format", "example", "items", "runtimes")
+assert set(PASS_THROUGH) <= set(SPEC_KEY_ORDER), (
+    "init renders a key the spec does not publish: "
+    f"{sorted(set(PASS_THROUGH) - set(SPEC_KEY_ORDER))}"
+)
 
 
 def _render_header(class_name: str, body: str) -> str:
@@ -75,8 +74,8 @@ def _field_name(published_name: str) -> str:
     if not IDENTIFIER.fullmatch(name) or keyword.iskeyword(name):
         raise ValueError(
             f"setting {published_name!r} becomes {name!r}, which is not a usable "
-            "Python field name. Rename the field in the model and declare the "
-            "published name with config_field(name=...)."
+            "Python field name. A field must be named for its published setting, so "
+            "the setting has to be renamed in the spec."
         )
     return name
 
@@ -85,11 +84,9 @@ def render_model_source(class_name: str, entries: list[dict[str, Any]]) -> str:
     """Python source for the model that reproduces *entries* exactly."""
     body = []
     for entry in entries:
-        annotation = ANNOTATIONS[entry["type"]]
+        annotation = SPEC_TYPES[entry["type"]].source
         has_default = "default" in entry
-        # required is optional in the spec schema (Configuration.required defaults
-        # to False) and the cookiecutter template omits both it and description.
-        required = entry.get("required", False)
+        required = entry["required"]
         # A required setting with no committed default must stay required in the
         # model too, or production would accept a value the spec says is needed.
         optional = not has_default and not required
@@ -99,13 +96,13 @@ def render_model_source(class_name: str, entries: list[dict[str, Any]]) -> str:
         args = [
             f"name={entry['name']!r}",
             f"required={required!r}",
-            f"description={entry.get('description', '')!r}",
+            f"description={entry['description']!r}",
         ]
         for key in PASS_THROUGH:
             if key in entry:
                 args.append(f"{key}={entry[key]!r}")
-        if entry.get("sensitive"):
-            args.append("sensitive=True")
+        if "sensitive" in entry:
+            args.append(f"sensitive={entry['sensitive']!r}")
         if "dependencies" in entry:
             rendered = ", ".join(_render_dependency(d) for d in entry["dependencies"])
             args.append(f"dependencies=[{rendered}]")
@@ -170,11 +167,17 @@ def committed_problems(entries: Any) -> list[str]:
                 f"{where} has no name, and the name is the key integ-service "
                 "matches a customer's stored value on"
             )
-        if entry.get("type") not in ANNOTATIONS:
+        if entry.get("type") not in SPEC_TYPES:
             problems.append(
                 f"{where} has type {entry.get('type')!r}, which is not one of "
-                f"{', '.join(sorted(ANNOTATIONS))}"
+                f"{', '.join(sorted(SPEC_TYPES))}"
             )
+        for key in ("required", "description"):
+            if key not in entry:
+                problems.append(
+                    f"{where} has no {key}; the scaffold reads it directly because "
+                    "every committed setting carries one"
+                )
         for dependency in entry.get("dependencies") or []:
             if not isinstance(dependency, dict) or not {"on", "when", "then"} <= set(
                 dependency
@@ -196,21 +199,16 @@ def committed_problems(entries: Any) -> list[str]:
     return problems
 
 
-def classify(
+def differences(
     committed: list[dict[str, Any]],
     generated: list[dict[str, Any]],
-) -> dict[str, list[str]]:
-    """Diffs split by what they do to an installed integration.
+) -> list[str]:
+    """Per-setting differences, so a failed comparison is actionable.
 
-    breaking: a published name appears or disappears, so integ-service stops
-    matching the customer's stored value for it, a type change means the model
-    no longer accepts a value they have stored, or a published default is lost,
-    so a new installation runs with nothing where the spec supplied a value.
-    visible: the install form renders differently, no data is at risk.
-    inert: no consumer can observe it.
+    Equality is the check; this only explains it. Nothing here decides whether a
+    difference is safe -- that question is about the previous published version,
+    not about the model, and is not asked here.
     """
-    out: dict[str, list[str]] = {"breaking": [], "visible": [], "inert": []}
-    out["breaking"].extend(committed_problems(committed))
     by_name = {
         entry["name"]: entry
         for entry in committed
@@ -218,90 +216,28 @@ def classify(
     }
     generated_by_name = {entry["name"]: entry for entry in generated}
 
-    for name in by_name:
-        if name not in generated_by_name:
-            out["breaking"].append(
-                f"{name}: published by the spec, absent from the model. Declare it "
-                f"with config_field(name={name!r}, ...) rather than regenerating, or "
-                "customers lose the value stored under that name."
-            )
-    for name in generated_by_name:
-        if name not in by_name:
-            out["breaking"].append(
-                f"{name}: produced by the model, absent from the spec. If this renames "
-                "an existing setting, declare the published name instead."
-            )
-
-    for name, generated_entry in generated_by_name.items():
-        committed_entry = by_name.get(name)
-        if committed_entry is None:
+    lines: list[str] = []
+    for name in dict.fromkeys([*by_name, *generated_by_name]):
+        was, now = by_name.get(name), generated_by_name.get(name)
+        if was == now:
             continue
-        for key in sorted(set(committed_entry) | set(generated_entry)):
-            was, now = committed_entry.get(key), generated_entry.get(key)
-            if was == now:
-                continue
-            line = f"{name}.{key}: spec={was!r} model={now!r}"
-            if key == "type":
-                out["breaking"].append(
-                    f"{line} — a type change can reject a value already stored."
-                )
-            elif key == "required" and not was and now:
-                # Loosening is safe; demanding a value the spec called optional
-                # fails the next save for every install that never set it, and
-                # fails Ocean startup for anyone running without it.
-                out["breaking"].append(
-                    f"{line} — making a setting required rejects every existing "
-                    "install that left it unset."
-                )
-            elif key == "enum":
-                if was is None:
-                    out["breaking"].append(
-                        f"{line} — a spec publishing no enum accepts any value, so "
-                        "publishing one rejects every install storing a value "
-                        "outside it."
+        if was is None:
+            lines.append(f"{name}: produced by the model, absent from the spec")
+        elif now is None:
+            lines.append(f"{name}: published by the spec, absent from the model")
+        else:
+            for key in sorted(set(was) | set(now)):
+                if was.get(key) != now.get(key):
+                    lines.append(
+                        f"{name}.{key}: spec={was.get(key)!r} model={now.get(key)!r}"
                     )
-                elif now is not None and not set(was) <= set(now):
-                    out["breaking"].append(
-                        f"{line} — dropping an option rejects installs storing it: "
-                        f"{sorted(set(was) - set(now))}."
-                    )
-                else:
-                    # The enum is gone, making the field free text again, or it
-                    # only gained options. Every stored value still validates.
-                    out["visible"].append(line)
-            elif key == "sensitive" and bool(was) != bool(now):
-                # integ-service builds sensitiveKeys off this flag and resolves
-                # those values as secret NAMES against the org secret store
-                # (applicationService.ts:118-121, :135-138). Dropping it hands
-                # the integration the secret's name as its value; adding it makes
-                # the next save fail to find a secret by that name.
-                out["breaking"].append(
-                    f"{line} — sensitive decides whether the stored value is read "
-                    "from the org secret store, so changing it breaks every "
-                    "existing install of this integration."
-                )
-            elif key == "default" and now is None:
-                # spec_entry omits default when None, so an absent generated
-                # default means the model declares none. The published default
-                # is what a new install starts with, and the integration reads
-                # the field directly once it is typed.
-                out["breaking"].append(
-                    f"{line} — the spec publishes a default the model does not, so "
-                    "every new installation starts with no value for it."
-                )
-            elif key == "sensitive":
-                out["inert"].append(line)
-            else:
-                out["visible"].append(line)
 
-    committed_order = [n for n in by_name if n in generated_by_name]
-    generated_order = [n for n in generated_by_name if n in by_name]
-    if committed_order != generated_order:
-        out["visible"].append(
-            "setting order differs, and array order is the install form's field order: "
-            f"spec={committed_order} model={generated_order}"
+    if not lines and committed != generated:
+        lines.append(
+            f"the settings are in a different order: spec={list(by_name)} "
+            f"model={list(generated_by_name)}"
         )
-    return out
+    return lines
 
 
 def _spec_path(path: str) -> Path:
@@ -330,15 +266,23 @@ def integration_config() -> None:
     default="Config",
     help="Name for the generated model class.",
 )
-def integration_config_init(path: str, class_name: str) -> None:
+@click.option(
+    "--force",
+    "force",
+    is_flag=True,
+    help="Overwrite an existing settings.py.",
+)
+def integration_config_init(path: str, class_name: str, force: bool) -> None:
     """
     Scaffold the settings model from the committed .port/spec.json.
 
     PATH: Path to the integration directory (default: current directory).
 
-    Prints a model that regenerates the committed configurations array exactly,
-    verified before printing. Paste it into integration.py and set it as the
-    integration's IntegrationConfigClass.
+    Writes settings.py, holding a model that regenerates the committed
+    configurations array exactly, verified before it is written. Import it in
+    integration.py and set it as the integration's IntegrationConfigClass. The
+    model has to live in its own module: one defined in integration.py is
+    reloaded as a different class and never matches at runtime.
     """
     entries = _read_spec(path).get("configurations", [])
     if not entries:
@@ -352,21 +296,25 @@ def integration_config_init(path: str, class_name: str) -> None:
             click.echo(f"  {problem}", err=True)
         sys.exit(1)
 
+    destination = Path(path) / "settings.py"
+    if destination.exists() and not force:
+        click.echo(
+            f"{destination} already exists. It is hand-edited after scaffolding, so "
+            "init will not replace it; pass --force to overwrite.",
+            err=True,
+        )
+        sys.exit(1)
+
     source = render_model_source(class_name, entries)
     regenerated = generate_configurations(build_model_from_source(source, class_name))
-    classified = classify(entries, regenerated)
-    unsafe = classified["breaking"] + classified["visible"]
-    if unsafe:
+    if regenerated != entries:
         click.echo(f"{path}: the scaffold does not reproduce the spec:", err=True)
-        for line in unsafe:
+        for line in differences(entries, regenerated):
             click.echo(f"  {line}", err=True)
         sys.exit(1)
 
-    # nl=False: the formatter already terminates the source, and an extra
-    # newline makes the redirected file fail black.
-    click.echo(source, nl=False)
-    for line in classified["inert"]:
-        click.echo(f"note: {line}", err=True)
+    destination.write_text(source, encoding="utf-8")
+    click.echo(click.style(f"Wrote {destination}", fg="green"), err=True)
 
 
 @integration_config.command("schema")
@@ -392,8 +340,12 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
 
     Prints the array by default. --write rewrites the whole spec file with the
     generated array in place, so a spec with hand-compacted JSON elsewhere is
-    reflowed once. Integrations that declare no IntegrationConfigClass report
-    that and exit zero, so --check is safe to run across the repository.
+    reflowed once, and a setting whose `sensitive` was written as false loses
+    the key. --check compares the two and exits non-zero if they differ;
+    whether a difference is safe for an existing installation is a question
+    about the previously published spec, and nothing here answers it.
+    Integrations that declare no IntegrationConfigClass report that and exit
+    zero, so --check is safe to run across the repository.
     """
     if write and check:
         click.echo("--write and --check are mutually exclusive", err=True)
@@ -421,35 +373,22 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
         click.echo(click.style(f"Updated {spec_path}", fg="green"), err=True)
         return
 
-    classified = classify(spec.get("configurations", []), generated)
-    for line in classified["inert"]:
-        click.echo(f"inert: {line}", err=True)
-
-    if classified["breaking"]:
+    committed = spec.get("configurations", [])
+    if committed == generated:
         click.echo(
-            f"\n{spec_path}: {len(classified['breaking'])} breaking difference(s) "
-            "against the committed spec. Do NOT regenerate; fix the model so the "
-            "published names and types stay as committed.",
-            err=True,
+            click.style(
+                f"{spec_path} matches {config_class.__name__}: "
+                f"{len(generated)} settings compared",
+                fg="green",
+            )
         )
-        for line in classified["breaking"]:
-            click.echo(f"  {line}", err=True)
-    if classified["visible"]:
-        click.echo(
-            f"\n{spec_path}: {len(classified['visible'])} difference(s) the install "
-            "form will show. Review them, then run with --write.",
-            err=True,
-        )
-        for line in classified["visible"]:
-            click.echo(f"  {line}", err=True)
+        return
 
-    if classified["breaking"] or classified["visible"]:
-        sys.exit(1)
-
-    compared = len(generated)
     click.echo(
-        click.style(
-            f"{spec_path} matches {config_class.__name__}: {compared} settings compared",
-            fg="green",
-        )
+        f"\n{spec_path} does not match {config_class.__name__}. Review these, then "
+        "run with --write:",
+        err=True,
     )
+    for line in differences(committed, generated):
+        click.echo(f"  {line}", err=True)
+    sys.exit(1)

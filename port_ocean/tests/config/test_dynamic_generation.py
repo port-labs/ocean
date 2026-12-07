@@ -22,6 +22,7 @@ import pytest
 from pydantic import ValidationError, create_model
 
 from port_ocean.config.dynamic import (
+    SPEC_KEY_ORDER,
     SPEC_TYPES,
     DependencyThen,
     DependencyWhen,
@@ -412,23 +413,9 @@ def test_every_committed_setting_uses_only_keys_the_generator_emits(
     integration: str, entry: dict[str, Any]
 ) -> None:
     # Assert: an unknown key in a committed spec would be silently dropped
-    emitted = {
-        "name",
-        "type",
-        "required",
-        "description",
-        "title",
-        "default",
-        "sensitive",
-        "enum",
-        "format",
-        "example",
-        "items",
-        "dependencies",
-    }
-    assert (
-        set(entry) <= emitted
-    ), f"{integration}.{entry['name']}: {set(entry) - emitted}"
+    assert set(entry) <= set(
+        SPEC_KEY_ORDER
+    ), f"{integration}.{entry['name']}: {set(entry) - set(SPEC_KEY_ORDER)}"
 
 
 def test_a_json_string_reaches_a_container_through_every_wrapper() -> None:

@@ -20,15 +20,13 @@ import pytest
 from click.testing import CliRunner
 
 from port_ocean.cli.commands.integration_config import (
-    ANNOTATIONS,
     build_model_from_source,
-    classify,
+    differences,
     committed_problems,
     integration_config,
     render_model_source,
 )
 from port_ocean.config.dynamic import (
-    SPEC_TYPES,
     IntegrationConfigModel,
     NoTrailingSlashUrl,
     config_field,
@@ -120,11 +118,9 @@ def test_the_scaffold_reproduces_every_committed_spec(spec_path: Path) -> None:
     # Act
     source = render_model_source("Config", entries)
     regenerated = generate_configurations(build_model_from_source(source, "Config"))
-    classified = classify(entries, regenerated)
 
     # Assert
-    assert not classified["breaking"], classified["breaking"]
-    assert not classified["visible"], classified["visible"]
+    assert regenerated == entries, differences(entries, regenerated)
 
 
 def test_the_scaffold_handles_the_cookiecutter_template() -> None:
@@ -150,11 +146,9 @@ def test_the_scaffold_handles_the_cookiecutter_template() -> None:
     # Act
     source = render_model_source("Config", entries)
     regenerated = generate_configurations(build_model_from_source(source, "Config"))
-    classified = classify(entries, regenerated)
 
     # Assert
-    assert not classified["breaking"], classified["breaking"]
-    assert not classified["visible"], classified["visible"]
+    assert regenerated == entries, differences(entries, regenerated)
 
 
 @pytest.mark.parametrize("spec_path", committed_specs(), ids=lambda p: p.parts[-3])
@@ -193,49 +187,32 @@ def test_the_scaffolded_model_demands_the_same_values_as_the_committed_spec(
     assert scaffolded_required == spec_required
 
 
-@pytest.mark.parametrize("spec_path", committed_specs(), ids=lambda p: p.parts[-3])
-def test_rewriting_a_spec_changes_nothing_outside_configurations(
-    spec_path: Path,
-) -> None:
-    """What --write does to every committed file, not just a migrated one."""
+def test_every_scaffolded_model_passes_the_repo_linters(tmp_path: Path) -> None:
+    """The scaffold's output has to be committable without hand-editing.
+
+    One ruff and one black run over a directory holding every committed spec's
+    model, rather than a subprocess pair per spec: the property is per-model and
+    the cost was ~110 processes.
+    """
     # Arrange
-    raw = spec_path.read_text()
-    spec = json.loads(raw)
-
-    # Act: the same serialisation --write uses
-    rewritten = json.dumps(spec, indent=2, ensure_ascii=False) + "\n"
-
-    # Assert
-    reparsed = json.loads(rewritten)
-    assert reparsed == spec, "a parse/dump cycle loses data"
-    for key in spec:
-        if key != "configurations":
-            assert reparsed[key] == spec[key]
-
-
-@pytest.mark.parametrize("spec_path", committed_specs(), ids=lambda p: p.parts[-3])
-def test_a_scaffolded_model_passes_the_repo_linters(
-    spec_path: Path, tmp_path: Path
-) -> None:
-    """The scaffold's output has to be committable without hand-editing."""
-    # Arrange
-    entries = json.loads(spec_path.read_text()).get("configurations", [])
-    if not entries:
-        pytest.skip("spec declares no configurations")
-    integration = _integration(tmp_path, entries)
-    result = CliRunner().invoke(integration_config, ["init", integration])
-    assert result.exit_code == 0, result.output
-    module = tmp_path / "settings.py"
-    module.write_text(result.stdout)
+    written = 0
+    for spec_path in committed_specs():
+        entries = json.loads(spec_path.read_text()).get("configurations", [])
+        if not entries:
+            continue
+        module = tmp_path / f"settings_{spec_path.parts[-3].replace('-', '_')}.py"
+        module.write_text(render_model_source("Config", entries))
+        written += 1
+    assert written > 40, f"corpus collapsed to {written} models"
 
     # Act
     ruff = subprocess.run(
-        [sys.executable, "-m", "ruff", "check", str(module)],
+        [sys.executable, "-m", "ruff", "check", str(tmp_path)],
         capture_output=True,
         text=True,
     )
     black = subprocess.run(
-        [sys.executable, "-m", "black", "--check", "-q", str(module)],
+        [sys.executable, "-m", "black", "--check", "-q", str(tmp_path)],
         capture_output=True,
         text=True,
     )
@@ -343,12 +320,24 @@ def test_init_refuses_a_spec_it_cannot_scaffold_from(tmp_path: Path) -> None:
     assert "'float'" in result.output
 
 
-# --- the diff classification ------------------------------------------------
+# --- the comparison --------------------------------------------------------
 
 
-def test_a_renamed_setting_is_breaking_and_never_suggests_regenerating(
-    tmp_path: Path,
-) -> None:
+def test_a_difference_names_the_setting_and_the_key(tmp_path: Path) -> None:
+    # Arrange
+    changed = [{**COMMITTED[0], "description": "was"}, COMMITTED[1]]
+    path = _integration(tmp_path, changed)
+
+    # Act
+    result = _run(path, _Config, "--check")
+
+    # Assert
+    assert result.exit_code == 1
+    assert "gitlabToken.description: spec='was' model='d'" in result.output
+    assert "--write" in result.output
+
+
+def test_a_renamed_setting_is_reported_from_both_sides(tmp_path: Path) -> None:
     # Arrange
     renamed = [{**COMMITTED[0], "name": "gitlabPat"}, COMMITTED[1]]
     path = _integration(tmp_path, renamed)
@@ -356,232 +345,58 @@ def test_a_renamed_setting_is_breaking_and_never_suggests_regenerating(
     # Act
     result = _run(path, _Config, "--check")
 
-    # Assert
+    # Assert: both halves, or a rename reads as an unrelated add and drop
     assert result.exit_code == 1
-    assert "breaking" in result.output
-    assert "lose the value stored under that name" in result.output
-    assert "--write" not in result.output
+    assert "gitlabPat: published by the spec, absent from the model" in result.output
+    assert "gitlabToken: produced by the model, absent from the spec" in result.output
 
 
-def test_a_changed_type_is_breaking(tmp_path: Path) -> None:
-    # Arrange
-    retyped = [COMMITTED[0], {**COMMITTED[1], "type": "string"}]
-    path = _integration(tmp_path, retyped)
+def test_reordered_settings_are_a_difference(tmp_path: Path) -> None:
+    # Arrange: array order is the install form's field order
+    path = _integration(tmp_path, list(reversed(COMMITTED)))
 
     # Act
     result = _run(path, _Config, "--check")
 
     # Assert
     assert result.exit_code == 1
-    assert "can reject a value already stored" in result.output
+    assert "different order" in result.output
 
 
-@pytest.mark.parametrize(
-    ("spec_required", "expect"),
-    [(False, "breaking"), (True, "visible")],
-)
-def test_only_tightening_required_is_breaking(
-    tmp_path: Path, spec_required: bool, expect: str
-) -> None:
-    """_Config declares gitlabToken required=True.
-
-    A spec that called it optional means every existing install may have left it
-    unset, so publishing required=True fails their next save and fails Ocean
-    startup. The other direction only loosens.
-    """
+def test_key_order_within_an_entry_is_not_a_difference(tmp_path: Path) -> None:
     # Arrange
-    entries = [{**COMMITTED[0], "required": spec_required}, COMMITTED[1]]
-    path = _integration(tmp_path, entries)
+    reordered = [dict(reversed(list(entry.items()))) for entry in COMMITTED]
+    path = _integration(tmp_path, reordered)
 
     # Act
     result = _run(path, _Config, "--check")
 
     # Assert
-    if expect == "breaking":
-        assert result.exit_code == 1
-        assert "rejects every existing install that left it unset" in result.output
-        assert "--write" not in result.output
-    else:
-        assert result.exit_code == 0
+    assert result.exit_code == 0
 
 
-def _enum_model(options: list[str] | None) -> Any:
-    """_Config, with gitlabToken carrying an enum. None publishes no enum."""
-
-    class _EnumConfig(IntegrationConfigModel):
-        gitlab_token: str = config_field(
-            name="gitlabToken",
-            required=True,
-            description="d",
-            sensitive=True,
-            enum=options,
-        )
-        gitlab_host: NoTrailingSlashUrl = config_field(
-            name="gitlabHost",
-            required=False,
-            description="d",
-            default="https://gitlab.com",
-        )
-
-    return _EnumConfig
-
-
-def test_dropping_an_enum_option_is_breaking(tmp_path: Path) -> None:
-    # Arrange: the spec offers an option the model no longer does
-    entries = [{**COMMITTED[0], "enum": ["a", "b"]}, COMMITTED[1]]
-    path = _integration(tmp_path, entries)
-
-    # Act
-    result = _run(path, _enum_model(["a"]), "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "dropping an option rejects installs storing it: ['b']" in result.output
-    assert "--write" not in result.output
-
-
-def test_publishing_an_enum_where_the_spec_had_none_is_breaking(
+def test_an_explicit_sensitive_false_is_dropped_by_regeneration(
     tmp_path: Path,
 ) -> None:
-    """The direction classify used to call visible.
+    """29 of the 263 committed settings write it, and lose it on first --write.
 
-    A spec with no enum accepts any string, so the install form and
-    integ-service accept any stored value. Publishing an enum narrows that, and
-    "review them, then run with --write" is the wrong advice for it.
+    It is inert at all three consumers, but it is a published diff, so the
+    comparison surfaces it rather than hiding it.
     """
     # Arrange
-    path = _integration(tmp_path, COMMITTED)
-
-    # Act
-    result = _run(path, _enum_model(["a", "b"]), "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "rejects every install storing a value outside it" in result.output
-    assert "--write" not in result.output
-
-
-@pytest.mark.parametrize(
-    ("spec_enum", "model_enum", "label"),
-    [(["a", "b"], None, "the enum is gone"), (["a"], ["a", "b"], "an option added")],
-)
-def test_loosening_an_enum_is_visible(
-    tmp_path: Path, spec_enum: list[str], model_enum: list[str] | None, label: str
-) -> None:
-    # Arrange: both directions leave every stored value valid
-    entries = [{**COMMITTED[0], "enum": spec_enum}, COMMITTED[1]]
-    path = _integration(tmp_path, entries)
-
-    # Act
-    result = _run(path, _enum_model(model_enum), "--check")
-
-    # Assert
-    assert result.exit_code == 1, label
-    assert "rejects" not in result.output, label
-    assert "--write" in result.output, label
-
-
-def test_the_cli_knows_every_spec_type_the_registry_enforces() -> None:
-    """ANNOTATIONS is the third copy of the spec-type set and the unguarded one.
-
-    SPEC_TYPES and the derivation grid are tied together by parametrisation, so
-    a new type fails those loudly. A type missing here instead makes
-    committed_problems report a valid committed spec as unreadable, which points
-    the reader at the spec rather than at this list.
-    """
-    assert set(ANNOTATIONS) == set(SPEC_TYPES)
-
-
-def test_losing_a_published_default_is_breaking(tmp_path: Path) -> None:
-    """The scaffold's own output for a setting whose spec carries no default.
-
-    A model written by hand, or edited after scaffolding, can publish
-    gitlabHost with no default while the spec supplies one. Nothing rejects the
-    value, so this is not breaking in the stored-value sense -- but every new
-    installation then runs with gitlab_host unset, and typed access reads the
-    field directly instead of falling back.
-    """
-
-    # Arrange
-    class _NoHostDefault(IntegrationConfigModel):
-        gitlab_token: str = config_field(
-            name="gitlabToken",
-            required=True,
-            description="d",
-            sensitive=True,
-        )
-        gitlab_host: NoTrailingSlashUrl | None = config_field(
-            name="gitlabHost",
-            required=False,
-            description="d",
-            default=None,
-        )
-
-    path = _integration(tmp_path, COMMITTED)
-
-    # Act
-    result = _run(path, _NoHostDefault, "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "every new installation starts with no value for it" in result.output
-    assert "--write" not in result.output
-
-
-def test_adding_a_default_the_spec_never_published_is_visible(
-    tmp_path: Path,
-) -> None:
-    # Arrange: the other direction gives new installs a value they did not have
-    entries = [COMMITTED[0], {k: v for k, v in COMMITTED[1].items() if k != "default"}]
-    path = _integration(tmp_path, entries)
+    noisy = [COMMITTED[0], {**COMMITTED[1], "sensitive": False}]
+    path = _integration(tmp_path, noisy)
 
     # Act
     result = _run(path, _Config, "--check")
 
-    # Assert: a difference, but regenerating is safe
-    assert result.exit_code == 1
-    assert "every new installation starts with no value for it" not in result.output
-    assert "--write" in result.output
-
-
-@pytest.mark.parametrize(
-    "runtimes",
-    [["onprem"], {"saas": False}, "onprem"],
-    ids=["list", "object", "string"],
-)
-def test_a_declared_runtimes_round_trips_in_whatever_shape_port_chooses(
-    runtimes: Any,
-) -> None:
-    """No committed spec declares runtimes, so the corpus gate cannot cover it.
-
-    Ocean publishes the value verbatim and reads nothing from it, so whichever
-    shape Port settles on needs no change here.
-    """
-    # Arrange
-    entries = [COMMITTED[0], {**COMMITTED[1], "runtimes": runtimes}]
-
-    # Act
-    source = render_model_source("Config", entries)
-    regenerated = generate_configurations(build_model_from_source(source, "Config"))
-    classified = classify(entries, regenerated)
-
     # Assert
-    assert not classified["breaking"], classified["breaking"]
-    assert not classified["visible"], classified["visible"]
-    assert regenerated[1]["runtimes"] == runtimes
-    assert list(regenerated[1])[-1] == "runtimes"
+    assert result.exit_code == 1
+    assert "gitlabHost.sensitive: spec=False model=None" in result.output
 
 
-def test_declaring_runtimes_the_spec_does_not_is_visible_not_breaking(
-    tmp_path: Path,
-) -> None:
-    """breaking means "do not regenerate", which runtimes cannot mean.
-
-    The key reaches Port only through the committed spec, so a migration that
-    declares it has to run --write. Restricting a setting does remove it from
-    the SaaS form -- once Job 3b reads the key -- but no stored value is at
-    risk, which is what visible already says.
-    """
+def test_a_declared_runtimes_round_trips(tmp_path: Path) -> None:
+    """No committed spec declares runtimes, so the corpus cannot cover it."""
 
     # Arrange
     class _WithRuntimes(IntegrationConfigModel):
@@ -599,30 +414,16 @@ def test_declaring_runtimes_the_spec_does_not_is_visible_not_breaking(
             runtimes=["onprem"],
         )
 
-    path = _integration(tmp_path, COMMITTED)
+    entries = [COMMITTED[0], {**COMMITTED[1], "runtimes": ["onprem"]}]
+    path = _integration(tmp_path, entries)
 
     # Act
     result = _run(path, _WithRuntimes, "--check")
 
-    # Assert
-    assert result.exit_code == 1
-    assert "gitlabHost.runtimes" in result.output
-    assert "Do NOT regenerate" not in result.output
-    assert "--write" in result.output
-
-
-def test_a_committed_setting_with_no_name_is_reported_not_crashed(
-    tmp_path: Path,
-) -> None:
-    # Arrange: name is the key integ-service matches stored values on
-    path = _integration(tmp_path, [{"type": "string", "required": True}])
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "has no name" in result.output
+    # Assert: emitted last, so every spec without it is byte-identical
+    assert result.exit_code == 0, result.output
+    generated = generate_configurations(_WithRuntimes)
+    assert list(generated[1])[-1] == "runtimes"
 
 
 def test_the_scaffold_does_not_import_Any_for_a_description_that_says_it() -> None:
@@ -641,93 +442,6 @@ def test_the_scaffold_does_not_import_Any_for_a_description_that_says_it() -> No
 
     # Assert
     assert "from typing import Any" not in source
-
-
-def test_a_changed_description_is_visible_and_points_at_write(tmp_path: Path) -> None:
-    # Arrange
-    changed = [{**COMMITTED[0], "description": "was"}, COMMITTED[1]]
-    path = _integration(tmp_path, changed)
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "the install form will show" in result.output
-    assert "--write" in result.output
-
-
-def test_reordered_settings_are_visible_because_order_is_the_form_order(
-    tmp_path: Path,
-) -> None:
-    # Arrange
-    path = _integration(tmp_path, list(reversed(COMMITTED)))
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 1
-    assert "array order is the install form's field order" in result.output
-
-
-def test_key_order_within_an_entry_is_not_a_difference(tmp_path: Path) -> None:
-    # Arrange
-    reordered = [dict(reversed(list(entry.items()))) for entry in COMMITTED]
-    path = _integration(tmp_path, reordered)
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 0
-
-
-@pytest.mark.parametrize(
-    ("spec_sensitive", "direction"),
-    [(None, "added by the model"), (True, "dropped by the model")],
-)
-def test_either_direction_of_a_sensitive_change_is_breaking(
-    tmp_path: Path, spec_sensitive: Any, direction: str
-) -> None:
-    """integ-service resolves sensitive values as secret NAMES.
-
-    extractSensitiveAndRegularConfiguration builds sensitiveKeys off this flag
-    and looks those values up in the org secret store
-    (applicationService.ts:118-121, :135-138), so dropping it hands the
-    integration the secret's name as its value and adding it makes the next
-    save fail to find a secret by that name. Neither is a form-only change.
-    """
-    # Arrange: _Config declares gitlabToken sensitive and gitlabHost not
-    token = dict(COMMITTED[0])
-    if spec_sensitive is None:
-        token.pop("sensitive")
-        entries = [token, COMMITTED[1]]
-    else:
-        entries = [COMMITTED[0], {**COMMITTED[1], "sensitive": True}]
-    path = _integration(tmp_path, entries)
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 1, direction
-    assert "breaking" in result.output
-    assert "org secret store" in result.output
-    assert "--write" not in result.output
-
-
-def test_an_explicit_sensitive_false_is_inert(tmp_path: Path) -> None:
-    # Arrange: 29 committed settings write it; no consumer distinguishes it
-    noisy = [COMMITTED[0], {**COMMITTED[1], "sensitive": False}]
-    path = _integration(tmp_path, noisy)
-
-    # Act
-    result = _run(path, _Config, "--check")
-
-    # Assert
-    assert result.exit_code == 0
-    assert "inert:" in result.output
 
 
 # --- command behaviour ------------------------------------------------------
@@ -862,16 +576,50 @@ def test_default_invocation_prints_the_array(tmp_path: Path) -> None:
     assert json.loads(result.output) == COMMITTED
 
 
-def test_init_emits_a_model_that_regenerates_the_spec(tmp_path: Path) -> None:
+def test_init_writes_a_model_that_regenerates_the_spec(tmp_path: Path) -> None:
     # Arrange
     path = _integration(tmp_path, COMMITTED)
 
     # Act
     result = CliRunner().invoke(integration_config, ["init", path])
 
+    # Assert: the file, because a model pasted into integration.py never matches
+    assert result.exit_code == 0, result.output
+    written = (tmp_path / "settings.py").read_text()
+    assert "class Config(IntegrationConfigModel):" in written
+    assert 'name="gitlabToken"' in written
+    assert (
+        generate_configurations(build_model_from_source(written, "Config")) == COMMITTED
+    )
+
+
+def test_init_will_not_overwrite_a_hand_edited_model(tmp_path: Path) -> None:
+    """The file it writes is the file an author then edits."""
+    # Arrange
+    path = _integration(tmp_path, COMMITTED)
+    settings = tmp_path / "settings.py"
+    settings.write_text("# hand-written\n")
+
+    # Act
+    result = CliRunner().invoke(integration_config, ["init", path])
+
+    # Assert
+    assert result.exit_code == 1
+    assert "already exists" in result.output
+    assert settings.read_text() == "# hand-written\n"
+
+
+def test_init_overwrites_with_force(tmp_path: Path) -> None:
+    # Arrange
+    path = _integration(tmp_path, COMMITTED)
+    (tmp_path / "settings.py").write_text("# hand-written\n")
+
+    # Act
+    result = CliRunner().invoke(integration_config, ["init", path, "--force"])
+
     # Assert
     assert result.exit_code == 0, result.output
-    assert "class Config(IntegrationConfigModel):" in result.output
-    assert 'name="gitlabToken"' in result.output
-    model = build_model_from_source(result.output, "Config")
-    assert generate_configurations(model) == COMMITTED
+    assert (
+        "class Config(IntegrationConfigModel):"
+        in (tmp_path / "settings.py").read_text()
+    )
