@@ -18,9 +18,7 @@ class ServiceNowToken(BaseModel):
     access_token: str
     expires_in: int
     token_type: str
-    _created_at: datetime = PrivateAttr(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    _created_at: datetime = PrivateAttr(default_factory=lambda: datetime.now(UTC))
     _time_buffer: timedelta = PrivateAttr(default_factory=lambda: timedelta(minutes=2))
 
     @property

@@ -11,7 +11,9 @@ class MendRetryTransport(RetryTransport):
     def __init__(
         self,
         wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
-        token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+        token_refresher: (
+            Callable[[], Coroutine[Any, Any, dict[str, str]]] | None
+        ) = None,
         retry_config: RetryConfig | None = None,
         **kwargs: Any,
     ) -> None:

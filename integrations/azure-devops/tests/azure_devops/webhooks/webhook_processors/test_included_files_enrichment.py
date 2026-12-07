@@ -155,9 +155,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
         sample_repo: dict[str, Any],
     ) -> None:
         """Test that bytes content is decoded to UTF-8 string."""
-        mock_client.get_file_by_branch = AsyncMock(
-            return_value="héllo wörld".encode()
-        )
+        mock_client.get_file_by_branch = AsyncMock(return_value="héllo wörld".encode())
 
         enricher = IncludedFilesEnricher(
             client=mock_client,

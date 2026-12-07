@@ -2,7 +2,14 @@ from typing import (
     Any,
     TypeVar,
 )
-from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Coroutine, Iterable
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterable,
+)
 import httpx
 from newrelic_integration.core.utils import render_query, send_graph_api_request
 

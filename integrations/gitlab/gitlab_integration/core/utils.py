@@ -1,4 +1,3 @@
-
 from braceexpand import braceexpand  # type: ignore
 from glob2 import fnmatch  # type: ignore
 

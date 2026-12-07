@@ -1,4 +1,3 @@
-
 import gitlab
 from gitlab import Gitlab
 from gitlab_integration.gitlab_service import GitlabService

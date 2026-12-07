@@ -23,7 +23,10 @@ class CheckmarxOneScanModel(BaseModel):
         title="Branches",
         description="Filter results by the name of the Git branch that was scanned.",
     )
-    statuses: list[Literal["Queued", "Running", "Completed", "Failed", "Partial", "Canceled"]] | None = Field(
+    statuses: (
+        list[Literal["Queued", "Running", "Completed", "Failed", "Partial", "Canceled"]]
+        | None
+    ) = Field(
         default=None,
         title="Statuses",
         description="Filter results by the execution status of the scans. (Case insensitive, OR operator for multiple statuses.)",
@@ -60,14 +63,24 @@ class CheckmarxOneResultSelector(CheckmarxOneNestedFilterSelector):
         title="Scan Filter",
         description="Filter scan results by scan",
     )
-    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = (
-        Field(
-            default=None,
-            title="Severity",
-            description="Filter scan results by severity level",
-        )
+    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = Field(
+        default=None,
+        title="Severity",
+        description="Filter scan results by severity level",
     )
-    state: list[Literal["TO_VERIFY", "CONFIRMED", "URGENT", "NOT_EXPLOITABLE", "PROPOSED_NOT_EXPLOITABLE", "FALSE_POSITIVE"]] | None = Field(
+    state: (
+        list[
+            Literal[
+                "TO_VERIFY",
+                "CONFIRMED",
+                "URGENT",
+                "NOT_EXPLOITABLE",
+                "PROPOSED_NOT_EXPLOITABLE",
+                "FALSE_POSITIVE",
+            ]
+        ]
+        | None
+    ) = Field(
         default=None,
         title="State",
         description="Filter scan results by state",
@@ -115,12 +128,10 @@ class CheckmarxOneSastSelector(CheckmarxOneNestedFilterSelector):
         title="Result ID",
         description="Filter by unique result hash.",
     )
-    severity: list[Literal["critical", "high", "medium", "low", "info"]] | None = (
-        Field(
-            default=None,
-            title="Severity",
-            description="Filter by severity.",
-        )
+    severity: list[Literal["critical", "high", "medium", "low", "info"]] | None = Field(
+        default=None,
+        title="Severity",
+        description="Filter by severity.",
     )
     status: list[Literal["new", "recurrent", "fixed"]] | None = Field(
         default=None,
@@ -132,7 +143,18 @@ class CheckmarxOneSastSelector(CheckmarxOneNestedFilterSelector):
         title="Category",
         description="Filter by comma separated list of categories. (e.g. 'SQL_Injection,XSS')",
     )
-    state: list[Literal["to_verify", "not_exploitable", "proposed_not_exploitable", "confirmed", "urgent"]] | None = Field(
+    state: (
+        list[
+            Literal[
+                "to_verify",
+                "not_exploitable",
+                "proposed_not_exploitable",
+                "confirmed",
+                "urgent",
+            ]
+        ]
+        | None
+    ) = Field(
         default=None,
         title="State",
         description="Filter by state.",
@@ -189,12 +211,10 @@ class CheckmarxOneKicsSelector(CheckmarxOneNestedFilterSelector):
         title="Scan Filter",
         description="Filter scan results by scan",
     )
-    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = (
-        Field(
-            default=None,
-            title="Severities",
-            description="Filter KICS results by severity levels",
-        )
+    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = Field(
+        default=None,
+        title="Severities",
+        description="Filter KICS results by severity levels",
     )
     status: list[Literal["NEW", "RECURRENT", "FIXED"]] | None = Field(
         default=None,
@@ -283,19 +303,28 @@ class CheckmarxOneDastScanResourcesConfig(ResourceConfig):
 
 
 class CheckmarxOneDastScanResultFilter(BaseModel):
-    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = (
-        Field(
-            default=None,
-            title="Severity",
-            description="Filter DAST scan results by severity",
-        )
+    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None = Field(
+        default=None,
+        title="Severity",
+        description="Filter DAST scan results by severity",
     )
     status: list[Literal["NEW", "RECURRENT"]] | None = Field(
         default=None,
         title="Status",
         description="Filter DAST scan results by status",
     )
-    state: list[Literal["TO_VERIFY", "NOT_EXPLOITABLE", "PROPOSED_NOT_EXPLOITABLE", "CONFIRMED", "URGENT"]] | None = Field(
+    state: (
+        list[
+            Literal[
+                "TO_VERIFY",
+                "NOT_EXPLOITABLE",
+                "PROPOSED_NOT_EXPLOITABLE",
+                "CONFIRMED",
+                "URGENT",
+            ]
+        ]
+        | None
+    ) = Field(
         default=None,
         title="State",
         description="Filter DAST scan results by state",

@@ -51,11 +51,7 @@ class CaseExporter(AbstractCoralogixExporter[CoralogixClient]):
         self, options: CaseOptions, since: datetime | None = None
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         team_url = await self.get_team_url()
-        body = {
-            "filters": build_case_filters(
-                options, datetime.now(UTC), since=since
-            )
-        }
+        body = {"filters": build_case_filters(options, datetime.now(UTC), since=since)}
         async for cases in self.client.send_paginated_request(
             CASES_ENDPOINT,
             data_key="cases",

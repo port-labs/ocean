@@ -19,7 +19,8 @@ class ListScanOptions(TypedDict):
     project_names: NotRequired[list[str] | None]
     branches: NotRequired[list[str] | None]
     statuses: NotRequired[
-        list[Literal["Queued", "Running", "Completed", "Failed", "Partial", "Canceled"]] | None
+        list[Literal["Queued", "Running", "Completed", "Failed", "Partial", "Canceled"]]
+        | None
     ]
     from_date: NotRequired[str | None]
 
@@ -46,7 +47,17 @@ class ListScanResultOptions(TypedDict):
         list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None
     ]
     state: NotRequired[
-        list[Literal["TO_VERIFY", "CONFIRMED", "URGENT", "NOT_EXPLOITABLE", "PROPOSED_NOT_EXPLOITABLE", "FALSE_POSITIVE"]] | None
+        list[
+            Literal[
+                "TO_VERIFY",
+                "CONFIRMED",
+                "URGENT",
+                "NOT_EXPLOITABLE",
+                "PROPOSED_NOT_EXPLOITABLE",
+                "FALSE_POSITIVE",
+            ]
+        ]
+        | None
     ]
     status: NotRequired[list[Literal["NEW", "RECURRENT", "FIXED"]] | None]
     exclude_result_types: NotRequired[Literal["DEV_AND_TEST", "NONE"] | None]
@@ -79,7 +90,16 @@ class ListSastOptions(TypedDict, total=False):
     status: NotRequired[list[Literal["new", "recurrent", "fixed"]] | None]
     category: NotRequired[str | None]
     state: NotRequired[
-        list[Literal["to_verify", "not_exploitable", "proposed_not_exploitable", "confirmed", "urgent"]] | None
+        list[
+            Literal[
+                "to_verify",
+                "not_exploitable",
+                "proposed_not_exploitable",
+                "confirmed",
+                "urgent",
+            ]
+        ]
+        | None
     ]
     visible_columns: NotRequired[list[str] | None]
 
@@ -109,7 +129,16 @@ class ListDastScanResultOptions(TypedDict):
     ]
     status: NotRequired[list[Literal["NEW", "RECURRENT"]] | None]
     state: NotRequired[
-        list[Literal["TO_VERIFY", "NOT_EXPLOITABLE", "PROPOSED_NOT_EXPLOITABLE", "CONFIRMED", "URGENT"]] | None
+        list[
+            Literal[
+                "TO_VERIFY",
+                "NOT_EXPLOITABLE",
+                "PROPOSED_NOT_EXPLOITABLE",
+                "CONFIRMED",
+                "URGENT",
+            ]
+        ]
+        | None
     ]
 
 

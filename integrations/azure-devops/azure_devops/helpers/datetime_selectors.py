@@ -19,7 +19,5 @@ def parse_selector_iso_datetime(value: str) -> datetime:
     """Parse an ISO 8601 date or datetime selector value as UTC."""
     stripped = value.strip()
     if re.fullmatch(ISO_8601_DATE_REGEX, stripped):
-        return datetime.fromisoformat(f"{stripped}T00:00:00+00:00").astimezone(
-            UTC
-        )
+        return datetime.fromisoformat(f"{stripped}T00:00:00+00:00").astimezone(UTC)
     return convert_str_to_utc_datetime(stripped)

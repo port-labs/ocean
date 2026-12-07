@@ -55,8 +55,12 @@ class GitHubRetryTransport(RetryTransport):
         retry_status_codes: Iterable[int] | None = None,
         retry_config: RetryConfig | None = None,
         logger: Any | None = None,
-        rate_limit_notifier: Callable[[httpx.Response], Coroutine[Any, Any, None]] | None = None,
-        token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+        rate_limit_notifier: (
+            Callable[[httpx.Response], Coroutine[Any, Any, None]] | None
+        ) = None,
+        token_refresher: (
+            Callable[[], Coroutine[Any, Any, dict[str, str]]] | None
+        ) = None,
     ) -> None:
         super().__init__(
             wrapped_transport,

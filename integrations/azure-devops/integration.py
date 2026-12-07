@@ -67,7 +67,10 @@ class AdvancedSecurityFilter(BaseModel):
             description="List of states to filter alerts by. If not provided, all states will be fetched.",
         )
     )
-    severities: list[Literal["low", "medium", "high", "critical", "note", "warning", "error"]] | None = Field(
+    severities: (
+        list[Literal["low", "medium", "high", "critical", "note", "warning", "error"]]
+        | None
+    ) = Field(
         alias="severity",
         default=None,
         title="Severities",
@@ -412,7 +415,9 @@ class AzureDevopsUserSelector(Selector):
         title="Include Group Memberships",
         description="Graph source only. Enrich each user with their direct group memberships (__groups) and derived project entitlements (__projects).",
     )
-    include_fields: list[Literal["license", "extensions", "projects", "groupRules"]] | None = Field(
+    include_fields: (
+        list[Literal["license", "extensions", "projects", "groupRules"]] | None
+    ) = Field(
         default=None,
         alias="includeFields",
         title="Include Fields",
@@ -504,18 +509,26 @@ class AzureDevopsColumnConfig(ResourceConfig):
 
 
 class AzureDevopsReleaseSelector(Selector):
-    expand: Literal["environments", "artifacts", "approvals", "manualInterventions", "variables", "tags"] | None = Field(
+    expand: (
+        Literal[
+            "environments",
+            "artifacts",
+            "approvals",
+            "manualInterventions",
+            "variables",
+            "tags",
+        ]
+        | None
+    ) = Field(
         default=None,
         title="Expand",
         description="Property to expand on each release. When set, the expanded data is available in JQ mappings.",
     )
-    status_filter: Literal["abandoned", "active", "draft", "undefined"] | None = (
-        Field(
-            alias="statusFilter",
-            default=None,
-            title="Status Filter",
-            description="Filter releases by status.",
-        )
+    status_filter: Literal["abandoned", "active", "draft", "undefined"] | None = Field(
+        alias="statusFilter",
+        default=None,
+        title="Status Filter",
+        description="Filter releases by status.",
     )
     tag_filter: list[str] | None = Field(
         alias="tagFilter",
@@ -642,7 +655,12 @@ class AzureDevopsEnvironmentConfig(ResourceConfig):
 
 
 class AzureDevopsReleaseDefinitionSelector(Selector):
-    expand: Literal["environments", "artifacts", "triggers", "variables", "tags", "lastRelease"] | None = Field(
+    expand: (
+        Literal[
+            "environments", "artifacts", "triggers", "variables", "tags", "lastRelease"
+        ]
+        | None
+    ) = Field(
         default="environments",
         title="Expand",
         description="Property to expand on each release definition. Defaults to 'environments' which provides stage information.",

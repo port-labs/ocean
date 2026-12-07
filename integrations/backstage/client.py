@@ -10,9 +10,7 @@ PAGE_SIZE = 20
 class BackstageClient:
     BASE_ENDPOINT = "api/catalog/entities/by-query"
 
-    def __init__(
-        self, backstage_host: str, backstage_token: str | None = None
-    ) -> None:
+    def __init__(self, backstage_host: str, backstage_token: str | None = None) -> None:
         logger.info(f"Initializing BackstageClient with host: {backstage_host}")
         self.backstage_host = backstage_host
         self.backstage_token = backstage_token

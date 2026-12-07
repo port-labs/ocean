@@ -1,4 +1,3 @@
-
 from aiolimiter import AsyncLimiter
 from snyk.client import SnykClient
 from port_ocean.context.ocean import ocean

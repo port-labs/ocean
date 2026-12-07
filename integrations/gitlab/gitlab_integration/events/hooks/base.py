@@ -107,9 +107,7 @@ class GroupHandler(HookHandler):
         logger.info(f"Finished handling {event} for group {group_path}")
 
     @abstractmethod
-    async def _on_hook(
-        self, body: dict[str, Any], gitlab_group: Group | None
-    ) -> None:
+    async def _on_hook(self, body: dict[str, Any], gitlab_group: Group | None) -> None:
         pass
 
     async def _register_group(self, kind: str, gitlab_group: dict[str, Any]) -> None:

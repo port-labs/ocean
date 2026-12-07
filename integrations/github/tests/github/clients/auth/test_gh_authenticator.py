@@ -193,9 +193,7 @@ class TestGitHubAppSkipRetry:
                 200,
                 json={
                     "token": "installation-token",
-                    "expires_at": (
-                        datetime.now(UTC) + timedelta(hours=1)
-                    ).isoformat(),
+                    "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                     "permissions": {"metadata": "read"},
                 },
                 request=request,
@@ -232,9 +230,7 @@ class TestGitHubAppSkipRetry:
             AsyncMock(
                 return_value=GitHubToken(
                     token="token",
-                    expires_at=(
-                        datetime.now(UTC) + timedelta(hours=1)
-                    ).isoformat(),
+                    expires_at=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                 )
             ),
         ) as mock_fetch:

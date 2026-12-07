@@ -1,4 +1,3 @@
-
 from loguru import logger
 
 from gitlab_integration.events.event_handler import EventHandler, SystemEventHandler

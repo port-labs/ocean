@@ -14,9 +14,7 @@ class Members(GroupHandler):
         "user_add_to_group",
     ]
 
-    async def _on_hook(
-        self, body: dict[str, Any], gitlab_group: Group | None
-    ) -> None:
+    async def _on_hook(self, body: dict[str, Any], gitlab_group: Group | None) -> None:
         if gitlab_group:
             event_name, user_username = (body["event_name"], body["user_username"])
             logger.info(f"Handling {event_name} for group member {user_username}")

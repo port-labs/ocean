@@ -27,9 +27,7 @@ class GitManipulationHandler(JQEntityProcessor):
 
         return await super()._search(data, pattern, field)
 
-    def _get_client_for_entity(
-        self, data: dict[str, Any]
-    ) -> AzureDevopsClient | None:
+    def _get_client_for_entity(self, data: dict[str, Any]) -> AzureDevopsClient | None:
         """Resolve the per-org client from __organizationUrl on the entity."""
         org_url: str | None = data.get(ORG_URL_FIELD)
         if not org_url:

@@ -777,7 +777,22 @@ class GithubDependabotAlertSelector(RepoSearchSelector):
         description="Filter alerts by severity (e.g. ['low', 'medium']).",
         default=None,
     )
-    ecosystems: list[Literal["composer", "go", "maven", "npm", "nuget", "pip", "pub", "rubygems", "rust"]] | None = Field(
+    ecosystems: (
+        list[
+            Literal[
+                "composer",
+                "go",
+                "maven",
+                "npm",
+                "nuget",
+                "pip",
+                "pub",
+                "rubygems",
+                "rust",
+            ]
+        ]
+        | None
+    ) = Field(
         title="Ecosystems",
         description="Filter alerts by package ecosystem (e.g. ['npm', 'pip']).",
         default=None,
@@ -830,7 +845,9 @@ class GithubCodeScanningAlertSelector(RepoSearchSelector):
         description="Filter alerts by state (e.g. 'open', 'closed', 'dismissed', 'fixed').",
         default="open",
     )
-    severity: Literal["critical", "high", "medium", "low", "warning", "note", "error"] | None = Field(
+    severity: (
+        Literal["critical", "high", "medium", "low", "warning", "note", "error"] | None
+    ) = Field(
         title="Severity",
         description="Filter alerts by severity level (e.g. 'critical', 'high', 'medium', 'low', 'warning', 'note', 'error').",
         default=None,
@@ -1142,7 +1159,27 @@ class GithubEnvironmentSelector(RepoSearchSelector):
 
 
 class GithubWorkflowRunSelector(RepoSearchSelector):
-    statuses: list[Literal["completed", "action_required", "cancelled", "failure", "neutral", "skipped", "stale", "success", "timed_out", "in_progress", "queued", "requested", "waiting", "pending"]] | None = Field(
+    statuses: (
+        list[
+            Literal[
+                "completed",
+                "action_required",
+                "cancelled",
+                "failure",
+                "neutral",
+                "skipped",
+                "stale",
+                "success",
+                "timed_out",
+                "in_progress",
+                "queued",
+                "requested",
+                "waiting",
+                "pending",
+            ]
+        ]
+        | None
+    ) = Field(
         title="Statuses",
         default=None,
         description="Filter workflow runs by status or conclusion. Accepts a list of values. Each additional status value results in one extra API call per workflow — keep the list small.",

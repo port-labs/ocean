@@ -44,7 +44,9 @@ class GraphQLFallback(NamedTuple):
     """
 
     query: str
-    enrich: Callable[[list[dict[str, Any]]], Awaitable[list[dict[str, Any]]]] | None = None
+    enrich: Callable[[list[dict[str, Any]]], Awaitable[list[dict[str, Any]]]] | None = (
+        None
+    )
 
 
 class GithubGraphQLClient(AbstractGithubClient):

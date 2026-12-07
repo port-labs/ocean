@@ -16,13 +16,18 @@ class IssueSelector(Selector):
         description="List of statuses to filter issues by",
         default=["OPEN", "IN_PROGRESS"],
     )
-    severity_list: list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL", "INFORMATIONAL"]] | None = Field(
+    severity_list: (
+        list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL", "INFORMATIONAL"]] | None
+    ) = Field(
         alias="severityList",
         title="Severities",
         description="List of severities to filter issues by. If empty, all severities are fetched.",
         default=None,
     )
-    type_list: list[Literal["TOXIC_COMBINATION", "THREAT_DETECTION", "CLOUD_CONFIGURATION"]] | None = Field(
+    type_list: (
+        list[Literal["TOXIC_COMBINATION", "THREAT_DETECTION", "CLOUD_CONFIGURATION"]]
+        | None
+    ) = Field(
         alias="typeList",
         title="Types",
         description="List of issue types to fetch. If empty, all issue types are fetched.",
@@ -215,7 +220,60 @@ class RepositoryResourceConfig(ResourceConfig):
 
 
 class SbomArtifactResourceFilterSelector(BaseModel):
-    cloud_platform: list[Literal["GCP", "AWS", "Azure", "OCI", "Alibaba", "vSphere", "OpenStack", "AKS", "EKS", "GKE", "Kubernetes", "OpenShift", "OKE", "Linode", "AzureDevOps", "GitHub", "GitLab", "Bitbucket", "BitbucketCloud", "Terraform", "OpenAI", "Snowflake", "MongoDBAtlas", "Databricks", "Okta", "Cloudflare", "Akamai", "Microsoft365", "Wiz", "ACK", "SelfHosted", "LKE", "IBM", "ServiceNow", "Salesforce", "Vercel", "GenericDB", "DigitalOcean", "TencentCloud", "OVHCloud", "Crusoe", "Nebius", "Slack", "CircleCI", "Jenkins", "MicrosoftPowerPlatform", "Backstage"]] | None = Field(
+    cloud_platform: (
+        list[
+            Literal[
+                "GCP",
+                "AWS",
+                "Azure",
+                "OCI",
+                "Alibaba",
+                "vSphere",
+                "OpenStack",
+                "AKS",
+                "EKS",
+                "GKE",
+                "Kubernetes",
+                "OpenShift",
+                "OKE",
+                "Linode",
+                "AzureDevOps",
+                "GitHub",
+                "GitLab",
+                "Bitbucket",
+                "BitbucketCloud",
+                "Terraform",
+                "OpenAI",
+                "Snowflake",
+                "MongoDBAtlas",
+                "Databricks",
+                "Okta",
+                "Cloudflare",
+                "Akamai",
+                "Microsoft365",
+                "Wiz",
+                "ACK",
+                "SelfHosted",
+                "LKE",
+                "IBM",
+                "ServiceNow",
+                "Salesforce",
+                "Vercel",
+                "GenericDB",
+                "DigitalOcean",
+                "TencentCloud",
+                "OVHCloud",
+                "Crusoe",
+                "Nebius",
+                "Slack",
+                "CircleCI",
+                "Jenkins",
+                "MicrosoftPowerPlatform",
+                "Backstage",
+            ]
+        ]
+        | None
+    ) = Field(
         alias="cloudPlatform",
         title="Cloud Platforms",
         description="Filter SBOM artifacts by resource cloud platform.",
@@ -242,7 +300,10 @@ class SbomArtifactResourceFilterSelector(BaseModel):
 
 
 class SbomArtifactSelector(Selector):
-    group_list: list[Literal["CODE_LIBRARY", "OS_PACKAGE", "PLUGIN", "CUSTOM", "CI_COMPONENT"]] | None = Field(
+    group_list: (
+        list[Literal["CODE_LIBRARY", "OS_PACKAGE", "PLUGIN", "CUSTOM", "CI_COMPONENT"]]
+        | None
+    ) = Field(
         alias="groupList",
         title="Groups",
         description="List of SBOM artifact groups to fetch. If empty, all groups are fetched.",

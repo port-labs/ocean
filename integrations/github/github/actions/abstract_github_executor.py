@@ -1,4 +1,3 @@
-
 from github.clients.auth.personal_access_token_authenticator import (
     PersonalTokenAuthenticator,
 )

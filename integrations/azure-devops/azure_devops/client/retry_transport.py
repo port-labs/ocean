@@ -39,7 +39,9 @@ class AzureDevOpsRetryTransport(RetryTransport):
         retry_config: RetryConfig | None = None,
         logger: Any | None = None,
         rate_limiter: AzureDevOpsRateLimitWrapper | None = None,
-        auth_header_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+        auth_header_refresher: (
+            Callable[[], Coroutine[Any, Any, dict[str, str]]] | None
+        ) = None,
     ) -> None:
         super().__init__(
             wrapped_transport=wrapped_transport,

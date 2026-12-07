@@ -54,7 +54,9 @@ class GitHubHeaders(BaseModel):
 class AbstractGitHubAuthenticator(ABC):
     organization: str | None = None
     _http_client: httpx.AsyncClient | None = None
-    _rate_limit_notifier: Callable[[httpx.Response], Coroutine[Any, Any, None]] | None = None
+    _rate_limit_notifier: (
+        Callable[[httpx.Response], Coroutine[Any, Any, None]] | None
+    ) = None
 
     @property
     @abstractmethod

@@ -51,9 +51,7 @@ class SkillRawItem(BaseModel):
     skill: Skill
     repository: dict[str, Any] = Field(serialization_alias="__repository")
     branch: str = Field(serialization_alias="__branch")
-    organization: str | None = Field(
-        default=None, serialization_alias="__organization"
-    )
+    organization: str | None = Field(default=None, serialization_alias="__organization")
 
 
 def _glob_root(pattern: str) -> str:

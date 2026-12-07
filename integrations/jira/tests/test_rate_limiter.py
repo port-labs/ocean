@@ -520,9 +520,7 @@ class TestJiraRateLimiter:
         )
 
         await rate_limiter.on_response(response_z)
-        expected_timestamp = datetime(
-            2099, 1, 1, 12, 0, 0, tzinfo=UTC
-        ).timestamp()
+        expected_timestamp = datetime(2099, 1, 1, 12, 0, 0, tzinfo=UTC).timestamp()
         assert rate_limiter._rate_limit_info is not None
         assert abs(rate_limiter._rate_limit_info.reset_time - expected_timestamp) < 0.01
 

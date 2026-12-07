@@ -1,4 +1,3 @@
-
 from loguru import logger
 
 from checkmarx_one.auths.base_auth import BaseCheckmarxAuthenticator

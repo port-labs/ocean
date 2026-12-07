@@ -145,9 +145,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         _, organization, params = parse_github_options(dict(options))
         organization_type = params.pop("organization_type")
-        search_params = cast(
-            RepoSearchParams | None, params.pop("search_params", None)
-        )
+        search_params = cast(RepoSearchParams | None, params.pop("search_params", None))
         exclude_archived = params.pop("exclude_archived", False)
         is_personal_account = organization_type == "User"
         is_github_app_authenticated = isinstance(

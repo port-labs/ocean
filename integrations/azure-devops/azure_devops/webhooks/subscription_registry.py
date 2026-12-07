@@ -5,7 +5,6 @@ event-handling time by handle_event() to resolve which client (org)
 a webhook event belongs to — without parsing URLs from the payload.
 """
 
-
 from azure_devops.client.azure_devops_client import AzureDevopsClient
 
 _registry: dict[str, AzureDevopsClient] = {}

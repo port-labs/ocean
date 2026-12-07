@@ -27,7 +27,5 @@ class GitLabRateLimiterConfig:
 
 class RateLimiterRequiredHeaders(BaseModel):
     ratelimit_limit: str | None = Field(default=None, alias="ratelimit-limit")
-    ratelimit_remaining: str | None = Field(
-        default=None, alias="ratelimit-remaining"
-    )
+    ratelimit_remaining: str | None = Field(default=None, alias="ratelimit-remaining")
     ratelimit_reset: str | None = Field(default=None, alias="ratelimit-reset")

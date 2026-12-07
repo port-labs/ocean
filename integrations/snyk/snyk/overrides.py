@@ -70,12 +70,29 @@ class SnykProjectAPIQueryParams(GenerateQueryParamMixin):
         title="Tags",
         description="Return projects that match all the provided tags (key=value format). Tag values must not contain commas.",
     )
-    business_criticality: list[Literal["critical", "high", "medium", "low"]] | None = Field(
-        default=None,
-        title="Business Criticality",
-        description="Return projects with the provided business criticality",
+    business_criticality: list[Literal["critical", "high", "medium", "low"]] | None = (
+        Field(
+            default=None,
+            title="Business Criticality",
+            description="Return projects with the provided business criticality",
+        )
     )
-    environment: list[Literal["frontend", "backend", "internal", "external", "mobile", "saas", "onprem", "hosted", "distributed"]] | None = Field(
+    environment: (
+        list[
+            Literal[
+                "frontend",
+                "backend",
+                "internal",
+                "external",
+                "mobile",
+                "saas",
+                "onprem",
+                "hosted",
+                "distributed",
+            ]
+        ]
+        | None
+    ) = Field(
         default=None,
         title="Environment",
         description="Return projects with the provided environment",
@@ -93,7 +110,10 @@ class SnykProjectAPIQueryParams(GenerateQueryParamMixin):
 
 
 class SnykVulnerabilityAPIQueryParams(GenerateQueryParamMixin):
-    type: Literal["package_vulnerability", "license", "cloud", "code", "custom", "config"] | None = Field(default=None, title="Type", description="The type of an issue.")
+    type: (
+        Literal["package_vulnerability", "license", "cloud", "code", "custom", "config"]
+        | None
+    ) = Field(default=None, title="Type", description="The type of an issue.")
     updated_before: str | None = Field(
         default=None,
         title="Updated Before",
@@ -118,7 +138,9 @@ class SnykVulnerabilityAPIQueryParams(GenerateQueryParamMixin):
         description="Return issues created after this date. Must be RFC3339 with timezone (e.g. 2021-05-29T09:50:54Z).",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    effective_severity_level: list[Literal["info", "low", "medium", "high", "critical"]] | None = Field(
+    effective_severity_level: (
+        list[Literal["info", "low", "medium", "high", "critical"]] | None
+    ) = Field(
         default=None,
         title="Effective Severity Level",
         description="A filter to select issues with the provided effective severity level.",
@@ -142,10 +164,12 @@ class SnykPolicyAPIQueryParams(GenerateQueryParamMixin):
         description="Filter policies by keyword matched against ignore_type, ignored_by.name, or ignored_by.email in policy rules (e.g. 'wont-fix' or 'alice@example.com').",
     )
 
-    review: list[Literal["pending", "approved", "rejected", "not-required"]] | None = Field(
-        default=None,
-        title="Review State",
-        description="Filter policies to only those whose rules match the specified review state(s).",
+    review: list[Literal["pending", "approved", "rejected", "not-required"]] | None = (
+        Field(
+            default=None,
+            title="Review State",
+            description="Filter policies to only those whose rules match the specified review state(s).",
+        )
     )
     expires_before: str | None = Field(
         default=None,

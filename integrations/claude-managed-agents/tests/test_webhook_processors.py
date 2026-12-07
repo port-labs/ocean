@@ -992,9 +992,7 @@ async def test_trigger_continuation_scopes_errors_to_current_interaction() -> No
         event_id="msg_turn_2",
         processed_at=datetime(2026, 6, 15, 16, 50, 41, tzinfo=UTC),
     )
-    payload = _webhook_payload(
-        created_at=datetime(2026, 6, 15, 16, 50, 43, tzinfo=UTC)
-    )
+    payload = _webhook_payload(created_at=datetime(2026, 6, 15, 16, 50, 43, tzinfo=UTC))
     processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
 
     run = _wf_node_run(session_id="s1")

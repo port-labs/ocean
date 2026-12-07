@@ -11,6 +11,7 @@ from port_ocean.cache.errors import FailedToReadCacheError, FailedToWriteCacheEr
 from checkmarx_one.exceptions import CheckmarxAuthenticationError
 from typing import TypedDict
 
+
 class TokenResponse(TypedDict):
     access_token: str
     refresh_token: str

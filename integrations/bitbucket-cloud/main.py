@@ -128,9 +128,7 @@ from bitbucket_cloud.enrichments.included_files import (  # noqa: E402
 @ocean.on_resync(ObjectKind.FOLDER)
 async def resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Resync folders based on configuration."""
-    config = cast(
-        ResourceConfig | BitbucketFolderResourceConfig, event.resource_config
-    )
+    config = cast(ResourceConfig | BitbucketFolderResourceConfig, event.resource_config)
     selector = cast(BitbucketFolderSelector, config.selector)
     client = init_client()
     params: dict[str, Any] = build_repo_params(selector.user_role, selector.repo_query)
@@ -155,9 +153,7 @@ async def resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(ObjectKind.FILE)
 async def resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Resync files based on configuration using optimized query filtering."""
-    config = cast(
-        ResourceConfig | BitbucketFileResourceConfig, event.resource_config
-    )
+    config = cast(ResourceConfig | BitbucketFileResourceConfig, event.resource_config)
     selector = cast(BitbucketFileSelector, config.selector)
     included_files = selector.included_files or []
     client = init_client() if included_files else None

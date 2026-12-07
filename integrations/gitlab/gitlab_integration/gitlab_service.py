@@ -307,9 +307,7 @@ class GitlabService:
         )
         return self.should_run_for_path(project_path)
 
-    def should_process_project(
-        self, project: Project, repos: list[str] | None
-    ) -> bool:
+    def should_process_project(self, project: Project, repos: list[str] | None) -> bool:
         # If `repos` selector is None or empty, we process all projects
         if not repos:
             return True

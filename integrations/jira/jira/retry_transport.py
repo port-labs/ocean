@@ -28,7 +28,9 @@ class JiraRetryTransport(RetryTransport):
         retry_status_codes: Iterable[int] | None = None,
         retry_config: RetryConfig | None = None,
         logger: Any | None = None,
-        rate_limit_notifier: Callable[[httpx.Response], Coroutine[Any, Any, None]] | None = None,
+        rate_limit_notifier: (
+            Callable[[httpx.Response], Coroutine[Any, Any, None]] | None
+        ) = None,
     ) -> None:
         super().__init__(
             wrapped_transport,

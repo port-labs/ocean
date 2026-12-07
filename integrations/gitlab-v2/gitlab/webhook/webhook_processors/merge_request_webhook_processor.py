@@ -32,9 +32,7 @@ class MergeRequestWebhookProcessor(_GitlabAbstractWebhookProcessor):
         merge_request_id = object_attrs["iid"]
         project_id = payload["project"]["id"]
         state = object_attrs["state"]
-        updated_at = parser.parse(object_attrs["updated_at"]).replace(
-            tzinfo=UTC
-        )
+        updated_at = parser.parse(object_attrs["updated_at"]).replace(tzinfo=UTC)
 
         logger.info(
             f"Handling merge request webhook event for project {project_id} and merge request {merge_request_id} with state {state}"

@@ -128,9 +128,7 @@ class GCPResourceRateLimiter(GCPResourceQuota):
         return FixedWindowLimiter(max_rate=quota, time_period=self.time_period)
 
     @cache_coroutine_result()
-    async def register(
-        self, container_id: str, *arg: Any | None
-    ) -> FixedWindowLimiter:
+    async def register(self, container_id: str, *arg: Any | None) -> FixedWindowLimiter:
         quota = await self._get_quota(container_id, *arg)
 
         effective_quota_limit: int = int(max(round(quota * _PERCENTAGE_OF_QUOTA, 1), 1))

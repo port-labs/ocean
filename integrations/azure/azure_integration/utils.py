@@ -122,9 +122,7 @@ def is_sub_resource(resource_type: str) -> bool:
     return len(resource_type.split("/")) > 2
 
 
-def get_resource_kind_by_level(
-    resource_kind: str, level: int = 0
-) -> tuple[str, bool]:
+def get_resource_kind_by_level(resource_kind: str, level: int = 0) -> tuple[str, bool]:
     """
     Returns the resource kind by level and a boolean indicating if the resource kind is the last level
 

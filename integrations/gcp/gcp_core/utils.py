@@ -133,15 +133,11 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     IAM_POLICY = "iamPolicy"
 
 
-def get_current_resource_config() -> (
-    ResourceConfig | GCPCloudResourceConfig
-):
+def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:
     """
     Returns the current resource config, accessible only inside an event context
     """
-    return typing.cast(
-        ResourceConfig | GCPCloudResourceConfig, event.resource_config
-    )
+    return typing.cast(ResourceConfig | GCPCloudResourceConfig, event.resource_config)
 
 
 def get_credentials_json() -> str:

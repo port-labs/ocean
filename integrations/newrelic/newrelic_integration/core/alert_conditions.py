@@ -67,9 +67,7 @@ class AlertConditionsHandler:
         policies = data.get("policies", [])
         return [policy["id"] for policy in policies]
 
-    def _extract_next_url_from_link_header(
-        self, link_header: str | None
-    ) -> str | None:
+    def _extract_next_url_from_link_header(self, link_header: str | None) -> str | None:
         """Extract the next page URL from the Link header.
 
         The Link header format is: <url>; rel="next" or <url>; rel='next'

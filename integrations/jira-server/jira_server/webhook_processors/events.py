@@ -1,4 +1,3 @@
-
 JiraDeletedIssueEvent: str = "jira:issue_deleted"
 JiraDeletedProjectEvent: str = "project_deleted"
 JiraDeletedUserEvent: str = "user_deleted"
