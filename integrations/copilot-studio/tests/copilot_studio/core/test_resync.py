@@ -45,15 +45,3 @@ async def test_resync_skips_disabled_kind() -> None:
     spec = _spec(enabled_when=lambda: False)
     with patch.object(resync, "resolve_spec", return_value=spec):
         assert await _collect(resync.resync_kind("kind", MagicMock())) == []
-
-
-async def test_incremental_skips_non_incremental_kind() -> None:
-    with patch.object(resync, "resolve_spec", return_value=_spec()):
-        assert await _collect(resync.incremental_resync_kind("kind", MagicMock())) == []
-
-
-async def test_incremental_runs_incremental_kind() -> None:
-    spec = _spec(incremental=True)
-    with patch.object(resync, "resolve_spec", return_value=spec):
-        batches = await _collect(resync.incremental_resync_kind("kind", MagicMock()))
-    assert batches == [[{"id": "opts", "client": "client"}]]

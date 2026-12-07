@@ -26,13 +26,3 @@ async def resync_kind(
         return
     async for batch in _run(kind, spec, resource_config):
         yield batch
-
-
-async def incremental_resync_kind(
-    kind: str, resource_config: ResourceConfig
-) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    spec = resolve_spec(kind)
-    if spec is None or not spec.incremental:
-        return
-    async for batch in _run(kind, spec, resource_config):
-        yield batch
