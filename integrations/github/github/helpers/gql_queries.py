@@ -493,7 +493,7 @@ def resolve_excluded_pr_fields(
     extra_excluded_fields: Iterable[str] | None = None,
 ) -> set[str]:
     user_excluded = set(options.exclude_graphql_fields)
-    if options.include_required_checks:
+    if options.include_required_checks_status:
         user_excluded.discard(PR_DRAFT_FIELD_NAME)
     return user_excluded | set(extra_excluded_fields or [])
 

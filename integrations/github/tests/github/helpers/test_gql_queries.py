@@ -73,7 +73,7 @@ class TestRequiredChecksKeepsTheDraftField:
     def test_user_exclusion_of_is_draft_is_ignored_with_required_checks(self) -> None:
         options = PullRequestGraphQLOptions(
             exclude_graphql_fields=["isDraft", "body"],
-            include_required_checks=True,
+            include_required_checks_status=True,
         )
         fields = generate_pr_fields(options)
         assert "isDraft" in fields.split("\n")
@@ -84,6 +84,6 @@ class TestRequiredChecksKeepsTheDraftField:
         assert "isDraft" not in generate_pr_fields(options).split("\n")
 
     def test_fallback_tiers_can_still_shed_is_draft(self) -> None:
-        options = PullRequestGraphQLOptions(include_required_checks=True)
+        options = PullRequestGraphQLOptions(include_required_checks_status=True)
         fields = generate_pr_fields(options, extra_excluded_fields=["isDraft"])
         assert "isDraft" not in fields.split("\n")

@@ -229,16 +229,10 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self, options: ExporterOptionsT
     ) -> Optional[RAW_ITEM]:
-        options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
-        repo_name, organization, params = parse_github_options(options_dict)
+        repo_name, organization, params = parse_github_options(dict(options))
         pr_number: int = params["pr_number"]
         repo = params["repo"]
-        pr_gql_options = PullRequestGraphQLOptions(
-            **params, include_required_checks=include_required_checks
-        )
+        pr_gql_options = PullRequestGraphQLOptions(**params)
 
         variables = {
             "organization": organization,
@@ -279,25 +273,22 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
             organization,
             gql_options=pr_gql_options,
         )
-        if include_required_checks and is_eligible_for_required_checks_enrichment(
-            pull_request
+        if (
+            pr_gql_options.include_required_checks_status
+            and is_eligible_for_required_checks_enrichment(pull_request)
         ):
             await GraphQLRequiredChecksEnricher(
                 self.client,
                 organization,
                 cast(str, repo_name),
-                excluded_required_checks,
+                pr_gql_options.excluded_required_checks,
             ).enrich([pull_request])
         return pull_request
 
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
-        _, organization, extras = parse_github_options(options_dict)
+        _, organization, extras = parse_github_options(dict(options))
         states = extras["states"]
         max_results = extras["max_results"]
         incremental_cursor = extras.pop("incremental_cursor", None)
@@ -305,9 +296,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         closed_after = extras.get("closed_after")
         repo = extras["repo"]
         repo_name = repo["name"]
-        pr_gql_options = PullRequestGraphQLOptions(
-            **extras, include_required_checks=include_required_checks
-        )
+        pr_gql_options = PullRequestGraphQLOptions(**extras)
 
         if "open" in states:
             logger.info(
@@ -319,9 +308,12 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 pr_gql_options,
                 incremental_cursor,
             ):
-                if include_required_checks:
+                if pr_gql_options.include_required_checks_status:
                     await GraphQLRequiredChecksEnricher(
-                        self.client, organization, repo_name, excluded_required_checks
+                        self.client,
+                        organization,
+                        repo_name,
+                        pr_gql_options.excluded_required_checks,
                     ).enrich(batch)
                 yield batch
 
