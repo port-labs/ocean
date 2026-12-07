@@ -7,7 +7,6 @@ from pydantic import (
     SkipValidation,
     ValidationError,
     field_validator,
-    model_validator,
 )
 from port_ocean.core.models import IntegrationRun
 

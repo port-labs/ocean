@@ -779,9 +779,7 @@ async def test_trigger_agent_executor_uses_v1_by_default() -> None:
 
 
 @pytest.mark.asyncio
-async def test_trigger_agent_executor_follow_up_polls_when_report_completion() -> (
-    None
-):
+async def test_trigger_agent_executor_follow_up_polls_when_report_completion() -> None:
     client_mock = MagicMock()
     client_mock.get_console_host.return_value = "https://cursor.com"
 
