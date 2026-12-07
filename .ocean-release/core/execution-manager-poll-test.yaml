@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Fixed a flaky actions polling test that could assert before the run queue reached the high watermark
