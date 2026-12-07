@@ -16,12 +16,11 @@ class UnassignThreadExecutor(AbstractPlainExecutor):
             "UnassignThread",
             "unassignThread",
         )
-        thread = result.get("thread") or {}
         return ActionResult(
             message=f"Unassigned thread {payload.threadId}",
             status_label="Thread unassigned",
             output={
                 "threadId": payload.threadId,
-                "status": thread.get("status"),
+                "status": (result.get("thread") or {}).get("status"),
             },
         )
