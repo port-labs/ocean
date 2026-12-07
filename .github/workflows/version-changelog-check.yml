@@ -72,8 +72,8 @@ jobs:
           python-version: '3.12'
           cache: 'poetry'
 
-      - name: Install core
-        run: poetry install --no-interaction --no-root
+      - name: Install dependencies
+        run: make install
 
       - name: Check every migrated integration against its committed spec
         run: poetry run pytest port_ocean/tests/test_settings_models.py -q
