@@ -541,10 +541,11 @@ class GitlabMergeRequestSelector(GroupSelector):
         alias="enrichWithReviewDiscussion",
         title="Enrich With Review Discussion",
         description=(
-            "Fetch and attach the merge request's notes under __notes as returned by "
-            "GitLab. Derive review and approval fields in mapping JQ. Adds one extra "
-            "GitLab API call per page of notes for each merge request on resync and live "
-            "events (100 notes per page). Defaults to false."
+            "Fetch merge request notes once: attach raw notes under __notes and "
+            "normalized comments under __comments for itemsToParse. Derive review and "
+            "approval fields in mapping JQ. Adds one extra GitLab API call per page of "
+            "notes for each merge request on resync and live events (100 notes per "
+            "page). Defaults to false."
         ),
     )
 
