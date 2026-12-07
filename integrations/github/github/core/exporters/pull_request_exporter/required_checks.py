@@ -26,16 +26,6 @@ RequiredChecksStatus = Literal["success", "failure", "pending", "no_required_che
 UNKNOWN_REQUIRED_CHECKS_STATUS = "unknown"
 
 
-# The GraphQL field the draft check reads. ``excludeGraphqlFields`` must not remove it
-# while required checks are on, or drafts could no longer be told apart.
-DRAFT_GRAPHQL_FIELD = "isDraft"
-
-
-def keep_draft_field(excluded_fields: Iterable[str]) -> list[str]:
-    """``excludeGraphqlFields`` without the field that tells drafts apart."""
-    return [field for field in excluded_fields if field != DRAFT_GRAPHQL_FIELD]
-
-
 def is_eligible_for_required_checks_enrichment(
     pull_request: Mapping[str, Any],
 ) -> bool:
@@ -45,17 +35,15 @@ def is_eligible_for_required_checks_enrichment(
     open and not drafts. The enricher applies this rule itself, so every caller (a
     resync batch, a live event, a single pull request) gets the same result.
 
-    The check fails open: a pull request with no ``state`` or no draft flag counts as
+    The check fails open: a pull request with no ``state`` or no ``isDraft`` counts as
     eligible. ``state`` is compared case-insensitively, because GraphQL returns it in
-    upper case until the exporter normalizes it. ``isDraft`` (GraphQL) and ``draft``
-    (REST) are both read.
+    upper case until the exporter normalizes it.
     """
     state = pull_request.get("state")
-    if isinstance(state, str) and state.lower() != "open":
-        return False
-    if pull_request.get("isDraft") is True or pull_request.get("draft") is True:
-        return False
-    return True
+    return not (
+        (isinstance(state, str) and state.lower() != "open")
+        or pull_request.get("isDraft") is True
+    )
 
 
 REQUIRED_CHECKS_STATUS_FIELD = "required_checks_status"

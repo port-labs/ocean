@@ -69,6 +69,13 @@ class ListPullRequestOptions(RepositoryIdentifier):
 
 class PullRequestGraphQLOptions(BaseModel):
     enrich_with_first_commit: bool = Field(default=False)
+    include_required_checks: bool = Field(
+        default=False,
+        description=(
+            "Whether the required checks status is read for these pull requests. "
+            "It keeps `isDraft` selected, since drafts are told apart by it."
+        ),
+    )
     exclude_graphql_fields: list[str] = Field(
         default_factory=list,
         description=(

@@ -7,7 +7,6 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     ObservedCheck,
     check_run_outcome,
     is_eligible_for_required_checks_enrichment,
-    keep_draft_field,
     status_context_outcome,
     summarize_required_checks,
 )
@@ -47,7 +46,7 @@ class TestIsEligibleForRequiredChecksEnrichment:
         assert is_eligible_for_required_checks_enrichment({"state": "open"}) is True
         assert (
             is_eligible_for_required_checks_enrichment(
-                {"state": "open", "isDraft": False, "draft": False}
+                {"state": "open", "isDraft": False}
             )
             is True
         )
@@ -59,20 +58,10 @@ class TestIsEligibleForRequiredChecksEnrichment:
             )
             is False
         )
-        assert (
-            is_eligible_for_required_checks_enrichment(
-                {"state": "open", "draft": True}
-            )
-            is False
-        )
 
     def test_closed_or_merged_is_not_eligible(self) -> None:
-        assert (
-            is_eligible_for_required_checks_enrichment({"state": "closed"}) is False
-        )
-        assert (
-            is_eligible_for_required_checks_enrichment({"state": "merged"}) is False
-        )
+        assert is_eligible_for_required_checks_enrichment({"state": "closed"}) is False
+        assert is_eligible_for_required_checks_enrichment({"state": "merged"}) is False
 
     def test_state_is_compared_case_insensitively(self) -> None:
         assert is_eligible_for_required_checks_enrichment({"state": "OPEN"}) is True
@@ -82,18 +71,6 @@ class TestIsEligibleForRequiredChecksEnrichment:
     def test_missing_state_and_draft_flag_fail_open(self) -> None:
         assert is_eligible_for_required_checks_enrichment({}) is True
         assert is_eligible_for_required_checks_enrichment({"state": None}) is True
-
-
-class TestKeepDraftField:
-    def test_removes_only_the_draft_field(self) -> None:
-        assert keep_draft_field(["isDraft", "body", "additions"]) == [
-            "body",
-            "additions",
-        ]
-
-    def test_leaves_other_exclusions_untouched(self) -> None:
-        assert keep_draft_field(["body"]) == ["body"]
-        assert keep_draft_field([]) == []
 
 
 class TestOutcomes:

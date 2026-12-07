@@ -147,23 +147,6 @@ class TestGraphQLRequiredChecksEnricher:
         assert "required_checks_status" not in closed_pr
         assert "required_checks_status" not in merged_pr
 
-    async def test_enrich_skips_rest_style_draft_pull_requests(
-        self, graphql_client: GithubGraphQLClient
-    ) -> None:
-        enricher = GraphQLRequiredChecksEnricher(
-            graphql_client, "test-org", "repo1", []
-        )
-        ready_pr: dict[str, Any] = {"number": 1, "state": "open", "draft": False}
-        draft_pr: dict[str, Any] = {"number": 2, "state": "open", "draft": True}
-        with patch.object(
-            enricher, "_summarize_chunk", AsyncMock(return_value={1: None})
-        ) as summarize:
-            await enricher.enrich([ready_pr, draft_pr])
-
-        summarize.assert_awaited_once_with([1])
-        assert "required_checks_status" in ready_pr
-        assert "required_checks_status" not in draft_pr
-
     async def test_enrich_does_nothing_when_no_pull_request_is_eligible(
         self, graphql_client: GithubGraphQLClient
     ) -> None:
