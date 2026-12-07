@@ -18,7 +18,9 @@ If the PR does not cite or link the relevant documentation, or the code contradi
 
 ## HTTP and third-party API access
 
-- Use core's `http_async_client` (`from port_ocean.utils import http_async_client`) for HTTP. Flag new use of `requests`, `aiohttp`, or a hand-built `httpx.AsyncClient` in non-test code. Third-party SDKs need a clear reason, and they must not be blocking.
+- Use core's `http_async_client` (`from port_ocean.utils import http_async_client`) or `OceanAsyncClient` for HTTP. Flag new use of `requests`, `aiohttp`, `httpx.get`/`post`, or a hand-built `httpx.AsyncClient` in non-test code. Third-party SDKs need a clear reason, and they must not be blocking.
+- `on_start` / sanity / connectivity checks must use the same Ocean client (`await http_async_client...`), not module-level httpx helpers.
+- Flag new `logger.*` or f-strings that include full `e.response.text` or `response.text` on HTTP errors. Prefer status code, method, and URL (untrusted bodies can be SSRF probe output in SaaS logs). Truncate body snippets in exceptions when operators truly need them.
 - Requests need sensible timeouts and error handling. Check that `raise_for_status()` or the equivalent is not skipped, and that failures are not turned into empty results.
 - No blocking calls (`time.sleep`, sync I/O, blocking SDK calls) inside `async` code.
 - Handle 401/403 and missing permissions gracefully:
