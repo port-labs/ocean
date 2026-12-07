@@ -17,11 +17,11 @@ _config_factory_cache: dict[str, Type[BaseModel] | None] = {}
 class LoadedIntegration(NamedTuple):
     """What an integration directory declares, and why it declares nothing.
 
-    The loader used to answer with a bare ``None`` for three different
-    situations -- no integration.py, a module that raised, and a module that
-    declares no integration class -- and the spec fallback is only right for
-    the third. One value cannot carry that, so callers either guessed or, as
-    ``create_default_app`` did, loaded a second time to find out.
+    An integration class can be absent for three reasons: there is no
+    integration.py, the module raised while importing, or it declares none.
+    Building a settings model from the committed spec is only correct for the
+    third, so the reason travels with the result instead of every caller
+    inferring it from a bare ``None``.
     """
 
     integration_class: Type[BaseIntegration] | None
@@ -120,9 +120,9 @@ def create_default_app(
 ) -> Ocean:
     """Build the app for the integration at *path*.
 
-    Keyword-only after *path*: this used to take a ``config_factory``, and a
-    caller still passing one positionally would otherwise have it land silently
-    in ``config_override``.
+    Everything after *path* is keyword-only. A positional second argument used
+    to be a ``config_factory``; refusing them means an old call fails loudly
+    instead of having a model class land in ``config_override``.
     """
     loaded = _load_integration(path)
     return Ocean(
