@@ -608,3 +608,164 @@ query MyPermissions {
   }
 }
 """.strip()
+
+# --- Action mutations -------------------------------------------------------
+
+_MUTATION_ERROR = """
+error {
+      message
+      type
+      code
+      fields {
+        field
+        message
+      }
+      permissionDenials {
+        permission
+        resource
+      }
+    }
+""".strip()
+
+_THREAD_SUMMARY = "thread { id ref title status priority }"
+
+CREATE_THREAD_MUTATION = f"""
+mutation CreateThread($input: CreateThreadInput!) {{
+  createThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+REPLY_TO_THREAD_MUTATION = f"""
+mutation ReplyToThread($input: ReplyToThreadInput!) {{
+  replyToThread(input: $input) {{
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+CREATE_NOTE_MUTATION = f"""
+mutation CreateNote($input: CreateNoteInput!) {{
+  createNote(input: $input) {{
+    note {{
+      id
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+MARK_THREAD_AS_DONE_MUTATION = f"""
+mutation MarkThreadAsDone($input: MarkThreadAsDoneInput!) {{
+  markThreadAsDone(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+MARK_THREAD_AS_TODO_MUTATION = f"""
+mutation MarkThreadAsTodo($input: MarkThreadAsTodoInput!) {{
+  markThreadAsTodo(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+ASSIGN_THREAD_MUTATION = f"""
+mutation AssignThread($input: AssignThreadInput!) {{
+  assignThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+UNASSIGN_THREAD_MUTATION = f"""
+mutation UnassignThread($input: UnassignThreadInput!) {{
+  unassignThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+CHANGE_THREAD_PRIORITY_MUTATION = f"""
+mutation ChangeThreadPriority($input: ChangeThreadPriorityInput!) {{
+  changeThreadPriority(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+ADD_LABELS_MUTATION = f"""
+mutation AddLabels($input: AddLabelsInput!) {{
+  addLabels(input: $input) {{
+    labels {{
+      id
+    }}
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+BULK_UPSERT_THREAD_FIELDS_MUTATION = f"""
+mutation BulkUpsertThreadFields($input: BulkUpsertThreadFieldsInput!) {{
+  bulkUpsertThreadFields(input: $input) {{
+    results {{
+      result
+      threadField {{
+        key
+        type
+      }}
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+SEND_DISCUSSION_MESSAGE_MUTATION = f"""
+mutation SendDiscussionMessage($input: SendDiscussionMessageInput!) {{
+  sendDiscussionMessage(input: $input) {{
+    discussionMessage {{
+      id
+      threadDiscussionId
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+LIST_THREAD_FIELD_SCHEMAS = """
+query ListThreadFieldSchemas($first: Int, $after: String) {
+  threadFieldSchemas(first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        key
+        type
+        enumValues
+      }
+    }
+  }
+}
+""".strip()
+
+GET_THREAD_CUSTOMER_ID = """
+query GetThreadCustomerId($threadId: ID!) {
+  thread(threadId: $threadId) {
+    id
+    customer {
+      id
+    }
+  }
+}
+""".strip()
