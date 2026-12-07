@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: When includeRequiredChecksStatus is enabled, skip the required checks GraphQL enrichment for draft, closed and merged pull requests, so it only costs API quota for open pull requests that are ready for review.

@@ -273,6 +273,9 @@ commits(first: 1) {
 """
 
 
+PR_DRAFT_FIELD_NAME = "isDraft"
+
+
 def _pr_optional_field_defs(
     options: PullRequestGraphQLOptions,
 ) -> list[tuple[str, str]]:
@@ -284,7 +287,7 @@ def _pr_optional_field_defs(
         ("updatedAt", "updatedAt"),
         ("closedAt", "closedAt"),
         ("mergedAt", "mergedAt"),
-        ("isDraft", "isDraft"),
+        (PR_DRAFT_FIELD_NAME, PR_DRAFT_FIELD_NAME),
         ("headRefName", "headRefName"),
         ("baseRefName", "baseRefName"),
         ("mergeable", "mergeable"),
@@ -489,7 +492,10 @@ def resolve_excluded_pr_fields(
     options: PullRequestGraphQLOptions,
     extra_excluded_fields: Iterable[str] | None = None,
 ) -> set[str]:
-    return set(options.exclude_graphql_fields) | set(extra_excluded_fields or [])
+    user_excluded = set(options.exclude_graphql_fields)
+    if options.include_required_checks_status:
+        user_excluded.discard(PR_DRAFT_FIELD_NAME)
+    return user_excluded | set(extra_excluded_fields or [])
 
 
 def generate_pr_fields(
