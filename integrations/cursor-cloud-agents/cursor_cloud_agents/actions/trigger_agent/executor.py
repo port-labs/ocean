@@ -101,9 +101,15 @@ class TriggerAgentExecutor(AbstractCursorExecutor):
             f"for Port run {run.id}"
         )
 
-        if run_id and parsed_response.run:
-            run_raw = {**parsed_response.run.model_dump(), "agentId": agent_id}
-            await self.register_entity(ObjectKind.RUN, run_raw, run)
+        if run_id and parsed_response.run is not None:
+            await self.register_entity(
+                ObjectKind.RUN,
+                {
+                    **parsed_response.run.model_dump(exclude_defaults=True),
+                    "agentId": agent_id,
+                },
+                run,
+            )
 
         if isinstance(run, WorkflowNodeRun):
             run.output.update(output)

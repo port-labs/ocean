@@ -77,10 +77,17 @@ class CreateAgentV1Handler(CreateAgentHandler):
 
         logger.info(f"Created Cursor agent {agent_id} (v1) for run {run.id}")
 
-        await executor.register_entity(ObjectKind.AGENT, parsed.agent.model_dump(), run)
+        await executor.register_entity(
+            ObjectKind.AGENT,
+            parsed.agent.model_dump(exclude_defaults=True),
+            run,
+        )
         if run_id and parsed.run is not None:
-            run_raw = {**parsed.run.model_dump(), "agentId": agent_id}
-            await executor.register_entity(ObjectKind.RUN, run_raw, run)
+            await executor.register_entity(
+                ObjectKind.RUN,
+                {**parsed.run.model_dump(exclude_defaults=True), "agentId": agent_id},
+                run,
+            )
 
         agent_url = parsed.agent.url or build_agent_link(
             executor.client.get_console_host(), agent_id

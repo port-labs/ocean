@@ -100,7 +100,10 @@ async def wait_for_v1_run_and_complete_port_run(
 
     status = cursor_run.reported_status()
 
-    catalog_run = {**cursor_run.model_dump(), "agentId": agent_id}
+    catalog_run = {
+        **cursor_run.model_dump(exclude_defaults=True),
+        "agentId": agent_id,
+    }
     await executor.register_entity(ObjectKind.RUN, catalog_run, run)
 
     try:
