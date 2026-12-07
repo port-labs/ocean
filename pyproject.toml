@@ -154,6 +154,7 @@ showcontent = true
 [tool.mypy]
 exclude = [
     'port_ocean/cli/cookiecutter',
+    'port_ocean/tests/fixtures',
     'venv',
     '.venv',
     'integrations',

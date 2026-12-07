@@ -64,7 +64,6 @@ jobs:
               - '.github/workflows/integration-tests.yml'
               - '.github/workflows/integrations-unit-test.yml'
               - '.github/workflows/port-app-config-schema.yml'
-              - '.github/workflows/integration-config-schema.yml'
               - '.github/workflows/lint.yml'
               - '.github/workflows/detect-changes-matrix.yml'
               - '.github/workflows/actions/build-docker-image/**'

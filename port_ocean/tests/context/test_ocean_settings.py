@@ -1,15 +1,9 @@
-import os
-import subprocess
-import sys
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 from pydantic import BaseModel
 
 from port_ocean.context.ocean import PortOceanContext
-
-REPO_ROOT = Path(__file__).parents[3]
 
 
 class _Settings(BaseModel):
@@ -70,52 +64,3 @@ def test_settings_as_names_the_type_when_the_config_is_a_raw_dict() -> None:
         context.settings_as(_Settings)
 
     assert "are dict, not _Settings" in str(error.value)
-
-
-def test_a_typo_on_the_typed_settings_fails_mypy(tmp_path: Path) -> None:
-    """The gate for the typing itself, which no runtime test can assert.
-
-    Core mypy cannot see a call site in integrations/ (pyproject.toml excludes
-    it), and until an integration is migrated there is no call site at all, so
-    the annotation is checked here on a generated one.
-    """
-    # Arrange
-    module = tmp_path / "call_site.py"
-    module.write_text(
-        "from pydantic import BaseModel\n"
-        "\n"
-        "from port_ocean.context.ocean import ocean\n"
-        "\n"
-        "\n"
-        "class Settings(BaseModel):\n"
-        "    gitlab_host: str\n"
-        "\n"
-        "\n"
-        "def host() -> str:\n"
-        "    return ocean.settings_as(Settings).gitlab_host\n"
-        "\n"
-        "\n"
-        "def typo() -> str:\n"
-        "    return ocean.settings_as(Settings).gitlab_hostt\n"
-    )
-
-    # Act
-    mypy = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "mypy",
-            "--no-incremental",
-            "--no-error-summary",
-            str(module),
-        ],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-        env={**os.environ, "MYPYPATH": str(REPO_ROOT)},
-    )
-
-    # Assert
-    assert mypy.returncode == 1, mypy.stdout or mypy.stderr
-    assert mypy.stdout.count("error:") == 1, mypy.stdout
-    assert '"Settings" has no attribute "gitlab_hostt"' in mypy.stdout

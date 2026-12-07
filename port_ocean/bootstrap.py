@@ -33,6 +33,29 @@ def _load_integration_class(path: str) -> Type["BaseIntegration"] | None:
             sys.path.remove(path)
 
 
+def _assert_model_belongs_to(model: Type[BaseModel], path: str) -> None:
+    """The model must come from a module sitting next to this integration.
+
+    Every integration's settings module is called ``settings``, so the second
+    one to run ``from settings import <Model>`` in a process gets the first
+    one's module back. A model defined in ``integration.py`` is worse:
+    ``load_module`` never registers it, so it is a fresh class on every load and
+    ``settings_as`` can never match it.
+    """
+    module = sys.modules.get(model.__module__)
+    source = getattr(module, "__file__", "") if module else ""
+    if source and Path(source).resolve().parent == Path(path).resolve():
+        return
+
+    raise TypeError(
+        f"{model.__name__} is the IntegrationConfigClass for {path}, but it was "
+        f"defined in {source or model.__module__}, not beside it. Declare the model "
+        f"in {path}/settings.py and import it from there: a model defined in "
+        "integration.py is reloaded as a different class, and a model imported from "
+        "another integration's settings.py belongs to that integration."
+    )
+
+
 def resolve_config_factory(path: str) -> Type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
@@ -50,6 +73,7 @@ def resolve_config_factory(path: str) -> Type[BaseModel] | None:
     factory: Type[BaseModel] | None = None
     if integration_class is not None and integration_class.IntegrationConfigClass:
         factory = integration_class.IntegrationConfigClass
+        _assert_model_belongs_to(factory, path)
     else:
         spec = get_spec_file(Path(path))
         if spec:

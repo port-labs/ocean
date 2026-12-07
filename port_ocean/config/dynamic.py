@@ -1,6 +1,15 @@
 import json
 from types import UnionType
-from typing import Annotated, Any, Optional, Type, Union, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    NamedTuple,
+    Optional,
+    Type,
+    Union,
+    get_args,
+    get_origin,
+)
 
 from humps import decamelize
 from pydantic import (
@@ -50,13 +59,21 @@ def _normalize_no_trailing_slash_url(value: Any) -> Any:
 
 NoTrailingSlashUrl = Annotated[str, BeforeValidator(_normalize_no_trailing_slash_url)]
 
-SPEC_TYPES: dict[str, Any] = {
-    "string": str,
-    "url": NoTrailingSlashUrl,
-    "integer": int,
-    "boolean": bool,
-    "object": dict,
-    "array": list,
+
+class SpecType(NamedTuple):
+    """The two halves of a spec type, so they cannot drift apart."""
+
+    python: Any  # what a field carrying this spec type must be annotated with
+    source: str  # what `ocean integration-config init` renders into the model
+
+
+SPEC_TYPES: dict[str, SpecType] = {
+    "string": SpecType(str, "str"),
+    "url": SpecType(NoTrailingSlashUrl, "NoTrailingSlashUrl"),
+    "integer": SpecType(int, "int"),
+    "boolean": SpecType(bool, "bool"),
+    "object": SpecType(dict, "dict[str, Any]"),
+    "array": SpecType(list, "list[Any]"),
 }
 
 
@@ -108,8 +125,8 @@ def spec_type_of(field: FieldInfo) -> str:
     """
     base, metadata = field_shape(field)
     best: tuple[int, str] | None = None
-    for spec_type, registry_type in SPEC_TYPES.items():
-        registry_base, registry_metadata = _split_annotated(registry_type)
+    for spec_type, registry in SPEC_TYPES.items():
+        registry_base, registry_metadata = _split_annotated(registry.python)
         registry_base = get_origin(registry_base) or registry_base
         if base is not registry_base:
             continue
@@ -121,9 +138,8 @@ def spec_type_of(field: FieldInfo) -> str:
     if best is None:
         raise TypeError(
             f"no spec type enforces {base!r}. Use one of the types in SPEC_TYPES "
-            f"({', '.join(sorted(SPEC_TYPES))}), or add it to SPEC_TYPES, to "
-            "default_config_factory and to the CLI's ANNOTATIONS together — three "
-            "places, and only the first two fail loudly."
+            f"({', '.join(sorted(SPEC_TYPES))}), or add it to SPEC_TYPES and to the "
+            "derivation grid's SAMPLES and ANNOTATIONS together."
         )
     return best[1]
 
@@ -146,7 +162,7 @@ def default_config_factory(configurations: Any) -> Type[BaseModel]:
     for config in configurations:
         if config.type not in SPEC_TYPES:
             raise ValueError(f"Unknown type: {config.type}")
-        field_type: Any = SPEC_TYPES[config.type]
+        field_type: Any = SPEC_TYPES[config.type].python
 
         default: Any = ... if config.required else None
         if config.default is not None:
@@ -204,6 +220,18 @@ SPEC_KEY_ORDER = (
     "runtimes",
 )
 
+# Declared on the field and copied through only when present. The keys outside
+# this tuple each have their own emission rule in `spec_entry`.
+PASS_THROUGH_KEYS = (
+    "enum",
+    "format",
+    "example",
+    "items",
+    "sensitive",
+    "dependencies",
+    "runtimes",
+)
+
 
 def config_field(
     *,
@@ -211,13 +239,13 @@ def config_field(
     required: bool,
     description: str,
     title: str | None = None,
-    sensitive: bool = False,
+    sensitive: bool | None = None,
     enum: list[str] | None = None,
     format: str | None = None,
     example: Any = None,
     items: dict[str, Any] | None = None,
     dependencies: list[SettingDependency] | None = None,
-    runtimes: Any = None,
+    runtimes: list[str] | None = None,
     **kwargs: Any,
 ) -> Any:
     """Declare a setting that ``.port/spec.json`` publishes.
@@ -246,8 +274,10 @@ def config_field(
     extra: dict[str, Any] = dict(kwargs.pop("json_schema_extra", None) or {})
     extra["name"] = name
     extra["required"] = required
-    if sensitive:
-        extra["sensitive"] = True
+    if sensitive is not None:
+        # None means "not declared"; False is declared and 29 committed settings
+        # write it, so it has to survive a round trip.
+        extra["sensitive"] = sensitive
     for key, value in (
         ("enum", enum),
         ("format", format),
@@ -284,14 +314,15 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        declared_by: dict[Any, str] = {}
+        super().__pydantic_init_subclass__(**kwargs)
+        declared_by: dict[str, str] = {}
         for field_name, field in cls.model_fields.items():
             where = f"Field '{field_name}' in '{cls.__name__}'"
             extra = field.json_schema_extra
             if not isinstance(extra, dict) or "name" not in extra:
                 raise TypeError(f"{where} must be declared with config_field()")
 
-            published_name = extra["name"]
+            published_name = str(extra["name"])
             if published_name in declared_by:
                 raise TypeError(
                     f"{where} declares name={published_name!r}, already declared by "
@@ -300,6 +331,13 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
                     "generated array cannot carry it twice."
                 )
             declared_by[published_name] = field_name
+
+            if field_name != decamelize(published_name):
+                raise TypeError(
+                    f"{where} declares name={published_name!r}, which arrives as "
+                    f"{decamelize(published_name)!r}. Values are matched to fields by "
+                    "the decamelized published name, so this field would read nothing."
+                )
 
             if not extra["required"] and field.is_required():
                 raise TypeError(
@@ -323,8 +361,9 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
 
     Declared keys are read back off ``json_schema_extra``; ``description``,
     ``title`` and ``default`` are the only values derived from the field, and
-    each derivation is total. ``sensitive`` is omitted when false and ``default``
-    when ``None``, matching every committed spec: none writes either.
+    each derivation is total. ``default`` is omitted when ``None``, which no
+    committed spec writes. ``sensitive`` is omitted when false, which 29 of the
+    263 committed settings do write, so they lose the key on regeneration.
     """
     extra = field.json_schema_extra
     assert isinstance(extra, dict)  # IntegrationConfigModel rejects a field without it
@@ -341,15 +380,7 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
         default = field.get_default(call_default_factory=True)
         if default is not None:
             entry["default"] = default
-    for key in (
-        "enum",
-        "format",
-        "example",
-        "items",
-        "sensitive",
-        "dependencies",
-        "runtimes",
-    ):
+    for key in PASS_THROUGH_KEYS:
         if key in extra:
             entry[key] = extra[key]
 

@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added `ocean integration-config`, which generates the `configurations` array of `.port/spec.json` from a Pydantic settings model declared as the integration's `IntegrationConfigClass`. `init` scaffolds that model from a committed spec, `--check` classifies any difference as breaking, visible or inert and fails CI on the first two, and `--write` regenerates the committed array. Integrations that declare no model keep reading their settings from the committed spec, so nothing changes for them.
