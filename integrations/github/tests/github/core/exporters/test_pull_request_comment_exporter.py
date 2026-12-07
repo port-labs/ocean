@@ -1,14 +1,14 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.pull_request_exporter.utils import (
+    _normalize_pull_request_comment,
     attach_comments_to_pull_request,
     attach_pull_request_comments,
-    normalize_pull_request_comment,
 )
 
 
@@ -214,7 +214,7 @@ class TestPullRequestCommentExporter:
 
 
 def test_normalize_pull_request_comment_keeps_raw_review_fields() -> None:
-    normalized = normalize_pull_request_comment(
+    normalized = _normalize_pull_request_comment(
         REVIEW,
         repo_name="repo1",
         pull_request_number=7,

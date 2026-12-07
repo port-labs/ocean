@@ -42,8 +42,8 @@ from github.core.exporters.pull_request_exporter.required_checks import (
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
 )
+from github.helpers.pull_request_comments import CommentType
 from github.core.exporters.pull_request_exporter.utils import (
-    CommentType,
     attach_comments_to_pull_request,
     attach_pull_request_comments,
     paginate_closed_pull_requests,

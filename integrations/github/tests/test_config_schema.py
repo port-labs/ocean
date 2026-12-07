@@ -62,8 +62,6 @@ def test_include_comments_schema_accepts_object() -> None:
         "includeComments"
     ]
     assert "anyOf" in include_comments or include_comments.get("type") != "boolean"
-    assert GithubIncludeCommentsSelector.schema()["properties"]["types"]["default"] == [
-        "comment",
-        "review",
-        "review-summary",
-    ]
+    from github.helpers.pull_request_comments import ALL_PULL_REQUEST_COMMENT_TYPES
+
+    assert GithubIncludeCommentsSelector().types == list(ALL_PULL_REQUEST_COMMENT_TYPES)

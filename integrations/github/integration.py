@@ -44,6 +44,10 @@ from github.core.exporters.plugin_exporter.utils import (
 )
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
 from github.webhook.live_event_group_selector import get_primary_id
+from github.helpers.pull_request_comments import (
+    ALL_PULL_REQUEST_COMMENT_TYPES,
+    CommentType,
+)
 from github.helpers.port_app_config import (
     is_repo_managed_mapping,
     load_org_port_app_config,
@@ -565,9 +569,9 @@ class GithubFolderResourceConfig(ResourceConfig):
 class GithubIncludeCommentsSelector(BaseModel):
     """Which pull request comment kinds to sync when includeComments is enabled."""
 
-    types: List[Literal["comment", "review", "review-summary"]] = Field(
+    types: List[CommentType] = Field(
         title="Comment types",
-        default=["comment", "review", "review-summary"],
+        default_factory=lambda: list(ALL_PULL_REQUEST_COMMENT_TYPES),
         min_items=1,
         description=(
             "Comment kinds to attach under __comments. Each kind uses one paginated REST "

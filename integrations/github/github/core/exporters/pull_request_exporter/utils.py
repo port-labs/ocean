@@ -1,17 +1,12 @@
 from datetime import UTC, datetime
-from typing import Any, AsyncIterator, Callable, Iterable, Literal, Optional, cast
+from typing import Any, AsyncIterator, Callable, Iterable, Optional, cast
 
 from loguru import logger
 
 from github.clients.http.rest_client import GithubRestClient
-from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
-
-CommentType = Literal["comment", "review", "review-summary"]
-
-ALL_PULL_REQUEST_COMMENT_TYPES: tuple[CommentType, ...] = (
-    "comment",
-    "review",
-    "review-summary",
+from github.helpers.pull_request_comments import (
+    ALL_PULL_REQUEST_COMMENT_TYPES,
+    CommentType,
 )
 
 
@@ -112,7 +107,7 @@ async def paginate_closed_pull_requests(
     )
 
 
-def normalize_pull_request_comment(
+def _normalize_pull_request_comment(
     raw: dict[str, Any],
     *,
     repo_name: str,
@@ -158,7 +153,7 @@ async def _fetch_pull_request_comments(
             continue
         async for batch in client.send_paginated_request(endpoint):
             normalized = [
-                normalize_pull_request_comment(
+                _normalize_pull_request_comment(
                     item,
                     repo_name=repo_name,
                     pull_request_number=pr_number,
@@ -185,9 +180,7 @@ async def attach_comments_to_pull_request(
     """Attach ``__comments`` on one pull request via the REST list comment APIs."""
     repo_name = cast(str, pull_request.get("__repository") or "")
     if not repo_name:
-        logger.warning(
-            "Skipping comments fetch: pull request is missing __repository"
-        )
+        logger.warning("Skipping comments fetch: pull request is missing __repository")
         return pull_request
 
     comments = await _fetch_pull_request_comments(
