@@ -431,6 +431,6 @@ def test_v1_agent_run_parses_poll_response() -> None:
     assert run.completion_message("bc-1", "run-2") == "Done"
     extras = run.port_output_extras()
     assert extras["durationMs"] == 1200
-    assert extras["git"]["branches"][0]["prUrl"] == (
-        "https://github.com/org/repo/pull/1"
-    )
+    git_extra = extras["git"]
+    assert isinstance(git_extra, dict)
+    assert git_extra["branches"][0]["prUrl"] == "https://github.com/org/repo/pull/1"
