@@ -30,7 +30,22 @@ async def test_wait_for_v1_run_and_complete_port_run_reports_success() -> None:
     client_mock.get_console_host.return_value = "https://cursor.com"
     client_mock.send_api_request = AsyncMock(
         side_effect=[
-            {"id": "run-2", "status": "FINISHED", "summary": "Shipped it"},
+            {
+                "id": "run-2",
+                "agentId": "bc-1",
+                "status": "FINISHED",
+                "durationMs": 1200,
+                "result": "Shipped it",
+                "git": {
+                    "branches": [
+                        {
+                            "repoUrl": "github.com/org/repo",
+                            "branch": "cursor/shipped",
+                            "prUrl": "https://github.com/org/repo/pull/1",
+                        }
+                    ]
+                },
+            },
             {"id": "bc-1", "status": "IDLE"},
         ]
     )
@@ -63,6 +78,10 @@ async def test_wait_for_v1_run_and_complete_port_run_reports_success() -> None:
     )
     assert run.output["status"] == "FINISHED"
     assert run.output["runId"] == "run-2"
+    assert run.output["result"] == "Shipped it"
+    assert run.output["git"]["branches"][0]["prUrl"] == (
+        "https://github.com/org/repo/pull/1"
+    )
 
 
 @pytest.mark.asyncio

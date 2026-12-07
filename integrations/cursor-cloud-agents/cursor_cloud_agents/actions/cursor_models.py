@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 _V1_TERMINAL_RUN_STATUSES = frozenset({"FINISHED", "ERROR", "CANCELLED", "EXPIRED"})
 
 _PORT_RUN_OUTPUT_KEYS = frozenset(
-    {"summary", "result", "git", "durationMs", "prUrls", "branches"}
+    {"result", "git", "durationMs", "createdAt", "updatedAt"}
 )
 
 
@@ -29,12 +29,11 @@ class V1AgentRun(BaseModel):
     id: str | None = None
     agentId: str | None = None
     status: str | None = None
-    summary: str | None = None
+    createdAt: str | None = None
+    updatedAt: str | None = None
+    durationMs: int | None = None
     result: str | None = None
     git: Any | None = None
-    durationMs: int | None = None
-    prUrls: list[str] | None = None
-    branches: list[str] | None = None
 
     def status_is_terminal(self) -> bool:
         return isinstance(self.status, str) and self.status in _V1_TERMINAL_RUN_STATUSES
@@ -45,8 +44,6 @@ class V1AgentRun(BaseModel):
         return "UNKNOWN"
 
     def completion_message(self, agent_id: str, run_id: str) -> str:
-        if isinstance(self.summary, str) and self.summary.strip():
-            return self.summary
         if isinstance(self.result, str) and self.result.strip():
             return self.result
         status = self.reported_status()

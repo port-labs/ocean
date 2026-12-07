@@ -409,13 +409,28 @@ def test_v1_agent_run_parses_poll_response() -> None:
     run = V1AgentRun.model_validate(
         {
             "id": "run-2",
+            "agentId": "bc-1",
             "status": "FINISHED",
-            "summary": "Done",
+            "createdAt": "2026-04-13T18:30:00.000Z",
+            "updatedAt": "2026-04-13T18:45:00.000Z",
             "durationMs": 1200,
-            "prUrls": ["https://github.com/org/repo/pull/1"],
+            "result": "Done",
+            "git": {
+                "branches": [
+                    {
+                        "repoUrl": "github.com/org/repo",
+                        "branch": "cursor/done",
+                        "prUrl": "https://github.com/org/repo/pull/1",
+                    }
+                ]
+            },
         }
     )
     assert run.id == "run-2"
     assert run.status_is_terminal() is True
     assert run.completion_message("bc-1", "run-2") == "Done"
-    assert run.port_output_extras()["durationMs"] == 1200
+    extras = run.port_output_extras()
+    assert extras["durationMs"] == 1200
+    assert extras["git"]["branches"][0]["prUrl"] == (
+        "https://github.com/org/repo/pull/1"
+    )

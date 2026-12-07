@@ -789,7 +789,12 @@ async def test_trigger_agent_executor_follow_up_polls_when_report_completion() -
         if method == "POST" and path == "/v1/agents/bc-1/runs":
             return {"run": {"id": "run-2", "agentId": "bc-1"}}
         if method == "GET" and path == "/v1/agents/bc-1/runs/run-2":
-            return {"id": "run-2", "status": "FINISHED", "summary": "All done"}
+            return {
+                "id": "run-2",
+                "agentId": "bc-1",
+                "status": "FINISHED",
+                "result": "All done",
+            }
         if method == "GET" and path == "/v1/agents/bc-1":
             return {"id": "bc-1", "status": "IDLE"}
         raise AssertionError(f"unexpected {method} {path}")
