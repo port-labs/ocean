@@ -18,9 +18,19 @@ except ImportError:  # pragma: no cover - black is a dev dependency
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
-from port_ocean.config.dynamic import SPEC_TYPES, generate_configurations
+from pydantic import TypeAdapter, ValidationError
 
-PASS_THROUGH = ("title", "enum", "format", "example", "items", "runtimes")
+from port_ocean.config.dynamic import (
+    SPEC_KEYS,
+    SPEC_TYPES,
+    SettingDependency,
+    generate_configurations,
+)
+
+# Derived from the one key table, so a published key added on the model side
+# cannot be missed here: name, required and description are passed positionally
+# and sensitive and dependencies are rendered by their own rules below.
+PASS_THROUGH = tuple(key.name for key in SPEC_KEYS if key.kwarg)
 
 
 def _render_header(class_name: str, body: str) -> str:
@@ -174,22 +184,17 @@ def committed_problems(entries: Any) -> list[str]:
                     "every committed setting carries one"
                 )
         for dependency in entry.get("dependencies") or []:
-            if not isinstance(dependency, dict) or not {"on", "when", "then"} <= set(
-                dependency
-            ):
-                problems.append(
-                    f"{where} has a dependency missing on, when or then: {dependency!r}"
+            # Parsed rather than hand-checked, so the shape SettingDependency
+            # enforces for an author is the shape a committed spec must have.
+            try:
+                TypeAdapter(SettingDependency).validate_python(dependency)
+            except ValidationError as error:
+                reasons = "; ".join(
+                    f"{'.'.join(str(part) for part in e['loc']) or 'when'}: {e['msg']}"
+                    for e in error.errors()
                 )
-            elif "required" not in (dependency.get("then") or {}):
                 problems.append(
-                    f"{where} has a dependency whose then has no required: "
-                    f"{dependency['then']!r}"
-                )
-            elif not {"equals", "in"} & set(dependency.get("when") or {}):
-                # _render_dependency reads one or the other directly.
-                problems.append(
-                    f"{where} has a dependency whose when has neither equals nor in: "
-                    f"{dependency['when']!r}"
+                    f"{where} has an unusable dependency {dependency!r}: {reasons}"
                 )
     return problems
 
@@ -324,10 +329,19 @@ def integration_config_init(path: str, class_name: str, force: bool) -> None:
     "--check",
     "check",
     is_flag=True,
-    help="Classify the difference against .port/spec.json and exit non-zero "
-    "unless every difference is inert.",
+    help="Compare the generated array with the committed one and exit non-zero "
+    "if they differ.",
 )
-def integration_config_schema(path: str, write: bool, check: bool) -> None:
+@click.option(
+    "--allow-dropped-names",
+    "allow_dropped_names",
+    is_flag=True,
+    help="Permit --write to stop publishing a setting name that the committed "
+    "spec publishes today.",
+)
+def integration_config_schema(
+    path: str, write: bool, check: bool, allow_dropped_names: bool
+) -> None:
     """
     Generate the spec.json configurations array from the integration's model.
 
@@ -352,8 +366,15 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
 
     config_class = _load_integration_class(path).IntegrationConfigClass
     if config_class is None:
-        click.echo(f"{path}: no IntegrationConfigClass, not migrated", err=True)
-        return
+        # Exit non-zero: this used to report and return 0, which reads as a pass
+        # to anything that only looks at the exit code, having compared nothing.
+        click.echo(
+            f"{path}/integration.py declares no IntegrationConfigClass, so there is "
+            "no model to compare the committed spec against. Run "
+            "`ocean integration-config init` to scaffold one.",
+            err=True,
+        )
+        sys.exit(1)
 
     generated = generate_configurations(config_class)
 
@@ -365,6 +386,30 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
     spec_path = _spec_path(path)
 
     if write:
+        dropped = [
+            name
+            for name in (
+                entry.get("name")
+                for entry in spec.get("configurations", [])
+                if isinstance(entry, dict)
+            )
+            if name and name not in {entry["name"] for entry in generated}
+        ]
+        if dropped and not allow_dropped_names:
+            # The one thing --write cannot work out from the model alone: the
+            # spec it is about to overwrite is the only record of what is
+            # published, and a stored value is matched on that name.
+            click.echo(
+                f"{spec_path} publishes {', '.join(dropped)}, which the model does "
+                "not. Regenerating stops publishing them, and a customer's stored "
+                "value is matched on the published name, so it would be dropped "
+                "with no error. Declare the published name with "
+                "config_field(name=...) to keep it, or pass --allow-dropped-names "
+                "if the setting is going away on purpose.",
+                err=True,
+            )
+            sys.exit(1)
+
         spec["configurations"] = generated
         spec_path.write_text(
             json.dumps(spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
