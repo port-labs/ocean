@@ -36,15 +36,13 @@ class V1AgentRun(BaseModel):
     git: Any | None = None
 
     def status_is_terminal(self) -> bool:
-        return isinstance(self.status, str) and self.status in _V1_TERMINAL_RUN_STATUSES
+        return self.status in _V1_TERMINAL_RUN_STATUSES
 
     def reported_status(self) -> str:
-        if isinstance(self.status, str) and self.status:
-            return self.status
-        return "UNKNOWN"
+        return self.status or "UNKNOWN"
 
     def completion_message(self, agent_id: str, run_id: str) -> str:
-        if isinstance(self.result, str) and self.result.strip():
+        if self.result and self.result.strip():
             return self.result
         status = self.reported_status()
         return f"Cursor agent {agent_id} run {run_id} finished with status {status}"

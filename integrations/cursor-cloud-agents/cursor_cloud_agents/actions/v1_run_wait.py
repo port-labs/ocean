@@ -130,10 +130,9 @@ async def wait_for_v1_run_and_complete_port_run(
             }
         )
 
-    success = status == "FINISHED"
     await ocean.port_client.report_run_completed(
         run,
-        success,
+        status == "FINISHED",
         cursor_run.completion_message(agent_id, run_id),
         status_label=_TERMINAL_STATUS_LABELS.get(status, f"Agent {status}"),
     )
