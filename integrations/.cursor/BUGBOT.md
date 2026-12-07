@@ -14,7 +14,7 @@ Any new or modified API-layer code (clients, exporters, endpoints, auth, paginat
 - Documented rate limits, concurrency limits, and rate-limit headers.
 - Webhook event names, payload structure, and signature verification method.
 
-If the PR does not cite or link the relevant documentation, or the code contradicts it, flag it and ask the author to link the doc section that justifies the change. Where docs are ambiguous or undocumented, ask for evidence such as a sample response in `examples/`, and for the assumption to be called out.
+If the PR does not cite or link the relevant documentation, or the code contradicts it, flag it and ask the author to link the doc section that justifies the change. Where docs are ambiguous or undocumented, ask for evidence such as a sample response in `.port/examples/<kind>/`, and for the assumption to be called out.
 
 ## HTTP and third-party API access
 
@@ -44,6 +44,8 @@ Third-party rate limits are usually the bottleneck, so always flag avoidable req
 - Retries without backoff, or retrying requests that cannot succeed (for example repeated 403/404 responses).
 
 ## Structure (apply to code the PR adds or changes)
+
+The standard integration layout, file tree, and rules table live in [.cursor/skills/create-ocean-integration/references/structure.md](../../.cursor/skills/create-ocean-integration/references/structure.md). Flag PRs that add or change integration code when it diverges from that document.
 
 - `main.py` only wires the Ocean hooks (`@ocean.on_resync`, `@ocean.on_incremental_resync`, `@ocean.on_start`, and webhook registration). It holds no business logic or direct API calls. The same applies to any module that registers these hooks.
 - The client layer is generic (authentication, `send_api_request`, `send_paginated_request`, rate limiting, errors). Resource-specific fetching belongs in per-kind exporters. Flag new `get_<resource>()` methods being added to a generic client.
@@ -75,7 +77,7 @@ Existing customers have these installed, so changes must stay compatible:
   - Every `kind` in the mapping must exist in the integration's kind enum and in `spec.json` `features`.
   - Relations and properties in the mapping must exist in `blueprints.json`.
   - JQ must handle missing and null fields without producing bad entities.
-- A new or changed resource kind needs sample data in the integration's `examples/` folder and a matching entry in the default mapping and blueprints.
+- A new or changed resource kind needs sample data under `.port/examples/<kind>/` (for example `a.json`), plus a matching entry in the default mapping and blueprints.
 - Selectors (Pydantic models in `integration.py`) must keep their defaults fast. Flags that sharply increase data volume or API calls must default to `False` and be documented.
 
 ## Multi-account, caching, and data correctness
