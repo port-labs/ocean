@@ -603,8 +603,15 @@ class TestExecutionManager:
         polling_task: asyncio.Task[None] = asyncio.create_task(
             execution_manager._poll_action_runs()
         )
-        await asyncio.sleep(0.1)
-        await execution_manager._gracefully_cancel_task(polling_task)
+        try:
+            async with asyncio.timeout(2):
+                while (
+                    await execution_manager._global_queue.size()
+                    < execution_manager._high_watermark
+                ):
+                    await asyncio.sleep(0)
+        finally:
+            await execution_manager._gracefully_cancel_task(polling_task)
 
         # Assert
         mock_port_client.claim_pending_runs.assert_called()
