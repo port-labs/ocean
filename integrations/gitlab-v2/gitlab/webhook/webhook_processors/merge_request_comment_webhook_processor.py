@@ -8,9 +8,9 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 
 from gitlab.helpers.merge_request_comments import GITLAB_NOTEABLE_TYPE_MERGE_REQUEST
 from gitlab.webhook.webhook_processors._merge_request_webhook_processor_base import (
+    MergeRequestNoteWebhookRef,
     MergeRequestWebhookDispatchContext,
     _MergeRequestWebhookProcessorBase,
-    parse_note_webhook_project_and_mr_iid,
 )
 
 
@@ -27,8 +27,8 @@ class MergeRequestCommentWebhookProcessor(_MergeRequestWebhookProcessorBase):
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
-        parsed = parse_note_webhook_project_and_mr_iid(payload)
-        if parsed is None:
+        ref = MergeRequestNoteWebhookRef.from_payload(payload)
+        if ref is None:
             logger.warning(
                 "Skipping merge request note event; missing project id or merge request iid"
             )
@@ -36,21 +36,20 @@ class MergeRequestCommentWebhookProcessor(_MergeRequestWebhookProcessorBase):
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
-        project_id, merge_request_iid, merge_request_payload = parsed
-        state = merge_request_payload.get("state", "")
+        state = ref.merge_request_payload.get("state", "")
         logger.info(
-            f"Handling merge request note webhook for project {project_id} "
-            f"merge request {merge_request_iid} (state={state})"
+            f"Handling merge request note webhook for project {ref.project_id} "
+            f"merge request {ref.merge_request_iid} (state={state})"
         )
 
         return await self._dispatch_merge_request_webhook(
             resource_config,
             MergeRequestWebhookDispatchContext(
-                project_id=project_id,
-                merge_request_iid=merge_request_iid,
+                project_id=ref.project_id,
+                merge_request_iid=ref.merge_request_iid,
                 state=state,
-                updated_at_raw=merge_request_payload.get("updated_at"),
-                delete_payload=merge_request_payload,
+                updated_at_raw=ref.merge_request_payload.get("updated_at"),
+                delete_payload=ref.merge_request_payload,
                 require_review_discussion=True,
             ),
         )
