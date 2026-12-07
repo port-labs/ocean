@@ -35,9 +35,57 @@ class AwardEmoji(BaseModel):
 
 
 PARSEABLE_EXTENSIONS = (".json", ".yaml", ".yml")
-_MR_ENRICHMENT_FIELDS = {
-    "commits": "__commits",
-    "notes": "__notes",
+
+MergeRequestEnrichmentFetchResult = list[dict[str, Any]] | BaseException
+
+
+def _make_merge_request_list_field_mapper(
+    field: str, label: str
+) -> Callable[..., None]:
+    def apply(
+        merge_request: dict[str, Any],
+        result: MergeRequestEnrichmentFetchResult,
+        *,
+        project_id: Any,
+        iid: Any,
+    ) -> None:
+        if not isinstance(result, list):
+            logger.warning(
+                f"{label} enrichment failed for merge request "
+                f"{project_id}!{iid}: {result}"
+            )
+            merge_request[field] = None
+            return
+        merge_request[field] = result
+
+    return apply
+
+
+def _apply_merge_request_notes_enrichment(
+    merge_request: dict[str, Any],
+    result: MergeRequestEnrichmentFetchResult,
+    *,
+    project_id: Any,
+    iid: Any,
+) -> None:
+    if not isinstance(result, list):
+        logger.warning(
+            f"notes enrichment failed for merge request "
+            f"{project_id}!{iid}: {result}"
+        )
+        return
+
+    merge_request["__notes"] = result
+    merge_request["__comments"] = [
+        normalize_merge_request_note(note, merge_request)
+        for note in result
+        if has_merge_request_note_body(note)
+    ]
+
+
+_MR_ENRICHMENT_MAPPERS: dict[str, Callable[..., None]] = {
+    "commits": _make_merge_request_list_field_mapper("__commits", "commits"),
+    "notes": _apply_merge_request_notes_enrichment,
 }
 
 
@@ -1069,24 +1117,12 @@ class GitLabClient:
             )
 
             for (label, _), result in zip(fetchers, results):
-                if label == "notes":
-                    self._apply_merge_request_notes(
-                        merge_request,
-                        result,
-                        project_id=project_id,
-                        iid=iid,
-                        enrich_with_review_discussion=enrich_with_review_discussion,
-                    )
-                    continue
-                field = _MR_ENRICHMENT_FIELDS[label]
-                if not isinstance(result, list):
-                    logger.warning(
-                        f"{label} enrichment failed for merge request "
-                        f"{project_id}!{iid}: {result}"
-                    )
-                    merge_request[field] = None
-                    continue
-                merge_request[field] = result
+                _MR_ENRICHMENT_MAPPERS[label](
+                    merge_request,
+                    result,
+                    project_id=project_id,
+                    iid=iid,
+                )
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "
@@ -1094,30 +1130,6 @@ class GitLabClient:
             )
 
         return merge_request
-
-    def _apply_merge_request_notes(
-        self,
-        merge_request: dict[str, Any],
-        notes: list[dict[str, Any]] | BaseException,
-        *,
-        project_id: Any,
-        iid: Any,
-        enrich_with_review_discussion: bool,
-    ) -> None:
-        if not isinstance(notes, list):
-            logger.warning(
-                f"notes enrichment failed for merge request "
-                f"{project_id}!{iid}: {notes}"
-            )
-            return
-
-        if enrich_with_review_discussion:
-            merge_request["__notes"] = notes
-            merge_request["__comments"] = [
-                normalize_merge_request_note(note, merge_request)
-                for note in notes
-                if has_merge_request_note_body(note)
-            ]
 
     async def _enrich_batch(
         self,
