@@ -66,33 +66,18 @@ def _top_level_groups(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class GitLabPermissionProbe:
-    """Verifies the GitLab token and what it can read in each of its groups.
+    """Verifies the GitLab token and what it can read in each group.
 
-    A group is GitLab's counterpart of a GitHub organization, so every check is scoped
-    by ``group``. GitLab can't be asked what a token may do per kind, so the
-    permissions each kind declares (``probe_permissions``) are derived from real
-    calls, none retried, and only the calls the selected kinds need are made:
+    ``GET /groups`` authenticates the token. A rejected token, wrong host, rate limit,
+    server error, unreachable GitLab, or 403 (missing ``read_api`` or ``api``) fails
+    the probe. Returned groups confirm ``read_api`` and the ``group`` kind. A token in
+    no group is probed through its own project (``_probe_own_namespace``).
 
-    1. ``GET /groups`` lists the groups the token is a member of. It is the
-       authentication check: a rejected token, a wrong host, a rate limit, a server
-       error or an unreachable GitLab fails the whole probe, and so does a 403, which
-       means the ``read_api`` (or ``api``) scope is missing. It also confirms the
-       ``read_api`` scope and the ``group`` kind for every group it returns. A token
-       that belongs to no group (a project access token, or a user with only personal
-       projects) is probed through its own project instead, as GitHub's probe does
-       with the user's own account (see ``_probe_own_namespace``).
-    2. Per top-level group, at most four requests run together: one project where the
-       token is Reporter or higher (``GET /groups/:id/projects`` with
-       ``with_shared=false``, so a project shared in from another group is not the
-       sample), whose own ``*_access_level`` fields say whether its repository,
-       releases, CI/CD and environments are enabled, which decides the project-level
-       kinds locally; and
-       the group's members, issues and merge requests, each requested once. A 403 on
-       one of those denies that kind for the group.
-
-    At most ``_MAX_CONCURRENT_GROUPS`` groups are probed at a time. An empty answer or
-    a disabled feature isn't a denial (other projects in the group can differ), so it
-    leaves those kinds UNKNOWN with the reason.
+    Each top-level group then makes at most four unretried calls: one
+    Reporter-or-higher project (``with_shared=false``), whose ``*_access_level``
+    fields decide the project-level kinds, plus members, issues, and merge requests.
+    A 403 denies that kind. An empty answer or a disabled feature stays UNKNOWN. At
+    most ``_MAX_CONCURRENT_GROUPS`` groups run at a time.
     """
 
     def __init__(self, context: ProbeContext) -> None:
