@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, AsyncIterator, Dict, List
+from typing import Any
+from collections.abc import AsyncIterator
 
 from httpx import HTTPStatusError
 from loguru import logger
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 class HookTarget:
     hooks_url: str
     single_hook_url_template: str
-    log_scope: Dict[str, str]
+    log_scope: dict[str, str]
     target_type: str
 
     def hook_url(self, webhook_id: str) -> str:
@@ -52,7 +53,7 @@ class BaseGithubWebhookClient(GithubRestClient):
 
     async def _get_existing_webhook(
         self, webhook_url: str, hooks_target: HookTarget
-    ) -> Dict[str, Any] | None:
+    ) -> dict[str, Any] | None:
         """Return the existing webhook matching the given URL, or None if not found."""
         async for hooks in self.send_paginated_request(hooks_target.hooks_url):
             existing_webhook = next(
@@ -86,7 +87,7 @@ class BaseGithubWebhookClient(GithubRestClient):
         logger.info(f"Webhook {webhook_id} patched successfully")
 
     async def _create_new_github_webhook(
-        self, webhook_url: str, webhook_events: List[str], target: HookTarget
+        self, webhook_url: str, webhook_events: list[str], target: HookTarget
     ) -> None:
         logger.info(
             f"Creating new webhook for {target.target_type} - {self._target_name(target)} with URL {webhook_url}"

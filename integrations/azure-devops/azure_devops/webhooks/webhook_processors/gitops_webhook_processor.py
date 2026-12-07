@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, cast
+from typing import Any, cast
 import asyncio
 from loguru import logger
 from port_ocean.clients.port.types import UserAgentType
@@ -53,12 +53,12 @@ class GitopsWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
 
             if is_push_event and has_spec_path and is_port_yaml:
                 logger.warning(
-                    (
+
                         "The GitOps feature using the spec_path selector and 'port.yaml' template is deprecated and will be removed in future versions. "
                         "Please migrate to the 'File Kind' approach for GitOps workflows. "
                         "For more information, refer to the documentation: "
                         "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/azure-devops/gitops/"
-                    )
+
                 )
                 return True
             return False
@@ -81,8 +81,8 @@ class GitopsWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     async def _process_push_updates(
         self,
         config: GitPortAppConfig,
-        push_data: Dict[str, Any],
-        updates: List[Dict[str, Any]],
+        push_data: dict[str, Any],
+        updates: list[dict[str, Any]],
     ) -> None:
         """Process ref updates from push event and generate entities for GitOps"""
         tasks = []
@@ -110,8 +110,8 @@ class GitopsWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     async def _process_ref_update(
         self,
         config: GitPortAppConfig,
-        push_data: Dict[str, Any],
-        update: Dict[str, Any],
+        push_data: dict[str, Any],
+        update: dict[str, Any],
     ) -> None:
         """Process a single ref update and generate entities for GitOps"""
         try:

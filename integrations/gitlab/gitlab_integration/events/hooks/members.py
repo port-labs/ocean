@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 from loguru import logger
 
 from gitlab_integration.utils import ObjectKind
@@ -15,7 +15,7 @@ class Members(GroupHandler):
     ]
 
     async def _on_hook(
-        self, body: dict[str, Any], gitlab_group: Optional[Group]
+        self, body: dict[str, Any], gitlab_group: Group | None
     ) -> None:
         if gitlab_group:
             event_name, user_username = (body["event_name"], body["user_username"])

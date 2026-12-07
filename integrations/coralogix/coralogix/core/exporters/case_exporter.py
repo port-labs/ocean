@@ -1,5 +1,5 @@
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import datetime, timedelta, UTC
+from typing import Any
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 
@@ -13,8 +13,8 @@ CASES_ENDPOINT = f"{MGMT_API_PREFIX}/cases/cases/v1"
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _case_timestamp(value: datetime) -> str:
@@ -53,7 +53,7 @@ class CaseExporter(AbstractCoralogixExporter[CoralogixClient]):
         team_url = await self.get_team_url()
         body = {
             "filters": build_case_filters(
-                options, datetime.now(timezone.utc), since=since
+                options, datetime.now(UTC), since=since
             )
         }
         async for cases in self.client.send_paginated_request(
@@ -67,6 +67,6 @@ class CaseExporter(AbstractCoralogixExporter[CoralogixClient]):
 
     async def get_single_resource(
         self, resource_id: str, options: Any = None
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         response = await self.client.send_api_request(f"{CASES_ENDPOINT}/{resource_id}")
         return response.get("case") or None

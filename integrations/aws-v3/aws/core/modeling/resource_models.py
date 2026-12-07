@@ -1,5 +1,4 @@
 from pydantic import BaseModel, ConfigDict, Field
-from typing import List
 
 
 class BaseAWSPropertiesModel(BaseModel):
@@ -46,6 +45,6 @@ class ResourceRequestModel(BaseModel):
     account_id: str = Field(
         ..., description="The AWS account ID to export resources from"
     )
-    include: List[str] = Field(
+    include: list[str] = Field(
         default_factory=list, description="The resources to include in the export"
     )

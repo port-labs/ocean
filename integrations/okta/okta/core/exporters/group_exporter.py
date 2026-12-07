@@ -1,4 +1,4 @@
-from typing import Optional, cast
+from typing import cast
 
 from okta.clients.http.client import OktaClient
 from okta.core.exporters.abstract_exporter import AbstractOktaExporter
@@ -21,7 +21,7 @@ class OktaGroupExporter(AbstractOktaExporter[OktaClient]):
         return cast(RAW_ITEM, await self.client.send_api_request(f"groups/{group_id}"))
 
     async def get_paginated_resources(
-        self, options: Optional[ListGroupOptions] = None
+        self, options: ListGroupOptions | None = None
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Get groups with pagination support.
 

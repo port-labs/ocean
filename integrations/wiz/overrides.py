@@ -4,7 +4,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     Selector,
 )
 from pydantic.v1 import BaseModel, Field
-from typing import Literal, Optional
+from typing import Literal
 
 from wiz.constants import VULNERABILITY_FINDING_SEVERITIES
 
@@ -16,17 +16,13 @@ class IssueSelector(Selector):
         description="List of statuses to filter issues by",
         default=["OPEN", "IN_PROGRESS"],
     )
-    severity_list: Optional[
-        list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL", "INFORMATIONAL"]]
-    ] = Field(
+    severity_list: list[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL", "INFORMATIONAL"]] | None = Field(
         alias="severityList",
         title="Severities",
         description="List of severities to filter issues by. If empty, all severities are fetched.",
         default=None,
     )
-    type_list: Optional[
-        list[Literal["TOXIC_COMBINATION", "THREAT_DETECTION", "CLOUD_CONFIGURATION"]]
-    ] = Field(
+    type_list: list[Literal["TOXIC_COMBINATION", "THREAT_DETECTION", "CLOUD_CONFIGURATION"]] | None = Field(
         alias="typeList",
         title="Types",
         description="List of issue types to fetch. If empty, all issue types are fetched.",
@@ -74,13 +70,13 @@ class ServiceTicketResourceConfig(ResourceConfig):
 
 
 class ProjectSelector(Selector):
-    impact: Optional[Literal["LBI", "MBI", "HBI"]] = Field(
+    impact: Literal["LBI", "MBI", "HBI"] | None = Field(
         alias="impact",
         title="Impact",
         description="The business impact of the project. If empty, all projects are fetched.",
         default=None,
     )
-    include_archived: Optional[bool] = Field(
+    include_archived: bool | None = Field(
         alias="includeArchived",
         title="Include Archived",
         description="Include archived projects. False by default.",
@@ -154,7 +150,7 @@ class VulnerabilityFindingSelector(Selector):
         description="List of statuses to filter vulnerability findings by",
         default=["OPEN", "IN_PROGRESS"],
     )
-    severity_list: Optional[list[VULNERABILITY_FINDING_SEVERITIES]] = Field(
+    severity_list: list[VULNERABILITY_FINDING_SEVERITIES] | None = Field(
         alias="severityList",
         title="Severities",
         description="List of severities to filter vulnerability findings by. If empty, all severities are fetched.",
@@ -166,7 +162,7 @@ class VulnerabilityFindingSelector(Selector):
         description="Maximum number of pages to fetch for vulnerability findings.",
         default=500,
     )
-    parallelism: Optional[ParallelismSelector] = Field(
+    parallelism: ParallelismSelector | None = Field(
         alias="parallelism",
         title="Parallelism",
         description="Optional parallel pagination settings for vulnerability findings.",
@@ -219,77 +215,25 @@ class RepositoryResourceConfig(ResourceConfig):
 
 
 class SbomArtifactResourceFilterSelector(BaseModel):
-    cloud_platform: Optional[
-        list[
-            Literal[
-                "GCP",
-                "AWS",
-                "Azure",
-                "OCI",
-                "Alibaba",
-                "vSphere",
-                "OpenStack",
-                "AKS",
-                "EKS",
-                "GKE",
-                "Kubernetes",
-                "OpenShift",
-                "OKE",
-                "Linode",
-                "AzureDevOps",
-                "GitHub",
-                "GitLab",
-                "Bitbucket",
-                "BitbucketCloud",
-                "Terraform",
-                "OpenAI",
-                "Snowflake",
-                "MongoDBAtlas",
-                "Databricks",
-                "Okta",
-                "Cloudflare",
-                "Akamai",
-                "Microsoft365",
-                "Wiz",
-                "ACK",
-                "SelfHosted",
-                "LKE",
-                "IBM",
-                "ServiceNow",
-                "Salesforce",
-                "Vercel",
-                "GenericDB",
-                "DigitalOcean",
-                "TencentCloud",
-                "OVHCloud",
-                "Crusoe",
-                "Nebius",
-                "Slack",
-                "CircleCI",
-                "Jenkins",
-                "MicrosoftPowerPlatform",
-                "Backstage",
-            ]
-        ]
-    ] = Field(
+    cloud_platform: list[Literal["GCP", "AWS", "Azure", "OCI", "Alibaba", "vSphere", "OpenStack", "AKS", "EKS", "GKE", "Kubernetes", "OpenShift", "OKE", "Linode", "AzureDevOps", "GitHub", "GitLab", "Bitbucket", "BitbucketCloud", "Terraform", "OpenAI", "Snowflake", "MongoDBAtlas", "Databricks", "Okta", "Cloudflare", "Akamai", "Microsoft365", "Wiz", "ACK", "SelfHosted", "LKE", "IBM", "ServiceNow", "Salesforce", "Vercel", "GenericDB", "DigitalOcean", "TencentCloud", "OVHCloud", "Crusoe", "Nebius", "Slack", "CircleCI", "Jenkins", "MicrosoftPowerPlatform", "Backstage"]] | None = Field(
         alias="cloudPlatform",
         title="Cloud Platforms",
         description="Filter SBOM artifacts by resource cloud platform.",
         default=None,
     )
-    scan_source: Optional[Literal["WORKLOAD", "CODE"]] = Field(
+    scan_source: Literal["WORKLOAD", "CODE"] | None = Field(
         alias="scanSource",
         title="Scan Source",
         description="Filter SBOM artifacts by scan source. Leave empty to include both.",
         default=None,
     )
-    status: Optional[list[Literal["Active", "Inactive", "Error"]]] = Field(
+    status: list[Literal["Active", "Inactive", "Error"]] | None = Field(
         alias="status",
         title="Statuses",
         description="Filter SBOM artifacts by resource status.",
         default=None,
     )
-    region: Optional[list[str]] = Field(
+    region: list[str] | None = Field(
         alias="region",
         title="Regions",
         description="Filter SBOM artifacts by resource region (e.g. ['us-east-1', 'eu-west-1']).",
@@ -298,17 +242,7 @@ class SbomArtifactResourceFilterSelector(BaseModel):
 
 
 class SbomArtifactSelector(Selector):
-    group_list: Optional[
-        list[
-            Literal[
-                "CODE_LIBRARY",
-                "OS_PACKAGE",
-                "PLUGIN",
-                "CUSTOM",
-                "CI_COMPONENT",
-            ]
-        ]
-    ] = Field(
+    group_list: list[Literal["CODE_LIBRARY", "OS_PACKAGE", "PLUGIN", "CUSTOM", "CI_COMPONENT"]] | None = Field(
         alias="groupList",
         title="Groups",
         description="List of SBOM artifact groups to fetch. If empty, all groups are fetched.",
@@ -320,7 +254,7 @@ class SbomArtifactSelector(Selector):
         description="Maximum number of pages to fetch for both grouped names and detailed SBOM artifacts.",
         default=500,
     )
-    resource: Optional[SbomArtifactResourceFilterSelector] = Field(
+    resource: SbomArtifactResourceFilterSelector | None = Field(
         alias="resource",
         title="Resource Filter",
         description="Optional resource-level filters for SBOM artifacts.",

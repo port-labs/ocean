@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.ecr.repository.actions import EcrRepositoryActionsMap
 from aws.core.exporters.ecr.repository.models import Repository
@@ -13,8 +14,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class EcrRepositoryExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "ecr"
-    _model_cls: Type[Repository] = Repository
-    _actions_map: Type[EcrRepositoryActionsMap] = EcrRepositoryActionsMap
+    _model_cls: type[Repository] = Repository
+    _actions_map: type[EcrRepositoryActionsMap] = EcrRepositoryActionsMap
 
     async def get_resource(self, options: SingleRepositoryRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single ECR repository."""

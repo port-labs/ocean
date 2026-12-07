@@ -1,6 +1,6 @@
 import asyncio
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -521,7 +521,7 @@ class TestJiraRateLimiter:
 
         await rate_limiter.on_response(response_z)
         expected_timestamp = datetime(
-            2099, 1, 1, 12, 0, 0, tzinfo=timezone.utc
+            2099, 1, 1, 12, 0, 0, tzinfo=UTC
         ).timestamp()
         assert rate_limiter._rate_limit_info is not None
         assert abs(rate_limiter._rate_limit_info.reset_time - expected_timestamp) < 0.01

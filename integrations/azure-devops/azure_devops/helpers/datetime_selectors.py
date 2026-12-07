@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from port_ocean.utils.time import convert_str_to_utc_datetime
 
@@ -20,6 +20,6 @@ def parse_selector_iso_datetime(value: str) -> datetime:
     stripped = value.strip()
     if re.fullmatch(ISO_8601_DATE_REGEX, stripped):
         return datetime.fromisoformat(f"{stripped}T00:00:00+00:00").astimezone(
-            timezone.utc
+            UTC
         )
     return convert_str_to_utc_datetime(stripped)

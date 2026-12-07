@@ -1,5 +1,6 @@
 import typing
-from typing import Any, Callable, Coroutine, Dict, Optional, Union
+from typing import Any
+from collections.abc import Callable, Coroutine
 
 import httpx
 
@@ -9,11 +10,9 @@ from port_ocean.helpers.retry import RetryConfig, RetryTransport
 class MendRetryTransport(RetryTransport):
     def __init__(
         self,
-        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
-        token_refresher: Optional[
-            Callable[[], Coroutine[Any, Any, Dict[str, str]]]
-        ] = None,
-        retry_config: Optional[RetryConfig] = None,
+        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
+        token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+        retry_config: RetryConfig | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(wrapped_transport, retry_config=retry_config, **kwargs)
@@ -22,10 +21,10 @@ class MendRetryTransport(RetryTransport):
     async def before_retry_async(
         self,
         request: httpx.Request,
-        response: Optional[httpx.Response],
+        response: httpx.Response | None,
         sleep_time: float,
         attempt: int,
-    ) -> Optional[httpx.Request]:
+    ) -> httpx.Request | None:
         if (
             self._token_refresher is None
             or response is None

@@ -2,9 +2,8 @@ import enum
 import base64
 import os
 import typing
-from typing import List, Dict
 from collections.abc import MutableSequence
-from typing import Any, TypedDict, Tuple, Optional
+from typing import Any, TypedDict
 from gcp_core.errors import ResourceNotFoundError
 from loguru import logger
 import proto  # type: ignore
@@ -103,7 +102,7 @@ def should_use_snake_case() -> bool:
 
 def parse_protobuf_message(
     message: proto.Message,
-    config: Optional[ProtoConfig] = None,
+    config: ProtoConfig | None = None,
 ) -> dict[str, Any]:
     """
     Parse protobuf message to dict, controlling field name case style.
@@ -135,13 +134,13 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
 
 
 def get_current_resource_config() -> (
-    typing.Union[ResourceConfig, GCPCloudResourceConfig]
+    ResourceConfig | GCPCloudResourceConfig
 ):
     """
     Returns the current resource config, accessible only inside an event context
     """
     return typing.cast(
-        typing.Union[ResourceConfig, GCPCloudResourceConfig], event.resource_config
+        ResourceConfig | GCPCloudResourceConfig, event.resource_config
     )
 
 
@@ -156,7 +155,7 @@ def get_credentials_json() -> str:
                 os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
                 or DEFAULT_CREDENTIALS_FILE_PATH
             )
-            with open(file_path, "r", encoding="utf-8") as file:
+            with open(file_path, encoding="utf-8") as file:
                 credentials_json = file.read()
         except FileNotFoundError as e:
             raise FileNotFoundError(
@@ -197,7 +196,7 @@ def get_service_account_project_id() -> str:
 async def get_quotas_for_project(
     project_id: str,
     kind: str,
-) -> Tuple[FixedWindowLimiter, "BoundedSemaphore"]:
+) -> tuple[FixedWindowLimiter, "BoundedSemaphore"]:
     try:
         match kind:
             case AssetTypesWithSpecialHandling.PROJECT:
@@ -248,12 +247,12 @@ async def get_quotas_for_project(
 
 async def resolve_request_controllers(
     kind: str,
-) -> Tuple[FixedWindowLimiter, "BoundedSemaphore"]:
+) -> tuple[FixedWindowLimiter, "BoundedSemaphore"]:
     service_account_project_id = get_service_account_project_id()
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> Optional[str]:
+async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> str | None:
     """
     Get OAuth token for the given scope.
     """
@@ -265,7 +264,7 @@ async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> Optional[str]:
     return str(creds.token)
 
 
-async def fetch_quota_info_rest(name: str) -> List[Dict[str, Any]]:
+async def fetch_quota_info_rest(name: str) -> list[dict[str, Any]]:
     """
     Fetch quota info from the REST API.
     """

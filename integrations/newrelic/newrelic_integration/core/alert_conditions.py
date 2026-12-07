@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterable, cast, Optional
+from typing import Any, cast
+from collections.abc import AsyncIterable
 import re
 import httpx
 from loguru import logger
@@ -67,8 +68,8 @@ class AlertConditionsHandler:
         return [policy["id"] for policy in policies]
 
     def _extract_next_url_from_link_header(
-        self, link_header: Optional[str]
-    ) -> Optional[str]:
+        self, link_header: str | None
+    ) -> str | None:
         """Extract the next page URL from the Link header.
 
         The Link header format is: <url>; rel="next" or <url>; rel='next'
@@ -108,8 +109,8 @@ class AlertConditionsHandler:
         return next_url
 
     async def _fetch_conditions_page(
-        self, url: str, policy_id: int, params: Optional[dict[str, Any]] = None
-    ) -> tuple[list[dict[str, Any]], Optional[str]]:
+        self, url: str, policy_id: int, params: dict[str, Any] | None = None
+    ) -> tuple[list[dict[str, Any]], str | None]:
         """Fetch a single page of alert conditions.
 
         Returns:
@@ -159,8 +160,8 @@ class AlertConditionsHandler:
     ) -> list[dict[str, Any]]:
         """Fetch NRQL alert conditions for a specific policy using REST API with pagination support."""
         all_conditions: list[dict[str, Any]] = []
-        url: Optional[str] = f"{self.base_url}/v2/alerts_nrql_conditions.json"
-        params: Optional[dict[str, Any]] = {"policy_id": policy_id}
+        url: str | None = f"{self.base_url}/v2/alerts_nrql_conditions.json"
+        params: dict[str, Any] | None = {"policy_id": policy_id}
 
         while url:
             conditions, next_url = await self._fetch_conditions_page(

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -21,7 +21,7 @@ def _resource_config(
 ) -> MagicMock:
     config = MagicMock()
     config.selector.states = states or ["opened"]
-    config.selector.updated_after_datetime = datetime(2022, 1, 1, tzinfo=timezone.utc)
+    config.selector.updated_after_datetime = datetime(2022, 1, 1, tzinfo=UTC)
     config.selector.enrich_with_commits = enrich_with_commits
     config.selector.enrich_with_review_discussion = enrich_with_review_discussion
     return config

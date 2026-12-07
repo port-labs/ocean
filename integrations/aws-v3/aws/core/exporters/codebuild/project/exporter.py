@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.codebuild.project.actions import CodeBuildProjectActionsMap
 from aws.core.exporters.codebuild.project.models import CodeBuildProject
@@ -14,8 +15,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class CodeBuildProjectExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "codebuild"
-    _model_cls: Type[CodeBuildProject] = CodeBuildProject
-    _actions_map: Type[CodeBuildProjectActionsMap] = CodeBuildProjectActionsMap
+    _model_cls: type[CodeBuildProject] = CodeBuildProject
+    _actions_map: type[CodeBuildProjectActionsMap] = CodeBuildProjectActionsMap
     _pagination_batch_size: int = 100  # Limit defined by AWS's API
 
     async def get_resource(

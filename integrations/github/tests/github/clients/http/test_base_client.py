@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Optional, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
@@ -30,9 +31,9 @@ class ConcreteGithubClient(AbstractGithubClient):
     async def send_paginated_request(
         self,
         resource: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        ignored_errors: Optional[list[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         # Need to yield something to make it a valid generator
         if (

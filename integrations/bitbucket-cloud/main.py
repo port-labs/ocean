@@ -1,4 +1,4 @@
-from typing import Union, cast, Any
+from typing import cast, Any
 
 from loguru import logger
 
@@ -129,7 +129,7 @@ from bitbucket_cloud.enrichments.included_files import (  # noqa: E402
 async def resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Resync folders based on configuration."""
     config = cast(
-        Union[ResourceConfig, BitbucketFolderResourceConfig], event.resource_config
+        ResourceConfig | BitbucketFolderResourceConfig, event.resource_config
     )
     selector = cast(BitbucketFolderSelector, config.selector)
     client = init_client()
@@ -156,7 +156,7 @@ async def resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 async def resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Resync files based on configuration using optimized query filtering."""
     config = cast(
-        Union[ResourceConfig, BitbucketFileResourceConfig], event.resource_config
+        ResourceConfig | BitbucketFileResourceConfig, event.resource_config
     )
     selector = cast(BitbucketFileSelector, config.selector)
     included_files = selector.included_files or []

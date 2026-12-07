@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -13,7 +13,7 @@ class Groups(GroupHandler):
     system_events = ["group_destroy", "group_create", "group_rename"]
 
     async def _on_hook(
-        self, body: dict[str, Any], gitlab_group: Optional[Group]
+        self, body: dict[str, Any], gitlab_group: Group | None
     ) -> None:
 
         group_id = body.get("group_id")

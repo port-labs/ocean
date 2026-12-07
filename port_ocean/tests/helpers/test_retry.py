@@ -1,5 +1,6 @@
 import pytest
-from typing import Any, AsyncIterator
+from typing import Any
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from http import HTTPStatus

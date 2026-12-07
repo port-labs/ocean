@@ -1,5 +1,6 @@
 import asyncio
-from typing import Sequence, cast
+from typing import cast
+from collections.abc import Sequence
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

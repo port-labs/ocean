@@ -1,4 +1,3 @@
-from typing import Type, List
 
 from loguru import logger
 
@@ -135,7 +134,7 @@ def setup_listeners(gitlab_service: GitlabService, group_id: str) -> None:
 
 
 def setup_system_listeners(gitlab_clients: list[GitlabService]) -> None:
-    handlers: List[Type[HookHandler]] = [
+    handlers: list[type[HookHandler]] = [
         PushHook,
         MergeRequest,
         Job,

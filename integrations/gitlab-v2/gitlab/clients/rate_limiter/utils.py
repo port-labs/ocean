@@ -1,5 +1,4 @@
 import time
-from typing import Optional
 from dataclasses import dataclass
 from pydantic.v1 import BaseModel, Field
 
@@ -27,8 +26,8 @@ class GitLabRateLimiterConfig:
 
 
 class RateLimiterRequiredHeaders(BaseModel):
-    ratelimit_limit: Optional[str] = Field(default=None, alias="ratelimit-limit")
-    ratelimit_remaining: Optional[str] = Field(
+    ratelimit_limit: str | None = Field(default=None, alias="ratelimit-limit")
+    ratelimit_remaining: str | None = Field(
         default=None, alias="ratelimit-remaining"
     )
-    ratelimit_reset: Optional[str] = Field(default=None, alias="ratelimit-reset")
+    ratelimit_reset: str | None = Field(default=None, alias="ratelimit-reset")

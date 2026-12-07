@@ -6,7 +6,8 @@ Supports custom authentication flows with template-based token injection into re
 
 import httpx
 import json
-from typing import AsyncGenerator, Dict, Any, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from loguru import logger
 
@@ -36,17 +37,17 @@ class AuthFlowManager(httpx.Auth):
 
     def __init__(
         self,
-        config: Dict[str, Any],
+        config: dict[str, Any],
         custom_auth_request: CustomAuthRequestConfig,
         custom_auth_response: CustomAuthRequestTemplateConfig,
-        cache: Optional[TemplateCache] = None,
-        expiration_tracker: Optional[TokenExpirationTracker] = None,
-        reauth_lock_manager: Optional[LockManager] = None,
+        cache: TemplateCache | None = None,
+        expiration_tracker: TokenExpirationTracker | None = None,
+        reauth_lock_manager: LockManager | None = None,
     ):
         self.custom_auth_request = custom_auth_request
         self.custom_auth_response = custom_auth_response
         self.base_url: str = config.get("base_url", "")
-        self.auth_response: Optional[Dict[str, Any]] = None
+        self.auth_response: dict[str, Any] | None = None
         self.verify_ssl: bool = config.get("verify_ssl", True)
 
         self._cache = cache or TemplateCache()
@@ -80,7 +81,7 @@ class AuthFlowManager(httpx.Auth):
             )
         return auth_url
 
-    def _prepare_auth_headers(self) -> Dict[str, str]:
+    def _prepare_auth_headers(self) -> dict[str, str]:
         """Prepare headers for authentication request, including Content-Type."""
         headers = (
             self.custom_auth_request.headers.copy()
@@ -98,7 +99,7 @@ class AuthFlowManager(httpx.Auth):
 
     def _prepare_auth_body(
         self,
-    ) -> tuple[Optional[Dict[str, Any]], Optional[str]]:
+    ) -> tuple[dict[str, Any] | None, str | None]:
         """Prepare body data for authentication request.
 
         Returns:
@@ -115,10 +116,10 @@ class AuthFlowManager(httpx.Auth):
     async def _execute_auth_request(
         self,
         auth_url: str,
-        headers: Dict[str, str],
-        params: Dict[str, Any],
-        json_data: Optional[Dict[str, Any]],
-        content: Optional[str],
+        headers: dict[str, str],
+        params: dict[str, Any],
+        json_data: dict[str, Any] | None,
+        content: str | None,
         method: str,
     ) -> httpx.Response:
         """Execute the HTTP authentication request."""
@@ -264,7 +265,7 @@ class AuthFlowManager(httpx.Auth):
 
         return request_clone
 
-    def _get_auth_response_hash(self) -> Optional[str]:
+    def _get_auth_response_hash(self) -> str | None:
         """Generate a hash of the current auth_response for cache invalidation.
 
         Uses JSON serialization with sorted keys to ensure consistent hashing.
@@ -280,7 +281,7 @@ class AuthFlowManager(httpx.Auth):
 
     async def _get_evaluated_templates(
         self,
-    ) -> tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
+    ) -> tuple[dict[str, str], dict[str, Any], dict[str, Any]]:
         """Get evaluated templates from customAuthRequestTemplate config, using cache if available.
 
         Returns:

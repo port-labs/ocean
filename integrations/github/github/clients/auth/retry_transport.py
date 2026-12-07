@@ -1,5 +1,6 @@
 import json
-from typing import Any, Callable, Coroutine, Dict, Iterable, Optional, Union
+from typing import Any
+from collections.abc import Callable, Coroutine, Iterable
 import typing
 
 import httpx
@@ -44,22 +45,18 @@ class GitHubRetryTransport(RetryTransport):
 
     def __init__(
         self,
-        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
+        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
         max_attempts: int = 10,
         max_backoff_wait: float = 60.0,
         base_delay: float = 0.1,
         jitter_ratio: float = 0.1,
         respect_retry_after_header: bool = True,
-        retryable_methods: Optional[Iterable[str]] = None,
-        retry_status_codes: Optional[Iterable[int]] = None,
-        retry_config: Optional[RetryConfig] = None,
-        logger: Optional[Any] = None,
-        rate_limit_notifier: Optional[
-            Callable[[httpx.Response], Coroutine[Any, Any, None]]
-        ] = None,
-        token_refresher: Optional[
-            Callable[[], Coroutine[Any, Any, Dict[str, str]]]
-        ] = None,
+        retryable_methods: Iterable[str] | None = None,
+        retry_status_codes: Iterable[int] | None = None,
+        retry_config: RetryConfig | None = None,
+        logger: Any | None = None,
+        rate_limit_notifier: Callable[[httpx.Response], Coroutine[Any, Any, None]] | None = None,
+        token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
     ) -> None:
         super().__init__(
             wrapped_transport,
@@ -77,7 +74,7 @@ class GitHubRetryTransport(RetryTransport):
         self._token_refresher = token_refresher
 
     async def _reduced_page_request(
-        self, request: httpx.Request, response: Optional[httpx.Response]
+        self, request: httpx.Request, response: httpx.Response | None
     ) -> httpx.Request:
         """Shrink the page size when retrying a retryable 5xx.
 
@@ -163,10 +160,10 @@ class GitHubRetryTransport(RetryTransport):
     async def before_retry_async(
         self,
         request: httpx.Request,
-        response: Optional[httpx.Response],
+        response: httpx.Response | None,
         sleep_time: float,
         attempt: int,
-    ) -> Optional[httpx.Request]:
+    ) -> httpx.Request | None:
         request = await self._reduced_page_request(request, response)
 
         headers = dict(request.headers)
@@ -200,8 +197,8 @@ class GitHubRetryTransport(RetryTransport):
         self,
         request: httpx.Request,
         sleep_time: float,
-        response: Optional[httpx.Response],
-        error: Optional[Exception],
+        response: httpx.Response | None,
+        error: Exception | None,
     ) -> None:
         if response and is_rest_rate_limit_response(response):
             logger.bind(
@@ -217,7 +214,7 @@ class GitHubRetryTransport(RetryTransport):
         super()._log_before_retry(request, sleep_time, response, error)
 
     @staticmethod
-    def _paginated_per_page(url: httpx.URL) -> Optional[int]:
+    def _paginated_per_page(url: httpx.URL) -> int | None:
         """The `per_page` of a paginated request URL, or None if not paginated."""
         try:
             return int(url.params["per_page"])
@@ -234,7 +231,7 @@ class GitHubRetryTransport(RetryTransport):
         return request.url.path.endswith("graphql")
 
     @staticmethod
-    def _graphql_first(request: httpx.Request) -> Optional[int]:
+    def _graphql_first(request: httpx.Request) -> int | None:
         """The `variables.first` of a GraphQL request body, or None if absent.
 
         GraphQL payloads are sent buffered (`json=`), so `request.content` is
@@ -247,7 +244,7 @@ class GitHubRetryTransport(RetryTransport):
         return first if isinstance(first, int) else None
 
     @staticmethod
-    def _graphql_variables(request: httpx.Request) -> Optional[Dict[str, Any]]:
+    def _graphql_variables(request: httpx.Request) -> dict[str, Any] | None:
         """The `variables` of a GraphQL request body, or None if unavailable.
 
         Read from the request the retry loop actually sent, so the value reflects

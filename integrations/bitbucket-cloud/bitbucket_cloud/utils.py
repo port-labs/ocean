@@ -1,11 +1,11 @@
-from typing import Any, Optional
+from typing import Any
 from bitbucket_cloud.webhook_processors.options import PullRequestSelectorOptions
 from integration import UserRole
 
 
 def build_repo_params(
-    user_role: Optional[UserRole] = None,
-    repo_query: Optional[str] = None,
+    user_role: UserRole | None = None,
+    repo_query: str | None = None,
 ) -> dict[str, Any]:
     """Build the parameters for the repository filter."""
     params: dict[str, Any] = {}

@@ -1,4 +1,3 @@
-from typing import Optional
 
 from loguru import logger
 from port_ocean.context.event import event
@@ -32,7 +31,7 @@ class AzureDevopsClientManager:
     def get_clients(self) -> list[AzureDevopsClient]:
         return list(self._clients)
 
-    def get_client_for_org(self, org_url: str) -> Optional[AzureDevopsClient]:
+    def get_client_for_org(self, org_url: str) -> AzureDevopsClient | None:
         normalized = org_url.rstrip("/")
         return self._clients_by_url.get(normalized)
 

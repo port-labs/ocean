@@ -1,7 +1,7 @@
 """Tests for the includedFiles enrichment feature in the Azure DevOps integration."""
 
 import pytest
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -25,7 +25,7 @@ def mock_client() -> MagicMock:
 
 
 @pytest.fixture
-def sample_repo() -> Dict[str, Any]:
+def sample_repo() -> dict[str, Any]:
     return {
         "id": "repo-123",
         "name": "test-repo",
@@ -35,7 +35,7 @@ def sample_repo() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def sample_repo_no_branch() -> Dict[str, Any]:
+def sample_repo_no_branch() -> dict[str, Any]:
     return {
         "id": "repo-456",
         "name": "another-repo",
@@ -50,7 +50,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_success(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
     ) -> None:
         """Test enriching a repo with included files successfully fetches content."""
         mock_client.get_file_by_branch = AsyncMock(
@@ -75,7 +75,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_missing_file(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
     ) -> None:
         """Test that missing files are stored as None."""
         mock_client.get_file_by_branch = AsyncMock(
@@ -96,7 +96,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_empty_list(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
     ) -> None:
         """Test that an empty file list results in no __includedFiles dict."""
         enricher = IncludedFilesEnricher(
@@ -133,7 +133,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_default_branch_fallback(
         self,
         mock_client: MagicMock,
-        sample_repo_no_branch: Dict[str, Any],
+        sample_repo_no_branch: dict[str, Any],
     ) -> None:
         """Test fallback to main when defaultBranch is missing."""
         sample_repo_no_branch["defaultBranch"] = "refs/heads/main"
@@ -152,11 +152,11 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_decodes_bytes(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
     ) -> None:
         """Test that bytes content is decoded to UTF-8 string."""
         mock_client.get_file_by_branch = AsyncMock(
-            return_value="héllo wörld".encode("utf-8")
+            return_value="héllo wörld".encode()
         )
 
         enricher = IncludedFilesEnricher(
@@ -170,7 +170,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_enrich_with_included_files_none_content(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
     ) -> None:
         """Test that None content from get_file_by_branch is stored as None."""
         mock_client.get_file_by_branch = AsyncMock(return_value=None)
@@ -186,7 +186,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_handle_event_with_included_files(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
         event: WebhookEvent,
         mock_event_context: None,
         monkeypatch: pytest.MonkeyPatch,
@@ -256,7 +256,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_handle_event_without_included_files(
         self,
         mock_client: MagicMock,
-        sample_repo: Dict[str, Any],
+        sample_repo: dict[str, Any],
         event: WebhookEvent,
         mock_event_context: None,
         monkeypatch: pytest.MonkeyPatch,

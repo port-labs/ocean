@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from datadog.incremental import (
     CHANGED_SERVICES_AUDIT_QUERY,
@@ -10,7 +10,7 @@ from datadog.incremental import (
     windows_ending_after,
 )
 
-SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
 
 
 def test_windows_ending_after_keeps_open_and_just_closed_windows() -> None:

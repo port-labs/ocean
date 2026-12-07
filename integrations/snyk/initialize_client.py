@@ -1,4 +1,3 @@
-from typing import Optional
 
 from aiolimiter import AsyncLimiter
 from snyk.client import SnykClient
@@ -9,7 +8,7 @@ RATELIMITER = AsyncLimiter(SNYK_MAX_REQUESTS_LIMIT_PER_HOUR)
 
 
 def init_client() -> SnykClient:
-    def parse_list(value: str) -> Optional[list[str]]:
+    def parse_list(value: str) -> list[str] | None:
         return [item.strip() for item in value.split(",")] if value else None
 
     return SnykClient(

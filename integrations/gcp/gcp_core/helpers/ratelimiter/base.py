@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Optional, TYPE_CHECKING, final
+from typing import Any, TYPE_CHECKING, final
 from google.cloud.cloudquotas_v1 import CloudQuotasAsyncClient, GetQuotaInfoRequest
 from google.api_core.exceptions import GoogleAPICallError
 from loguru import logger
@@ -55,7 +55,7 @@ class GCPResourceQuota(ABC):
             async with CloudQuotasAsyncClient() as quotas_client:
                 request = GetQuotaInfoRequest(name=name)
                 response = await quotas_client.get_quota_info(request=request)
-                dimensions_infos: MutableSequence["DimensionsInfo"] = (
+                dimensions_infos: MutableSequence[DimensionsInfo] = (
                     response.dimensions_infos
                 )
         return dimensions_infos
@@ -129,7 +129,7 @@ class GCPResourceRateLimiter(GCPResourceQuota):
 
     @cache_coroutine_result()
     async def register(
-        self, container_id: str, *arg: Optional[Any]
+        self, container_id: str, *arg: Any | None
     ) -> FixedWindowLimiter:
         quota = await self._get_quota(container_id, *arg)
 

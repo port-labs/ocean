@@ -6,7 +6,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEventRawResults,
 )
 from dateutil import parser
-from datetime import timezone
+from datetime import UTC
 
 from gitlab.helpers.utils import ObjectKind
 from gitlab.webhook.webhook_processors._gitlab_abstract_webhook_processor import (
@@ -33,7 +33,7 @@ class MergeRequestWebhookProcessor(_GitlabAbstractWebhookProcessor):
         project_id = payload["project"]["id"]
         state = object_attrs["state"]
         updated_at = parser.parse(object_attrs["updated_at"]).replace(
-            tzinfo=timezone.utc
+            tzinfo=UTC
         )
 
         logger.info(

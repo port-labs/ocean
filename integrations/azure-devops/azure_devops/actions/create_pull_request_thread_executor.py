@@ -1,4 +1,5 @@
-from typing import Any, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import httpx
 from loguru import logger
@@ -75,7 +76,7 @@ def _normalize_optional_string_inputs(
 
 def _normalize_choice(
     value: str | None, allowed: Sequence[str], field_name: str
-) -> Optional[str]:
+) -> str | None:
     """Match a user-supplied value against the API's casing, or reject it."""
     normalized = _blank_to_none(value)
     if normalized is None:
