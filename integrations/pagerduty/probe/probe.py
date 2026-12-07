@@ -6,18 +6,7 @@ from loguru import logger
 from port_ocean.core.probe import ProbeCheckStatus, ProbeContext
 
 from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
-from probe.permissions import (
-    PagerDutyKindPermissionVerdict,
-    api_url_not_found_message,
-    authentication_failure_message,
-    authentication_unreachable_message,
-    connection_unverified_message,
-    endpoint_for,
-    endpoint_not_found_message,
-    missing_configuration_message,
-    unexpected_status_message,
-    unreachable_message,
-)
+from probe.permissions import PagerDutyKindPermissionVerdict, endpoint_for
 
 
 class AuthenticationFailedError(Exception):
@@ -57,7 +46,12 @@ class PagerDutyPermissionProbe:
         try:
             client = PagerDutyClient.from_ocean_configuration()
         except KeyError as error:
-            await self.context.fail(missing_configuration_message(error.args[0]))
+            setting = error.args[0]
+            name = {"token": "API token", "api_url": "API URL"}.get(setting, setting)
+            await self.context.fail(
+                f"PagerDuty {name} is not configured. "
+                "Set it in the integration config."
+            )
             return
         permissions: dict[str, bool] = {}
         unverified: dict[str, str] = {}
@@ -86,12 +80,19 @@ class PagerDutyPermissionProbe:
         try:
             return await self._can_read(client, permission)
         except PagerDutyEndpointNotFoundError as error:
-            raise AuthenticationFailedError(api_url_not_found_message()) from error
+            raise AuthenticationFailedError(
+                "Could not find the PagerDuty API at the configured API URL, "
+                "please ensure the API URL is correct."
+            ) from error
         except HTTPStatusError as error:
-            raise AuthenticationFailedError(connection_unverified_message()) from error
+            raise AuthenticationFailedError(
+                "Could not verify the connection to PagerDuty. "
+                "Ensure the API URL is correct and that PagerDuty is reachable."
+            ) from error
         except RequestError as error:
             raise AuthenticationFailedError(
-                authentication_unreachable_message(error)
+                "PagerDuty could not be reached while verifying authentication: "
+                f"{error}"
             ) from error
 
     async def _check_permission(
@@ -104,13 +105,30 @@ class PagerDutyPermissionProbe:
             return await self._can_read(client, permission), ""
         except PagerDutyEndpointNotFoundError:
             # The authentication request already proved the API URL right.
-            return None, endpoint_not_found_message(endpoint)
+            return (
+                None,
+                f"GET /{endpoint} was not found, so access couldn't be verified.",
+            )
         except HTTPStatusError as error:
             status_code = error.response.status_code
             logger.warning(f"PagerDuty probe of {endpoint}: HTTP {status_code}")
-            return None, unexpected_status_message(endpoint, status_code)
+            if status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                return (
+                    None,
+                    f"PagerDuty rate limited GET /{endpoint}, "
+                    "so access couldn't be verified.",
+                )
+            return (
+                None,
+                f"GET /{endpoint} returned HTTP {status_code}, "
+                "so access couldn't be verified.",
+            )
         except RequestError as error:
-            return None, unreachable_message(endpoint, error)
+            return (
+                None,
+                "PagerDuty could not be reached while checking "
+                f"GET /{endpoint}: {error}",
+            )
 
     @staticmethod
     async def _can_read(client: PagerDutyClient, permission: str) -> bool:
@@ -121,7 +139,9 @@ class PagerDutyPermissionProbe:
         except HTTPStatusError as error:
             if error.response.status_code == HTTPStatus.UNAUTHORIZED:
                 raise AuthenticationFailedError(
-                    authentication_failure_message()
+                    "Failed to verify PagerDuty authentication: the API token was "
+                    "rejected. Ensure the token is valid and that the API URL matches "
+                    "your PagerDuty region."
                 ) from error
             if error.response.status_code == HTTPStatus.FORBIDDEN:
                 return False
