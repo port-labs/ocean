@@ -64,9 +64,7 @@ class ServicenowClient:
             if e.response.status_code == 404:
                 logger.error(f"HTTP error occurred while fetching record: {str(e)}")
                 return None
-            logger.error(
-                f"HTTP error with status code: {e.response.status_code} and response text: {e.response.text}"
-            )
+            logger.error(f"HTTP error with status code: {e.response.status_code}")
             raise
         except httpx.HTTPError as e:
             logger.error(
@@ -136,7 +134,8 @@ class ServicenowClient:
             )
         except httpx.HTTPStatusError as e:
             logger.error(
-                f"Integration failed to connect to Servicenow instance as part of sanity check due to HTTP error: {e.response.status_code} and response text: {e.response.text}"
+                "Servicenow failed connectivity check because of HTTP error: "
+                f"{e.response.status_code}"
             )
             raise
         except httpx.HTTPError:
