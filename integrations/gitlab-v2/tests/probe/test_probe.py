@@ -70,17 +70,15 @@ async def test_every_kind_is_verified_in_a_group_scope(
     assert set(statuses(probe_context).values()) == {ProbeCheckStatus.SUCCESS}
     assert all(c.scopes == {"group": "acme"} for c in probe_context.checks)
     assert probe_context.status is ProbeStatus.IN_PROGRESS
-    assert message_of(probe_context, "project") == (
-        "GitLab access verified: read_api scope"
-    )
+    assert message_of(probe_context, "project") == "GitLab access verified: read_api"
     assert message_of(probe_context, "tag") == (
-        "GitLab access verified: read_api scope, repository access"
+        "GitLab access verified: read_api, repository"
     )
     assert message_of(probe_context, "issue") == (
-        "GitLab access verified: read_api scope, group issues access"
+        "GitLab access verified: read_api, group_issues"
     )
     assert message_of(probe_context, "group") == (
-        "GitLab access verified: read_api scope, group access"
+        "GitLab access verified: read_api, group_access"
     )
 
 
@@ -285,7 +283,7 @@ async def test_missing_scope_fails_the_probe_with_the_accepted_scopes(
 
     assert probe_context.status is ProbeStatus.FAILED
     assert "read_api" in (probe_context.message or "")
-    assert "GitLab accepts: api read_api" in (probe_context.message or "")
+    assert "Required scope(s): api read_api." in (probe_context.message or "")
     assert probe_context.checks == []
     client.list_group_members_sample.assert_not_awaited()
 
@@ -300,8 +298,8 @@ async def test_unauthorized_fails_the_probe_after_one_call(
 
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message is not None
-    assert "HTTP 401" in probe_context.message
-    assert "token was rejected" in probe_context.message
+    assert probe_context.message.startswith("Failed to verify GitLab authentication.")
+    assert "token is valid" in probe_context.message
     client.list_group_projects_sample.assert_not_awaited()
 
 
@@ -327,7 +325,9 @@ async def test_failed_authentication_call_fails_the_probe(
     await GitLabPermissionProbe(probe_context).run()
 
     assert probe_context.status is ProbeStatus.FAILED
-    assert f"HTTP {status_code}" in (probe_context.message or "")
+    assert (probe_context.message or "").startswith(
+        "Could not verify the connection to GitLab."
+    )
 
 
 @pytest.mark.asyncio
@@ -431,7 +431,7 @@ async def test_token_without_a_group_or_a_project_fails_the_probe(
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        (http_status_error(401), "HTTP 401"),
+        (http_status_error(401), "Failed to verify GitLab authentication."),
         (http_status_error(500), "HTTP 500"),
         (request_error(), "could not be reached"),
     ],
@@ -462,7 +462,7 @@ async def test_token_rejected_after_the_first_call_fails_the_probe(
     await GitLabPermissionProbe(probe_context).run()
 
     assert probe_context.status is ProbeStatus.FAILED
-    assert "HTTP 401" in (probe_context.message or "")
+    assert "Failed to verify GitLab authentication." in (probe_context.message or "")
 
 
 @pytest.mark.asyncio

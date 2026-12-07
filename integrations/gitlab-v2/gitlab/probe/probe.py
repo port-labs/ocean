@@ -82,9 +82,11 @@ class GitLabPermissionProbe:
        projects) is probed through its own project instead, as GitHub's probe does
        with the user's own account (see ``_probe_own_namespace``).
     2. Per top-level group, at most four requests run together: one project where the
-       token is Reporter or higher (``GET /groups/:id/projects``), whose own
-       ``*_access_level`` fields say whether its repository, releases, CI/CD and
-       environments are enabled, which decides the project-level kinds locally; and
+       token is Reporter or higher (``GET /groups/:id/projects`` with
+       ``with_shared=false``, so a project shared in from another group is not the
+       sample), whose own ``*_access_level`` fields say whether its repository,
+       releases, CI/CD and environments are enabled, which decides the project-level
+       kinds locally; and
        the group's members, issues and merge requests, each requested once. A 403 on
        one of those denies that kind for the group.
 
@@ -134,7 +136,7 @@ class GitLabPermissionProbe:
             status_code = error.response.status_code
             if status_code == HTTPStatus.UNAUTHORIZED:
                 raise AuthenticationFailedError(
-                    authentication_failure_message(status_code)
+                    authentication_failure_message()
                 ) from error
             if status_code == HTTPStatus.FORBIDDEN:
                 raise AuthenticationFailedError(
@@ -143,7 +145,7 @@ class GitLabPermissionProbe:
             if status_code == HTTPStatus.NOT_FOUND:
                 raise AuthenticationFailedError(host_not_found_message()) from error
             raise AuthenticationFailedError(
-                connection_unverified_message(status_code)
+                connection_unverified_message()
             ) from error
         except RequestError as error:
             raise AuthenticationFailedError(
@@ -284,7 +286,7 @@ class GitLabPermissionProbe:
         status_code = error.response.status_code
         if status_code == HTTPStatus.UNAUTHORIZED:
             raise AuthenticationFailedError(
-                authentication_failure_message(status_code)
+                authentication_failure_message()
             ) from error
         logger.warning(f"GitLab probe of {resource}: HTTP {status_code}")
         return unexpected_status_message(resource, status_code)

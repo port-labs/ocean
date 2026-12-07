@@ -68,11 +68,11 @@ def test_verdict_messages_name_what_was_verified() -> None:
 
     status, message = verdict.verdict("tag", {READ_API: True, REPOSITORY: True})
     assert status is ProbeCheckStatus.SUCCESS
-    assert message == "GitLab access verified: read_api scope, repository access"
+    assert message == "GitLab access verified: read_api, repository"
 
     status, message = verdict.verdict("issue", {READ_API: True, GROUP_ISSUES: False})
     assert status is ProbeCheckStatus.FAILURE
-    assert message == "Missing permission(s): group issues access"
+    assert message == "Missing permission(s): group_issues"
 
 
 def test_unmapped_kind_is_unknown() -> None:
@@ -92,6 +92,6 @@ def test_accepted_scopes_come_from_the_www_authenticate_header() -> None:
     assert accepted_scopes(response) == "api read_api"
     assert accepted_scopes(httpx.Response(403)) is None
     assert scope_denied_message("api read_api").endswith(
-        "GitLab accepts: api read_api."
+        "Required scope(s): api read_api."
     )
-    assert "accepts" not in scope_denied_message(None)
+    assert "Required scope(s)" not in scope_denied_message(None)

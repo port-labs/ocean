@@ -50,6 +50,7 @@ async def test_probe_request_is_not_retried_and_returns_the_list(
     assert kwargs["url"] == "https://gitlab.example.com/api/v4/groups/5/projects"
     assert kwargs["params"] == {
         "include_subgroups": True,
+        "with_shared": False,
         "min_access_level": 20,
         "per_page": 1,
     }

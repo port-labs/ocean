@@ -10,9 +10,6 @@ from port_ocean.core.probe import KindPermissionVerdict, PermissionCombination
 
 from integration import GitlabPortAppConfig
 
-# GitLab can't be asked what a token may do per kind, so the probe derives these
-# permissions, per group, from a few real calls (see GitLabPermissionProbe).
-#
 # From the first call, GET /groups:
 READ_API = "read_api"  # the token, the host and the read_api (or api) scope work
 GROUP_ACCESS = "group_access"  # the token is a member of the group
@@ -51,18 +48,6 @@ GROUP_RESOURCES = {
     GROUP_MERGE_REQUESTS: "groups/:id/merge_requests",
 }
 
-PERMISSION_DESCRIPTIONS = {
-    READ_API: "read_api scope",
-    REPOSITORY: "repository access",
-    RELEASES: "releases access",
-    BUILDS: "pipelines and jobs access",
-    ENVIRONMENTS: "deployments access",
-    GROUP_ACCESS: "group access",
-    GROUP_MEMBERS: "group members access",
-    GROUP_ISSUES: "group issues access",
-    GROUP_MERGE_REQUESTS: "group merge requests access",
-}
-
 CONFIGURATION_NAMES = {"gitlab_token": "token", "gitlab_host": "host"}
 
 
@@ -71,24 +56,24 @@ def missing_configuration_message(setting: str) -> str:
     return f"GitLab {name} is not configured. Set it in the integration config."
 
 
-def authentication_failure_message(status_code: int) -> str:
+def authentication_failure_message() -> str:
     return (
-        f"Failed to verify GitLab authentication (HTTP {status_code}): the token was "
-        "rejected. Ensure the token is valid and not expired, and that the GitLab "
-        "host matches the instance that issued it."
+        "Failed to verify GitLab authentication. "
+        "Ensure the token is valid and the GitLab host matches the instance "
+        "that issued it."
     )
 
 
 def host_not_found_message() -> str:
     return (
-        "Could not find the GitLab API at the configured GitLab host (HTTP 404), "
+        "Could not find the GitLab API at the configured GitLab host, "
         "please ensure the GitLab host is correct."
     )
 
 
-def connection_unverified_message(status_code: int) -> str:
+def connection_unverified_message() -> str:
     return (
-        f"Could not verify the connection to GitLab (HTTP {status_code}). "
+        "Could not verify the connection to GitLab. "
         "Ensure the GitLab host is correct and that GitLab is reachable."
     )
 
@@ -106,10 +91,12 @@ def accepted_scopes(response: httpx.Response) -> str | None:
 
 def scope_denied_message(accepted: str | None) -> str:
     message = (
-        "The token can't read the GitLab API (HTTP 403). Grant the `read_api` "
-        "(or `api`) scope."
+        "Failed to verify GitLab authentication. "
+        "Ensure the token has the read_api (or api) scope."
     )
-    return f"{message} GitLab accepts: {accepted}." if accepted else message
+    if not accepted:
+        return message
+    return f"{message} Required scope(s): {accepted}."
 
 
 def unexpected_status_message(resource: str, status_code: int) -> str:
@@ -169,9 +156,4 @@ class GitLabKindPermissionVerdict(KindPermissionVerdict):
         return PermissionCombination.AND
 
     def granted_message(self, granted: tuple[str, ...]) -> str:
-        descriptions = (PERMISSION_DESCRIPTIONS.get(p, p) for p in granted)
-        return "GitLab access verified: " + ", ".join(descriptions)
-
-    def denied_message(self, denied: tuple[str, ...]) -> str:
-        descriptions = (PERMISSION_DESCRIPTIONS.get(p, p) for p in denied)
-        return "Missing permission(s): " + ", ".join(descriptions)
+        return "GitLab access verified: " + ", ".join(granted)

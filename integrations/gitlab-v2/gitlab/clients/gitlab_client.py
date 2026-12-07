@@ -177,13 +177,16 @@ class GitLabClient:
         """One project of the group (subgroups included) where the token's member role
         is at least *min_access_level* (10 Guest, 20 Reporter, 30 Developer,
         40 Maintainer, 50 Owner). The project carries its ``*_access_level`` fields.
-        Never retried; raises on every error status.
+        ``with_shared`` is false because GitLab defaults it to true, which can return
+        a project shared in from another group. Never retried; raises on every error
+        status.
         Docs: https://docs.gitlab.com/api/groups/#list-projects
         """
         return await self.rest.send_probe_request(
             f"groups/{group_id}/projects",
             params={
                 "include_subgroups": True,
+                "with_shared": False,
                 "min_access_level": min_access_level,
                 "per_page": 1,
             },
