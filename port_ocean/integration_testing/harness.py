@@ -94,7 +94,7 @@ class IntegrationTestHarness:
             **self.config_overrides,
         }
 
-        self._ocean = create_default_app(self.integration_path, config)
+        self._ocean = create_default_app(self.integration_path, config_override=config)
 
         # Now load main.py — this registers @ocean.on_resync handlers
         if self.integration_path not in sys.path:

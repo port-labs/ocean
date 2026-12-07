@@ -38,6 +38,16 @@ class DynamicIntegrationConfig(BaseOceanModel):
 
     model_config = ConfigDict(extra="allow")
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def _dynamic_parse(cls, value: Any, info: Any) -> Any:
+        """One copy of the rule, inherited by both models built on this base.
+
+        The spec-derived model and a declared IntegrationConfigModel coerce
+        values identically, so neither carries its own.
+        """
+        return dynamic_parse(value, cls.model_fields[info.field_name])
+
 
 def _normalize_no_trailing_slash_url(value: Any) -> Any:
     if value is None:
@@ -176,13 +186,6 @@ def default_config_factory(configurations: Any) -> Type[BaseModel]:
         "Config",
         __base__=DynamicIntegrationConfig,
         **fields,
-        __validators__={
-            "dynamic_parse": field_validator("*", mode="before")(
-                lambda cls, value, info: dynamic_parse(
-                    value, cls.model_fields[info.field_name]
-                )
-            )
-        },
     )
     return dynamic_model
 
@@ -306,11 +309,6 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
     Field declaration order is the install form's field order, because
     ``configurations`` is iterated in array order to build the form.
     """
-
-    @field_validator("*", mode="before")
-    @classmethod
-    def _dynamic_parse(cls, value: Any, info: Any) -> Any:
-        return dynamic_parse(value, cls.model_fields[info.field_name])
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:

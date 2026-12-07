@@ -113,6 +113,21 @@ def test_no_caller_can_supply_a_config_factory() -> None:
     assert list(parameters) == ["path", "config_override"]
 
 
+def test_config_override_cannot_be_passed_positionally() -> None:
+    """The parameter that used to be config_factory is now keyword-only.
+
+    An old `create_default_app(path, some_factory)` would otherwise put a model
+    class into config_override and carry on.
+    """
+    # Act
+    parameters = inspect.signature(create_default_app).parameters
+
+    # Assert
+    assert parameters["config_override"].kind is inspect.Parameter.KEYWORD_ONLY
+    with pytest.raises(TypeError, match="positional argument"):
+        create_default_app(".", {})  # type: ignore[misc]
+
+
 def test_resolve_prefers_the_integration_config_class(tmp_path: Path) -> None:
     # Arrange
     path = _integration(tmp_path)
