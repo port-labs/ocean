@@ -4,7 +4,7 @@
   "icon": "GitLab",
   "formMappingEnabled": true,
   "testConnectionAvailable": true,
-  "testConnectionScopes": [{ "key": "group", "title": "Group" }],
+  "testConnectionScopes": [{"key": "group", "title": "Group"}],
   "features": [
     {
       "type": "exporter",

@@ -144,9 +144,7 @@ class GitLabPermissionProbe:
                 ) from error
             if status_code == HTTPStatus.NOT_FOUND:
                 raise AuthenticationFailedError(host_not_found_message()) from error
-            raise AuthenticationFailedError(
-                connection_unverified_message()
-            ) from error
+            raise AuthenticationFailedError(connection_unverified_message()) from error
         except RequestError as error:
             raise AuthenticationFailedError(
                 authentication_unreachable_message(error)
@@ -285,9 +283,7 @@ class GitLabPermissionProbe:
 
         status_code = error.response.status_code
         if status_code == HTTPStatus.UNAUTHORIZED:
-            raise AuthenticationFailedError(
-                authentication_failure_message()
-            ) from error
+            raise AuthenticationFailedError(authentication_failure_message()) from error
         logger.warning(f"GitLab probe of {resource}: HTTP {status_code}")
         return unexpected_status_message(resource, status_code)
 
