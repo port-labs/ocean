@@ -23,6 +23,20 @@ class PlainHTTPError(Exception):
         super().__init__(f"Plain API HTTP {status_code}: {detail}")
 
 
+class PlainMutationError(Exception):
+    """Raised when a Plain mutation payload carries an ``error`` object."""
+
+    def __init__(self, error: dict[str, Any]) -> None:
+        self.error = error
+        self.code = str(error.get("code") or "")
+        self.permission_denials = [
+            str(denial["permission"])
+            for denial in error.get("permissionDenials") or []
+            if isinstance(denial, dict) and denial.get("permission")
+        ]
+        super().__init__(_format_mutation_error(error))
+
+
 def missing_permission_names(payload: Any) -> list[str]:
     """Return permission names from Plain's insufficient-permission errors."""
     found: list[str] = []
@@ -64,3 +78,28 @@ def _format_graphql_errors(errors: list[dict[str, Any]]) -> str:
             continue
         messages.append(str(error.get("message") or "Unknown GraphQL error"))
     return "; ".join(messages) if messages else "Unknown GraphQL error"
+
+
+def _format_mutation_error(error: dict[str, Any]) -> str:
+    message = str(error.get("message") or "Unknown Plain mutation error").rstrip(".")
+    details = [
+        f"{field.get('field')}: {field.get('message')}"
+        for field in error.get("fields") or []
+        if isinstance(field, dict) and field.get("message")
+    ]
+    if details:
+        message = f"{message} ({'; '.join(details)})"
+    denied = [
+        str(denial["permission"])
+        for denial in error.get("permissionDenials") or []
+        if isinstance(denial, dict) and denial.get("permission")
+    ]
+    # Plain's own message usually already names the missing permission.
+    if denied and not all(f'"{name}"' in message for name in denied):
+        message = (
+            f"{message}. The Plain API key is missing the "
+            + ", ".join(f'"{name}"' for name in denied)
+            + " permission"
+            + ("s" if len(denied) > 1 else "")
+        )
+    return message

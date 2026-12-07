@@ -77,6 +77,33 @@ Live events also work when the integration is hosted by Port (SaaS), with the sa
 
 Handlers re-fetch entities via GraphQL before upserting (except customer delete, which uses the payload id).
 
+## Actions
+
+The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. Mutations are sent once and never retried automatically, because a retry could post a duplicate reply or note.
+
+| Action | Plain mutation | Required inputs | API key permission(s) |
+|--------|----------------|-----------------|-----------------------|
+| `create_thread` | `createThread` | one of `customerId`, `customerEmail`, `customerExternalId` | `thread:create`, `thread:read` (plus `threadField:create`, `threadField:update`, `threadFieldSchema:read` when `threadFields` is set) |
+| `reply_to_thread` | `replyToThread` | `threadId`, `textContent` | `thread:reply` |
+| `add_thread_note` | `createNote` | `threadId`, `text` or `markdown` | `note:create`; also `thread:read` and `customer:read` when `customerId` is omitted |
+| `mark_thread_done` | `markThreadAsDone` | `threadId` | `thread:setStatus`, `thread:read` |
+| `mark_thread_todo` | `markThreadAsTodo` | `threadId` | `thread:setStatus`, `thread:read` |
+| `assign_thread` | `assignThread` | `threadId`, one of `userId`, `machineUserId` | `thread:assign`, `thread:read` |
+| `unassign_thread` | `unassignThread` | `threadId` | `thread:unassign` |
+| `change_thread_priority` | `changeThreadPriority` | `threadId`, `priority` (0 urgent, 1 high, 2 normal, 3 low) | `thread:setPriority` |
+| `add_thread_labels` | `addLabels` | `threadId`, `labelTypeIds` | `label:create` |
+| `set_thread_fields` | `bulkUpsertThreadFields` | `threadId`, `fields` (`{ key: value }`, up to 25) | `threadField:create`, `threadField:update`, `threadFieldSchema:read` |
+| `send_discussion_message` | `sendDiscussionMessage` | `discussionId`, `markdownContent` | `threadDiscussionMessage:create` |
+
+These write permissions are optional. Read-only installations keep syncing, and the connection probe does not check them. When a run lacks a permission, Plain reports which one and the run fails with that message. Plain reports one missing permission at a time, so a further one may appear after the first is granted.
+
+`set_thread_fields` and `create_thread` (`threadFields`) read the workspace's thread field schemas (`threadFieldSchema:read`) to find each field's type, so values are sent as the right type: `STRING`, `ENUM` (must match an allowed option), `BOOL`, `NUMBER`, `CURRENCY` and `DATE` (ISO 8601). Unknown keys fail the run before anything is written, and clearing a field is not supported.
+
+Field keys are the schema `key` (for example `escalated`), not the display label (`Escalated`). Setting a field needs both `threadField:create` and `threadField:update` on the API key, plus `threadFieldSchema:read` for the schema lookup. Without them the run fails with `Insufficient permissions, missing "threadField:create"` (or the next missing permission).
+`reply_to_thread` and `send_discussion_message` send messages to customers or external channels (email, Slack, Cursor, agent sessions). Use them deliberately.
+
+Actions return their result as the node output when run from a workflow (for example `threadId`, `noteId`, `messageId`).
+
 ## Connection probe
 
 Run `ocean probe` (or `python debug_probe.py`) with the same env as a normal run to verify the API token and per-kind permissions without a full resync. The probe calls Plain's `myPermissions` query and compares the granted permissions to each kind's required set above.
