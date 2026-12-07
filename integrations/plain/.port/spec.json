@@ -47,7 +47,7 @@
     {
       "name": "create_thread",
       "icon": "Plain",
-      "description": "Create a new thread for a customer in Plain (status Todo)",
+      "description": "Create a new thread for a customer in Plain",
       "inputs": [
         {
           "name": "customerId",

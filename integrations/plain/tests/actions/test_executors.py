@@ -317,3 +317,15 @@ async def test_reply_other_errors_have_no_delivery_hint(
         with pytest.raises(PlainActionError) as raised:
             await executor.execute(run)
     assert "archived" not in str(raised.value)
+
+
+@pytest.mark.asyncio
+async def test_partition_key_is_thread_id() -> None:
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    assert await MarkThreadDoneExecutor()._get_partition_key(run) == "th_1"
+
+
+@pytest.mark.asyncio
+async def test_partition_key_is_none_without_thread_id() -> None:
+    run = make_run("create_thread", {"title": "t"})
+    assert await CreateThreadExecutor()._get_partition_key(run) is None

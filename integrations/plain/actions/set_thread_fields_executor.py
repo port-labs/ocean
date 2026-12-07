@@ -1,6 +1,6 @@
 from actions.abstract_plain_executor import AbstractPlainExecutor, ActionResult
 from actions.payloads import SetThreadFieldsPayload
-from actions.thread_fields import build_field_values
+from actions.utils.thread_fields import build_field_values
 from plain.queries import BULK_UPSERT_THREAD_FIELDS_MUTATION
 
 

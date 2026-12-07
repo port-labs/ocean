@@ -4,6 +4,7 @@ from typing import Any, ClassVar
 
 from loguru import logger
 from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
@@ -13,7 +14,6 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from actions.exceptions import PlainActionError
-from actions.payloads import PlainActionPayload
 from plain.client import PlainClient
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
@@ -34,7 +34,7 @@ class AbstractPlainExecutor(AbstractExecutor):
     """
 
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
-    PAYLOAD_TYPE: ClassVar[type[PlainActionPayload]]
+    PAYLOAD_TYPE: ClassVar[type[AbstractActionInput]]
     PROGRESS_MESSAGE: ClassVar[str]
     PROGRESS_LABEL: ClassVar[str]
 
@@ -49,6 +49,10 @@ class AbstractPlainExecutor(AbstractExecutor):
         self, run: IntegrationRun
     ) -> float:
         return 0.0
+
+    async def _get_partition_key(self, run: IntegrationRun) -> str | None:
+        """Run actions on the same thread sequentially."""
+        return run.execution_properties.get("threadId") or None
 
     @abstractmethod
     async def perform(self, payload: Any) -> ActionResult:

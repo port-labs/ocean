@@ -16,12 +16,11 @@ class MarkThreadTodoExecutor(AbstractPlainExecutor):
             "MarkThreadAsTodo",
             "markThreadAsTodo",
         )
-        thread = result.get("thread") or {}
         return ActionResult(
             message=f"Moved thread {payload.threadId} to todo",
             status_label="Thread todo",
             output={
                 "threadId": payload.threadId,
-                "status": thread.get("status"),
+                "status": (result.get("thread") or {}).get("status"),
             },
         )

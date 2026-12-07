@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
-from actions.thread_fields import build_field_values
+from actions.utils.thread_fields import build_field_values
 from plain.models import ThreadFieldSchema
 
 SCHEMAS = {

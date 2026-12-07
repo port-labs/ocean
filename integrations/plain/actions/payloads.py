@@ -5,10 +5,6 @@ from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import Field, model_validator
 
 
-class PlainActionPayload(AbstractActionInput):
-    """Base for Plain action inputs, validated from a run's execution properties."""
-
-
 def _parse_object(value: Any) -> Any:
     """Port can deliver object inputs either as a dict or a JSON string."""
     if isinstance(value, str):
@@ -19,7 +15,7 @@ def _parse_object(value: Any) -> Any:
     return value
 
 
-class CreateThreadPayload(PlainActionPayload):
+class CreateThreadPayload(AbstractActionInput):
     customerId: str | None = None
     customerEmail: str | None = None
     customerExternalId: str | None = None
@@ -83,13 +79,13 @@ class CreateThreadPayload(PlainActionPayload):
         return data
 
 
-class ReplyToThreadPayload(PlainActionPayload):
+class ReplyToThreadPayload(AbstractActionInput):
     threadId: str
     textContent: str
     markdownContent: str | None = None
 
 
-class AddThreadNotePayload(PlainActionPayload):
+class AddThreadNotePayload(AbstractActionInput):
     threadId: str
     customerId: str | None = None
     text: str | None = None
@@ -102,11 +98,11 @@ class AddThreadNotePayload(PlainActionPayload):
         return self
 
 
-class ThreadIdPayload(PlainActionPayload):
+class ThreadIdPayload(AbstractActionInput):
     threadId: str
 
 
-class AssignThreadPayload(PlainActionPayload):
+class AssignThreadPayload(AbstractActionInput):
     threadId: str
     userId: str | None = None
     machineUserId: str | None = None
@@ -119,18 +115,18 @@ class AssignThreadPayload(PlainActionPayload):
         return self
 
 
-class ChangeThreadPriorityPayload(PlainActionPayload):
+class ChangeThreadPriorityPayload(AbstractActionInput):
     threadId: str
     priority: int = Field(ge=0, le=3)
     onlyIfDefault: bool | None = None
 
 
-class AddThreadLabelsPayload(PlainActionPayload):
+class AddThreadLabelsPayload(AbstractActionInput):
     threadId: str
     labelTypeIds: list[str] = Field(min_length=1)
 
 
-class SetThreadFieldsPayload(PlainActionPayload):
+class SetThreadFieldsPayload(AbstractActionInput):
     MAX_FIELDS: ClassVar[int] = 25
 
     threadId: str
@@ -150,6 +146,6 @@ class SetThreadFieldsPayload(PlainActionPayload):
         return self
 
 
-class SendDiscussionMessagePayload(PlainActionPayload):
+class SendDiscussionMessagePayload(AbstractActionInput):
     discussionId: str
     markdownContent: str

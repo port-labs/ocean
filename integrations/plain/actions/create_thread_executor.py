@@ -1,6 +1,6 @@
 from actions.abstract_plain_executor import AbstractPlainExecutor, ActionResult
 from actions.payloads import CreateThreadPayload
-from actions.thread_fields import build_field_values
+from actions.utils.thread_fields import build_field_values
 from plain.queries import CREATE_THREAD_MUTATION
 
 

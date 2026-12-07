@@ -16,12 +16,11 @@ class MarkThreadDoneExecutor(AbstractPlainExecutor):
             "MarkThreadAsDone",
             "markThreadAsDone",
         )
-        thread = result.get("thread") or {}
         return ActionResult(
             message=f"Marked thread {payload.threadId} as done",
             status_label="Thread done",
             output={
                 "threadId": payload.threadId,
-                "status": thread.get("status"),
+                "status": (result.get("thread") or {}).get("status"),
             },
         )
