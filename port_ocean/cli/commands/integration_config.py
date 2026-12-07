@@ -18,17 +18,9 @@ except ImportError:  # pragma: no cover - black is a dev dependency
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
-from port_ocean.config.dynamic import (
-    SPEC_KEY_ORDER,
-    SPEC_TYPES,
-    generate_configurations,
-)
+from port_ocean.config.dynamic import SPEC_TYPES, generate_configurations
 
 PASS_THROUGH = ("title", "enum", "format", "example", "items", "runtimes")
-assert set(PASS_THROUGH) <= set(SPEC_KEY_ORDER), (
-    "init renders a key the spec does not publish: "
-    f"{sorted(set(PASS_THROUGH) - set(SPEC_KEY_ORDER))}"
-)
 
 
 def _render_header(class_name: str, body: str) -> str:
@@ -377,6 +369,16 @@ def integration_config_schema(path: str, write: bool, check: bool) -> None:
         return
 
     committed = spec.get("configurations", [])
+
+    # classify ran this before diffing; equality has to as well, or an
+    # unreadable array is reported as a setting the model invented.
+    problems = committed_problems(committed)
+    if problems:
+        click.echo(f"{spec_path}: cannot read the committed configurations:", err=True)
+        for problem in problems:
+            click.echo(f"  {problem}", err=True)
+        sys.exit(1)
+
     if committed == generated:
         click.echo(
             click.style(

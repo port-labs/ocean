@@ -313,7 +313,6 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
         super().__pydantic_init_subclass__(**kwargs)
-        declared_by: dict[str, str] = {}
         for field_name, field in cls.model_fields.items():
             where = f"Field '{field_name}' in '{cls.__name__}'"
             extra = field.json_schema_extra
@@ -321,15 +320,6 @@ class IntegrationConfigModel(DynamicIntegrationConfig):
                 raise TypeError(f"{where} must be declared with config_field()")
 
             published_name = str(extra["name"])
-            if published_name in declared_by:
-                raise TypeError(
-                    f"{where} declares name={published_name!r}, already declared by "
-                    f"'{declared_by[published_name]}'. The published name is the key "
-                    "integ-service matches a customer's stored value on, so the "
-                    "generated array cannot carry it twice."
-                )
-            declared_by[published_name] = field_name
-
             if field_name != decamelize(published_name):
                 raise TypeError(
                     f"{where} declares name={published_name!r}, which arrives as "

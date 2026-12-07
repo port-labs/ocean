@@ -323,6 +323,28 @@ def test_init_refuses_a_spec_it_cannot_scaffold_from(tmp_path: Path) -> None:
 # --- the comparison --------------------------------------------------------
 
 
+def test_check_reports_an_unreadable_array_rather_than_diffing_it(
+    tmp_path: Path,
+) -> None:
+    """classify validated the committed array first; equality has to as well.
+
+    Without it a spec whose configurations is not a list of settings is
+    reported as a setting the model invented, with a recommendation to run
+    --write over it.
+    """
+    # Arrange
+    path = _integration(tmp_path, [{"type": "string", "required": True}])
+
+    # Act
+    result = _run(path, _Config, "--check")
+
+    # Assert
+    assert result.exit_code == 1
+    assert "cannot read the committed configurations" in result.output
+    assert "has no name" in result.output
+    assert "--write" not in result.output
+
+
 def test_a_difference_names_the_setting_and_the_key(tmp_path: Path) -> None:
     # Arrange
     changed = [{**COMMITTED[0], "description": "was"}, COMMITTED[1]]
