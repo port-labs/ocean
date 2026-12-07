@@ -1,0 +1,58 @@
+{
+  "title": "Copilot Studio",
+  "description": "Microsoft Copilot Studio integration for Port Ocean",
+  "icon": "Microsoft",
+  "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
+  "formMappingEnabled": true,
+  "features": [
+    {
+      "type": "exporter",
+      "section": "AI Agents",
+      "resources": []
+    }
+  ],
+  "saas": {
+    "enabled": false,
+    "liveEvents": {
+      "enabled": false
+    }
+  },
+  "configurations": [
+    {
+      "name": "tenantId",
+      "type": "string",
+      "required": true,
+      "sensitive": false,
+      "description": "The Microsoft Entra ID (directory) tenant ID that hosts your Power Platform environments."
+    },
+    {
+      "name": "clientId",
+      "type": "string",
+      "required": true,
+      "sensitive": false,
+      "description": "The application (client) ID of the Entra app registration the integration authenticates as."
+    },
+    {
+      "name": "clientSecret",
+      "type": "string",
+      "required": true,
+      "sensitive": true,
+      "description": "A client secret of the Entra app registration."
+    },
+    {
+      "name": "environmentUrls",
+      "type": "array",
+      "required": false,
+      "sensitive": false,
+      "description": "Optional list of Dataverse environment URLs (e.g. [\"https://contoso.crm.dynamics.com\"]). When set, the integration reads only these environments and skips Power Platform API environment discovery, so the app needs no tenant-level Power Platform role."
+    },
+    {
+      "name": "powerPlatformApiHost",
+      "type": "url",
+      "required": false,
+      "sensitive": false,
+      "default": "https://api.powerplatform.com",
+      "description": "Base URL of the Power Platform API used to discover environments. Change it only for sovereign clouds."
+    }
+  ]
+}
