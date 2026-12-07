@@ -206,6 +206,28 @@ def test_resolve_falls_back_when_the_integration_class_cannot_be_imported(
     assert "gitlab_host" in factory.model_fields
 
 
+def test_a_handed_over_none_is_not_reloaded(tmp_path: Path) -> None:
+    """None means "loaded, nothing there", not "not loaded".
+
+    Measured before the sentinel: create_default_app handing over a genuine
+    None made resolve_config_factory execute a failing integration.py a second
+    time and log its warning twice.
+    """
+    # Arrange
+    path = _integration(tmp_path)
+    calls = []
+
+    # Act
+    with patch(
+        "port_ocean.bootstrap._integration_class_or_none",
+        side_effect=lambda p: calls.append(p),
+    ):
+        resolve_config_factory(path, None)
+
+    # Assert
+    assert calls == []
+
+
 def test_resolve_is_cached_so_a_model_is_never_built_twice(tmp_path: Path) -> None:
     """Registering a dynamic model's validators twice in one process raises."""
     # Arrange
