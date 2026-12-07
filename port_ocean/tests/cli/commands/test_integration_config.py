@@ -19,11 +19,11 @@ from unittest.mock import patch
 import pytest
 from click.testing import CliRunner
 
-from port_ocean.cli.commands.integration_config import (
+from port_ocean.cli.commands.integration_config import integration_config
+from port_ocean.integration_settings import (
     build_model_from_source,
-    differences,
     committed_problems,
-    integration_config,
+    differences,
     render_model_source,
 )
 from port_ocean.config.dynamic import (
