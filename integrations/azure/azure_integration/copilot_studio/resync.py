@@ -2,3 +2,27 @@
 
 Imported for its side effects from azure_integration.ocean.
 """
+
+from port_ocean.context.ocean import ocean
+from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+
+from azure_integration.copilot_studio.clients.client_factory import (
+    get_configured_environment_urls,
+    get_dataverse_client,
+    get_power_platform_client,
+)
+from azure_integration.copilot_studio.core.exporters.environment_exporter import (
+    EnvironmentExporter,
+)
+from azure_integration.copilot_studio.core.options import ListEnvironmentsOptions
+from azure_integration.copilot_studio.kinds import ObjectKind
+
+
+@ocean.on_resync(ObjectKind.ENVIRONMENT)
+async def resync_copilot_studio_environments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    del kind
+    exporter = EnvironmentExporter(get_power_platform_client(), get_dataverse_client)
+    async for batch in exporter.get_resources(
+        ListEnvironmentsOptions(environment_urls=get_configured_environment_urls())
+    ):
+        yield batch
