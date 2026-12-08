@@ -25,10 +25,15 @@ from datetime import datetime, timezone
 
 from loguru import logger
 from port_ocean.context.event import EventType, event
-from port_ocean.exceptions.context import EventContextNotFoundError
+from port_ocean.context.ocean import ocean
+from port_ocean.exceptions.context import (
+    EventContextNotFoundError,
+    PortOceanContextNotFoundError,
+)
 from pydantic import BaseModel
 
 from plain.constants import (
+    MAX_RESYNC_RATE_LIMIT_RESERVE_PERCENT,
     RATE_LIMIT_FADE_SECONDS,
     RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
     RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC,
@@ -193,6 +198,49 @@ def _is_resync_event() -> bool:
         return False
 
 
+_warned_invalid_reserve: set[str] = set()
+
+
+def resync_reserve_fraction() -> float:
+    """Share of the budget resync requests leave free, from the integration config.
+
+    ``resyncRateLimitReservePercent`` is a whole percent from 0 to 90. A missing,
+    non-numeric or out-of-range value falls back to the default (20%), with one
+    warning per distinct bad value.
+    """
+    try:
+        raw = ocean.integration_config.get("resync_rate_limit_reserve_percent")
+    except PortOceanContextNotFoundError:
+        return RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC
+    if raw is None or raw == "":
+        return RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC
+    try:
+        percent = int(str(raw).strip())
+    except ValueError:
+        percent = -1
+    if (
+        isinstance(raw, bool)
+        or not 0 <= percent <= MAX_RESYNC_RATE_LIMIT_RESERVE_PERCENT
+    ):
+        key = repr(raw)
+        if key not in _warned_invalid_reserve:
+            _warned_invalid_reserve.add(key)
+            logger.warning(
+                "Invalid resyncRateLimitReservePercent {!r}; it must be a whole "
+                "number from 0 to {}. Using the default of {:.0f}%.",
+                raw,
+                MAX_RESYNC_RATE_LIMIT_RESERVE_PERCENT,
+                RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC * 100,
+            )
+        return RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC
+    return percent / 100
+
+
+def resync_resume_fraction(reserve_fraction: float) -> float:
+    """Share of the budget a waiting resync waits for: never below its trigger."""
+    return max(RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC, reserve_fraction)
+
+
 async def wait_if_resync_close_to_rate_limit() -> None:
     """Pause a resync request until the quota recovers when it is nearly used up.
 
@@ -201,10 +249,11 @@ async def wait_if_resync_close_to_rate_limit() -> None:
     """
     if not _is_resync_event():
         return
-    if not is_close_to_rate_limit(RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC):
+    reserve_fraction = resync_reserve_fraction()
+    if not is_close_to_rate_limit(reserve_fraction):
         return
     delay = seconds_until_quota_recovers(
-        RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC, RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC
+        reserve_fraction, resync_resume_fraction(reserve_fraction)
     )
     if delay <= 0:
         return

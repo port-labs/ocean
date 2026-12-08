@@ -357,6 +357,13 @@
       "description": "Plain GraphQL API endpoint"
     },
     {
+      "name": "resyncRateLimitReservePercent",
+      "required": false,
+      "type": "integer",
+      "default": 20,
+      "description": "Percentage (0-90) of Plain's rate limit budget kept free for live events and actions. Resync requests wait when less than this remains, and resume once at least 70% (or this value, if higher) is back. Does not slow live events or actions."
+    },
+    {
       "name": "webhookSecret",
       "required": false,
       "type": "string",

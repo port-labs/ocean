@@ -449,3 +449,102 @@ def test_live_event_retry_delay_is_capped_and_defaults_to_backoff() -> None:
     assert processor.calculate_retry_delay() == 60.0
     rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=-61))
     assert processor.calculate_retry_delay() == processor.initial_retry_delay_seconds
+
+
+def _config(**values: Any) -> Any:
+    mock_ocean = MagicMock()
+    mock_ocean.integration_config = values
+    return patch("plain.rate_limit.ocean", mock_ocean)
+
+
+@pytest.fixture(autouse=True)
+def _clean_reserve_warnings() -> Iterator[None]:
+    rate_limit._warned_invalid_reserve.clear()
+    yield
+    rate_limit._warned_invalid_reserve.clear()
+
+
+def test_resync_reserve_defaults_to_20_percent() -> None:
+    with _config():
+        assert rate_limit.resync_reserve_fraction() == RESYNC == 0.2
+    with _config(resync_rate_limit_reserve_percent=None):
+        assert rate_limit.resync_reserve_fraction() == 0.2
+    with _config(resync_rate_limit_reserve_percent=""):
+        assert rate_limit.resync_reserve_fraction() == 0.2
+
+
+def test_resync_reserve_defaults_without_an_ocean_context() -> None:
+    from port_ocean.exceptions.context import PortOceanContextNotFoundError
+
+    class _NoContext:
+        @property
+        def integration_config(self) -> Any:
+            raise PortOceanContextNotFoundError("no ocean")
+
+    with patch("plain.rate_limit.ocean", _NoContext()):
+        assert rate_limit.resync_reserve_fraction() == 0.2
+
+
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [(50, 0.5), ("50", 0.5), (0, 0.0), (1, 0.01), (90, 0.9), (" 35 ", 0.35)],
+)
+def test_resync_reserve_reads_the_configured_percent(
+    configured: Any, expected: float
+) -> None:
+    with _config(resync_rate_limit_reserve_percent=configured):
+        assert rate_limit.resync_reserve_fraction() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("configured", [-1, 91, 100, "abc", "12.5", 12.5, True])
+def test_resync_reserve_falls_back_to_the_default_when_invalid(
+    configured: Any,
+) -> None:
+    with _config(resync_rate_limit_reserve_percent=configured):
+        assert rate_limit.resync_reserve_fraction() == 0.2
+
+
+def test_invalid_resync_reserve_warns_once_per_value() -> None:
+    with (
+        _config(resync_rate_limit_reserve_percent=150),
+        patch("plain.rate_limit.logger") as logger,
+    ):
+        rate_limit.resync_reserve_fraction()
+        rate_limit.resync_reserve_fraction()
+    assert logger.warning.call_count == 1
+
+
+def test_resync_resume_is_never_below_the_trigger() -> None:
+    assert rate_limit.resync_resume_fraction(0.2) == RESYNC_RESUME == 0.7
+    assert rate_limit.resync_resume_fraction(0.5) == 0.7
+    assert rate_limit.resync_resume_fraction(0.8) == 0.8
+
+
+@pytest.mark.asyncio
+async def test_resync_uses_the_configured_reserve() -> None:
+    # 400 of 1000 left: fine at the default 20%, but below a 50% reserve.
+    rate_limit.record_rate_limit_headers(_headers(remaining=400, reset_in=30))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.RESYNC)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+    ):
+        with _config():
+            await rate_limit.wait_if_resync_close_to_rate_limit()
+        sleep.assert_not_awaited()
+        with _config(resync_rate_limit_reserve_percent=50):
+            await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_awaited_once()
+    assert sleep.await_args is not None
+    assert sleep.await_args.args[0] > 30
+
+
+@pytest.mark.asyncio
+async def test_a_reserve_of_zero_only_waits_when_the_budget_is_exhausted() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=5, reset_in=30))
+    with (
+        patch("plain.rate_limit.event", _event(EventType.RESYNC)),
+        patch("plain.rate_limit.asyncio.sleep") as sleep,
+        _config(resync_rate_limit_reserve_percent=0),
+    ):
+        await rate_limit.wait_if_resync_close_to_rate_limit()
+    sleep.assert_not_awaited()

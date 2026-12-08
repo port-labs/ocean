@@ -4,10 +4,14 @@ WEBHOOK_TARGET_VERSION = "2026-09-11"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
 # Share of the rate limit budget (x-ratelimit-limit) that must stay free.
-# Actions start waiting below 10% remaining, resync below 20%; the 10-20% band is
-# kept for actions.
+# Actions start waiting below 10% remaining, resync below 20% by default; the band
+# between them is kept for actions. The resync share is configurable
+# (resyncRateLimitReservePercent), this is its default.
 RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS = 0.1
 RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC = 0.2
+# Highest configurable resync share. Above it a resync would wait for almost the
+# whole budget every time.
+MAX_RESYNC_RATE_LIMIT_RESERVE_PERCENT = 90
 # Once waiting, they wait until this share of the budget is back (not just back
 # above the trigger), so they do not stop again after a few requests.
 RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS = 0.3
