@@ -239,7 +239,9 @@ async def test_enrich_pull_requests_with_comments_skips_dismissed_reviews(
         raise AssertionError(url)
 
     pull_request = {"id": 700, "number": 7, "__repository": "repo1"}
-    with patch.object(rest_client, "send_paginated_request", side_effect=mock_paginated):
+    with patch.object(
+        rest_client, "send_paginated_request", side_effect=mock_paginated
+    ):
         enriched = await attach_comments_to_pull_request(
             rest_client, pull_request, organization="test-org"
         )

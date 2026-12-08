@@ -15,7 +15,8 @@ COMMENT_WEBHOOK_HEADER_BY_TYPE: dict[CommentType, str] = {
 }
 
 WEBHOOK_HEADER_TO_COMMENT_TYPE: dict[str, CommentType] = {
-    header: comment_type for comment_type, header in COMMENT_WEBHOOK_HEADER_BY_TYPE.items()
+    header: comment_type
+    for comment_type, header in COMMENT_WEBHOOK_HEADER_BY_TYPE.items()
 }
 
 

@@ -127,9 +127,7 @@ def _repo_url(client: GithubRestClient, organization: str, repo_name: str) -> st
 
 
 def _should_include_raw_comment(raw: dict[str, Any], comment_type: CommentType) -> bool:
-    return not (
-        comment_type == "review-summary" and is_dismissed_review_summary(raw)
-    )
+    return not (comment_type == "review-summary" and is_dismissed_review_summary(raw))
 
 
 async def _fetch_pull_request_comments(
