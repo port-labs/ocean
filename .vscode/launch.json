@@ -556,17 +556,6 @@
       "python": "${workspaceFolder}/integrations/incident-io/.venv/bin/python",
       "request": "launch",
       "type": "debugpy"
-    },
-    {
-      "console": "integratedTerminal",
-      "cwd": "${workspaceFolder}/integrations/copilot-studio",
-      "envFile": "${workspaceFolder}/integrations/copilot-studio/.env",
-      "justMyCode": true,
-      "name": "Run copilot-studio integration",
-      "program": "${workspaceFolder}/integrations/copilot-studio/debug_resync.py",
-      "python": "${workspaceFolder}/integrations/copilot-studio/.venv/bin/python",
-      "request": "launch",
-      "type": "debugpy"
     }
   ]
 }
