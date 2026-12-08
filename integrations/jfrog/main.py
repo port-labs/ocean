@@ -128,7 +128,9 @@ async def on_start() -> None:
     if not config.get("manage_webhooks", True):
         logger.info("manageWebhooks is off; skipping webhook subscriptions")
         return
-    if not ocean.app.base_url:
+    # A stray space in OCEAN__BASE_URL would end up in the subscription URL.
+    base_url = (ocean.app.base_url or "").strip().rstrip("/")
+    if not base_url:
         logger.warning("No base URL is set; skipping webhook subscriptions")
         return
 
@@ -139,7 +141,7 @@ async def on_start() -> None:
     integration_id = ocean.config.integration.identifier
     desired = desired_subscriptions(
         integration_id,
-        webhook_url=f"{ocean.app.base_url.rstrip('/')}/integration{WEBHOOK_PATH}",
+        webhook_url=f"{base_url}/integration{WEBHOOK_PATH}",
         secret=config.get("webhook_secret"),
         projects=config.get("webhook_projects") or None,
     )

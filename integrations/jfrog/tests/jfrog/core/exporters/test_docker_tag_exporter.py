@@ -2,6 +2,7 @@ from typing import Any
 
 from jfrog.core.exporters import DockerTagExporter
 from jfrog.core.exporters.docker_tag_exporter import docker_repositories
+from jfrog.helpers.exceptions import JFrogPermissionError
 from tests.helpers import collect, mock_client
 
 INDEX: dict[str, dict[str, Any]] = {
@@ -125,3 +126,23 @@ async def test_get_single_resource_reads_project_from_repository() -> None:
 async def test_get_single_resource_returns_none_when_gone() -> None:
     client = mock_client(aql=lambda query: [])
     assert await DockerTagExporter(client).get_single_resource("r", "a/1") is None
+
+
+async def test_tags_sync_without_xray_access() -> None:
+    def forbidden(**_: Any) -> None:
+        raise JFrogPermissionError("no", status_code=403)
+
+    client = mock_client(
+        {
+            "artifactory/api/repositories": REPOSITORIES,
+            "artifactory/api/storageinfo": STORAGE,
+            "xray/api/v1/artifacts": forbidden,
+        },
+        aql=lambda query: [prop("ledger/1.0", "docker.manifest", "1.0")],
+    )
+    [tag] = await collect(
+        DockerTagExporter(client).get_paginated_resources(
+            {"include_remote_cache": False}
+        )
+    )
+    assert tag["__xray"] is None

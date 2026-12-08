@@ -56,7 +56,7 @@ def manifest_query(extra: Optional[dict[str, Any]] = None) -> str:
     return (
         f"properties.find({aql_json(criteria)})"
         f".include({aql_json(PROPERTY_FIELDS)[1:-1]})"
-        '.sort({"$asc":["item.repo","item.path"]})'
+        '.sort({"$asc":["item.repo","item.path","key"]})'
     )
 
 
@@ -93,9 +93,16 @@ def xray_fields(artifact: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def xray_artifacts(client: JFrogClient, repo: str) -> dict[str, dict[str, Any]]:
+async def xray_artifacts(
+    client: JFrogClient, repo: str, tolerate_errors: bool = True
+) -> dict[str, dict[str, Any]]:
     """Xray's scanned artifacts of a repository, with issue counts and scan
-    status, keyed by ``repo/path/name``. One call per 1,000 artifacts."""
+    status, keyed by ``repo/path/name``. One call per 1,000 artifacts.
+
+    With ``tolerate_errors``, a 4xx (no Xray permission, Xray not enabled)
+    is logged and the repository has no Xray data. Without it the error is
+    raised, for callers where missing data would delete entities in Port.
+    """
     results: dict[str, dict[str, Any]] = {}
     offset = 0
     while True:
@@ -107,7 +114,7 @@ async def xray_artifacts(client: JFrogClient, repo: str) -> dict[str, dict[str, 
         except JFrogApiError as error:
             # 403: no Xray permission. 4xx: Xray is not enabled or the
             # repository is not indexed.
-            if error.status_code and error.status_code >= 500:
+            if not tolerate_errors or (error.status_code and error.status_code >= 500):
                 raise
             logger.warning(f"No Xray data for repository {repo}: {error}")
             return results

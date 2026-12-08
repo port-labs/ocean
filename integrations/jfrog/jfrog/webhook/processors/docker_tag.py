@@ -108,7 +108,10 @@ class XrayScanWebhookProcessor(JFrogAbstractWebhookProcessor):
             return await refresh_tag(resource_config, repo, folder)
 
         selector = cast(VulnerabilityResourceConfig, resource_config).selector
-        if selector.repositories and repo not in selector.repositories:
+        # The vulnerability kind doesn't sync remote caches (see the resync).
+        if repo.endswith(REMOTE_CACHE_SUFFIX) or (
+            selector.repositories and repo not in selector.repositories
+        ):
             return WebhookEventRawResults(
                 updated_raw_results=[], deleted_raw_results=[]
             )

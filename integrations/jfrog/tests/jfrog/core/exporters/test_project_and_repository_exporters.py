@@ -38,6 +38,23 @@ async def test_projects_with_members() -> None:
     ]
 
 
+async def test_projects_sync_without_member_access() -> None:
+    def forbidden(**_: Any) -> None:
+        raise JFrogPermissionError("no", status_code=403)
+
+    client = mock_client(
+        {
+            "access/api/v1/projects": [dict(p) for p in PROJECTS],
+            "access/api/v1/projects/payments/groups": forbidden,
+            "access/api/v1/projects/payments/users": forbidden,
+        }
+    )
+    [project] = await collect(
+        ProjectExporter(client).get_paginated_resources({"include_members": True})
+    )
+    assert project["__members"] == []
+
+
 REPOSITORIES = [
     {"key": "libs-local", "type": "LOCAL", "packageType": "Maven"},
     {"key": "hub-remote", "type": "REMOTE", "packageType": "Docker"},

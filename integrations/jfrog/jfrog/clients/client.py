@@ -121,10 +121,10 @@ class JFrogClient:
         """Page an AQL query with offset/limit until a short page.
 
         Only page domains whose rows are self-contained (``items.find``
-        without ``.include("property.*")``, ``properties.find``,
-        ``build.promotions.find``). AQL applies limit/offset to joined rows,
-        so paging a query that includes properties drops some of them. The
-        query must carry a ``.sort(...)`` so pages are stable.
+        without ``.include("property.*")``, ``properties.find``). AQL applies
+        limit/offset to joined rows, so paging a query that includes
+        properties drops some of them. The query must carry a ``.sort(...)``
+        on fields that order rows uniquely, so pages are stable.
         """
         offset = 0
         while True:

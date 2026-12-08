@@ -1,11 +1,13 @@
 import asyncio
 from typing import Any
 
+from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
-from jfrog.core.exporters.abstract_exporter import AbstractJFrogExporter
 from jfrog.clients.client import JFrogClient
+from jfrog.core.exporters.abstract_exporter import AbstractJFrogExporter
 from jfrog.core.options import ProjectOptions
+from jfrog.helpers.exceptions import JFrogPermissionError
 
 PROJECTS_ENDPOINT = "access/api/v1/projects"
 
@@ -17,11 +19,20 @@ class ProjectExporter(AbstractJFrogExporter[JFrogClient]):
 
     async def _members(self, project_key: str) -> list[dict[str, Any]]:
         """Users and groups of a project with their roles. JFrog has no bulk
-        endpoint for this, so it costs two calls per project."""
-        groups, users = await asyncio.gather(
-            self.client.send_api_request(f"{PROJECTS_ENDPOINT}/{project_key}/groups"),
-            self.client.send_api_request(f"{PROJECTS_ENDPOINT}/{project_key}/users"),
-        )
+        endpoint for this, so it costs two calls per project. Without access
+        to a project's members, the project syncs without them."""
+        try:
+            groups, users = await asyncio.gather(
+                self.client.send_api_request(
+                    f"{PROJECTS_ENDPOINT}/{project_key}/groups"
+                ),
+                self.client.send_api_request(
+                    f"{PROJECTS_ENDPOINT}/{project_key}/users"
+                ),
+            )
+        except JFrogPermissionError as error:
+            logger.warning(f"No access to members of project {project_key}: {error}")
+            return []
         return [
             {**member, "type": member_type}
             for member_type, response in (("group", groups), ("user", users))

@@ -262,3 +262,27 @@ async def test_build_upload_refetches_build() -> None:
         "ledger", "payments-build-info", {"lookback_days": 30, "include_vcs": False}
     )
     assert results.updated_raw_results == [build]
+
+
+async def test_xray_scan_of_remote_cache_adds_no_vulnerabilities() -> None:
+    # The vulnerability resync doesn't cover remote caches.
+    payload = {
+        "domain": "xray_scan_status",
+        "event_type": "done",
+        "data": {
+            "resource": {
+                "repo": "dockerhub-remote-cache",
+                "path": "library/nginx/1.27",
+                "name": "manifest.json",
+            }
+        },
+    }
+    with patch(
+        "jfrog.webhook.processors.docker_tag.VulnerabilityExporter.get_tag_findings",
+        AsyncMock(return_value=[{"name": "x"}]),
+    ) as get_findings:
+        results = await XrayScanWebhookProcessor(event(payload)).handle_event(
+            payload, resource(VulnerabilityResourceConfig, "vulnerability")
+        )
+    get_findings.assert_not_awaited()
+    assert results.updated_raw_results == []
