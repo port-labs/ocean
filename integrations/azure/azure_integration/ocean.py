@@ -38,6 +38,9 @@ from azure_integration.foundry.core.exporters.project_exporter import ProjectExp
 from azure_integration.foundry.kinds import DEFAULT_FOUNDRY_ARM_API_VERSION
 import azure_integration.foundry.resync  # noqa: F401
 import azure_integration.copilot_studio.resync  # noqa: F401
+from azure_integration.copilot_studio.clients.client_factory import (
+    clear_client_cache as clear_copilot_studio_client_cache,
+)
 from azure_integration.foundry.webhook_processors.conversation_webhook_processor import (
     WEBHOOK_PATH,
     ConversationWebhookProcessor,
@@ -248,6 +251,7 @@ async def on_start() -> None:
 
     register_action_executors()
     signal_handler.register(clear_client_cache)
+    signal_handler.register(clear_copilot_studio_client_cache)
 
     async def _shutdown_foundry_streams() -> None:
         from azure_integration.foundry.stream_manager import get_stream_manager
