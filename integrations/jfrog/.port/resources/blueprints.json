@@ -1,0 +1,386 @@
+[
+  {
+    "identifier": "jfrogProject",
+    "title": "JFrog Project",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "storageQuotaBytes": {
+          "type": "number",
+          "title": "Storage quota (bytes)"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created at",
+          "format": "date-time"
+        },
+        "adminPrivileges": {
+          "type": "object",
+          "title": "Admin privileges"
+        },
+        "members": {
+          "type": "array",
+          "title": "Members"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "jfrogRepository",
+    "title": "JFrog Repository",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type",
+          "enum": [
+            "LOCAL",
+            "REMOTE",
+            "VIRTUAL",
+            "FEDERATED",
+            "DISTRIBUTION"
+          ]
+        },
+        "packageType": {
+          "type": "string",
+          "title": "Package type"
+        },
+        "url": {
+          "type": "string",
+          "title": "URL",
+          "format": "url"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "filesCount": {
+          "type": "number",
+          "title": "Files"
+        },
+        "usedSpaceBytes": {
+          "type": "number",
+          "title": "Used space (bytes)"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "project": {
+        "title": "Project",
+        "target": "jfrogProject",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "jfrogBuild",
+    "title": "JFrog Build",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "buildRepo": {
+          "type": "string",
+          "title": "Build-info repository"
+        },
+        "latestNumber": {
+          "type": "string",
+          "title": "Latest run"
+        },
+        "lastStarted": {
+          "type": "string",
+          "title": "Last started",
+          "format": "date-time"
+        },
+        "runCount": {
+          "type": "number",
+          "title": "Runs in window"
+        },
+        "ciUrl": {
+          "type": "string",
+          "title": "CI URL",
+          "format": "url"
+        },
+        "status": {
+          "type": "string",
+          "title": "Promotion status"
+        },
+        "createdBy": {
+          "type": "string",
+          "title": "Created by"
+        },
+        "vcsRevision": {
+          "type": "string",
+          "title": "VCS revision"
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "project": {
+        "title": "Project",
+        "target": "jfrogProject",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "jfrogDockerTag",
+    "title": "JFrog Docker Tag",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "imageName": {
+          "type": "string",
+          "title": "Image"
+        },
+        "tag": {
+          "type": "string",
+          "title": "Tag"
+        },
+        "path": {
+          "type": "string",
+          "title": "Path"
+        },
+        "digest": {
+          "type": "string",
+          "title": "Manifest digest"
+        },
+        "os": {
+          "type": "string",
+          "title": "OS"
+        },
+        "architecture": {
+          "type": "string",
+          "title": "Architecture"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created at",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated at",
+          "format": "date-time"
+        },
+        "size": {
+          "type": "number",
+          "title": "Manifest size (bytes)"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels"
+        },
+        "criticalVulns": {
+          "type": "number",
+          "title": "Critical"
+        },
+        "highVulns": {
+          "type": "number",
+          "title": "High"
+        },
+        "mediumVulns": {
+          "type": "number",
+          "title": "Medium"
+        },
+        "lowVulns": {
+          "type": "number",
+          "title": "Low"
+        },
+        "vulnerabilityCount": {
+          "type": "number",
+          "title": "Total vulnerabilities"
+        },
+        "scanStatus": {
+          "type": "string",
+          "title": "Scan status"
+        },
+        "lastScanned": {
+          "type": "string",
+          "title": "Last scanned",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "repository": {
+        "title": "Repository",
+        "target": "jfrogRepository",
+        "required": false,
+        "many": false
+      },
+      "build": {
+        "title": "Build",
+        "target": "jfrogBuild",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "jfrogArtifact",
+    "title": "JFrog Artifact",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "path": {
+          "type": "string",
+          "title": "Path"
+        },
+        "size": {
+          "type": "number",
+          "title": "Size (bytes)"
+        },
+        "sha256": {
+          "type": "string",
+          "title": "SHA-256"
+        },
+        "sha1": {
+          "type": "string",
+          "title": "SHA-1"
+        },
+        "md5": {
+          "type": "string",
+          "title": "MD5"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created at",
+          "format": "date-time"
+        },
+        "modifiedAt": {
+          "type": "string",
+          "title": "Modified at",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "title": "Created by"
+        },
+        "modifiedBy": {
+          "type": "string",
+          "title": "Modified by"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "repository": {
+        "title": "Repository",
+        "target": "jfrogRepository",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "jfrogVulnerability",
+    "title": "JFrog Vulnerability",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "issueId": {
+          "type": "string",
+          "title": "Xray issue"
+        },
+        "cves": {
+          "type": "array",
+          "title": "CVEs"
+        },
+        "severity": {
+          "type": "string",
+          "title": "Severity",
+          "enum": [
+            "Critical",
+            "High",
+            "Medium",
+            "Low",
+            "Unknown"
+          ],
+          "enumColors": {
+            "Critical": "red",
+            "High": "orange",
+            "Medium": "yellow",
+            "Low": "green",
+            "Unknown": "lightGray"
+          }
+        },
+        "cvssScore": {
+          "type": "number",
+          "title": "CVSS score"
+        },
+        "summary": {
+          "type": "string",
+          "title": "Summary",
+          "format": "markdown"
+        },
+        "components": {
+          "type": "array",
+          "title": "Components"
+        },
+        "published": {
+          "type": "string",
+          "title": "Published",
+          "format": "date-time"
+        },
+        "artifactPath": {
+          "type": "string",
+          "title": "Artifact path"
+        },
+        "lastScanned": {
+          "type": "string",
+          "title": "Last scanned",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "severity"
+      ]
+    },
+    "relations": {
+      "dockerTag": {
+        "title": "Docker tag",
+        "target": "jfrogDockerTag",
+        "required": true,
+        "many": false
+      },
+      "projects": {
+        "title": "Projects",
+        "target": "jfrogProject",
+        "required": false,
+        "many": true
+      }
+    }
+  }
+]

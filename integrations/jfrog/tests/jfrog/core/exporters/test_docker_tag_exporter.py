@@ -1,0 +1,127 @@
+from typing import Any
+
+from jfrog.core.exporters import DockerTagExporter
+from jfrog.core.exporters.docker_tag_exporter import docker_repositories
+from tests.helpers import collect, mock_client
+
+INDEX: dict[str, dict[str, Any]] = {
+    "payments-docker-local": {
+        "type": "LOCAL",
+        "packageType": "docker",
+        "projectKey": "payments",
+    },
+    "hub-remote-cache": {"type": "CACHE", "packageType": "docker", "projectKey": None},
+    "docker-virtual": {"type": "VIRTUAL", "packageType": "docker", "projectKey": None},
+    "libs-local": {"type": "LOCAL", "packageType": "maven", "projectKey": None},
+}
+REPOSITORIES = [
+    {"key": "payments-docker-local", "type": "LOCAL", "packageType": "Docker"}
+]
+STORAGE = {
+    "repositoriesSummaryList": [
+        {"repoKey": "payments-docker-local", "projectKey": "payments"}
+    ]
+}
+
+
+def prop(
+    path: str, key: str, value: str, repo: str = "payments-docker-local"
+) -> dict[str, Any]:
+    item = {
+        "repo": repo,
+        "path": path,
+        "name": "manifest.json",
+        "created": "c",
+        "modified": "m",
+        "size": 1,
+    }
+    return {"items": [item], "key": key, "value": value}
+
+
+def test_docker_repositories_filters_by_type_and_allow_list() -> None:
+    assert list(docker_repositories(INDEX, include_remote_cache=False)) == [
+        "payments-docker-local"
+    ]
+    assert set(docker_repositories(INDEX, include_remote_cache=True)) == {
+        "payments-docker-local",
+        "hub-remote-cache",
+    }
+    assert docker_repositories(INDEX, True, allowed=["hub-remote-cache"]).keys() == {
+        "hub-remote-cache"
+    }
+
+
+async def test_tags_group_unordered_rows_and_join_xray() -> None:
+    rows = [
+        prop("ledger/1.0", "docker.repoName", "ledger"),
+        prop("ledger/1.1", "docker.manifest", "1.1"),
+        prop("ledger/1.0", "docker.manifest", "1.0"),
+        prop("ledger/1.0", "build.name", "ledger-service"),
+        prop("ledger/1.0", "docker.label.org.opencontainers.image.version", "1.0"),
+        # Child manifest of a multi-arch image is not a tag.
+        prop("ledger/1.0/sha256:abc", "docker.manifest", "sha256:abc"),
+        # Not a Docker repository in scope.
+        prop("x/1", "docker.manifest", "1", repo="libs-local"),
+    ]
+    xray = {
+        "data": [
+            {
+                "repo_full_path": "payments-docker-local/ledger/1.0/manifest.json",
+                "sec_issues": {"critical": 2, "total": 5},
+                "scans_status": {"overall": {"status": "DONE"}},
+            }
+        ],
+        "offset": -1,
+    }
+    client = mock_client(
+        {
+            "artifactory/api/repositories": REPOSITORIES,
+            "artifactory/api/storageinfo": STORAGE,
+            "xray/api/v1/artifacts": xray,
+        },
+        aql=lambda query: rows,
+    )
+    tags = await collect(
+        DockerTagExporter(client).get_paginated_resources(
+            {"include_remote_cache": False}
+        )
+    )
+    by_tag = {(tag["repo"], tag["imageName"], tag["tag"]): tag for tag in tags}
+    assert set(by_tag) == {
+        ("payments-docker-local", "ledger", "1.0"),
+        ("payments-docker-local", "ledger", "1.1"),
+    }
+    tag = by_tag[("payments-docker-local", "ledger", "1.0")]
+    assert tag["properties"]["build.name"] == "ledger-service"
+    assert tag["projectKey"] == "payments"
+    assert tag["labels"] == {"org.opencontainers.image.version": "1.0"}
+    assert tag["__xray"]["sec_issues"]["critical"] == 2
+    assert by_tag[("payments-docker-local", "ledger", "1.1")]["__xray"] is None
+
+
+async def test_get_single_resource_reads_project_from_repository() -> None:
+    client = mock_client(
+        {
+            "artifactory/api/repositories/payments-docker-local": {
+                "projectKey": "payments"
+            },
+            "xray/api/v1/artifacts": {"data": None},
+        },
+        aql=lambda query: [prop("ledger/1.0", "build.name", "ledger-service")],
+    )
+    tag = await DockerTagExporter(client).get_single_resource(
+        "payments-docker-local", "ledger/1.0"
+    )
+    assert tag is not None
+    assert (tag["repo"], tag["imageName"], tag["tag"]) == (
+        "payments-docker-local",
+        "ledger",
+        "1.0",
+    )
+    assert tag["projectKey"] == "payments"
+    assert tag["__xray"] is None
+
+
+async def test_get_single_resource_returns_none_when_gone() -> None:
+    client = mock_client(aql=lambda query: [])
+    assert await DockerTagExporter(client).get_single_resource("r", "a/1") is None

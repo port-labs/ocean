@@ -1,0 +1,73 @@
+{
+  "title": "JFrog",
+  "description": "JFrog integration for Port Ocean",
+  "icon": "JfrogXray",
+  "features": [
+    {
+      "type": "exporter",
+      "section": "Artifact Management",
+      "resources": [
+        {
+          "kind": "project"
+        },
+        {
+          "kind": "repository"
+        },
+        {
+          "kind": "build"
+        },
+        {
+          "kind": "dockerTag"
+        },
+        {
+          "kind": "artifact"
+        },
+        {
+          "kind": "vulnerability"
+        }
+      ]
+    }
+  ],
+  "configurations": [
+    {
+      "name": "jfrogHostUrl",
+      "required": true,
+      "type": "url",
+      "description": "Your JFrog Platform URL, e.g. https://acme.jfrog.io.",
+      "example": "https://acme.jfrog.io"
+    },
+    {
+      "name": "jfrogAccessToken",
+      "required": true,
+      "type": "string",
+      "sensitive": true,
+      "description": "A JFrog access token. An admin-scoped token syncs every kind and manages webhooks; a token with less access skips what it can't read. See <a href=\"https://jfrog.com/help/r/jfrog-platform-administration-documentation/access-tokens\" target=\"_blank\">Access tokens</a>."
+    },
+    {
+      "name": "webhookSecret",
+      "required": false,
+      "type": "string",
+      "sensitive": true,
+      "description": "Secret the integration sets on the JFrog webhook subscriptions it creates. JFrog signs every event with it, and unsigned or mismatched events are rejected."
+    },
+    {
+      "name": "manageWebhooks",
+      "required": false,
+      "type": "boolean",
+      "default": true,
+      "description": "Create and update JFrog webhook subscriptions on startup so Port updates live. Turn off to manage subscriptions yourself."
+    },
+    {
+      "name": "webhookProjects",
+      "required": false,
+      "type": "array",
+      "description": "Subscribe per project instead of org-wide, for tokens that are Project Admin but not platform admin. Xray scan events are only available org-wide."
+    }
+  ],
+  "saas": {
+    "enabled": true,
+    "liveEvents": {
+      "enabled": true
+    }
+  }
+}

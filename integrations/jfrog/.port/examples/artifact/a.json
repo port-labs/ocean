@@ -1,0 +1,13 @@
+{
+  "repo": "payments-maven-release-local",
+  "path": "com/acme/payments/ledger-core",
+  "name": "maven-metadata.xml",
+  "size": 476,
+  "created": "2026-12-07T17:15:34.383Z",
+  "created_by": "ci@acme.com",
+  "modified": "2026-12-07T17:16:12.428Z",
+  "modified_by": "ci@acme.com",
+  "actual_md5": "42d9ed811b1e5448cf51ade620188e00",
+  "actual_sha1": "6ca20b7f741907e5ef423340559bf6a4aaf7eccb",
+  "sha256": "e6e1b9046ea3ebc46274b4bfe088305d55e3cc98918480922117220881e097fd"
+}
