@@ -58,7 +58,7 @@ async def test_posts_paginated_case_search() -> None:
         CaseExporter(client).get_paginated_resources(CaseOptions(days_back=30))
     )
     assert cases == [{**CASE, "__teamUrl": TEAM_URL}]
-    (args, kwargs) = client.paginated_calls[0]
+    args, kwargs = client.paginated_calls[0]
     assert args[0].endswith("cases/cases/v1")
     assert kwargs["method"] == "POST"
     assert kwargs["style"] == PaginationStyle.TOKEN_BODY
