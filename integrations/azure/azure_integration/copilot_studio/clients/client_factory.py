@@ -10,7 +10,6 @@ from azure_integration.copilot_studio.helpers.constants import (
     DATAVERSE_API_PATH,
     DEFAULT_PAGE_SIZE,
     DEFAULT_POWER_PLATFORM_API_HOST,
-    POWER_PLATFORM_SCOPE,
 )
 
 _token_provider: AzureTokenProvider | None = None
@@ -35,10 +34,10 @@ def get_power_platform_client() -> CopilotStudioHttpClient:
         host = (
             ocean.integration_config.get("power_platform_api_host")
             or DEFAULT_POWER_PLATFORM_API_HOST
-        )
+        ).rstrip("/")
         _power_platform_client = CopilotStudioHttpClient(
             base_url=host,
-            scope=POWER_PLATFORM_SCOPE,
+            scope=f"{host}/.default",
             token_provider=_get_token_provider(),
         )
     return _power_platform_client

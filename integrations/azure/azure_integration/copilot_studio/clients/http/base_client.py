@@ -1,12 +1,16 @@
 from collections.abc import AsyncGenerator
 from typing import Any
+from urllib.parse import urlsplit
 
 from port_ocean.utils import http_async_client
 
 from azure_integration.copilot_studio.clients.auth.token_provider import (
     AzureTokenProvider,
 )
-from azure_integration.copilot_studio.helpers.constants import ERROR_BODY_LIMIT
+from azure_integration.copilot_studio.helpers.constants import (
+    ERROR_BODY_LIMIT,
+    NEXT_LINK_KEYS,
+)
 from azure_integration.copilot_studio.helpers.exceptions import CopilotStudioApiError
 
 
@@ -34,6 +38,21 @@ class CopilotStudioHttpClient:
         if path.startswith("https://"):
             return path
         return f"{self.base_url}/{path.lstrip('/')}"
+
+    def _is_same_host(self, url: str) -> bool:
+        return urlsplit(url).netloc.lower() == urlsplit(self.base_url).netloc.lower()
+
+    @staticmethod
+    def _extract_next_link(payload: dict[str, Any]) -> str | None:
+        """First non-empty string under any known next-link key, matched case-insensitively."""
+        return next(
+            (
+                value
+                for key, value in payload.items()
+                if key.lower() in NEXT_LINK_KEYS and isinstance(value, str) and value
+            ),
+            None,
+        )
 
     async def send_api_request(
         self,
@@ -80,7 +99,11 @@ class CopilotStudioHttpClient:
             items = [i for i in payload.get("value", []) if isinstance(i, dict)]
             if items:
                 yield items
-            next_link = payload.get("@odata.nextLink") or payload.get("nextLink")
-            url = next_link if isinstance(next_link, str) and next_link else None
+            url = self._extract_next_link(payload)
+            if url and not self._is_same_host(self.build_url(url)):
+                # Never send our bearer token to a host other than the one we are configured for.
+                raise CopilotStudioApiError(
+                    f"Refusing to follow nextLink to a different host: {url}"
+                )
             # nextLink already carries the query string.
             request_params = None
