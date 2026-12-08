@@ -19,9 +19,10 @@ class PagerDutyPermissionProbe:
     """Verifies the PagerDuty token can read each selected kind.
 
     PagerDuty exposes no permissions API, so each declared permission is checked
-    by listing its endpoint once (``limit=1``, no retries). The first request goes
-    alone: a 401, a 404, or a network error fails the probe before the rest run
-    concurrently. A 403 denies only that permission. A 429 or 5xx leaves it UNKNOWN.
+    by listing its endpoint once (``limit=1``, no retries). The first request is
+    the authentication check and runs alone: a 401, a 404, or a network error
+    fails the probe. A 403 denies only that permission. A 429 or 5xx leaves it
+    UNKNOWN.
     """
 
     def __init__(self, context: ProbeContext) -> None:
@@ -52,8 +53,6 @@ class PagerDutyPermissionProbe:
         try:
             if required:
                 first, *rest = required
-                # One request first, so a rejected token, a wrong API URL, or an
-                # unreachable PagerDuty stops before the rest run.
                 checked = [await self._check_permission(client, first)]
                 checked.extend(
                     await asyncio.gather(
@@ -82,7 +81,7 @@ class PagerDutyPermissionProbe:
         fails the whole probe."""
         endpoint = endpoint_for(permission)
         try:
-            return await self._can_read(client, permission), ""
+            await client.check_read_access(endpoint)
         except PagerDutyEndpointNotFoundError as error:
             raise AuthenticationFailedError(
                 "Could not find the PagerDuty API at the configured API URL, "
@@ -90,6 +89,14 @@ class PagerDutyPermissionProbe:
             ) from error
         except HTTPStatusError as error:
             status_code = error.response.status_code
+            if status_code == HTTPStatus.UNAUTHORIZED:
+                raise AuthenticationFailedError(
+                    "Failed to verify PagerDuty authentication: the API token was "
+                    "rejected. Ensure the token is valid and that the API URL matches "
+                    "your PagerDuty region."
+                ) from error
+            if status_code == HTTPStatus.FORBIDDEN:
+                return False, ""
             logger.warning(f"PagerDuty probe of {endpoint}: HTTP {status_code}")
             if status_code == HTTPStatus.TOO_MANY_REQUESTS:
                 return (
@@ -107,24 +114,7 @@ class PagerDutyPermissionProbe:
                 "PagerDuty could not be reached while verifying authentication: "
                 f"{error}"
             ) from error
-
-    @staticmethod
-    async def _can_read(client: PagerDutyClient, permission: str) -> bool:
-        """Return whether the token can list the permission's endpoint. A 404, other
-        HTTP errors and network errors are left to the caller."""
-        try:
-            await client.check_read_access(endpoint_for(permission))
-        except HTTPStatusError as error:
-            if error.response.status_code == HTTPStatus.UNAUTHORIZED:
-                raise AuthenticationFailedError(
-                    "Failed to verify PagerDuty authentication: the API token was "
-                    "rejected. Ensure the token is valid and that the API URL matches "
-                    "your PagerDuty region."
-                ) from error
-            if error.response.status_code == HTTPStatus.FORBIDDEN:
-                return False
-            raise
-        return True
+        return True, ""
 
     async def _resolve_checks(
         self, permissions: dict[str, bool], unverified: dict[str, str]
