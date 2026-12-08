@@ -262,6 +262,8 @@ class PagerdutyIncidentAPIQueryParams(BaseModel):
 
 
 class PagerdutyIncidentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("incidents.read",)
+
     class PagerdutySelector(Selector):
         api_query_params: PagerdutyIncidentAPIQueryParams | None = Field(
             alias="apiQueryParams",
@@ -292,6 +294,8 @@ class PagerdutyIncidentResourceConfig(ResourceConfig):
 
 
 class PagerdutyServiceResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("services.read",)
+
     class PagerdutySelector(Selector):
         api_query_params: PagerdutyServiceAPIQueryParams | None = Field(
             alias="apiQueryParams",
@@ -329,6 +333,8 @@ class PagerdutyServiceResourceConfig(ResourceConfig):
 
 
 class PagerdutyScheduleResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("schedules.read",)
+
     class PagerdutySelector(Selector):
         api_query_params: PagerdutyScheduleAPIQueryParams | None = Field(
             alias="apiQueryParams",
@@ -347,6 +353,8 @@ class PagerdutyScheduleResourceConfig(ResourceConfig):
 
 
 class PagerdutyOncallResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("oncalls.read",)
+
     class PagerdutySelector(Selector):
         api_query_params: PagerdutyOncallAPIQueryParams | None = Field(
             alias="apiQueryParams",
@@ -365,6 +373,8 @@ class PagerdutyOncallResourceConfig(ResourceConfig):
 
 
 class PagerdutyEscalationPolicyResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("escalation_policies.read",)
+
     class PagerdutySelector(Selector):
         api_query_params: PagerdutyEscalationPolicyAPIQueryParams | None = Field(
             alias="apiQueryParams",
