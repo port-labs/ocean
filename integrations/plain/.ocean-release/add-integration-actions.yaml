@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added integration actions - create_thread, reply_to_thread, add_thread_note, mark_thread_done, mark_thread_todo, assign_thread, unassign_thread, change_thread_priority, add_thread_labels, set_thread_fields and send_discussion_message. Actions need write permissions on the API key, which stay optional so existing read-only installations keep working.
