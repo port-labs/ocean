@@ -25,6 +25,27 @@ RequiredChecksStatus = Literal["success", "failure", "pending", "no_required_che
 # never holds it.
 UNKNOWN_REQUIRED_CHECKS_STATUS = "unknown"
 
+
+def is_eligible_for_required_checks_enrichment(
+    pull_request: Mapping[str, Any],
+) -> bool:
+    """Whether ``includeRequiredChecksStatus`` should run for this pull request.
+
+    Required checks are a merge gate, so they only apply to pull requests that are
+    open and not drafts. The enricher applies this rule itself, so every caller (a
+    resync batch, a live event, a single pull request) gets the same result.
+
+    The check fails open: a pull request with no ``state`` or no ``isDraft`` counts as
+    eligible. ``state`` is compared case-insensitively, because GraphQL returns it in
+    upper case until the exporter normalizes it.
+    """
+    state = pull_request.get("state")
+    return not (
+        (isinstance(state, str) and state.lower() != "open")
+        or pull_request.get("isDraft") is True
+    )
+
+
 REQUIRED_CHECKS_STATUS_FIELD = "required_checks_status"
 REQUIRED_CHECKS_FAILING_FIELD = "required_checks_failing"
 REQUIRED_CHECKS_PENDING_FIELD = "required_checks_pending"
