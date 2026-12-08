@@ -37,6 +37,7 @@ from azure_integration.foundry.clients.client_factory import (
 from azure_integration.foundry.core.exporters.project_exporter import ProjectExporter
 from azure_integration.foundry.kinds import DEFAULT_FOUNDRY_ARM_API_VERSION
 import azure_integration.foundry.resync  # noqa: F401
+import azure_integration.copilot_studio.resync  # noqa: F401
 from azure_integration.foundry.webhook_processors.conversation_webhook_processor import (
     WEBHOOK_PATH,
     ConversationWebhookProcessor,
