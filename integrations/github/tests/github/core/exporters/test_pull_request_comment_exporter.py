@@ -5,6 +5,9 @@ from unittest.mock import patch
 import pytest
 
 from github.clients.http.rest_client import GithubRestClient
+from github.core.exporters.pull_request_exporter.graphql_comment_mapping import (
+    pull_request_comments_from_graphql_node,
+)
 from github.core.exporters.pull_request_exporter.utils import (
     _normalize_pull_request_comment,
     attach_comments_to_pull_request,
@@ -242,6 +245,38 @@ async def test_enrich_pull_requests_with_comments_skips_dismissed_reviews(
         )
 
     assert [c["id"] for c in enriched["__comments"]] == [33]
+
+
+def test_graphql_comment_mapping_skips_dismissed_reviews() -> None:
+    comments = pull_request_comments_from_graphql_node(
+        {
+            "reviews": {
+                "nodes": [
+                    {
+                        "databaseId": 99,
+                        "body": "dismissed",
+                        "submittedAt": "2026-10-01T00:00:00Z",
+                        "url": "https://example/review/99",
+                        "state": "DISMISSED",
+                        "author": {"login": "reviewer"},
+                    },
+                    {
+                        "databaseId": 33,
+                        "body": "ok",
+                        "submittedAt": "2026-10-01T02:00:00Z",
+                        "url": "https://example/review/33",
+                        "state": "APPROVED",
+                        "author": {"login": "reviewer"},
+                    },
+                ]
+            }
+        },
+        repo_name="repo1",
+        pr_number=7,
+        comment_types=frozenset({"review-summary"}),
+        max_per_kind=50,
+    )
+    assert [item["id"] for item in comments] == [33]
 
 
 def test_normalize_pull_request_comment_keeps_raw_review_fields() -> None:

@@ -32,7 +32,7 @@ from github.helpers.datetime_selectors import (
     ISO_8601_SELECTOR_REGEX,
     parse_selector_iso_datetime,
 )
-from typing import Any, Dict, List, Optional, Type, Literal, ClassVar
+from typing import Any, Dict, List, Optional, Type, Literal, ClassVar, Union
 
 from github.entity_processors.file_entity_processor import FileEntityProcessor
 from github.helpers.models import RepoSearchParams
@@ -569,23 +569,6 @@ class GithubFolderResourceConfig(ResourceConfig):
 class GithubIncludeCommentsSelector(BaseModel):
     """Which pull request comment kinds to sync when includeComments is enabled."""
 
-    @classmethod
-    def parse_selector_value(
-        cls, value: Any
-    ) -> Optional["GithubIncludeCommentsSelector"]:
-        """Accept ``false``/``null``, shorthand ``true``, or a ``types`` object."""
-        if value is False or value is None:
-            return None
-        if value is True:
-            return cls()
-        if isinstance(value, cls):
-            return value
-        if isinstance(value, dict):
-            return cls(**value)
-        raise TypeError(
-            "includeComments must be false, true, or an object with comment types"
-        )
-
     types: List[CommentType] = Field(
         title="Comment types",
         default_factory=lambda: list(ALL_PULL_REQUEST_COMMENT_TYPES),
@@ -692,39 +675,39 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "queue check that stays pending. Only used with includeRequiredChecksStatus."
         ),
     )
-    include_comments: Optional[GithubIncludeCommentsSelector] = Field(
+    include_comments: Optional[Union[bool, GithubIncludeCommentsSelector]] = Field(
         title="Include Comments",
         alias="includeComments",
         default=None,
         description=(
-            "When true or a non-empty types object, attach pull request comments under "
+            "When true or a types object, attach pull request comments under "
             "`__comments` for itemsToParse. Set to false (default) to skip comment APIs. "
             "`true` enables all three kinds (conversation, inline review, review summary). "
             "Use a types object to sync only the kinds you need. When api is graphql, "
-            "comments are loaded with separate GraphQL queries (see maxComments)."
+            "comments are loaded with GraphQL comment queries (see maxComments)."
         ),
     )
 
-    @validator("include_comments", pre=True)
-    def _parse_include_comments(cls, value: Any) -> Any:
-        return GithubIncludeCommentsSelector.parse_selector_value(value)
-
     @property
     def include_comments_enabled(self) -> bool:
-        return self.include_comments is not None
+        return self.include_comments is True or isinstance(
+            self.include_comments, GithubIncludeCommentsSelector
+        )
 
     def enabled_comment_types(self) -> tuple[str, ...]:
-        if self.include_comments is None:
-            return ()
-        return tuple(self.include_comments.types)
+        if self.include_comments is True:
+            return ALL_PULL_REQUEST_COMMENT_TYPES
+        if isinstance(self.include_comments, GithubIncludeCommentsSelector):
+            return tuple(self.include_comments.types)
+        return ()
 
     def includes_comment_type(self, comment_type: str) -> bool:
         return comment_type in self.enabled_comment_types()
 
     def max_comments_per_kind(self) -> int:
-        if self.include_comments is None:
-            return 50
-        return self.include_comments.max_comments
+        if isinstance(self.include_comments, GithubIncludeCommentsSelector):
+            return self.include_comments.max_comments
+        return 50
 
     @property
     def updated_after(self) -> Optional[datetime]:
