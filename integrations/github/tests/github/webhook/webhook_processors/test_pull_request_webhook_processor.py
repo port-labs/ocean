@@ -182,6 +182,7 @@ class TestPullRequestWebhookProcessor:
                         excluded_required_checks=[],
                         include_comments=False,
                         comment_types=(),
+                        max_comments=50,
                     )
                 )
             elif expected_delete:

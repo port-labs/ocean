@@ -29,11 +29,7 @@ async def fetch_single_pull_request(
         graphql_client = await create_github_client_for_org(
             organization, GithubClientType.GRAPHQL
         )
-        if selector.include_comments_enabled:
-            rest_client = await create_github_client_for_org(organization)
-            exporter = GraphQLPullRequestExporter(graphql_client, rest_client)
-        else:
-            exporter = GraphQLPullRequestExporter(graphql_client)
+        exporter = GraphQLPullRequestExporter(graphql_client)
         repo_option = repo if repo is not None else {"name": repo_name}
     else:
         exporter = RestPullRequestExporter(
@@ -55,5 +51,10 @@ async def fetch_single_pull_request(
             excluded_required_checks=resource_config.selector.excluded_required_checks,
             include_comments=selector.include_comments_enabled,
             comment_types=comment_types if selector.include_comments_enabled else (),
+            max_comments=(
+                selector.max_comments_per_kind()
+                if selector.include_comments_enabled
+                else 50
+            ),
         )
     )

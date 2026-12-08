@@ -574,8 +574,20 @@ class GithubIncludeCommentsSelector(BaseModel):
         default_factory=lambda: list(ALL_PULL_REQUEST_COMMENT_TYPES),
         min_items=1,
         description=(
-            "Comment kinds to attach under __comments. Each kind uses one paginated REST "
-            "list call (issue comments, inline review comments, or reviews)."
+            "Comment kinds to attach under __comments. Each kind is a separate fetch "
+            "(REST list APIs for api: rest; GraphQL last-N connections for api: graphql)."
+        ),
+    )
+    max_comments: int = Field(
+        title="Max comments per kind",
+        alias="maxComments",
+        default=50,
+        ge=1,
+        description=(
+            "Maximum number of items to load per comment kind on each pull request. "
+            "GraphQL mappings use comments(last: N), reviews(last: N), and the last N "
+            "review threads (inline comments are capped to N by created time). "
+            "Ignored for REST api (full paginated lists)."
         ),
     )
 
@@ -671,9 +683,8 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "When true or a non-empty types object, attach pull request comments under "
             "`__comments` for itemsToParse. Set to false (default) to skip comment APIs. "
             "`true` enables all three kinds (conversation, inline review, review summary). "
-            "Use a types object to sync only the kinds you need and avoid extra paginated "
-            "REST calls. When api is graphql, the pull request body still comes from GraphQL "
-            "and comments are attached with a separate REST client."
+            "Use a types object to sync only the kinds you need. When api is graphql, "
+            "comments are loaded with separate GraphQL queries (see maxComments)."
         ),
     )
 
@@ -696,6 +707,11 @@ class GithubPullRequestSelector(RepoSearchSelector):
 
     def includes_comment_type(self, comment_type: str) -> bool:
         return comment_type in self.enabled_comment_types()
+
+    def max_comments_per_kind(self) -> int:
+        if self.include_comments is None:
+            return 50
+        return self.include_comments.max_comments
 
     @property
     def updated_after(self) -> Optional[datetime]:

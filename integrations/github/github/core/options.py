@@ -49,6 +49,7 @@ class SinglePullRequestOptions(RepositoryIdentifier):
     excluded_required_checks: NotRequired[list[str]]
     include_comments: NotRequired[bool]
     comment_types: NotRequired[tuple[str, ...]]
+    max_comments: NotRequired[int]
 
 
 class ListPullRequestOptions(RepositoryIdentifier):
@@ -69,6 +70,7 @@ class ListPullRequestOptions(RepositoryIdentifier):
     excluded_required_checks: NotRequired[list[str]]
     include_comments: NotRequired[bool]
     comment_types: NotRequired[tuple[str, ...]]
+    max_comments: NotRequired[int]
 
 
 class ListPullRequestCommentOptions(RepositoryIdentifier):
