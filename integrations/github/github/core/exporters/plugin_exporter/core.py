@@ -46,9 +46,9 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
         self.max_depth = max_depth
         self._file_exporter = RestFileExporter(client)
 
-    async def get_resource[
-        ExporterOptionsT: PluginRepositoryOptions
-    ](self, options: ExporterOptionsT) -> list[RAW_ITEM]:  # type: ignore[override]
+    async def get_resource[ExporterOptionsT: PluginRepositoryOptions](
+        self, options: ExporterOptionsT
+    ) -> list[RAW_ITEM]:  # type: ignore[override]
         """Plugin raw items for every plugin root in a repository.
 
         Empty when GitHub truncated the repository's tree: a partial tree can't
@@ -136,9 +136,9 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
             organization=organization,
         )
 
-    async def get_paginated_resources[
-        ExporterOptionsT: ListPluginOptions
-    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[ExporterOptionsT: ListPluginOptions](
+        self, options: ExporterOptionsT
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_PLUGIN_REPOS)
         truncated_repos: list[str] = []
         tasks = [

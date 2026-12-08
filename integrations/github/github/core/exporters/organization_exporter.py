@@ -65,9 +65,9 @@ class RestOrganizationExporter(AbstractGithubExporter[GithubRestClient]):
         ):
             yield batch
 
-    async def get_resource[
-        ExporterOptionsT: SingleOrganizationOptions
-    ](self, options: SingleOrganizationOptions) -> Optional[RAW_ITEM]:
+    async def get_resource[ExporterOptionsT: SingleOrganizationOptions](
+        self, options: SingleOrganizationOptions
+    ) -> Optional[RAW_ITEM]:
         return await self.client.send_api_request(
             f"{self.client.base_url}/users/{options['organization']}"
         )

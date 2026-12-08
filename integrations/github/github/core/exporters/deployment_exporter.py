@@ -29,9 +29,9 @@ BATCH_CONCURRENCY_LIMIT = 10
 
 class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
 
-    async def get_resource[
-        ExporterOptionsT: SingleDeploymentOptions
-    ](self, options: ExporterOptionsT) -> Optional[RAW_ITEM]:
+    async def get_resource[ExporterOptionsT: SingleDeploymentOptions](
+        self, options: ExporterOptionsT
+    ) -> Optional[RAW_ITEM]:
         repo_name, organization, params = parse_github_options(dict(options))
         deployment_id = params["id"]
 
@@ -48,9 +48,9 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         )
         return self._enrich_deployment(response, cast(str, repo_name), organization)
 
-    async def get_paginated_resources[
-        ExporterOptionsT: ListDeploymentsOptions
-    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[ExporterOptionsT: ListDeploymentsOptions](
+        self, options: ExporterOptionsT
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         repo_name, organization, params = parse_github_options(dict(options))
         repo = cast(str, repo_name)
         incremental_cursor = params.pop("created_since", None)

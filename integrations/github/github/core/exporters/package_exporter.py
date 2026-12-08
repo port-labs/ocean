@@ -128,9 +128,9 @@ class RestPackageExporter(AbstractGithubExporter[GithubRestClient]):
         )
         return {**package, "__versions": versions}
 
-    async def get_resource[
-        ExporterOptionsT: SinglePackageOptions
-    ](self, options: ExporterOptionsT) -> Optional[RAW_ITEM]:
+    async def get_resource[ExporterOptionsT: SinglePackageOptions](
+        self, options: ExporterOptionsT
+    ) -> Optional[RAW_ITEM]:
         _, organization, params = parse_github_options(dict(options))
         package_name = params["package_name"]
         org_type = params.get("org_type", "Organization")
@@ -166,9 +166,9 @@ class RestPackageExporter(AbstractGithubExporter[GithubRestClient]):
         )
         return self._enrich_package(response, organization)
 
-    async def get_paginated_resources[
-        ExporterOptionsT: ListPackageOptions
-    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[ExporterOptionsT: ListPackageOptions](
+        self, options: ExporterOptionsT
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Get packages for an organization or user for each selected package type."""
         _, organization, params = parse_github_options(dict(options))
         org_type = params.get("org_type", "Organization")

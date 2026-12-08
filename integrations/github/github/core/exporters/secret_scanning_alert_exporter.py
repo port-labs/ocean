@@ -35,9 +35,9 @@ class RestSecretScanningAlertExporter(BaseSecurityAlertExporter):
         if params.get("state") == "all":
             params.pop("state")
 
-    async def get_resource[
-        ExporterOptionsT: SingleSecretScanningAlertOptions
-    ](self, options: ExporterOptionsT) -> RAW_ITEM | None:
+    async def get_resource[ExporterOptionsT: SingleSecretScanningAlertOptions](
+        self, options: ExporterOptionsT
+    ) -> RAW_ITEM | None:
 
         repo_name, organization, params = parse_github_options(dict(options))
         alert_number = params.pop("alert_number")

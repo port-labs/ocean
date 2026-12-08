@@ -65,9 +65,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         "pages": "_enrich_repository_with_pages",
     }
 
-    async def get_resource[
-        ExporterOptionsT: SingleRepositoryOptions
-    ](
+    async def get_resource[ExporterOptionsT: SingleRepositoryOptions](
         self, options: ExporterOptionsT, *, skip_metadata_cache: bool = False
     ) -> Optional[RAW_ITEM]:
         name = options["name"]
@@ -99,9 +97,9 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
             organization,
         )
 
-    async def get_paginated_resources[
-        ExporterOptionsT: ListRepositoryOptions
-    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[ExporterOptionsT: ListRepositoryOptions](
+        self, options: ExporterOptionsT
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Get all repositories in the organization with pagination."""
         organization = options["organization"]
         options_dict = dict(options)

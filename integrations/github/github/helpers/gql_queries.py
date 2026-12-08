@@ -645,8 +645,7 @@ def generate_pull_requests_required_checks_gql(
     selections = "\n".join(
         f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
 {_pr_required_checks_selection(number, after)}
-    }}"""
-        for number, after in cursors_by_pr_number.items()
+    }}""" for number, after in cursors_by_pr_number.items()
     )
     return f"""
 query PullRequestsRequiredChecks(

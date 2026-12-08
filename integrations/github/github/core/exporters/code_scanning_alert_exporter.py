@@ -30,9 +30,9 @@ class RestCodeScanningAlertExporter(BaseSecurityAlertExporter):
     def incremental_strategy(self) -> ClientSideCutoffStrategy:
         return CODE_SCANNING_INCREMENTAL
 
-    async def get_resource[
-        ExporterOptionsT: SingleCodeScanningAlertOptions
-    ](self, options: ExporterOptionsT) -> RAW_ITEM | None:
+    async def get_resource[ExporterOptionsT: SingleCodeScanningAlertOptions](
+        self, options: ExporterOptionsT
+    ) -> RAW_ITEM | None:
 
         repo_name, organization, params = parse_github_options(dict(options))
         alert_number = params["alert_number"]

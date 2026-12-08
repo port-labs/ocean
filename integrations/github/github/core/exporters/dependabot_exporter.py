@@ -34,9 +34,9 @@ class RestDependabotAlertExporter(BaseSecurityAlertExporter):
         """Join state list as comma-separated string for API request."""
         params["state"] = ",".join(params["state"])
 
-    async def get_resource[
-        ExporterOptionsT: SingleDependabotAlertOptions
-    ](self, options: ExporterOptionsT) -> RAW_ITEM | None:
+    async def get_resource[ExporterOptionsT: SingleDependabotAlertOptions](
+        self, options: ExporterOptionsT
+    ) -> RAW_ITEM | None:
 
         repo_name, organization, params = parse_github_options(dict(options))
         alert_number = params["alert_number"]
