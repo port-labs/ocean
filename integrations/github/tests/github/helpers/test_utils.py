@@ -251,7 +251,6 @@ class TestEnterpriseSamlFallback:
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Simulates org/enterprise SAML being null (TypeError from _extract_nodes)."""
         raise TypeError("NoneType is not subscriptable")
-        yield  # noqa: unreachable - required for AsyncGenerator return type
 
     @pytest.mark.asyncio
     async def test_org_saml_returns_data_no_enterprise_fallback(self) -> None:
@@ -370,7 +369,6 @@ class TestEnterpriseSamlFallback:
             *args: Any, **kwargs: Any
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             raise GraphQLForbiddenFieldError({"samlIdentityProvider"})
-            yield  # noqa: unreachable
 
         async def mock_ent_paginated(
             *args: Any, **kwargs: Any
@@ -406,7 +404,6 @@ class TestEnterpriseSamlFallback:
             *args: Any, **kwargs: Any
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             raise GraphQLForbiddenFieldError({"samlIdentityProvider"})
-            yield  # noqa: unreachable
 
         client.send_paginated_request.side_effect = (
             lambda *args, **kwargs: mock_forbidden_generator()
