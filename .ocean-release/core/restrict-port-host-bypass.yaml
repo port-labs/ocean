@@ -1,0 +1,6 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Stop skipping the outbound IP check for every getport.io and port.io host.
+  Exact hosts that should skip the check are now configured with
+  OCEAN__TRUSTED_OUTBOUND_HOSTS.
