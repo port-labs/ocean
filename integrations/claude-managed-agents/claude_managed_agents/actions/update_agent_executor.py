@@ -28,7 +28,6 @@ class UpdateAgentInputs(AbstractActionInput):
     systemPrompt: str | None = None
     config: dict[str, Any] | None = None
     enablePortMcp: bool | None = None
-    virtualMcpServerIds: list[str] | None = None
 
     @model_validator(mode="after")
     def at_least_one_update_field(self) -> "UpdateAgentInputs":
@@ -39,7 +38,6 @@ class UpdateAgentInputs(AbstractActionInput):
                 self.systemPrompt,
                 self.config,
                 self.enablePortMcp,
-                self.virtualMcpServerIds,
             ]
         ):
             raise ValueError(
@@ -59,18 +57,17 @@ class UpdateAgentInputs(AbstractActionInput):
         payload = {
             rename.get(field, field): value
             for field, value in self.model_dump(
-                exclude={"agentId", "enablePortMcp", "virtualMcpServerIds"},
+                exclude={"agentId", "enablePortMcp"},
                 exclude_none=True,
             ).items()
             if value
         }
         config = payload.pop("config", None) or {}
-        if self.enablePortMcp is not None or self.virtualMcpServerIds is not None:
+        if self.enablePortMcp is not None:
             config, _ = attach_port_mcp_settings_to_agent_config(
                 config,
                 existing_agent=existing_agent,
                 enable_port_mcp=bool(self.enablePortMcp),
-                virtual_mcp_server_ids=self.virtualMcpServerIds or [],
                 replace=True,
             )
         return {**payload, **config}

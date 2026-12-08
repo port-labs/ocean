@@ -14,6 +14,7 @@ from claude_managed_agents.actions.port_mcp_utils import (
     PortMcpBinding,
     _is_vault_credential_url_matching,
     attach_port_mcp_settings_to_agent_config,
+    build_session_agent_overrides,
     ensure_port_mcp_credential,
     get_or_create_mcp_vault,
     remint_port_mcp_credential,
@@ -75,7 +76,6 @@ def test_apply_port_mcp_adds_server_and_toolset() -> None:
     result, changed = attach_port_mcp_settings_to_agent_config(
         {"description": "d"},
         enable_port_mcp=True,
-        virtual_mcp_server_ids=[],
     )
     assert changed is True
     assert result["description"] == "d"
@@ -99,9 +99,7 @@ def test_apply_port_mcp_adds_server_and_toolset() -> None:
 
 
 def test_apply_port_mcp_is_idempotent() -> None:
-    once, _ = attach_port_mcp_settings_to_agent_config(
-        {}, enable_port_mcp=True, virtual_mcp_server_ids=[]
-    )
+    once, _ = attach_port_mcp_settings_to_agent_config({}, enable_port_mcp=True)
     agent = MagicMock()
     agent.mcp_servers = once["mcp_servers"]
     agent.tools = once["tools"]
@@ -109,7 +107,6 @@ def test_apply_port_mcp_is_idempotent() -> None:
         {},
         existing_agent=agent,
         enable_port_mcp=True,
-        virtual_mcp_server_ids=[],
     )
     assert changed is False
     assert len(twice["mcp_servers"]) == 1
@@ -152,7 +149,6 @@ def test_apply_port_mcp_replaces_stale_port_named_server() -> None:
         {},
         existing_agent=agent,
         enable_port_mcp=True,
-        virtual_mcp_server_ids=[],
     )
 
     assert len(result["mcp_servers"]) == 1
@@ -160,40 +156,6 @@ def test_apply_port_mcp_replaces_stale_port_named_server() -> None:
     assert len(result["tools"]) == 1
     assert result["tools"][0]["mcp_server_name"] == PORT_MCP_SERVER_NAME
     assert result["tools"][0]["default_config"]["enabled"] is True
-
-
-def test_apply_port_mcp_replaces_stale_virtual_mcp_named_server() -> None:
-    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
-        BetaManagedAgentsMCPServerURLDefinition,
-    )
-
-    stale = BetaManagedAgentsMCPServerURLDefinition(
-        type="url",
-        name="port-virtual-mcp-payments",
-        url="https://mcp.old-region.example/v1/virtual-server/payments",
-    )
-    agent = MagicMock()
-    agent.mcp_servers = [stale]
-    agent.tools = []
-
-    result, changed = attach_port_mcp_settings_to_agent_config(
-        {},
-        existing_agent=agent,
-        enable_port_mcp=False,
-        virtual_mcp_server_ids=["payments"],
-    )
-
-    assert changed is True
-    assert len(result["mcp_servers"]) == 1
-    assert (
-        getattr(result["mcp_servers"][0], "name", None) == "port-virtual-mcp-payments"
-    )
-    assert (
-        getattr(result["mcp_servers"][0], "url", None)
-        == "https://mcp.getport.io/v1/virtual-server/payments"
-    )
-    assert len(result["tools"]) == 1
-    assert result["tools"][0]["mcp_server_name"] == "port-virtual-mcp-payments"
 
 
 @pytest.mark.asyncio
@@ -315,24 +277,89 @@ async def test_ensure_port_mcp_binding_updates_existing_credential() -> None:
     )
 
 
-def test_attach_virtual_mcp_without_full_port() -> None:
-    result, changed = attach_port_mcp_settings_to_agent_config(
-        {},
-        enable_port_mcp=False,
-        virtual_mcp_server_ids=["payments"],
-    )
-    assert changed is True
-    assert len(result["mcp_servers"]) == 1
-    assert (
-        getattr(result["mcp_servers"][0], "name", None) == "port-virtual-mcp-payments"
-    )
-    assert (
-        getattr(result["mcp_servers"][0], "url", None)
-        == "https://mcp.getport.io/v1/virtual-server/payments"
+def test_build_session_agent_overrides_replaces_port_family() -> None:
+    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+        BetaManagedAgentsMCPServerURLDefinition,
     )
 
+    agent = MagicMock()
+    agent.id = "agent_1"
+    agent.version = 2
+    agent.mcp_servers = [
+        BetaManagedAgentsMCPServerURLDefinition(
+            type="url", name=PORT_MCP_SERVER_NAME, url="https://mcp.getport.io/v1"
+        ),
+        BetaManagedAgentsMCPServerURLDefinition(
+            type="url", name="other", url="https://example.com/mcp"
+        ),
+    ]
+    agent.tools = [
+        {
+            "type": "mcp_toolset",
+            "mcp_server_name": PORT_MCP_SERVER_NAME,
+            "default_config": {"enabled": True},
+        },
+        {"type": "mcp_toolset", "mcp_server_name": "other", "default_config": {}},
+    ]
 
-def test_attach_replace_swaps_virtual_set_keeps_other_mcp() -> None:
+    with patch(
+        "claude_managed_agents.actions.port_mcp_utils.ocean",
+        SimpleNamespace(
+            config=SimpleNamespace(
+                port=SimpleNamespace(mcp_url="https://mcp.getport.io/v1")
+            )
+        ),
+    ):
+        overrides = build_session_agent_overrides(
+            agent,
+            ["https://mcp.getport.io/v1/virtual-server/_factory_executer"],
+        )
+
+    assert overrides["type"] == "agent_with_overrides"
+    assert overrides["id"] == "agent_1"
+    names = {s["name"] for s in overrides["mcp_servers"]}
+    assert names == {"other", "port-virtual-mcp-_factory_executer"}
+    toolset_names = {
+        t["mcp_server_name"]
+        for t in overrides["tools"]
+        if t.get("type") == "mcp_toolset"
+    }
+    assert toolset_names == {"other", "port-virtual-mcp-_factory_executer"}
+
+
+def test_build_session_agent_overrides_drops_toolset_when_session_url_replaces_agent_server() -> (
+    None
+):
+    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+        BetaManagedAgentsMCPServerURLDefinition,
+    )
+
+    shared_url = "https://example.com/mcp"
+    agent = MagicMock()
+    agent.id = "agent_1"
+    agent.version = 1
+    agent.mcp_servers = [
+        BetaManagedAgentsMCPServerURLDefinition(
+            type="url", name="other", url=shared_url
+        ),
+    ]
+    agent.tools = [
+        {"type": "mcp_toolset", "mcp_server_name": "other", "default_config": {}},
+    ]
+
+    overrides = build_session_agent_overrides(agent, [shared_url])
+
+    assert len(overrides["mcp_servers"]) == 1
+    session_name = overrides["mcp_servers"][0]["name"]
+    toolset_names = {
+        t["mcp_server_name"]
+        for t in overrides["tools"]
+        if t.get("type") == "mcp_toolset"
+    }
+    assert toolset_names == {session_name}
+
+
+def test_attach_replace_swaps_port_family_keeps_other_mcp() -> None:
     from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
         BetaManagedAgentsMCPServerURLDefinition,
     )
@@ -369,12 +396,11 @@ def test_attach_replace_swaps_virtual_set_keeps_other_mcp() -> None:
         {},
         existing_agent=agent,
         enable_port_mcp=False,
-        virtual_mcp_server_ids=["payments"],
         replace=True,
     )
 
     names = {getattr(s, "name", None) for s in result["mcp_servers"]}
-    assert names == {"other", "port-virtual-mcp-payments"}
+    assert names == {"other"}
     assert keep_tool in result["tools"]
     assert old_virtual_tool not in result["tools"]
     assert port_tool not in result["tools"]

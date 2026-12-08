@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
-## 0.18.7 (2026-12-03)
+## 0.19.0 (2026-12-06)
 
+
+### Breaking Changes
+
+- Removed `virtualMcpServerIds` from create, update, and trigger agent actions.
+
+### Features
+
+- `trigger_agent` accepts `mcpServers` (full URLs) to set per-session MCP servers via agent overrides without mutating the agent resource. Port URLs receive managed vault credentials when `executionIdentity` is set.
 
 ### Improvements
 
