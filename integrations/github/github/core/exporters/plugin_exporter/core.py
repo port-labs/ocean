@@ -46,9 +46,9 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
         self.max_depth = max_depth
         self._file_exporter = RestFileExporter(client)
 
-    async def get_resource[ExporterOptionsT: PluginRepositoryOptions](
+    async def get_resource[ExporterOptionsT: PluginRepositoryOptions](  # type: ignore[override]
         self, options: ExporterOptionsT
-    ) -> list[RAW_ITEM]:  # type: ignore[override]
+    ) -> list[RAW_ITEM]:
         """Plugin raw items for every plugin root in a repository.
 
         Empty when GitHub truncated the repository's tree: a partial tree can't
