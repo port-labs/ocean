@@ -1,5 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Extend reportCompletion on v1 create_agent and trigger_agent to poll the v1 run
-  API until completion; v0 continues to use webhooks.
