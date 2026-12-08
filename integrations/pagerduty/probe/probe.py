@@ -37,16 +37,7 @@ class PagerDutyPermissionProbe:
                 for permission in self.permission_verdict.kind_permissions.get(kind, ())
             )
         )
-        try:
-            client = PagerDutyClient.from_ocean_configuration()
-        except KeyError as error:
-            setting = error.args[0]
-            name = {"token": "API token", "api_url": "API URL"}.get(setting, setting)
-            await self.context.fail(
-                f"PagerDuty {name} is not configured. "
-                "Set it in the integration config."
-            )
-            return
+        client = PagerDutyClient.from_ocean_configuration()
         permissions: dict[str, bool] = {}
         unverified: dict[str, str] = {}
 

@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from port_ocean.core.probe import ProbeCheckStatus, ProbeContext, ProbeStatus
 
-from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
+from clients.pagerduty import PagerDutyEndpointNotFoundError
 from probe.probe import PagerDutyPermissionProbe
 from tests.probe.conftest import ALL_KINDS, http_status_error, request_error
 
@@ -193,28 +193,4 @@ async def test_not_found_endpoint_fails_the_probe(
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message is not None
     assert "API URL is correct" in probe_context.message
-    assert probe_context.checks == []
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("setting", "name"), [("token", "API token"), ("api_url", "API URL")]
-)
-async def test_missing_configuration_fails_the_probe(
-    probe_context: ProbeContext,
-    monkeypatch: pytest.MonkeyPatch,
-    setting: str,
-    name: str,
-) -> None:
-    def missing() -> None:
-        raise KeyError(setting)
-
-    monkeypatch.setattr(PagerDutyClient, "from_ocean_configuration", missing)
-
-    await PagerDutyPermissionProbe(probe_context).run()
-
-    assert probe_context.status is ProbeStatus.FAILED
-    assert probe_context.message == (
-        f"PagerDuty {name} is not configured. Set it in the integration config."
-    )
     assert probe_context.checks == []
