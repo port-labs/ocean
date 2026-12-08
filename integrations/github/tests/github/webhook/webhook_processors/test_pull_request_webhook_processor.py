@@ -293,4 +293,6 @@ class TestPullRequestWebhookProcessor:
                 payload, resource_config
             )
 
-        assert result.updated_raw_results[0]["__comments"] == updated_pr_data["__comments"]
+        assert (
+            result.updated_raw_results[0]["__comments"] == updated_pr_data["__comments"]
+        )

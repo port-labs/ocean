@@ -39,7 +39,9 @@ def test_include_comments_defaults_disabled() -> None:
 
 
 def test_include_comments_true_enables_all_types() -> None:
-    selector = GithubPullRequestSelector(query="true", includeComments=True)
+    selector = GithubPullRequestSelector.parse_obj(
+        {"query": "true", "includeComments": True}
+    )
     assert selector.include_comments_enabled is True
     assert selector.enabled_comment_types() == (
         "comment",

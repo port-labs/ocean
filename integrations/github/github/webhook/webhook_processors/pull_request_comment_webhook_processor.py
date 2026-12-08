@@ -77,9 +77,8 @@ class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
 
         header = self.event.headers.get("x-github-event")
         event_comment_type = comment_type_for_webhook_header(header)
-        if (
-            event_comment_type is None
-            or not config.selector.includes_comment_type(event_comment_type)
+        if event_comment_type is None or not config.selector.includes_comment_type(
+            event_comment_type
         ):
             return WebhookEventRawResults(
                 updated_raw_results=[], deleted_raw_results=[]

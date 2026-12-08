@@ -25,10 +25,12 @@ def _recent_updated_at() -> str:
 def resource_config() -> GithubPullRequestConfig:
     return GithubPullRequestConfig(
         kind=ObjectKind.PULL_REQUEST,
-        selector=GithubPullRequestSelector(
-            query="true",
-            states=["open"],
-            includeComments=True,
+        selector=GithubPullRequestSelector.parse_obj(
+            {
+                "query": "true",
+                "states": ["open"],
+                "includeComments": True,
+            }
         ),
         port=PortResourceConfig(
             entity=MappingsConfig(
@@ -47,10 +49,12 @@ def resource_config() -> GithubPullRequestConfig:
 def resource_config_comments_off() -> GithubPullRequestConfig:
     return GithubPullRequestConfig(
         kind=ObjectKind.PULL_REQUEST,
-        selector=GithubPullRequestSelector(
-            query="true",
-            states=["open"],
-            includeComments=False,
+        selector=GithubPullRequestSelector.parse_obj(
+            {
+                "query": "true",
+                "states": ["open"],
+                "includeComments": False,
+            }
         ),
         port=PortResourceConfig(
             entity=MappingsConfig(
@@ -233,7 +237,9 @@ class TestPullRequestCommentWebhookProcessor:
         assert updated["id"] == 700
         assert updated["__comments"] == comments
         mock_fetch.assert_awaited_once()
-        assert mock_fetch.await_args.kwargs["resource_config"] is resource_config
+        await_args = mock_fetch.await_args
+        assert await_args is not None
+        assert await_args.kwargs["resource_config"] is resource_config
 
     async def test_handle_event_deleted_comment_still_returns_pr_with_comments(
         self,
@@ -249,7 +255,9 @@ class TestPullRequestCommentWebhookProcessor:
         with (
             patch(
                 "github.webhook.webhook_processors.pull_request_comment_webhook_processor.fetch_single_pull_request",
-                AsyncMock(return_value={**fetched_pr, "__comments": remaining_comments}),
+                AsyncMock(
+                    return_value={**fetched_pr, "__comments": remaining_comments}
+                ),
             ),
             patch.object(
                 processor, "should_process_repo_search", AsyncMock(return_value=True)
