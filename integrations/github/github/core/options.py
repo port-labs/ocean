@@ -73,13 +73,6 @@ class ListPullRequestOptions(RepositoryIdentifier):
     max_comments: NotRequired[int]
 
 
-class ListPullRequestCommentOptions(RepositoryIdentifier):
-    """Options for listing comments on one pull request."""
-
-    pr_number: Required[int]
-    pull_request_id: Required[int]
-
-
 class PullRequestGraphQLOptions(BaseModel):
     enrich_with_first_commit: bool = Field(default=False)
     include_required_checks_status: bool = Field(

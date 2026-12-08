@@ -569,6 +569,23 @@ class GithubFolderResourceConfig(ResourceConfig):
 class GithubIncludeCommentsSelector(BaseModel):
     """Which pull request comment kinds to sync when includeComments is enabled."""
 
+    @classmethod
+    def parse_selector_value(
+        cls, value: Any
+    ) -> Optional["GithubIncludeCommentsSelector"]:
+        """Accept ``false``/``null``, shorthand ``true``, or a ``types`` object."""
+        if value is False or value is None:
+            return None
+        if value is True:
+            return cls()
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, dict):
+            return cls(**value)
+        raise TypeError(
+            "includeComments must be false, true, or an object with comment types"
+        )
+
     types: List[CommentType] = Field(
         title="Comment types",
         default_factory=lambda: list(ALL_PULL_REQUEST_COMMENT_TYPES),
@@ -689,12 +706,8 @@ class GithubPullRequestSelector(RepoSearchSelector):
     )
 
     @validator("include_comments", pre=True)
-    def _coerce_include_comments(cls, value: Any) -> Any:
-        if value is False or value is None:
-            return None
-        if value is True:
-            return {}
-        return value
+    def _parse_include_comments(cls, value: Any) -> Any:
+        return GithubIncludeCommentsSelector.parse_selector_value(value)
 
     @property
     def include_comments_enabled(self) -> bool:

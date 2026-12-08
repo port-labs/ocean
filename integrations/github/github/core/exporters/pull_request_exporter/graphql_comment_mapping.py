@@ -3,7 +3,10 @@ from typing import Any
 from github.core.exporters.pull_request_exporter.utils import (
     _normalize_pull_request_comment,
 )
-from github.helpers.pull_request_comments import CommentType
+from github.helpers.pull_request_comments import (
+    CommentType,
+    is_dismissed_review_summary,
+)
 
 
 def _author_login(author: dict[str, Any] | None) -> str | None:
@@ -98,9 +101,12 @@ def pull_request_comments_from_graphql_node(
 
     if "review-summary" in comment_types:
         for node in (pr_node.get("reviews") or {}).get("nodes") or []:
+            mapped = _map_review(node)
+            if is_dismissed_review_summary(mapped):
+                continue
             normalized.append(
                 _normalize_pull_request_comment(
-                    _map_review(node),
+                    mapped,
                     repo_name=repo_name,
                     pull_request_number=pr_number,
                     comment_type="review-summary",

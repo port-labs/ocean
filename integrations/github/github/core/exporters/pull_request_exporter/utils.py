@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from typing import Any, AsyncIterator, Callable, Iterable, Optional, cast
 
@@ -7,17 +8,10 @@ from github.clients.http.rest_client import GithubRestClient
 from github.helpers.pull_request_comments import (
     ALL_PULL_REQUEST_COMMENT_TYPES,
     CommentType,
+    is_dismissed_review_summary,
 )
 
-
-def comment_type_for_webhook_header(header: str | None) -> CommentType | None:
-    if header == "issue_comment":
-        return "comment"
-    if header == "pull_request_review_comment":
-        return "review"
-    if header == "pull_request_review":
-        return "review-summary"
-    return None
+DEFAULT_PR_COMMENT_ENRICH_CONCURRENCY = 8
 
 
 def matches_pull_request_selector_states(
@@ -132,6 +126,12 @@ def _repo_url(client: GithubRestClient, organization: str, repo_name: str) -> st
     return f"{client.base_url}/repos/{organization}/{repo_name}"
 
 
+def _should_include_raw_comment(raw: dict[str, Any], comment_type: CommentType) -> bool:
+    return not (
+        comment_type == "review-summary" and is_dismissed_review_summary(raw)
+    )
+
+
 async def _fetch_pull_request_comments(
     client: GithubRestClient,
     *,
@@ -160,6 +160,7 @@ async def _fetch_pull_request_comments(
                     comment_type=comment_type,
                 )
                 for item in batch
+                if _should_include_raw_comment(item, comment_type)
             ]
             if normalized:
                 logger.info(
@@ -195,20 +196,27 @@ async def attach_comments_to_pull_request(
     return with_comments
 
 
-async def attach_pull_request_comments(
+async def enrich_pull_requests_with_comments(
     client: GithubRestClient,
     pull_requests: list[dict[str, Any]],
     *,
     organization: str,
     comment_types: tuple[CommentType, ...] | None = None,
+    max_concurrency: int = DEFAULT_PR_COMMENT_ENRICH_CONCURRENCY,
 ) -> list[dict[str, Any]]:
-    """Fetch all comments for every pull request and set ``__comments``."""
-    return [
-        await attach_comments_to_pull_request(
-            client,
-            pull_request,
-            organization=organization,
-            comment_types=comment_types,
-        )
-        for pull_request in pull_requests
-    ]
+    """Fetch comments for each pull request and set ``__comments`` (bounded parallelism)."""
+    if not pull_requests:
+        return []
+
+    semaphore = asyncio.Semaphore(max(1, max_concurrency))
+
+    async def enrich_one(pull_request: dict[str, Any]) -> dict[str, Any]:
+        async with semaphore:
+            return await attach_comments_to_pull_request(
+                client,
+                pull_request,
+                organization=organization,
+                comment_types=comment_types,
+            )
+
+    return list(await asyncio.gather(*(enrich_one(pr) for pr in pull_requests)))

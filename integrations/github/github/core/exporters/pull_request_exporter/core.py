@@ -48,7 +48,7 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
 from github.helpers.pull_request_comments import CommentType
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_to_pull_request,
-    attach_pull_request_comments,
+    enrich_pull_requests_with_comments,
     paginate_closed_pull_requests,
 )
 from port_ocean.core.incremental.strategies import (
@@ -169,7 +169,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 organization, cast(str, repo_name), incremental_cursor
             ):
                 if include_comments:
-                    yield await attach_pull_request_comments(
+                    yield await enrich_pull_requests_with_comments(
                         self.client,
                         open_batch,
                         organization=organization,
@@ -190,7 +190,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 None if incremental_cursor is not None else closed_after,
             ):
                 if include_comments:
-                    yield await attach_pull_request_comments(
+                    yield await enrich_pull_requests_with_comments(
                         self.client,
                         closed_batch,
                         organization=organization,

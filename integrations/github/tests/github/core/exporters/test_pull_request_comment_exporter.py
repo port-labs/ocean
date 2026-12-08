@@ -8,7 +8,7 @@ from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.pull_request_exporter.utils import (
     _normalize_pull_request_comment,
     attach_comments_to_pull_request,
-    attach_pull_request_comments,
+    enrich_pull_requests_with_comments,
 )
 
 
@@ -111,7 +111,7 @@ class TestPullRequestCommentExporter:
         with patch.object(
             rest_client, "send_paginated_request", side_effect=_mock_paginated_for_pr_7
         ) as mock_request:
-            enriched = await attach_pull_request_comments(
+            enriched = await enrich_pull_requests_with_comments(
                 rest_client,
                 [pull_request],
                 organization="test-org",
@@ -139,7 +139,7 @@ class TestPullRequestCommentExporter:
         with patch.object(
             rest_client, "send_paginated_request", side_effect=_mock_paginated_for_pr_7
         ) as mock_request:
-            enriched = await attach_pull_request_comments(
+            enriched = await enrich_pull_requests_with_comments(
                 rest_client,
                 [pull_request],
                 organization="test-org",
@@ -157,7 +157,7 @@ class TestPullRequestCommentExporter:
         with patch.object(
             rest_client, "send_paginated_request", side_effect=_mock_paginated_for_pr_7
         ) as mock_request:
-            enriched = await attach_pull_request_comments(
+            enriched = await enrich_pull_requests_with_comments(
                 rest_client,
                 [pull_request],
                 organization="test-org",
@@ -202,7 +202,7 @@ class TestPullRequestCommentExporter:
         with patch.object(
             rest_client, "send_paginated_request", side_effect=_mock_paginated_for_pr_7
         ) as mock_request:
-            enriched = await attach_pull_request_comments(
+            enriched = await enrich_pull_requests_with_comments(
                 rest_client,
                 [pull_request],
                 organization="test-org",
@@ -211,6 +211,37 @@ class TestPullRequestCommentExporter:
         assert mock_request.call_count == 3
         assert "__comments" in enriched[0]
         assert len(enriched[0]["__comments"]) == 4
+
+
+@pytest.mark.asyncio
+async def test_enrich_pull_requests_with_comments_skips_dismissed_reviews(
+    rest_client: GithubRestClient,
+) -> None:
+    dismissed = {
+        **REVIEW,
+        "id": 99,
+        "state": "DISMISSED",
+        "body": "No longer counts",
+    }
+
+    def mock_paginated(
+        url: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        if url.endswith("/pulls/7/reviews"):
+            return _async_batches([dismissed, REVIEW])
+        if url.endswith("/issues/7/comments"):
+            return _async_batches([])
+        if url.endswith("/pulls/7/comments"):
+            return _async_batches([])
+        raise AssertionError(url)
+
+    pull_request = {"id": 700, "number": 7, "__repository": "repo1"}
+    with patch.object(rest_client, "send_paginated_request", side_effect=mock_paginated):
+        enriched = await attach_comments_to_pull_request(
+            rest_client, pull_request, organization="test-org"
+        )
+
+    assert [c["id"] for c in enriched["__comments"]] == [33]
 
 
 def test_normalize_pull_request_comment_keeps_raw_review_fields() -> None:

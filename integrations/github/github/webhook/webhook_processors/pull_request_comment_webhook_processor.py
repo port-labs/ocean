@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import cast
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -9,9 +9,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from github.core.exporters.pull_request_exporter import fetch_single_pull_request
-from github.core.exporters.pull_request_exporter.utils import (
-    comment_type_for_webhook_header,
-)
+from github.helpers.pull_request_comments import comment_type_for_webhook_header
 from github.helpers.utils import ObjectKind
 from github.webhook.events import (
     PULL_REQUEST_COMMENT_EVENTS,
@@ -21,6 +19,14 @@ from github.webhook.webhook_processors.base_repository_webhook_processor import 
     BaseRepositoryWebhookProcessor,
 )
 from integration import GithubPullRequestConfig
+
+
+def _pull_request_number_from_comment_webhook(
+    payload: EventPayload, header: str | None
+) -> int:
+    if header == "issue_comment":
+        return int(payload["issue"]["number"])
+    return int(payload["pull_request"]["number"])
 
 
 class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
@@ -59,13 +65,6 @@ class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
     async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
         return [ObjectKind.PULL_REQUEST]
 
-    def _parent_pull_request(
-        self, payload: EventPayload, header: str | None
-    ) -> dict[str, Any]:
-        if header == "issue_comment":
-            return payload["issue"]
-        return payload["pull_request"]
-
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
@@ -83,11 +82,10 @@ class PullRequestCommentWebhookProcessor(BaseRepositoryWebhookProcessor):
             return WebhookEventRawResults(
                 updated_raw_results=[], deleted_raw_results=[]
             )
-        parent = self._parent_pull_request(payload, header)
         repo = payload["repository"]
         repo_name = repo["name"]
         organization = self.get_webhook_payload_organization(payload)["login"]
-        pr_number = parent["number"]
+        pr_number = _pull_request_number_from_comment_webhook(payload, header)
         action = payload["action"]
 
         logger.info(
