@@ -14,9 +14,9 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 class McpExporter(RestFileExporter):
     """Discovers mcp.json/.mcp.json files and emits one entity per MCP server."""
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
-        self, options: ExporterOptionsT
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[
+        ExporterOptionsT: List[ListFileSearchOptions]
+    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
         async for file_batch in super().get_paginated_resources(options):
             servers: list[dict[str, Any]] = []
             for file_obj in file_batch:

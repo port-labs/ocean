@@ -51,9 +51,9 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         # The selector's includedFiles: a file also counts as changed when one of them did.
         self.included_files = list(included_files)
 
-    async def get_resource[ExporterOptionsT: FileContentOptions](
-        self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
+    async def get_resource[
+        ExporterOptionsT: FileContentOptions
+    ](self, options: ExporterOptionsT) -> Optional[RAW_ITEM]:
         """
         Fetch the content of a file from a repository using the Contents API.
         """
@@ -91,9 +91,9 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
         return {**response, "content": content}
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
-        self, options: ExporterOptionsT
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[
+        ExporterOptionsT: List[ListFileSearchOptions]
+    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Search for files across repositories and fetch their content.
 
         A repository's ``changed_since`` limits it to files changed since then.

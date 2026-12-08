@@ -33,9 +33,9 @@ class SkillExporter(RestFileExporter):
         super().__init__(*args, **kwargs)
         self.include_skill_folder = include_skill_folder
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
-        self, options: ExporterOptionsT
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[
+        ExporterOptionsT: List[ListFileSearchOptions]
+    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
         repositories = options
         path_globs = list(
             dict.fromkeys(

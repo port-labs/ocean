@@ -74,10 +74,9 @@ _UNRECOVERED_FIELD = object()
 
 
 class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
-    async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
-        self,
-        options: ExporterOptionsT,
-    ) -> Optional[RAW_ITEM]:
+    async def get_resource[
+        ExporterOptionsT: SinglePullRequestOptions
+    ](self, options: ExporterOptionsT,) -> Optional[RAW_ITEM]:
         options_dict = dict(options)
         # Required checks status needs GraphQL: the REST exporter has nothing to do with it.
         pop_required_checks_options(options_dict)
@@ -102,9 +101,9 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             enrich_with_repository(response, cast(str, repo_name)), organization
         )
 
-    async def get_paginated_resources[ExporterOptionsT: ListPullRequestOptions](
-        self, options: ExporterOptionsT
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[
+        ExporterOptionsT: ListPullRequestOptions
+    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Get all pull requests in the organization's repositories with pagination."""
 
         options_dict = dict(options)
@@ -226,9 +225,9 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
 
 
 class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
-    async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
-        self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
+    async def get_resource[
+        ExporterOptionsT: SinglePullRequestOptions
+    ](self, options: ExporterOptionsT) -> Optional[RAW_ITEM]:
         repo_name, organization, params = parse_github_options(dict(options))
         pr_number: int = params["pr_number"]
         repo = params["repo"]
@@ -285,9 +284,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
             ).enrich([pull_request])
         return pull_request
 
-    async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
-        self, options: ExporterOptionsT
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def get_paginated_resources[
+        self, ExporterOptionsT: ListPullRequestOptions
+    ](self, options: ExporterOptionsT) -> ASYNC_GENERATOR_RESYNC_TYPE:
         _, organization, extras = parse_github_options(dict(options))
         states = extras["states"]
         max_results = extras["max_results"]
