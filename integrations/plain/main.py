@@ -4,6 +4,7 @@ from port_ocean.context.resource import resource
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
 
+from actions.registry import register_action_executors
 from plain.client import PlainClient
 from plain.probe import PlainPermissionProbe
 from plain.utils import ObjectKind
@@ -169,3 +170,5 @@ ocean.add_webhook_processor("/webhook", ThreadWebhookProcessor)
 ocean.add_webhook_processor("/webhook", ThreadMessageWebhookProcessor)
 ocean.add_webhook_processor("/webhook", DiscussionWebhookProcessor)
 ocean.add_webhook_processor("/webhook", DiscussionMessageWebhookProcessor)
+
+register_action_executors()
