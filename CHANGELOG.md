@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.66.5 (2026-12-09)
+
+
+### Improvements
+
+- Add a unit test that get_port_diff keeps entities with the same identifier in different blueprints apart
+
+
 ## 0.66.4 (2026-12-09)
 
 
