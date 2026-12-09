@@ -4,7 +4,7 @@ from loguru import logger
 from amplication.client import AmplicationClient
 
 from kinds import ObjectKind
-
+#  Test
 
 def init_client() -> AmplicationClient:
     return AmplicationClient(
