@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 1.0.0-beta (2026-12-09)
+
+
+### Breaking Changes
+
+- >-
+    Replaced the tenant kind with a new account kind, because Plain renamed tenants to accounts and deprecated the tenants API. The account kind syncs the account's source (for example HubSpot), domains, tier and the account fields synced from its source as a `fields` object, and supports the `sources` and `fieldIds` selector options. Accounts update live from Plain's account events, and the webhook target now uses version 2026-10-26. To migrate, rename `kind: tenant` to `kind: account` and use the new `plainAccount` blueprint; the customer relation `tenants` is now `accounts` and the thread relation `tenant` is now `account`. The API key needs `account:read`, `accountField:read` and `tier:read` for the account kind, threads also need `account:read`, and customers need `customerAccountMembership:read` (instead of `customerTenantMembership:read`) and `account:read`; the permission probe checks them. Existing `plainTenant` entities are not deleted automatically.
+
+
 ## 0.6.1-beta (2026-12-09)
 
 
