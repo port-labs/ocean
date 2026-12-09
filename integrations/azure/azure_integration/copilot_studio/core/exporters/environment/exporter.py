@@ -32,7 +32,7 @@ class EnvironmentExporter(AbstractExporter[DataverseClientFactory]):
     """
 
     async def get_resource(self, options: SingleEnvironmentOptions) -> RAW_ITEM:
-        url = options["environment_url"]
+        url = options.environment_url
         dataverse = self.client(url)
         payload = await dataverse.send_api_request(RETRIEVE_CURRENT_ORGANIZATION_PATH)
         organization = RetrieveCurrentOrganizationResponse.model_validate(payload)
@@ -42,7 +42,7 @@ class EnvironmentExporter(AbstractExporter[DataverseClientFactory]):
         self, options: ListEnvironmentsOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         batch: list[dict[str, Any]] = []
-        for url in dict.fromkeys(options["environment_urls"]):
+        for url in dict.fromkeys(options.environment_urls):
             try:
                 batch.append(
                     await self.get_resource(
