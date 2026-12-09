@@ -9,7 +9,7 @@ from github.core.exporters.pull_request_exporter.graphql_comment_mapping import 
     pull_request_comments_from_graphql_node,
 )
 from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
-    fetch_graphql_pr_batch_with_bisect,
+    fetch_graphql_pr_batch,
 )
 from github.helpers.gql_queries import (
     generate_pull_requests_comments_gql,
@@ -72,7 +72,7 @@ class GraphQLPullRequestCommentsEnricher:
         comment_types: frozenset[CommentType],
         max_per_kind: int,
     ) -> dict[int, list[dict[str, Any]]]:
-        return await fetch_graphql_pr_batch_with_bisect(
+        return await fetch_graphql_pr_batch(
             numbers,
             organization=self._organization,
             repo_name=self._repo_name,

@@ -5,7 +5,7 @@ from typing import Any
 
 from github.clients.http.graphql_client import GithubGraphQLClient
 from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
-    fetch_graphql_pr_batch_with_bisect,
+    fetch_graphql_pr_batch,
 )
 from github.core.exporters.pull_request_exporter.review_and_checks import (
     flatten_graphql_review_and_checks,
@@ -53,7 +53,7 @@ class GraphQLReviewAndChecksEnricher:
             pull_request["checks_status"] = node.get("checks_status")
 
     async def _fetch_chunk(self, numbers: list[int]) -> dict[int, dict[str, Any]]:
-        return await fetch_graphql_pr_batch_with_bisect(
+        return await fetch_graphql_pr_batch(
             numbers,
             organization=self._organization,
             repo_name=self._repo_name,

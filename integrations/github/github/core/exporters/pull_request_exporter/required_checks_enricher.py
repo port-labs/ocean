@@ -14,7 +14,7 @@ from loguru import logger
 
 from github.clients.http.graphql_client import GithubGraphQLClient
 from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
-    fetch_graphql_pr_batch_with_bisect,
+    fetch_graphql_pr_batch,
 )
 from github.core.exporters.pull_request_exporter.required_checks import (
     PullRequestChecks,
@@ -93,7 +93,7 @@ class GraphQLRequiredChecksEnricher:
     async def _summarize_chunk(
         self, numbers: list[int]
     ) -> dict[int, RequiredChecksSummary | None]:
-        return await fetch_graphql_pr_batch_with_bisect(
+        return await fetch_graphql_pr_batch(
             numbers,
             organization=self._organization,
             repo_name=self._repo_name,

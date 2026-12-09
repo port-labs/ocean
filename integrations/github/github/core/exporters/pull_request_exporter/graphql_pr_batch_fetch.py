@@ -1,4 +1,4 @@
-"""Bisect GitHub GraphQL aliased pull-request batch queries when they are too heavy."""
+"""Fetch GitHub GraphQL data for a batch of pull request numbers."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -32,7 +32,7 @@ def is_graphql_query_too_heavy(error: Exception) -> bool:
     ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
-async def fetch_graphql_pr_batch_with_bisect(
+async def fetch_graphql_pr_batch(
     numbers: list[int],
     *,
     organization: str,
@@ -41,7 +41,7 @@ async def fetch_graphql_pr_batch_with_bisect(
     fetch: Callable[[list[int]], Awaitable[dict[int, T]]],
     on_failure: Callable[[list[int]], dict[int, T]],
 ) -> dict[int, T]:
-    """Run ``fetch`` for a batch of PR numbers; split the batch when GitHub rejects size."""
+    """Run ``fetch`` for a batch of PR numbers; retries with smaller batches on failure."""
     if not numbers:
         return {}
     try:
@@ -55,7 +55,7 @@ async def fetch_graphql_pr_batch_with_bisect(
                 f"{middle} and {len(numbers) - middle} pull request(s)"
             )
             left, right = await asyncio.gather(
-                fetch_graphql_pr_batch_with_bisect(
+                fetch_graphql_pr_batch(
                     numbers[:middle],
                     organization=organization,
                     repo_name=repo_name,
@@ -63,7 +63,7 @@ async def fetch_graphql_pr_batch_with_bisect(
                     fetch=fetch,
                     on_failure=on_failure,
                 ),
-                fetch_graphql_pr_batch_with_bisect(
+                fetch_graphql_pr_batch(
                     numbers[middle:],
                     organization=organization,
                     repo_name=repo_name,
