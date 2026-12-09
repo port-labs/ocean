@@ -8,14 +8,25 @@
 #
 # shard and shard_count are zero-based indices; shard_count is the matrix size
 # (e.g. 10 jobs with shard in 0..9). Set INTEGRATION_SHARD_COUNT once per workflow
-# (workflow env) and pass it here and when generating matrix indices in a prepare job.
+# (workflow env) and pass it to integration_shard_active_indices_json in a prepare job.
 
 INTEGRATION_SHARD_COUNT_DEFAULT="${INTEGRATION_SHARD_COUNT_DEFAULT:-10}"
 
-# JSON array [0..count-1] for strategy.matrix (prepare job output; source this file after checkout).
-integration_shard_matrix_json() {
-  local shard_count="$1"
-  jq -nc --argjson count "$shard_count" '[range(0; $count)]'
+# JSON array of shard indices that have at least one item (use for strategy.matrix).
+integration_shard_active_indices_json() {
+  local items_json="$1"
+  local shard_count="$2"
+
+  echo "$items_json" | jq -c --argjson count "$shard_count" '
+    . as $all |
+    ($all | length) as $len |
+    [range(0; $count) |
+      . as $shard |
+      select(
+        (((($shard + 1) * $len) / $count) | floor) > ((($shard * $len) / $count) | floor)
+      )
+    ]
+  '
 }
 
 # Populate a bash array with this shard's items. FOLDER_ARRAY_NAME is a nameref.

@@ -16,9 +16,12 @@ jobs:
 
   prepare-integration-shards:
     name: Prepare integration shard matrix
+    needs: test
+    if: ${{ needs.test.result == 'success' && needs.test.outputs.integrations != '[]' }}
     runs-on: ubuntu-latest
     outputs:
       shard_count: ${{ steps.prepare.outputs.shard_count }}
+      active_shard_count: ${{ steps.prepare.outputs.active_shard_count }}
       shard_indices: ${{ steps.prepare.outputs.shard_indices }}
     steps:
       - name: Checkout Repo
@@ -27,11 +30,14 @@ jobs:
       - name: Set shard matrix indices
         id: prepare
         env:
+          INTEGRATIONS: ${{ needs.test.outputs.integrations }}
           INTEGRATION_SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
         run: |
           source scripts/ci/integration_shard.sh
-          shard_indices=$(integration_shard_matrix_json "$INTEGRATION_SHARD_COUNT")
+          shard_indices=$(integration_shard_active_indices_json "$INTEGRATIONS" "$INTEGRATION_SHARD_COUNT")
+          active_shard_count=$(echo "$shard_indices" | jq 'length')
           echo "shard_count=${INTEGRATION_SHARD_COUNT}" >> "$GITHUB_OUTPUT"
+          echo "active_shard_count=${active_shard_count}" >> "$GITHUB_OUTPUT"
           echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
 
   test:
@@ -162,13 +168,13 @@ jobs:
           fail_on_failure: true
 
   test-integrations:
-    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, needs.prepare-integration-shards.outputs.shard_count) }}
+    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, needs.prepare-integration-shards.outputs.active_shard_count) }}
     needs: [test, prepare-integration-shards]
     runs-on: ubuntu-latest
     if: ${{ needs.test.outputs.integrations != '[]' }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_count) }}
+      max-parallel: ${{ fromJson(needs.prepare-integration-shards.outputs.active_shard_count) }}
       matrix:
         shard: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_indices) }}
     steps:
