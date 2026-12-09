@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.bedrock_agent_core.runtime.actions import (
@@ -23,8 +24,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class BedrockAgentCoreRuntimeExporter(IResourceExporter[list[AgentRuntimeRecord]]):
     _service_name: SupportedServices = "bedrock-agentcore-control"
-    _model_cls: Type[BedrockAgentCoreRuntime] = BedrockAgentCoreRuntime
-    _actions_map: Type[BedrockAgentCoreRuntimeActionsMap] = (
+    _model_cls: type[BedrockAgentCoreRuntime] = BedrockAgentCoreRuntime
+    _actions_map: type[BedrockAgentCoreRuntimeActionsMap] = (
         BedrockAgentCoreRuntimeActionsMap
     )
     _supported_regions: frozenset[str] = BEDROCK_AGENT_CORE_RUNTIME_SUPPORTED_REGIONS

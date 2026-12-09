@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Literal
 
 from pydantic.v1 import Field
 
@@ -12,7 +12,7 @@ from port_ocean.core.integrations.base import BaseIntegration
 
 
 class MendScaSelector(Selector):
-    severity: Optional[List[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]]] = Field(
+    severity: list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]] | None = Field(
         default=None,
         title="Severity",
         description="Filter security findings by severity level. Accepted values: CRITICAL, HIGH, MEDIUM, LOW.",

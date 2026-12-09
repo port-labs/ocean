@@ -1,4 +1,4 @@
-from typing import Any, List
+from typing import Any
 
 from loguru import logger
 
@@ -14,7 +14,7 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 class McpExporter(RestFileExporter):
     """Discovers mcp.json/.mcp.json files and emits one entity per MCP server."""
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
+    async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         async for file_batch in super().get_paginated_resources(options):

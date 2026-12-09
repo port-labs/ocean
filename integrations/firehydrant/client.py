@@ -1,5 +1,6 @@
 from enum import StrEnum
-from typing import Any, Optional, AsyncGenerator, Union
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -43,8 +44,8 @@ class FirehydrantClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             response = await self.http_client.request(
@@ -64,7 +65,7 @@ class FirehydrantClient:
 
     async def get_paginated_resource(
         self,
-        resource_type: Union[ObjectKind, str],
+        resource_type: ObjectKind | str,
         additional_params: dict[str, Any] = {},
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if isinstance(resource_type, ObjectKind):

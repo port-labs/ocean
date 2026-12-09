@@ -1,11 +1,9 @@
 import asyncio
 from typing import (
     Any,
-    Awaitable,
-    Callable,
     cast,
-    Optional,
 )
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 import httpx
@@ -28,12 +26,16 @@ from github.helpers.gql_queries import (
     EXPENSIVE_PR_GRAPHQL_FIELD_TIERS,
     generate_list_pull_requests_gql,
     generate_pull_request_details_gql,
+    resolve_excluded_pr_fields,
 )
 from github.helpers.utils import (
     enrich_with_organization,
     enrich_with_repository,
     parse_github_options,
     pop_required_checks_options,
+)
+from github.core.exporters.pull_request_exporter.required_checks import (
+    is_eligible_for_required_checks_enrichment,
 )
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
@@ -73,7 +75,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self,
         options: ExporterOptionsT,
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         options_dict = dict(options)
         # Required checks status needs GraphQL: the REST exporter has nothing to do with it.
         pop_required_checks_options(options_dict)
@@ -153,7 +155,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         organization: str,
         repo_name: str,
-        incremental_cursor: Optional[datetime] = None,
+        incremental_cursor: datetime | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         endpoint = self._build_pull_request_paginated_endpoint(organization, repo_name)
         request_params = OPEN_PULL_REQUEST_INCREMENTAL_REST.merge_params(
@@ -180,9 +182,9 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         organization: str,
         repo_name: str,
-        max_results: Optional[int],
-        updated_after: Optional[datetime],
-        closed_after: Optional[datetime],
+        max_results: int | None,
+        updated_after: datetime | None,
+        closed_after: datetime | None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         endpoint = self._build_pull_request_paginated_endpoint(organization, repo_name)
         params = {
@@ -224,12 +226,8 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
 class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
-        options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
-        repo_name, organization, params = parse_github_options(options_dict)
+    ) -> RAW_ITEM | None:
+        repo_name, organization, params = parse_github_options(dict(options))
         pr_number: int = params["pr_number"]
         repo = params["repo"]
         pr_gql_options = PullRequestGraphQLOptions(**params)
@@ -273,25 +271,22 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
             organization,
             gql_options=pr_gql_options,
         )
-        # ``state`` can be missing (excludeGraphqlFields): the enricher then checks the
-        # PR state itself, so that selector does not change whether this runs.
-        if include_required_checks and pull_request.get("state", "open") == "open":
+        if (
+            pr_gql_options.include_required_checks_status
+            and is_eligible_for_required_checks_enrichment(pull_request)
+        ):
             await GraphQLRequiredChecksEnricher(
                 self.client,
                 organization,
                 cast(str, repo_name),
-                excluded_required_checks,
+                pr_gql_options.excluded_required_checks,
             ).enrich([pull_request])
         return pull_request
 
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        options_dict = dict(options)
-        include_required_checks, excluded_required_checks = pop_required_checks_options(
-            options_dict
-        )
-        _, organization, extras = parse_github_options(options_dict)
+        _, organization, extras = parse_github_options(dict(options))
         states = extras["states"]
         max_results = extras["max_results"]
         incremental_cursor = extras.pop("incremental_cursor", None)
@@ -311,9 +306,12 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 pr_gql_options,
                 incremental_cursor,
             ):
-                if include_required_checks:
+                if pr_gql_options.include_required_checks_status:
                     await GraphQLRequiredChecksEnricher(
-                        self.client, organization, repo_name, excluded_required_checks
+                        self.client,
+                        organization,
+                        repo_name,
+                        pr_gql_options.excluded_required_checks,
                     ).enrich(batch)
                 yield batch
 
@@ -349,7 +347,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         primary = generate_list_pull_requests_gql(
             pr_gql_options, order_by_field=order_by_field
         )
-        user_excluded = set(pr_gql_options.exclude_graphql_fields)
+        user_excluded = resolve_excluded_pr_fields(pr_gql_options)
         excluded = set(user_excluded)
         fallbacks: list[GraphQLFallback] = []
         for tier in EXPENSIVE_PR_GRAPHQL_FIELD_TIERS:
@@ -474,7 +472,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         organization: str,
         repo: dict[str, Any],
         pr_gql_options: PullRequestGraphQLOptions,
-        incremental_cursor: Optional[datetime] = None,
+        incremental_cursor: datetime | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         repo_name = repo["name"]
         order_by_field = (
@@ -540,9 +538,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         self,
         organization: str,
         repo: dict[str, Any],
-        max_results: Optional[int],
-        updated_after: Optional[datetime],
-        closed_after: Optional[datetime],
+        max_results: int | None,
+        updated_after: datetime | None,
+        closed_after: datetime | None,
         pr_gql_options: PullRequestGraphQLOptions,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         repo_name = repo["name"]

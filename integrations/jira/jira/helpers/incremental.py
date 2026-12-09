@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from loguru import logger
 
@@ -30,8 +30,8 @@ def _as_utc(value: datetime) -> datetime:
     ``port_ocean.utils.relative_time._as_utc``.
     """
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _window_from_cursor(cursor: datetime) -> str:
@@ -71,7 +71,7 @@ def apply_cursor_to_jql(jql: str | None, cursor: datetime | None) -> str | None:
         return jql
 
     cursor = _as_utc(cursor)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if cursor > now:
         logger.warning(
             f"Incremental cursor {cursor.isoformat()} is ahead of now "

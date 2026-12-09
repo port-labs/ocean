@@ -1,7 +1,8 @@
 import asyncio
 import functools
 import re
-from typing import Any, AsyncGenerator, Dict, Optional, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator
 
 import httpx
 from aiolimiter import AsyncLimiter
@@ -78,8 +79,8 @@ class BitbucketClient:
         self,
         method: str,
         path: str,
-        payload: Optional[dict[str, Any]] = None,
-        params: Optional[dict[str, Any]] = None,
+        payload: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """
         Send an HTTP request to the Bitbucket API with rate limiting.
@@ -135,8 +136,8 @@ class BitbucketClient:
     async def get_paginated_resource(
         self,
         path: str,
-        params: Optional[Dict[str, Any]] = None,
-        page_size: Optional[int] = None,
+        params: dict[str, Any] | None = None,
+        page_size: int | None = None,
         full_response: bool = False,
     ) -> AsyncGenerator[list[Any], None]:
         """
@@ -208,7 +209,7 @@ class BitbucketClient:
     @cache_iterator_result()
     async def get_projects(
         self,
-        projects_filter: Optional[set[str]] = None,
+        projects_filter: set[str] | None = None,
         project_filter_regex: str | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """

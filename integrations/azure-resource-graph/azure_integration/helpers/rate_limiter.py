@@ -2,7 +2,7 @@ import asyncio
 import time
 
 from loguru import logger
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 _DEFAULT_MAX_WAIT: int = 30

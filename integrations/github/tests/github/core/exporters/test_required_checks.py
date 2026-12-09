@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 
 import pytest
@@ -6,6 +6,7 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     CheckOutcome,
     ObservedCheck,
     check_run_outcome,
+    is_eligible_for_required_checks_enrichment,
     status_context_outcome,
     summarize_required_checks,
 )
@@ -20,8 +21,8 @@ LATER = "2026-11-08T11:00:00Z"
 def _required(
     name: str,
     outcome: CheckOutcome,
-    started_at: Optional[str] = EARLIER,
-    completed_at: Optional[str] = None,
+    started_at: str | None = EARLIER,
+    completed_at: str | None = None,
 ) -> ObservedCheck:
     return ObservedCheck(name, outcome, True, started_at, completed_at)
 
@@ -33,11 +34,43 @@ def _optional(name: str, outcome: str) -> ObservedCheck:
 def _summarize(
     expected: list[str],
     observed: list[ObservedCheck],
-    excluded: Optional[list[str]] = None,
+    excluded: list[str] | None = None,
 ) -> Any:
     return summarize_required_checks(
         expected=expected, observed=observed, excluded=excluded or [], sha="abc"
     )
+
+
+class TestIsEligibleForRequiredChecksEnrichment:
+    def test_open_non_draft_is_eligible(self) -> None:
+        assert is_eligible_for_required_checks_enrichment({"state": "open"}) is True
+        assert (
+            is_eligible_for_required_checks_enrichment(
+                {"state": "open", "isDraft": False}
+            )
+            is True
+        )
+
+    def test_draft_open_is_not_eligible(self) -> None:
+        assert (
+            is_eligible_for_required_checks_enrichment(
+                {"state": "open", "isDraft": True}
+            )
+            is False
+        )
+
+    def test_closed_or_merged_is_not_eligible(self) -> None:
+        assert is_eligible_for_required_checks_enrichment({"state": "closed"}) is False
+        assert is_eligible_for_required_checks_enrichment({"state": "merged"}) is False
+
+    def test_state_is_compared_case_insensitively(self) -> None:
+        assert is_eligible_for_required_checks_enrichment({"state": "OPEN"}) is True
+        assert is_eligible_for_required_checks_enrichment({"state": "CLOSED"}) is False
+        assert is_eligible_for_required_checks_enrichment({"state": "MERGED"}) is False
+
+    def test_missing_state_and_draft_flag_fail_open(self) -> None:
+        assert is_eligible_for_required_checks_enrichment({}) is True
+        assert is_eligible_for_required_checks_enrichment({"state": None}) is True
 
 
 class TestOutcomes:
@@ -60,7 +93,7 @@ class TestOutcomes:
         ],
     )
     def test_check_run_outcome(
-        self, status: str, conclusion: Optional[str], expected: str
+        self, status: str, conclusion: str | None, expected: str
     ) -> None:
         assert check_run_outcome(status, conclusion) == expected
 
@@ -75,7 +108,7 @@ class TestOutcomes:
             (None, "pending"),
         ],
     )
-    def test_status_context_outcome(self, state: Optional[str], expected: str) -> None:
+    def test_status_context_outcome(self, state: str | None, expected: str) -> None:
         assert status_context_outcome(state) == expected
 
 

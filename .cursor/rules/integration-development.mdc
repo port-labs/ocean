@@ -27,10 +27,13 @@ Integration Development Guidelines
    - Test integration thoroughly in development environment
 
 2. HTTP Client Usage
-   - Prefer core's `http_async_client` over 3rd party SDKs
+   - Prefer core's `http_async_client` (`from port_ocean.utils import http_async_client`) or `OceanAsyncClient` for all outbound third-party HTTP (IP blocker + retries in SaaS)
+   - Never use `httpx.get`/`post`, bare `httpx.AsyncClient()`, or `requests` in integration production code
+   - `on_start` / sanity checks must `await` the same client; no sync one-off httpx calls
    - Implement proper error handling and retries
    - Use appropriate timeout settings
    - Handle rate limiting gracefully
+   - On HTTP errors, log status code, method, and URL — not full `response.text`
 
 3. Caching Strategy
    - Cache frequently accessed data (projects, accounts, etc.)
@@ -139,6 +142,7 @@ Best Practices
    - Follow security best practices
    - Validate input data
    - Never log personal information such as usernames/passwords/tokens
+   - Treat third-party error bodies as untrusted: do not emit full HTTP response bodies to logs (SSRF / log exfiltration risk on SaaS)
 
 4. Maintenance
    - Keep code DRY

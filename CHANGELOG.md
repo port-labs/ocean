@@ -7,6 +7,35 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.66.3 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Modernize type annotations across Ocean core and integrations for Ruff UP
+    (pyupgrade) rules, using built-in generics and collections.abc imports.
+
+
+## 0.66.2 (2026-12-08)
+
+
+### Improvements
+
+- Standardized dev linter dependency versions (black, ruff, pylint) globally across Ocean core, all integrations, and the integration cookiecutter
+
+
+## 0.66.1 (2026-12-08)
+
+
+### Bug Fixes
+
+- >-
+    Stop skipping the outbound IP check for every getport.io and port.io host.
+    Exact hosts that should skip the check are now configured with
+    OCEAN__TRUSTED_OUTBOUND_HOSTS.
+
+
 ## 0.66.0 (2026-12-03)
 
 

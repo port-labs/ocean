@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
-from typing import Iterator
+from collections.abc import Iterator
 
 _incremental_cursor: ContextVar[datetime | None] = ContextVar(
     "incremental_cursor", default=None

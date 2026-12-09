@@ -4,7 +4,7 @@ Custom authentication handler with dynamic token retrieval and template evaluati
 Supports custom authentication flows with template-based token injection into requests.
 """
 
-from typing import Dict, Any
+from typing import Any
 import httpx
 
 from http_server.auth.base import AuthHandler
@@ -21,7 +21,7 @@ class CustomAuth(AuthHandler):
     def __init__(
         self,
         client: httpx.AsyncClient,
-        config: Dict[str, Any],
+        config: dict[str, Any],
     ):
         super().__init__(client, config)
         custom_auth_request = validate_custom_auth_request_config(

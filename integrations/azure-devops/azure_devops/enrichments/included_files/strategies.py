@@ -1,6 +1,7 @@
 import fnmatch
 from pathlib import PurePosixPath
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
+from collections.abc import Sequence
 
 from azure_devops.misc import FolderPattern
 

@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator, Callable, Coroutine
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
@@ -11,7 +11,7 @@ class CloudFunctionClient:
         agent: str,
         function_url: str,
         secrets: dict[str, Any],
-        token_supplier: Callable[[], Coroutine[Any, Any, Optional[str]]],
+        token_supplier: Callable[[], Coroutine[Any, Any, str | None]],
     ) -> None:
         self._agent = agent
         self._function_url = function_url
@@ -22,7 +22,7 @@ class CloudFunctionClient:
         self, resource: str
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         has_more = True
-        state: Optional[dict[str, Any]] = None
+        state: dict[str, Any] | None = None
         while has_more:
             body = await self.send_request(resource=resource, state=state)
             new_state = body.get("state")
@@ -42,7 +42,7 @@ class CloudFunctionClient:
                 yield items
 
     async def send_request(
-        self, resource: str, state: Optional[dict[str, Any]]
+        self, resource: str, state: dict[str, Any] | None
     ) -> dict[str, Any]:
         payload = {
             "agent": self._agent,

@@ -1,5 +1,5 @@
 import pytest
-from typing import Any, Optional
+from typing import Any
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from port_ocean.context.ocean import initialize_port_ocean_context
@@ -361,7 +361,7 @@ class TestPagerDutyClient:
             pass
 
         # Mock get_cached_user to return emails
-        def mock_get_cached_user(user_id: str) -> Optional[str]:
+        def mock_get_cached_user(user_id: str) -> str | None:
             user_map = {"PU123": "user1@example.com", "PU456": "user2@example.com"}
             return user_map.get(user_id)
 
@@ -639,3 +639,36 @@ class TestPagerDutyClient:
 
         assert result[0]["__custom_fields"] == custom_fields_1
         assert result[1]["__custom_fields"] == []
+
+
+@pytest.mark.asyncio
+async def test_check_read_access_asks_for_one_item_without_retry() -> None:
+    from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
+
+    client = PagerDutyClient("mock-token", "https://api.pagerduty.com", None)
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"services": []}
+    response.headers = {}
+    client.http_client.request = AsyncMock(return_value=response)  # type: ignore[method-assign]
+
+    await client.check_read_access("services")
+
+    kwargs = client.http_client.request.call_args.kwargs
+    assert kwargs["url"] == "https://api.pagerduty.com/services"
+    assert kwargs["params"] == {"limit": 1}
+    assert kwargs["extensions"] == {SKIP_RETRY_EXTENSION_KEY: True}
+
+
+@pytest.mark.asyncio
+async def test_check_read_access_raises_when_the_endpoint_is_not_found() -> None:
+    from clients.pagerduty import PagerDutyEndpointNotFoundError
+
+    client = PagerDutyClient("mock-token", "https://api.pagerduty.com", None)
+    response = MagicMock(status_code=404)
+    response.headers = {}
+    client.http_client.request = AsyncMock(  # type: ignore[method-assign]
+        side_effect=httpx.HTTPStatusError("404", request=MagicMock(), response=response)
+    )
+
+    with pytest.raises(PagerDutyEndpointNotFoundError):
+        await client.check_read_access("services")

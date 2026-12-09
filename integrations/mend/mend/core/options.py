@@ -1,4 +1,4 @@
-from typing import List, Literal, NotRequired, Optional, Required, TypedDict
+from typing import Literal, NotRequired, Required, TypedDict
 
 
 class ListProjectOptions(TypedDict):
@@ -12,7 +12,7 @@ class SingleProjectOptions(TypedDict):
 class ListScaVulnerabilityOptions(TypedDict):
     project_uuid: Required[str]
     project_name: NotRequired[str]
-    severity: NotRequired[Optional[List[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]]]]
+    severity: NotRequired[list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]] | None]
 
 
 class SingleScaVulnerabilityOptions(TypedDict):

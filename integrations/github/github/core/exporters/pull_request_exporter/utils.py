@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
-from typing import Any, AsyncIterator, Callable, Iterable, Optional
+from typing import Any
+from collections.abc import AsyncIterator, Callable, Iterable
 
 from loguru import logger
 
@@ -33,8 +34,8 @@ async def paginate_closed_pull_requests(
     pages: AsyncIterator[list[dict[str, Any]]],
     *,
     enrich: Callable[[dict[str, Any]], dict[str, Any]],
-    max_results: Optional[int],
-    cutoff: Optional[datetime],
+    max_results: int | None,
+    cutoff: datetime | None,
     include_field: str,
     stop_field: str,
     log_prefix: str,
