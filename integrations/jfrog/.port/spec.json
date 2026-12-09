@@ -14,16 +14,7 @@
           "kind": "repository"
         },
         {
-          "kind": "build"
-        },
-        {
-          "kind": "dockerTag"
-        },
-        {
           "kind": "artifact"
-        },
-        {
-          "kind": "vulnerability"
         }
       ]
     }
