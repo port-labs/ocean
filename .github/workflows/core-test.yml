@@ -18,6 +18,7 @@ jobs:
     name: Prepare integration shard matrix
     runs-on: ubuntu-latest
     outputs:
+      shard_count: ${{ steps.prepare.outputs.shard_count }}
       shard_indices: ${{ steps.prepare.outputs.shard_indices }}
     steps:
       - name: Checkout Repo
@@ -30,6 +31,7 @@ jobs:
         run: |
           source scripts/ci/integration_shard.sh
           shard_indices=$(integration_shard_matrix_json "$INTEGRATION_SHARD_COUNT")
+          echo "shard_count=${INTEGRATION_SHARD_COUNT}" >> "$GITHUB_OUTPUT"
           echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
 
   test:
@@ -160,13 +162,13 @@ jobs:
           fail_on_failure: true
 
   test-integrations:
-    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, env.INTEGRATION_SHARD_COUNT) }}
+    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, needs.prepare-integration-shards.outputs.shard_count) }}
     needs: [test, prepare-integration-shards]
     runs-on: ubuntu-latest
     if: ${{ needs.test.outputs.integrations != '[]' }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJson(env.INTEGRATION_SHARD_COUNT) }}
+      max-parallel: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_count) }}
       matrix:
         shard: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_indices) }}
     steps:
