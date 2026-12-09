@@ -34,13 +34,11 @@ MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
 MUTATION_RATE_LIMIT_MAX_RETRIES = 3
 # Longest single wait before resending a mutation (one rate-limit window).
 MAX_MUTATION_RETRY_WAIT_SECONDS = 60.0
-# Longest the shared pool is blocked after a 429: one Plain window (the longest
-# single mutation wait) plus the margin. Guards against a far-future reset or a
-# huge retry-after holding every pod back; a still-limited pool is blocked again
-# by the next 429.
-MAX_POOL_BLOCK_SECONDS = (
-    MAX_MUTATION_RETRY_WAIT_SECONDS + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
-)
+# Longest the shared pool is blocked after a 429: one Plain window, the same as
+# the longest single mutation wait. Guards against a far-future reset or a huge
+# retry-after holding every pod back; a still-limited pool is blocked again by
+# the next 429.
+MAX_POOL_BLOCK_SECONDS = MAX_MUTATION_RETRY_WAIT_SECONDS
 # Wait before resending when Plain gave neither retry-after nor usable quota
 # headers; doubled on every retry.
 MUTATION_RETRY_FALLBACK_WAIT_SECONDS = 2.0

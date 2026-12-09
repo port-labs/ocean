@@ -132,6 +132,10 @@ def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
     return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
 
 
+# Background run-log notifications, kept referenced until they finish.
+_retry_notifications: set[asyncio.Task[None]] = set()
+
+
 async def _notify_mutation_retry(wait: float, retry: int) -> None:
     """Tell the action run about a resend; reporting must never fail it."""
     listener = mutation_retry_listener.get()
@@ -299,10 +303,13 @@ class PlainClient:
                 retries,
                 MUTATION_RATE_LIMIT_MAX_RETRIES,
             )
-            # Report the wait while waiting, so a slow run log can't delay it.
-            await asyncio.gather(
-                _notify_mutation_retry(wait, retries), asyncio.sleep(wait)
-            )
+            # Report the wait in the background, so a slow run-log call can't
+            # delay the resend. create_task copies the context, so the run's
+            # listener is still found; the set keeps the task referenced.
+            task = asyncio.create_task(_notify_mutation_retry(wait, retries))
+            _retry_notifications.add(task)
+            task.add_done_callback(_retry_notifications.discard)
+            await asyncio.sleep(wait)
 
     async def execute_mutation(
         self,

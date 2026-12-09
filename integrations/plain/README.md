@@ -80,7 +80,7 @@ Handlers re-fetch entities via GraphQL before upserting (except customer delete,
 
 ## Actions
 
-The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. A mutation is resent only when Plain answers 429 (rate limited); Plain rejects rate-limited requests before running them (standard gateway rate limiting). The integration waits for Plain's `retry-after` (or until Plain's reset gives a request back, but at least 2, 4 and then 8 seconds; at most 60 seconds per wait) and resends it, up to 3 times, then fails the run. Any other failure, such as a 5xx or a timeout, is never retried, because the mutation may have run and a retry could post a duplicate reply or note.
+The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. A mutation is resent only when Plain answers 429 (rate limited); Plain rejects rate-limited requests before running them (standard gateway rate limiting). The integration waits for Plain's `retry-after` (or until Plain's reset gives a request back, but at least 2, 4 and then 8 seconds; at most 60 seconds per wait) and resends it, up to 3 times, then fails the run. Each resend is posted to the action run as a warning log, sent in the background so a slow log call doesn't delay the resend. Any other failure, such as a 5xx or a timeout, is never retried, because the mutation may have run and a retry could post a duplicate reply or note.
 
 | Action | Plain mutation | Required inputs | API key permission(s) |
 |--------|----------------|-----------------|-----------------------|

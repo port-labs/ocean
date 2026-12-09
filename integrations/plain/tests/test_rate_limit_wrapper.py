@@ -694,7 +694,7 @@ async def test_redis_mode_mutation_429_without_retry_after_waits_for_the_reset()
 
 @pytest.mark.asyncio
 async def test_each_resend_is_reported_to_the_run_listener() -> None:
-    from plain.client import mutation_retry_listener
+    from plain.client import _retry_notifications, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _429(SLOW_DOWN), _ok())
     client = _client(handler)
@@ -703,6 +703,8 @@ async def test_each_resend_is_reported_to_the_run_listener() -> None:
     try:
         with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             await _mutate(client)
+        # Reports run in the background; let them finish.
+        await asyncio.gather(*list(_retry_notifications))
     finally:
         mutation_retry_listener.reset(token)
     assert len(calls) == 3
@@ -714,7 +716,7 @@ async def test_each_resend_is_reported_to_the_run_listener() -> None:
 
 @pytest.mark.asyncio
 async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
-    from plain.client import mutation_retry_listener
+    from plain.client import _retry_notifications, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _ok())
     client = _client(handler)
@@ -722,6 +724,8 @@ async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
     try:
         with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             assert await _mutate(client) == {"ok": True}
+        # The background report fails quietly.
+        await asyncio.gather(*list(_retry_notifications))
     finally:
         mutation_retry_listener.reset(token)
     assert len(calls) == 2
@@ -741,9 +745,9 @@ def test_pool_block_is_capped_at_one_window() -> None:
         by_reset = PlainRateLimitWrapper()._parse_centralized_state(
             _response(429, far_reset), context=""
         )
-    assert by_retry_after is not None and by_retry_after.blocked_until == now + 61.0
+    assert by_retry_after is not None and by_retry_after.blocked_until == now + 60.0
     assert by_reset is not None and by_reset.blocked_until is not None
-    assert before + 60 < by_reset.blocked_until <= time.time() + 61.0
+    assert before + 60 <= by_reset.blocked_until <= time.time() + 60.0
 
 
 def test_mutation_retry_wait_never_drops_below_the_doubling_fallback() -> None:
@@ -764,25 +768,44 @@ def test_mutation_retry_wait_never_drops_below_the_doubling_fallback() -> None:
 
 @pytest.mark.asyncio
 async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
-    from plain.client import mutation_retry_listener
+    from plain.client import _retry_notifications, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _ok())
     client = _client(handler)
-    waiting = asyncio.Event()
-
-    async def fake_sleep(seconds: float) -> None:
-        waiting.set()
+    release_listener = asyncio.Event()
+    listener_started = asyncio.Event()
+    listener_finished = asyncio.Event()
+    reported: list[tuple[float, int, int]] = []
 
     async def slow_listener(wait: float, retry: int, max_retries: int) -> None:
-        # Only finishes once the wait has started, so running the two one after
-        # the other would never finish.
-        await waiting.wait()
+        # Outlasts the (instant, patched) wait: finishes only when released.
+        listener_started.set()
+        reported.append((wait, retry, max_retries))
+        await release_listener.wait()
+        listener_finished.set()
 
     token = mutation_retry_listener.set(slow_listener)
     try:
-        with _redis_off(), patch(CLIENT_SLEEP, new=fake_sleep):
+        with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             result = await asyncio.wait_for(_mutate(client), timeout=5)
+            # The resend already happened while the listener is still running.
+            assert result == {"ok": True}
+            assert len(calls) == 2
+            await asyncio.wait_for(listener_started.wait(), timeout=5)
+            assert not listener_finished.is_set()
+            assert len(_retry_notifications) == 1
     finally:
         mutation_retry_listener.reset(token)
-    assert result == {"ok": True}
-    assert len(calls) == 2
+        release_listener.set()
+    await asyncio.wait_for(listener_finished.wait(), timeout=5)
+    await asyncio.sleep(0)
+    # The background task ran in the run's context and is released when done.
+    assert reported == [(8.0, 1, 3)]
+    assert not _retry_notifications
+
+
+def test_retry_after_is_not_raised_to_the_doubling_floor() -> None:
+    from plain.client import _mutation_retry_wait
+
+    # On retry 3 the fallback would be 8s, but Plain's retry-after wins.
+    assert _mutation_retry_wait(_429({"retry-after": "1"}), retry=3) == 2.0
