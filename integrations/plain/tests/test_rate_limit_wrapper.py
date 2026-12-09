@@ -1,7 +1,7 @@
 import asyncio
 import time
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -26,7 +26,7 @@ def _headers(
         headers["x-ratelimit-limit"] = str(limit)
     if remaining is not None:
         headers["x-ratelimit-remaining"] = str(remaining)
-    reset_at = datetime.fromtimestamp(time.time() + reset_in, tz=timezone.utc)
+    reset_at = datetime.fromtimestamp(time.time() + reset_in, tz=UTC)
     headers["x-ratelimit-reset"] = reset_at.isoformat(timespec="milliseconds").replace(
         "+00:00", "Z"
     )

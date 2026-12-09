@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -16,7 +16,7 @@ API_URL = "https://core-api.uk.plain.com/graphql/v1"
 def _headers(
     remaining: int, reset_in: float = 30.0, limit: int = 1000
 ) -> dict[str, str]:
-    reset_at = datetime.fromtimestamp(time.time() + reset_in, tz=timezone.utc)
+    reset_at = datetime.fromtimestamp(time.time() + reset_in, tz=UTC)
     return {
         "x-ratelimit-limit": str(limit),
         "x-ratelimit-remaining": str(remaining),
@@ -42,10 +42,7 @@ def test_parses_plains_iso_reset_timestamp() -> None:
         }
     )
     assert status is not None
-    assert (
-        status.reset_at
-        == datetime(2026, 12, 3, 15, 48, tzinfo=timezone.utc).timestamp()
-    )
+    assert status.reset_at == datetime(2026, 12, 3, 15, 48, tzinfo=UTC).timestamp()
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,6 @@ here; the HTTP transport's own retries still apply.
 
 from http import HTTPStatus
 from types import TracebackType
-from typing import Optional
 
 import httpx
 from port_ocean.rate_limiting.models import CentralizedRateLimitState
@@ -30,9 +29,9 @@ class PlainRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         return None
 
@@ -58,7 +57,7 @@ class PlainRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         status = rate_limit.parse_rate_limit_headers(response.headers)
         if status is None:
             # A 429 without quota headers still blocks every pod, with Ocean's
