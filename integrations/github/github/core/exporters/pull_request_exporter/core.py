@@ -138,11 +138,13 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 comment_types=comment_types,
             )
         if include_review_and_check_status:
-            await enrich_pull_requests_with_review_and_checks(
-                [pull_request],
-                organization=organization,
-                repo_name=cast(str, repo_name),
-            )
+            pull_request = (
+                await enrich_pull_requests_with_review_and_checks(
+                    [pull_request],
+                    organization=organization,
+                    repo_name=cast(str, repo_name),
+                )
+            )[0]
         return pull_request
 
     async def get_paginated_resources[ExporterOptionsT: ListPullRequestOptions](
@@ -191,7 +193,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         comment_types=comment_types,
                     )
                 if include_review_and_check_status:
-                    await enrich_pull_requests_with_review_and_checks(
+                    batch = await enrich_pull_requests_with_review_and_checks(
                         batch,
                         organization=organization,
                         repo_name=cast(str, repo_name),
@@ -218,7 +220,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         comment_types=comment_types,
                     )
                 if include_review_and_check_status:
-                    await enrich_pull_requests_with_review_and_checks(
+                    batch = await enrich_pull_requests_with_review_and_checks(
                         batch,
                         organization=organization,
                         repo_name=cast(str, repo_name),
