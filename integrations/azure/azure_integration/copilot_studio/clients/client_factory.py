@@ -9,11 +9,9 @@ from azure_integration.copilot_studio.clients.http.base_client import (
 from azure_integration.copilot_studio.helpers.constants import (
     DATAVERSE_API_PATH,
     DEFAULT_PAGE_SIZE,
-    DEFAULT_POWER_PLATFORM_API_HOST,
 )
 
 _token_provider: AzureTokenProvider | None = None
-_power_platform_client: CopilotStudioHttpClient | None = None
 _dataverse_clients: dict[str, CopilotStudioHttpClient] = {}
 
 
@@ -26,21 +24,6 @@ def _get_token_provider() -> AzureTokenProvider:
 
 def _normalize_environment_url(environment_url: str) -> str:
     return environment_url.strip().rstrip("/").lower()
-
-
-def get_power_platform_client() -> CopilotStudioHttpClient:
-    global _power_platform_client
-    if _power_platform_client is None:
-        host = (
-            ocean.integration_config.get("power_platform_api_host")
-            or DEFAULT_POWER_PLATFORM_API_HOST
-        ).rstrip("/")
-        _power_platform_client = CopilotStudioHttpClient(
-            base_url=host,
-            scope=f"{host}/.default",
-            token_provider=_get_token_provider(),
-        )
-    return _power_platform_client
 
 
 def get_dataverse_client(environment_url: str) -> CopilotStudioHttpClient:
@@ -63,16 +46,15 @@ def get_dataverse_client(environment_url: str) -> CopilotStudioHttpClient:
 
 
 def get_configured_environment_urls() -> list[str]:
-    """Environment URLs from config; empty means discover them via the Power Platform API."""
+    """Dataverse environment URLs to sync Copilot Studio from; empty means nothing is synced."""
     urls = ocean.integration_config.get("copilot_studio_environment_urls") or []
     return [_normalize_environment_url(url) for url in urls if url]
 
 
 async def clear_client_cache() -> None:
     """Close the credential on shutdown. HTTP goes through Ocean's shared client, which Ocean closes."""
-    global _token_provider, _power_platform_client
+    global _token_provider
     if _token_provider is not None:
         await _token_provider.close()
     _token_provider = None
-    _power_platform_client = None
     _dataverse_clients.clear()

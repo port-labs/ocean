@@ -114,21 +114,6 @@ def _patch_config(config: dict[str, Any]) -> Any:
     return patch.object(client_factory, "ocean", MagicMock(integration_config=config))
 
 
-def test_power_platform_client_uses_default_host_and_scope() -> None:
-    with _patch_config({}):
-        client = client_factory.get_power_platform_client()
-    assert client.base_url == "https://api.powerplatform.com"
-    assert client.scope == "https://api.powerplatform.com/.default"
-
-
-def test_power_platform_client_uses_configured_host() -> None:
-    with _patch_config(
-        {"power_platform_api_host": "https://api.gov.powerplatform.us/"}
-    ):
-        client = client_factory.get_power_platform_client()
-    assert client.base_url == "https://api.gov.powerplatform.us"
-
-
 def test_configured_environment_urls_are_normalized() -> None:
     config = {"copilot_studio_environment_urls": ["https://Org.crm.dynamics.com/", ""]}
     with _patch_config(config):
