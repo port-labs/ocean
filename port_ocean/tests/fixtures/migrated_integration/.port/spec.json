@@ -1,0 +1,22 @@
+{
+  "title": "Fixture",
+  "description": "A migrated integration, so the gates below are never empty.",
+  "icon": "Cookiecutter",
+  "features": [],
+  "configurations": [
+    {
+      "name": "fixtureToken",
+      "description": "The token used to authenticate.",
+      "type": "string",
+      "required": true,
+      "sensitive": true
+    },
+    {
+      "name": "fixtureHost",
+      "description": "The host of the instance.",
+      "type": "url",
+      "required": false,
+      "default": "https://example.com"
+    }
+  ]
+}

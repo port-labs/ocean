@@ -50,3 +50,34 @@ jobs:
             exit 0
           fi
           python3 scripts/validate_changelog.py --paths "${CHANGED[@]}"
+
+  settings-models:
+    name: Settings Models Match Their Specs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    # Its own job, not a step above: these need a core install, and the pin and
+    # release-intent checks should not fail because a dependency install did.
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install poetry
+        run: pipx install 'poetry>=2.0.0,<3.0.0'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'poetry'
+
+      - name: Install dependencies
+        run: make install
+
+      # -o addopts="": pyproject pins the suite's paths in addopts, so naming a
+      # file adds to them instead of narrowing, and this would run all of core.
+      - name: Check every migrated integration against its committed spec
+        run: |
+          poetry run pytest -o addopts="" -q \
+            port_ocean/tests/test_settings_models.py
