@@ -6,13 +6,10 @@ from dataclasses import dataclass, field
 from typing import (
     TYPE_CHECKING,
     Any,
-    AsyncIterator,
-    Awaitable,
-    Callable,
     Literal,
     Optional,
-    Union,
 )
+from collections.abc import AsyncIterator, Awaitable, Callable
 from uuid import uuid4
 
 from loguru import logger
@@ -34,7 +31,7 @@ if TYPE_CHECKING:
     )
 
 TriggerType = Literal["manual", "machine", "request"]
-AbortCallbackFunction = Callable[[], Union[Any, Awaitable[Any]]]
+AbortCallbackFunction = Callable[[], Any | Awaitable[Any]]
 
 
 class EventType:
@@ -102,7 +99,7 @@ class EventContext:
         return self._parent_event
 
     @property
-    def parent_id(self) -> Optional[str]:
+    def parent_id(self) -> str | None:
         return self._parent_event.id if self._parent_event else None
 
     @property

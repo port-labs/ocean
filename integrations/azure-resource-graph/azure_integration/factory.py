@@ -5,7 +5,6 @@ from azure.identity.aio import DefaultAzureCredential
 from azure_integration.clients.base import AbstractAzureClient
 from enum import StrEnum
 from loguru import logger
-from typing import Dict, Type
 from azure_integration.clients.rest.resource_management_client import (
     AzureResourceManagerClient,
 )
@@ -27,15 +26,15 @@ class AzureClientType(StrEnum):
 
 class AzureClientFactory:
     _instance = None
-    _clients: Dict[AzureClientType, Type[AbstractAzureClient]] = {
+    _clients: dict[AzureClientType, type[AbstractAzureClient]] = {
         AzureClientType.RESOURCE_MANAGER: AzureResourceManagerClient,
         AzureClientType.RESOURCE_GRAPH: AzureResourceGraphClient,
     }
-    _instances: Dict[AzureClientType, AbstractAzureClient] = {}
+    _instances: dict[AzureClientType, AbstractAzureClient] = {}
 
     def __new__(cls) -> "AzureClientFactory":
         if cls._instance is None:
-            cls._instance = super(AzureClientFactory, cls).__new__(cls)
+            cls._instance = super().__new__(cls)
         return cls._instance
 
     def get_client(self, client_type: AzureClientType) -> AbstractAzureClient:

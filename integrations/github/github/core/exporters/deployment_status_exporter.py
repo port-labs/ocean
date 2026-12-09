@@ -1,4 +1,3 @@
-from typing import Optional
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.helpers.utils import (
@@ -17,7 +16,7 @@ class RestDeploymentStatusExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource(
         self, options: SingleDeploymentStatusOptions
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         """Get a single deployment status for a deployment."""
         repo_name = options["repo_name"]
         organization = options["organization"]

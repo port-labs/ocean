@@ -1,4 +1,4 @@
-from typing import ClassVar, List, Literal
+from typing import ClassVar, Literal
 
 from pydantic.v1 import BaseModel, Field
 
@@ -14,12 +14,12 @@ AWS_CLOUD_CONTROL_TYPE_PATTERN = r"^AWS::[A-Za-z0-9]+::[A-Za-z0-9]+$"
 
 
 class RegionPolicy(BaseModel):
-    allow: List[str] = Field(
+    allow: list[str] = Field(
         default_factory=list,
         title="Allow Regions",
         description="Regions to exclusively allow e.g. ['us-east-1', 'eu-west-1']. If set, only these regions are synced.",
     )
-    deny: List[str] = Field(
+    deny: list[str] = Field(
         default_factory=list,
         title="Deny Regions",
         description="Regions to exclude e.g. ['us-east-1', 'eu-west-1']. If set, all regions except these are synced.",
@@ -58,7 +58,7 @@ class AWSRegionPolicySelector(Selector):
 
 
 class AWSResourceSelector(AWSRegionPolicySelector):
-    include_actions: List[str] = Field(
+    include_actions: list[str] = Field(
         alias="includeActions",
         default_factory=list,
         max_items=3,
@@ -467,7 +467,7 @@ class AWSCustomKindSelector(AWSRegionPolicySelector):
     )
 
 
-def selector_include_actions(selector: AWSRegionPolicySelector) -> List[str]:
+def selector_include_actions(selector: AWSRegionPolicySelector) -> list[str]:
     return selector.include_actions if isinstance(selector, AWSResourceSelector) else []
 
 
@@ -497,7 +497,7 @@ class AWSCustomKindResourceConfig(AWSResourceConfig):
 class AWSPortAppConfig(PortAppConfig):
     allow_custom_kinds: ClassVar[bool] = True
 
-    resources: List[
+    resources: list[
         AWSS3BucketResourceConfig
         | AWSEC2InstanceResourceConfig
         | AWSECSClusterResourceConfig

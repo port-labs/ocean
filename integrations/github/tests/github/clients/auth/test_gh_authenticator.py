@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import pytest
 import httpx
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -51,7 +51,7 @@ class TestGithubAuthenticator:
     ) -> None:
         mock_install_token = GitHubToken(
             token="mock-installation-token",
-            expires_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            expires_at=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
         )
 
         with patch.object(
@@ -69,10 +69,10 @@ class TestGithubAuthenticator:
     ) -> None:
         mock_new_token = GitHubToken(
             token="mock-new-installation-token",
-            expires_at=(datetime.now(timezone.utc) + timedelta(minutes=11)).isoformat(),
+            expires_at=(datetime.now(UTC) + timedelta(minutes=11)).isoformat(),
         )
 
-        expired_time = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        expired_time = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
         github_auth.cached_installation_token = GitHubToken(
             token="mock-expired-token", expires_at=expired_time
         )
@@ -193,9 +193,7 @@ class TestGitHubAppSkipRetry:
                 200,
                 json={
                     "token": "installation-token",
-                    "expires_at": (
-                        datetime.now(timezone.utc) + timedelta(hours=1)
-                    ).isoformat(),
+                    "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                     "permissions": {"metadata": "read"},
                 },
                 request=request,
@@ -232,9 +230,7 @@ class TestGitHubAppSkipRetry:
             AsyncMock(
                 return_value=GitHubToken(
                     token="token",
-                    expires_at=(
-                        datetime.now(timezone.utc) + timedelta(hours=1)
-                    ).isoformat(),
+                    expires_at=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
                 )
             ),
         ) as mock_fetch:

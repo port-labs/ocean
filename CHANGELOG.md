@@ -7,6 +7,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.66.4 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Removed the aiostream dependency and reimplemented
+    stream_async_iterators_tasks with asyncio, keeping fail-fast with sibling
+    cancellation and backpressure.
+
+
+## 0.66.3 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Modernize type annotations across Ocean core and integrations for Ruff UP
+    (pyupgrade) rules, using built-in generics and collections.abc imports.
+
+
 ## 0.66.2 (2026-12-08)
 
 
