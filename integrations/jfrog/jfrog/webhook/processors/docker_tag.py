@@ -13,6 +13,7 @@ from jfrog.core.exporters import DockerTagExporter, VulnerabilityExporter
 from jfrog.helpers.utils import (
     REMOTE_CACHE_SUFFIX,
     ObjectKind,
+    is_tag_folder,
     split_image_path,
 )
 from jfrog.webhook.processors.base import JFrogAbstractWebhookProcessor
@@ -24,8 +25,10 @@ async def refresh_tag(
     """Re-read the tag in ``repo/folder`` (``image/tag``): upsert it, or
     delete it when it no longer exists."""
     selector = cast(DockerTagResourceConfig, resource_config).selector
-    if (selector.repositories and repo not in selector.repositories) or (
-        repo.endswith(REMOTE_CACHE_SUFFIX) and not selector.include_remote_cache
+    if (
+        not is_tag_folder(folder)
+        or (selector.repositories and repo not in selector.repositories)
+        or (repo.endswith(REMOTE_CACHE_SUFFIX) and not selector.include_remote_cache)
     ):
         return WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
 
@@ -88,9 +91,11 @@ class XrayScanWebhookProcessor(JFrogAbstractWebhookProcessor):
 
     async def should_process_event(self, event: WebhookEvent) -> bool:
         resource = (event.payload.get("data") or {}).get("resource") or {}
-        return await super().should_process_event(event) and str(
-            resource.get("name", "")
-        ).endswith("manifest.json")
+        return (
+            await super().should_process_event(event)
+            and str(resource.get("name", "")).endswith("manifest.json")
+            and is_tag_folder(str(resource.get("path", "")))
+        )
 
     async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
         return [ObjectKind.DOCKER_TAG, ObjectKind.VULNERABILITY]

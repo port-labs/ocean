@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote
 
 from loguru import logger
@@ -12,9 +12,6 @@ from jfrog.core.options import BuildOptions
 from jfrog.helpers.exceptions import JFrogApiError
 from jfrog.helpers.utils import DEFAULT_BUILD_INFO_REPO
 
-# builds.find can't be offset-paged reliably (sort is not honoured on that
-# domain), so runs are read in time windows instead.
-WINDOW_DAYS = 30
 BATCH_SIZE = 100
 RUN_FIELDS = ("name", "number", "started", "repo", "url", "created_by")
 PROMOTION_FIELDS = (
@@ -40,14 +37,31 @@ def _aql_time(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def group_builds(
-    runs: list[dict[str, Any]], promotions: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Group run rows into one item per (build-info repo, build name).
+def runs_query(since: datetime, extra: Optional[dict[str, Any]] = None) -> str:
+    """Runs started since ``since``. Sorted so a build's runs are next to
+    each other and offset paging is stable."""
+    criteria = {"started": {"$gte": _aql_time(since)}, **(extra or {})}
+    return (
+        f"builds.find({aql_json(criteria)}).include({aql_json(RUN_FIELDS)[1:-1]})"
+        '.sort({"$asc":["repo","name","number","started"]})'
+    )
 
-    The latest run carries its most recent promotion, which becomes the
-    build's status (e.g. ``staged`` or ``released``).
-    """
+
+def promotions_query(since: datetime, extra: Optional[dict[str, Any]] = None) -> str:
+    """Promotions since ``since``, oldest first."""
+    criteria = {"created": {"$gte": _aql_time(since)}, **(extra or {})}
+    return (
+        f"build.promotions.find({aql_json(criteria)})"
+        f".include({aql_json(PROMOTION_FIELDS)[1:-1]})"
+        '.sort({"$asc":["created","build.name","build.number"]})'
+    )
+
+
+def latest_promotions(
+    promotions: list[dict[str, Any]],
+) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """(build-info repo, build name, build number) -> that run's most recent
+    promotion."""
     # Promotion rows look like {"build.promotion.status": ..., "builds": [{
     # "build.name": ..., "build.number": ..., "build.repo": ...}]}.
     latest_promotion: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -66,57 +80,61 @@ def group_builds(
                 "created": promotion.get("build.promotion.created"),
                 "user": promotion.get("build.promotion.user"),
             }
+    return latest_promotion
 
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for run in runs:
-        grouped.setdefault((run["build.repo"], run["build.name"]), []).append(run)
 
-    builds = []
-    for (repo, name), build_runs in grouped.items():
-        latest = max(build_runs, key=lambda run: run.get("build.started", ""))
-        number = latest.get("build.number", "")
-        builds.append(
-            {
-                "name": name,
-                "buildRepo": repo,
-                "projectKey": project_of_build_repo(repo),
-                "runCount": len(build_runs),
-                "latest": {
-                    "number": number,
-                    "started": latest.get("build.started"),
-                    "url": latest.get("build.url"),
-                    "createdBy": latest.get("build.created_by"),
-                    "promotion": latest_promotion.get((repo, name, number)),
-                },
-            }
-        )
-    return builds
+def to_build(
+    runs: list[dict[str, Any]],
+    promotions: dict[tuple[str, str, str], dict[str, Any]],
+) -> dict[str, Any]:
+    """One build from all its runs. The latest run carries its most recent
+    promotion, which becomes the build's status (e.g. ``released``)."""
+    latest = max(runs, key=lambda run: run.get("build.started", ""))
+    repo, name = latest["build.repo"], latest["build.name"]
+    number = latest.get("build.number", "")
+    return {
+        "name": name,
+        "buildRepo": repo,
+        "projectKey": project_of_build_repo(repo),
+        "runCount": len(runs),
+        "latest": {
+            "number": number,
+            "started": latest.get("build.started"),
+            "url": latest.get("build.url"),
+            "createdBy": latest.get("build.created_by"),
+            "promotion": promotions.get((repo, name, number)),
+        },
+    }
 
 
 class BuildExporter(AbstractJFrogExporter[JFrogClient]):
-    async def _runs(
-        self, start: datetime, end: datetime, extra: Optional[dict[str, Any]] = None
-    ) -> list[dict[str, Any]]:
-        # AQL takes one operator per field object, so the range is an $and.
-        criteria = {
-            "$and": [
-                {"started": {"$gte": _aql_time(start)}},
-                {"started": {"$lt": _aql_time(end)}},
-            ],
-            **(extra or {}),
-        }
-        return await self.client.run_aql(
-            f"builds.find({aql_json(criteria)}).include({aql_json(RUN_FIELDS)[1:-1]})"
-        )
-
     async def _promotions(
         self, since: datetime, extra: Optional[dict[str, Any]] = None
-    ) -> list[dict[str, Any]]:
-        criteria = {"created": {"$gte": _aql_time(since)}, **(extra or {})}
-        return await self.client.run_aql(
-            f"build.promotions.find({aql_json(criteria)})"
-            f".include({aql_json(PROMOTION_FIELDS)[1:-1]})"
-        )
+    ) -> dict[tuple[str, str, str], dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        async for page in self.client.paginate_aql(promotions_query(since, extra)):
+            rows.extend(page)
+        return latest_promotions(rows)
+
+    async def _builds(
+        self,
+        since: datetime,
+        promotions: dict[tuple[str, str, str], dict[str, Any]],
+        extra: Optional[dict[str, Any]] = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Fold the sorted run stream into builds, one build at a time."""
+        runs: list[dict[str, Any]] = []
+        async for page in self.client.paginate_aql(runs_query(since, extra)):
+            for run in page:
+                if runs and (runs[0]["build.repo"], runs[0]["build.name"]) != (
+                    run["build.repo"],
+                    run["build.name"],
+                ):
+                    yield to_build(runs, promotions)
+                    runs = []
+                runs.append(run)
+        if runs:
+            yield to_build(runs, promotions)
 
     async def _attach_vcs(self, builds: list[dict[str, Any]]) -> None:
         """VCS revision and branch are only in the build-info JSON, so this
@@ -142,20 +160,17 @@ class BuildExporter(AbstractJFrogExporter[JFrogClient]):
     async def get_paginated_resources(
         self, options: BuildOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        now = datetime.now(timezone.utc)
-        since = now - timedelta(days=options["lookback_days"])
-        runs: list[dict[str, Any]] = []
-        start = since
-        while start < now:
-            end = min(start + timedelta(days=WINDOW_DAYS), now)
-            runs.extend(await self._runs(start, end))
-            start = end
+        since = datetime.now(timezone.utc) - timedelta(days=options["lookback_days"])
         promotions = await self._promotions(since)
-        builds = group_builds(runs, promotions)
-        logger.info(f"Grouped {len(runs)} build runs into {len(builds)} builds")
-
-        for i in range(0, len(builds), BATCH_SIZE):
-            batch = builds[i : i + BATCH_SIZE]
+        batch: list[dict[str, Any]] = []
+        async for build in self._builds(since, promotions):
+            batch.append(build)
+            if len(batch) == BATCH_SIZE:
+                if options.get("include_vcs"):
+                    await self._attach_vcs(batch)
+                yield batch
+                batch = []
+        if batch:
             if options.get("include_vcs"):
                 await self._attach_vcs(batch)
             yield batch
@@ -165,16 +180,14 @@ class BuildExporter(AbstractJFrogExporter[JFrogClient]):
     ) -> Optional[RAW_ITEM]:
         """One build by name and build-info repo, or None if it has no runs
         left in the lookback window."""
-        now = datetime.now(timezone.utc)
-        since = now - timedelta(days=options["lookback_days"])
-        criteria = {"name": name, "repo": build_repo}
-        runs = await self._runs(since, now + timedelta(minutes=1), criteria)
-        if not runs:
-            return None
+        since = datetime.now(timezone.utc) - timedelta(days=options["lookback_days"])
         promotions = await self._promotions(
             since, {"build.name": name, "build.repo": build_repo}
         )
-        builds = group_builds(runs, promotions)
+        criteria = {"name": name, "repo": build_repo}
+        builds = [build async for build in self._builds(since, promotions, criteria)]
+        if not builds:
+            return None
         if options.get("include_vcs"):
             await self._attach_vcs(builds)
         return builds[0]

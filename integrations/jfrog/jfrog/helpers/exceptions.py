@@ -12,3 +12,7 @@ class JFrogAuthenticationError(JFrogApiError):
 
 class JFrogPermissionError(JFrogApiError):
     """The access token lacks a permission for this endpoint (HTTP 403)."""
+
+
+class JFrogConfigError(Exception):
+    """The integration configuration is missing or invalid."""

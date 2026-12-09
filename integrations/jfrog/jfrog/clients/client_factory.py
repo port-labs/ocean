@@ -2,6 +2,7 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 
 from jfrog.clients.client import JFrogClient
+from jfrog.helpers.exceptions import JFrogConfigError
 from jfrog.helpers.utils import resolve_host_url
 
 
@@ -17,7 +18,7 @@ class ClientFactory:
             base_url = resolve_host_url(config.get("jfrog_host_url"))
             token = config.get("jfrog_access_token")
             if not isinstance(token, str) or not token.strip():
-                raise ValueError("jfrogAccessToken is required.")
+                raise JFrogConfigError("jfrogAccessToken is required.")
             cls._instances[JFrogClient] = JFrogClient(base_url, token.strip())
             logger.info(f"Created JFrog client for {base_url}")
         return cls._instances[JFrogClient]

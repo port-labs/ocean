@@ -1,4 +1,3 @@
-import asyncio
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -13,7 +12,7 @@ from jfrog.core.exporters.repository_exporter import (
 )
 from jfrog.core.options import DockerTagOptions
 from jfrog.helpers.exceptions import JFrogApiError
-from jfrog.helpers.utils import split_image_path
+from jfrog.helpers.utils import chunked, is_tag_folder, split_image_path
 
 XRAY_ARTIFACTS_ENDPOINT = "xray/api/v1/artifacts"
 XRAY_PAGE_SIZE = 1000
@@ -48,11 +47,11 @@ def docker_repositories(
     }
 
 
-def manifest_query(extra: Optional[dict[str, Any]] = None) -> str:
-    """Properties of every tag manifest, one row per property.
-    ``*manifest.json`` also covers multi-arch ``list.manifest.json``. The sort
-    keeps offset paging stable."""
-    criteria = {"item.name": {"$match": "*manifest.json"}, **(extra or {})}
+def manifest_query(extra: dict[str, Any]) -> str:
+    """Properties of the tag manifests matching ``extra``, one row per
+    property. ``*manifest.json`` also covers multi-arch ``list.manifest.json``.
+    The sort keeps offset paging stable."""
+    criteria = {"item.name": {"$match": "*manifest.json"}, **extra}
     return (
         f"properties.find({aql_json(criteria)})"
         f".include({aql_json(PROPERTY_FIELDS)[1:-1]})"
@@ -94,22 +93,28 @@ def xray_fields(artifact: dict[str, Any]) -> dict[str, Any]:
 
 
 async def xray_artifacts(
-    client: JFrogClient, repo: str, tolerate_errors: bool = True
+    client: JFrogClient,
+    repo: str,
+    tolerate_errors: bool = True,
+    search: Optional[str] = None,
 ) -> dict[str, dict[str, Any]]:
     """Xray's scanned artifacts of a repository, with issue counts and scan
     status, keyed by ``repo/path/name``. One call per 1,000 artifacts.
+    ``search`` narrows the list to paths containing it.
 
     With ``tolerate_errors``, a 4xx (no Xray permission, Xray not enabled)
     is logged and the repository has no Xray data. Without it the error is
     raised, for callers where missing data would delete entities in Port.
     """
+    params: dict[str, Any] = {"repo": repo, "num_of_rows": XRAY_PAGE_SIZE}
+    if search:
+        params["search"] = search
     results: dict[str, dict[str, Any]] = {}
     offset = 0
     while True:
         try:
             response = await client.send_api_request(
-                XRAY_ARTIFACTS_ENDPOINT,
-                params={"repo": repo, "num_of_rows": XRAY_PAGE_SIZE, "offset": offset},
+                XRAY_ARTIFACTS_ENDPOINT, params={**params, "offset": offset}
             )
         except JFrogApiError as error:
             # 403: no Xray permission. 4xx: Xray is not enabled or the
@@ -129,23 +134,19 @@ async def xray_artifacts(
 
 class DockerTagExporter(AbstractJFrogExporter[JFrogClient]):
     async def _tags(
-        self, repositories: dict[str, dict[str, Any]]
+        self, repo: str, project_key: Optional[str]
     ) -> list[dict[str, Any]]:
-        """Fold the property stream into tags. AQL doesn't return a tag's
-        rows next to each other, so rows are grouped over the whole stream."""
-        rows_by_tag: dict[tuple[str, str], list[dict[str, Any]]] = {}
-        async for page in self.client.paginate_aql(manifest_query()):
+        """A repository's tags, folded from its property rows."""
+        rows_by_tag: dict[str, list[dict[str, Any]]] = {}
+        async for page in self.client.paginate_aql(manifest_query({"item.repo": repo})):
             for row in page:
-                item = row["items"][0]
-                repo, path = item["repo"], item["path"]
-                # Child manifests of a multi-arch image sit in sha256:... folders.
-                if repo in repositories and not path.rsplit("/", 1)[-1].startswith(
-                    "sha256:"
-                ):
-                    rows_by_tag.setdefault((repo, path), []).append(row)
+                path = row["items"][0]["path"]
+                # Child manifests of a multi-arch image are not tags.
+                if is_tag_folder(path):
+                    rows_by_tag.setdefault(path, []).append(row)
         return [
-            build_tag(repo, path, rows, repositories[repo].get("projectKey"))
-            for (repo, path), rows in rows_by_tag.items()
+            build_tag(repo, path, rows, project_key)
+            for path, rows in rows_by_tag.items()
         ]
 
     async def get_paginated_resources(
@@ -159,21 +160,15 @@ class DockerTagExporter(AbstractJFrogExporter[JFrogClient]):
             logger.info("No Docker repositories in scope")
             return
 
-        names = list(repositories)
-        found = await asyncio.gather(
-            *(xray_artifacts(self.client, repo) for repo in names)
-        )
-        xray = {
-            path: xray_fields(artifact)
-            for artifacts in found
-            for path, artifact in artifacts.items()
-        }
-
-        tags = await self._tags(repositories)
-        for tag in tags:
-            tag["__xray"] = xray.get(f"{tag['repo']}/{tag['path']}/{tag['name']}")
-        for i in range(0, len(tags), BATCH_SIZE):
-            yield tags[i : i + BATCH_SIZE]
+        # One repository at a time, so memory holds one repository's tags.
+        for repo, repository in repositories.items():
+            xray = await xray_artifacts(self.client, repo)
+            tags = await self._tags(repo, repository.get("projectKey"))
+            for tag in tags:
+                artifact = xray.get(f"{repo}/{tag['path']}/{tag['name']}")
+                tag["__xray"] = xray_fields(artifact) if artifact else None
+            for batch in chunked(tags, BATCH_SIZE):
+                yield batch
 
     async def get_single_resource(self, repo: str, path: str) -> Optional[RAW_ITEM]:
         """One tag by repository and tag folder (``image/tag``), or None."""
@@ -186,21 +181,8 @@ class DockerTagExporter(AbstractJFrogExporter[JFrogClient]):
             f"{REPOSITORY_ENDPOINT}/{quote(repo, safe='')}"
         )
         tag = build_tag(repo, path, rows, (config or {}).get("projectKey") or None)
-        manifest_path = f"{repo}/{path}/{tag['name']}"
-        try:
-            response = await self.client.send_api_request(
-                XRAY_ARTIFACTS_ENDPOINT,
-                params={"repo": repo, "search": path, "num_of_rows": XRAY_PAGE_SIZE},
-            )
-        except JFrogApiError as error:
-            logger.warning(f"No Xray data for {manifest_path}: {error}")
-            response = {}
-        tag["__xray"] = next(
-            (
-                xray_fields(artifact)
-                for artifact in ((response or {}).get("data") or [])
-                if artifact.get("repo_full_path") == manifest_path
-            ),
-            None,
-        )
+        # `search` narrows Xray's list to this tag's files.
+        xray = await xray_artifacts(self.client, repo, search=path)
+        artifact = xray.get(f"{repo}/{path}/{tag['name']}")
+        tag["__xray"] = xray_fields(artifact) if artifact else None
         return tag

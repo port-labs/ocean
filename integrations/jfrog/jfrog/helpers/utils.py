@@ -2,6 +2,8 @@ from enum import StrEnum
 from typing import Any, TypeVar
 from urllib.parse import urlparse
 
+from jfrog.helpers.exceptions import JFrogConfigError
+
 T = TypeVar("T")
 
 
@@ -24,7 +26,9 @@ def resolve_host_url(url: str | None) -> str:
     text = (url or "").strip()
     parsed = urlparse(text if "://" in text else f"https://{text}")
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("jfrogHostUrl must be a URL such as https://acme.jfrog.io.")
+        raise JFrogConfigError(
+            "jfrogHostUrl must be a URL such as https://acme.jfrog.io."
+        )
     port = f":{parsed.port}" if parsed.port else ""
     return f"{parsed.scheme}://{parsed.hostname}{port}"
 
@@ -33,6 +37,12 @@ def split_image_path(path: str) -> tuple[str, str]:
     """`acme/base-node/16` -> (`acme/base-node`, `16`)."""
     image, _, tag = path.rpartition("/")
     return image, tag
+
+
+def is_tag_folder(path: str) -> bool:
+    """Whether a manifest's folder is a tag (``image/tag``). The child
+    manifests of a multi-arch image sit in ``sha256:...`` folders."""
+    return not path.rpartition("/")[2].startswith("sha256:")
 
 
 def aql_or(field: str, values: list[str]) -> dict[str, Any]:

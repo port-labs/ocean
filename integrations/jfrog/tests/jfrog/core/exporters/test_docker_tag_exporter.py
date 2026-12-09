@@ -16,7 +16,8 @@ INDEX: dict[str, dict[str, Any]] = {
     "libs-local": {"type": "LOCAL", "packageType": "maven", "projectKey": None},
 }
 REPOSITORIES = [
-    {"key": "payments-docker-local", "type": "LOCAL", "packageType": "Docker"}
+    {"key": "payments-docker-local", "type": "LOCAL", "packageType": "Docker"},
+    {"key": "identity-docker-local", "type": "LOCAL", "packageType": "Docker"},
 ]
 STORAGE = {
     "repositoriesSummaryList": [
@@ -39,6 +40,17 @@ def prop(
     return {"items": [item], "key": key, "value": value}
 
 
+def rows_of(rows: list[dict[str, Any]], queries: list[str] | None = None) -> Any:
+    """AQL double: answers each per-repository query with that repo's rows."""
+
+    def aql(query: str) -> list[dict[str, Any]]:
+        if queries is not None:
+            queries.append(query)
+        return [r for r in rows if f'"item.repo":"{r["items"][0]["repo"]}"' in query]
+
+    return aql
+
+
 def test_docker_repositories_filters_by_type_and_allow_list() -> None:
     assert list(docker_repositories(INDEX, include_remote_cache=False)) == [
         "payments-docker-local"
@@ -52,7 +64,7 @@ def test_docker_repositories_filters_by_type_and_allow_list() -> None:
     }
 
 
-async def test_tags_group_unordered_rows_and_join_xray() -> None:
+async def test_tags_are_read_per_repository_and_join_xray() -> None:
     rows = [
         prop("ledger/1.0", "docker.repoName", "ledger"),
         prop("ledger/1.1", "docker.manifest", "1.1"),
@@ -60,9 +72,8 @@ async def test_tags_group_unordered_rows_and_join_xray() -> None:
         prop("ledger/1.0", "build.name", "ledger-service"),
         prop("ledger/1.0", "docker.label.org.opencontainers.image.version", "1.0"),
         # Child manifest of a multi-arch image is not a tag.
-        prop("ledger/1.0/sha256:abc", "docker.manifest", "sha256:abc"),
-        # Not a Docker repository in scope.
-        prop("x/1", "docker.manifest", "1", repo="libs-local"),
+        prop("ledger/sha256:abc", "docker.manifest", "sha256:abc"),
+        prop("auth/2.0", "docker.manifest", "2.0", repo="identity-docker-local"),
     ]
     xray = {
         "data": [
@@ -74,23 +85,29 @@ async def test_tags_group_unordered_rows_and_join_xray() -> None:
         ],
         "offset": -1,
     }
+    queries: list[str] = []
     client = mock_client(
         {
             "artifactory/api/repositories": REPOSITORIES,
             "artifactory/api/storageinfo": STORAGE,
             "xray/api/v1/artifacts": xray,
         },
-        aql=lambda query: rows,
+        aql=rows_of(rows, queries),
     )
-    tags = await collect(
-        DockerTagExporter(client).get_paginated_resources(
+    batches = [
+        batch
+        async for batch in DockerTagExporter(client).get_paginated_resources(
             {"include_remote_cache": False}
         )
-    )
-    by_tag = {(tag["repo"], tag["imageName"], tag["tag"]): tag for tag in tags}
+    ]
+    # One batch per repository; each AQL query is scoped to one repository.
+    assert [len(batch) for batch in batches] == [2, 1]
+    assert all('"item.repo":' in query for query in queries)
+    by_tag = {(t["repo"], t["imageName"], t["tag"]): t for b in batches for t in b}
     assert set(by_tag) == {
         ("payments-docker-local", "ledger", "1.0"),
         ("payments-docker-local", "ledger", "1.1"),
+        ("identity-docker-local", "auth", "2.0"),
     }
     tag = by_tag[("payments-docker-local", "ledger", "1.0")]
     assert tag["properties"]["build.name"] == "ledger-service"
@@ -106,7 +123,15 @@ async def test_get_single_resource_reads_project_from_repository() -> None:
             "artifactory/api/repositories/payments-docker-local": {
                 "projectKey": "payments"
             },
-            "xray/api/v1/artifacts": {"data": None},
+            "xray/api/v1/artifacts": {
+                "data": [
+                    {
+                        "repo_full_path": "payments-docker-local/ledger/1.0/manifest.json",
+                        "sec_issues": {"high": 1},
+                    }
+                ],
+                "offset": -1,
+            },
         },
         aql=lambda query: [prop("ledger/1.0", "build.name", "ledger-service")],
     )
@@ -120,7 +145,13 @@ async def test_get_single_resource_reads_project_from_repository() -> None:
         "1.0",
     )
     assert tag["projectKey"] == "payments"
-    assert tag["__xray"] is None
+    assert tag["__xray"]["sec_issues"] == {"high": 1}
+    [xray_call] = [
+        c
+        for c in client.send_api_request.await_args_list
+        if c.args[0] == "xray/api/v1/artifacts"
+    ]
+    assert xray_call.kwargs["params"]["search"] == "ledger/1.0"
 
 
 async def test_get_single_resource_returns_none_when_gone() -> None:
@@ -134,11 +165,11 @@ async def test_tags_sync_without_xray_access() -> None:
 
     client = mock_client(
         {
-            "artifactory/api/repositories": REPOSITORIES,
+            "artifactory/api/repositories": REPOSITORIES[:1],
             "artifactory/api/storageinfo": STORAGE,
             "xray/api/v1/artifacts": forbidden,
         },
-        aql=lambda query: [prop("ledger/1.0", "docker.manifest", "1.0")],
+        aql=rows_of([prop("ledger/1.0", "docker.manifest", "1.0")]),
     )
     [tag] = await collect(
         DockerTagExporter(client).get_paginated_resources(

@@ -286,3 +286,20 @@ async def test_xray_scan_of_remote_cache_adds_no_vulnerabilities() -> None:
         )
     get_findings.assert_not_awaited()
     assert results.updated_raw_results == []
+
+
+async def test_child_manifest_scan_is_ignored() -> None:
+    # Multi-arch child manifests are not tags.
+    payload = {
+        "domain": "xray_scan_status",
+        "event_type": "done",
+        "data": {
+            "resource": {
+                "repo": "r",
+                "path": "ledger/sha256:abc",
+                "name": "manifest.json",
+            }
+        },
+    }
+    scan = event(payload)
+    assert not await XrayScanWebhookProcessor(scan).should_process_event(scan)

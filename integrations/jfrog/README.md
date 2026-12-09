@@ -14,8 +14,8 @@ Every kind is read in bulk, so the number of API calls does not grow with the nu
 |---|---|---|---|
 | `project` | `jfrogProject` | `GET /access/api/v1/projects` | 1 (+2 per project with `includeMembers`) |
 | `repository` | `jfrogRepository` | `repositories`, `storageinfo` | 2 |
-| `build` | `jfrogBuild` | AQL `builds.find` in 30-day windows + `build.promotions.find` | 1 per window + 1 (+1 per build with `includeVcs`) |
-| `dockerTag` | `jfrogDockerTag` | AQL `properties.find` on manifests + `GET /xray/api/v1/artifacts` | 1 per 1,000 properties + 1 per Docker repository |
+| `build` | `jfrogBuild` | AQL `builds.find` + `build.promotions.find` | 1 per 1,000 runs + 1 per 1,000 promotions (+1 per build with `includeVcs`) |
+| `dockerTag` | `jfrogDockerTag` | AQL `properties.find` on manifests + `GET /xray/api/v1/artifacts` | Per Docker repository: 1 per 1,000 properties + 1 per 1,000 Xray artifacts |
 | `artifact` | `jfrogArtifact` | AQL `items.find` | 1 per 1,000 files |
 | `vulnerability` | `jfrogVulnerability` | `GET /xray/api/v1/artifacts` + `POST /xray/api/v1/summary/artifact` | 1 per Docker repository + 1 per 2 tags with issues of the selected severities |
 

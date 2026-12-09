@@ -1,8 +1,10 @@
 import pytest
 
+from jfrog.helpers.exceptions import JFrogConfigError
 from jfrog.helpers.utils import (
     aql_or,
     chunked,
+    is_tag_folder,
     resolve_host_url,
     split_image_path,
 )
@@ -23,7 +25,7 @@ def test_resolve_host_url(url: str, expected: str) -> None:
 
 @pytest.mark.parametrize("url", [None, "", "ftp://acme.jfrog.io"])
 def test_resolve_host_url_rejects_invalid(url: str | None) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(JFrogConfigError):
         resolve_host_url(url)
 
 
@@ -34,3 +36,8 @@ def test_split_image_path() -> None:
 def test_aql_or_and_chunked() -> None:
     assert aql_or("repo", ["a", "b"]) == {"$or": [{"repo": "a"}, {"repo": "b"}]}
     assert chunked(["a", "b", "c"], 2) == [["a", "b"], ["c"]]
+
+
+def test_is_tag_folder() -> None:
+    assert is_tag_folder("acme/ledger/1.0")
+    assert not is_tag_folder("acme/ledger/sha256:abc")
