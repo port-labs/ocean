@@ -52,7 +52,7 @@ from port_ocean.rate_limiting.bootstrap import (
 )
 from port_ocean.rate_limiting.centralized_rate_limiter import CentralizedRateLimiter
 
-_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})  # Test
 
 
 class Ocean:
