@@ -694,17 +694,18 @@ async def test_redis_mode_mutation_429_without_retry_after_waits_for_the_reset()
 
 @pytest.mark.asyncio
 async def test_each_resend_is_reported_to_the_run_listener() -> None:
-    from plain.client import _retry_notifications, mutation_retry_listener
+    from plain.client import MutationRetryReporter, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _429(SLOW_DOWN), _ok())
     client = _client(handler)
     reported = AsyncMock()
-    token = mutation_retry_listener.set(reported)
+    reporter = MutationRetryReporter(reported)
+    token = mutation_retry_listener.set(reporter)
     try:
         with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             await _mutate(client)
-        # Reports run in the background; let them finish.
-        await asyncio.gather(*list(_retry_notifications))
+        # Reports run in the background; the run drains them.
+        await reporter.drain()
     finally:
         mutation_retry_listener.reset(token)
     assert len(calls) == 3
@@ -712,20 +713,22 @@ async def test_each_resend_is_reported_to_the_run_listener() -> None:
         (8.0, 1, 3),
         (8.0, 2, 3),
     ]
+    assert not reporter.pending
 
 
 @pytest.mark.asyncio
 async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
-    from plain.client import _retry_notifications, mutation_retry_listener
+    from plain.client import MutationRetryReporter, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _ok())
     client = _client(handler)
-    token = mutation_retry_listener.set(AsyncMock(side_effect=RuntimeError("down")))
+    reporter = MutationRetryReporter(AsyncMock(side_effect=RuntimeError("down")))
+    token = mutation_retry_listener.set(reporter)
     try:
         with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             assert await _mutate(client) == {"ok": True}
         # The background report fails quietly.
-        await asyncio.gather(*list(_retry_notifications))
+        await reporter.drain()
     finally:
         mutation_retry_listener.reset(token)
     assert len(calls) == 2
@@ -768,7 +771,7 @@ def test_mutation_retry_wait_never_drops_below_the_doubling_fallback() -> None:
 
 @pytest.mark.asyncio
 async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
-    from plain.client import _retry_notifications, mutation_retry_listener
+    from plain.client import MutationRetryReporter, mutation_retry_listener
 
     calls, handler = _sequence(_429(SLOW_DOWN), _ok())
     client = _client(handler)
@@ -784,7 +787,8 @@ async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
         await release_listener.wait()
         listener_finished.set()
 
-    token = mutation_retry_listener.set(slow_listener)
+    reporter = MutationRetryReporter(slow_listener)
+    token = mutation_retry_listener.set(reporter)
     try:
         with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
             result = await asyncio.wait_for(_mutate(client), timeout=5)
@@ -793,15 +797,70 @@ async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
             assert len(calls) == 2
             await asyncio.wait_for(listener_started.wait(), timeout=5)
             assert not listener_finished.is_set()
-            assert len(_retry_notifications) == 1
+            assert len(reporter.pending) == 1
     finally:
         mutation_retry_listener.reset(token)
         release_listener.set()
-    await asyncio.wait_for(listener_finished.wait(), timeout=5)
-    await asyncio.sleep(0)
-    # The background task ran in the run's context and is released when done.
+    await asyncio.wait_for(reporter.drain(), timeout=5)
+    # The report finished (it ran in the run's context) and was released.
+    assert listener_finished.is_set()
     assert reported == [(8.0, 1, 3)]
-    assert not _retry_notifications
+    assert not reporter.pending
+
+
+@pytest.mark.asyncio
+async def test_resend_reports_reach_the_run_in_order() -> None:
+    from plain.client import MutationRetryReporter
+
+    sent: list[int] = []
+
+    async def listener(wait: float, retry: int, max_retries: int) -> None:
+        # The first report is the slowest; it must still land first.
+        await asyncio.sleep(0.05 if retry == 1 else 0)
+        sent.append(retry)
+
+    reporter = MutationRetryReporter(listener)
+    for retry in (1, 2, 3):
+        reporter.report(8.0, retry)
+    await reporter.drain()
+    assert sent == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_drain_drops_a_report_that_never_finishes() -> None:
+    from plain.client import MutationRetryReporter
+
+    hung = asyncio.Event()
+
+    async def listener(wait: float, retry: int, max_retries: int) -> None:
+        await hung.wait()
+
+    reporter = MutationRetryReporter(listener)
+    reporter.report(8.0, 1)
+    with patch("plain.client.RETRY_REPORT_DRAIN_TIMEOUT_SECONDS", 0.01):
+        await asyncio.wait_for(reporter.drain(), timeout=5)
+    # Cancelled and finished by the time drain returns.
+    await asyncio.sleep(0)
+    assert not reporter.pending
+
+
+@pytest.mark.asyncio
+async def test_no_report_task_is_created_outside_an_action_run() -> None:
+    from plain.client import MutationRetryReporter, mutation_retry_listener
+
+    calls, handler = _sequence(_429(SLOW_DOWN), _ok())
+    client = _client(handler)
+    assert mutation_retry_listener.get() is None
+    with (
+        _redis_off(),
+        patch(CLIENT_SLEEP, new=AsyncMock()),
+        patch.object(MutationRetryReporter, "report") as report,
+        patch("plain.client.asyncio.create_task") as create_task,
+    ):
+        assert await _mutate(client) == {"ok": True}
+    assert len(calls) == 2
+    report.assert_not_called()
+    create_task.assert_not_called()
 
 
 def test_retry_after_is_not_raised_to_the_doubling_floor() -> None:

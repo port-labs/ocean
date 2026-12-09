@@ -14,7 +14,11 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from actions.exceptions import PlainActionError
-from plain.client import PlainClient, mutation_retry_listener
+from plain.client import (
+    MutationRetryReporter,
+    PlainClient,
+    mutation_retry_listener,
+)
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
 
@@ -75,11 +79,13 @@ class AbstractPlainExecutor(AbstractExecutor):
                 f"Plain rate limited the request; retrying in {wait:.0f}s "
                 f"(retry {retry} of {max_retries})",
                 level="WARNING",
-                status_label="Rate limited",
+                # No status label: the run keeps its progress label, and a late
+                # retry log can never replace the final one.
                 should_raise=False,
             )
 
-        listener_token = mutation_retry_listener.set(report_retry)
+        reporter = MutationRetryReporter(report_retry)
+        listener_token = mutation_retry_listener.set(reporter)
         try:
             result = await self.perform(payload)
         except ActionExecutionError:
@@ -93,6 +99,8 @@ class AbstractPlainExecutor(AbstractExecutor):
         ) as error:
             raise PlainActionError(str(error)) from error
         finally:
+            # Let pending retry logs land before the run's result is reported.
+            await reporter.drain()
             mutation_retry_listener.reset(listener_token)
 
         if isinstance(run, WorkflowNodeRun):

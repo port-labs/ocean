@@ -1,3 +1,4 @@
+import asyncio
 import time
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -365,9 +366,9 @@ async def test_a_mutation_resend_is_reported_on_the_run(
     from plain.client import mutation_retry_listener
 
     async def rate_limited_then_ok(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        listener = mutation_retry_listener.get()
-        assert listener is not None
-        await listener(8.0, 1, 3)
+        reporter = mutation_retry_listener.get()
+        assert reporter is not None
+        reporter.report(8.0, 1)
         return {}
 
     mock_plain_client.execute_mutation.side_effect = rate_limited_then_ok
@@ -380,7 +381,94 @@ async def test_a_mutation_resend_is_reported_on_the_run(
     assert "Plain rate limited the request; retrying in 8s (retry 1 of 3)" in messages
     retry_call = mock_port_client.post_run_log.await_args_list[-1]
     assert retry_call.kwargs["level"] == "WARNING"
-    assert retry_call.kwargs["status_label"] == "Rate limited"
+    # The retry log leaves the run's label alone.
+    assert "status_label" not in retry_call.kwargs
     assert retry_call.kwargs["should_raise"] is False
     # The listener is scoped to the run.
     assert mutation_retry_listener.get() is None
+
+
+def _record_order(mock_port_client: MagicMock, retry_log_delay: float) -> list[str]:
+    events: list[str] = []
+
+    async def post_run_log(run: Any, message: str, **kwargs: Any) -> None:
+        if message.startswith("Plain rate limited"):
+            await asyncio.sleep(retry_log_delay)
+            events.append(f"retry-log label={kwargs.get('status_label')}")
+        else:
+            events.append(f"log label={kwargs.get('status_label')}")
+
+    async def report_run_completed(run: Any, **kwargs: Any) -> None:
+        events.append(f"completed label={kwargs.get('status_label')}")
+
+    mock_port_client.post_run_log.side_effect = post_run_log
+    mock_port_client.report_run_completed.side_effect = report_run_completed
+    return events
+
+
+@pytest.mark.asyncio
+async def test_a_late_retry_log_lands_before_the_run_completes(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    from plain.client import mutation_retry_listener
+
+    events = _record_order(mock_port_client, retry_log_delay=0.05)
+
+    async def rate_limited_then_ok(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        reporter = mutation_retry_listener.get()
+        assert reporter is not None
+        # The resend succeeds while both reports are still being sent.
+        reporter.report(8.0, 1)
+        reporter.report(8.0, 2)
+        return {}
+
+    mock_plain_client.execute_mutation.side_effect = rate_limited_then_ok
+    executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+    assert [event.split()[0] for event in events] == [
+        "log",
+        "retry-log",
+        "retry-log",
+        "completed",
+    ]
+    messages = [call.args[1] for call in mock_port_client.post_run_log.await_args_list]
+    assert [m for m in messages if m.startswith("Plain rate limited")] == [
+        "Plain rate limited the request; retrying in 8s (retry 1 of 3)",
+        "Plain rate limited the request; retrying in 8s (retry 2 of 3)",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_retry_log_never_replaces_the_final_label(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    from plain.client import mutation_retry_listener
+
+    # A retry log that outlasts the drain timeout is dropped, not sent late.
+    events = _record_order(mock_port_client, retry_log_delay=60)
+
+    async def rate_limited_then_ok(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        reporter = mutation_retry_listener.get()
+        assert reporter is not None
+        reporter.report(8.0, 1)
+        return {}
+
+    mock_plain_client.execute_mutation.side_effect = rate_limited_then_ok
+    executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    with (
+        patch("actions.abstract_plain_executor.ocean") as mock_ocean,
+        patch("plain.client.RETRY_REPORT_DRAIN_TIMEOUT_SECONDS", 0.01),
+    ):
+        mock_ocean.port_client = mock_port_client
+        await asyncio.wait_for(executor.execute(run), timeout=5)
+    await asyncio.sleep(0.05)
+    # The run's final event is its completion, and no retry log carries a label.
+    assert events[-1] == "completed label=Thread done"
+    assert not any(e.startswith("retry-log") for e in events)
+    for call in mock_port_client.post_run_log.await_args_list:
+        if call.args[1].startswith("Plain rate limited"):
+            assert "status_label" not in call.kwargs
