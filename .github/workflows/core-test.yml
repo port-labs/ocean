@@ -22,7 +22,7 @@ jobs:
     outputs:
       shard_count: ${{ steps.prepare.outputs.shard_count }}
       active_shard_count: ${{ steps.prepare.outputs.active_shard_count }}
-      shard_indices: ${{ steps.prepare.outputs.shard_indices }}
+      shard_matrix: ${{ steps.prepare.outputs.shard_matrix }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -34,11 +34,11 @@ jobs:
           INTEGRATION_SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
         run: |
           source scripts/ci/integration_shard.sh
-          shard_indices=$(integration_shard_active_indices_json "$INTEGRATIONS" "$INTEGRATION_SHARD_COUNT")
-          active_shard_count=$(echo "$shard_indices" | jq 'length')
+          shard_matrix=$(integration_shard_active_matrix_json "$INTEGRATIONS" "$INTEGRATION_SHARD_COUNT")
+          active_shard_count=$(echo "$shard_matrix" | jq 'length')
           echo "shard_count=${INTEGRATION_SHARD_COUNT}" >> "$GITHUB_OUTPUT"
           echo "active_shard_count=${active_shard_count}" >> "$GITHUB_OUTPUT"
-          echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
+          echo "shard_matrix=${shard_matrix}" >> "$GITHUB_OUTPUT"
 
   test:
     name: 🌊 Ocean Core Unit Tests
@@ -168,7 +168,7 @@ jobs:
           fail_on_failure: true
 
   test-integrations:
-    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, needs.prepare-integration-shards.outputs.active_shard_count) }}
+    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.number, needs.prepare-integration-shards.outputs.active_shard_count) }}
     needs: [test, prepare-integration-shards]
     runs-on: ubuntu-latest
     if: ${{ needs.test.outputs.integrations != '[]' }}
@@ -176,7 +176,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ fromJson(needs.prepare-integration-shards.outputs.active_shard_count) }}
       matrix:
-        shard: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_indices) }}
+        include: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_matrix) }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7

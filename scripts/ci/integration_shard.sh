@@ -29,6 +29,16 @@ integration_shard_active_indices_json() {
   '
 }
 
+# JSON array for strategy.matrix include: [{shard, number}, ...] (number is 1-based for job titles).
+integration_shard_active_matrix_json() {
+  local items_json="$1"
+  local shard_count="$2"
+
+  integration_shard_active_indices_json "$items_json" "$shard_count" | jq -c '
+    [to_entries[] | {shard: .value, number: (.key + 1)}]
+  '
+}
+
 # Populate a bash array with this shard's items. FOLDER_ARRAY_NAME is a nameref.
 map_integration_shard() {
   local -n _folders="$1"

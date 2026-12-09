@@ -20,7 +20,7 @@ jobs:
       lint_core: ${{ steps.prepare.outputs.lint_core }}
       shard_count: ${{ steps.prepare.outputs.shard_count }}
       active_shard_count: ${{ steps.prepare.outputs.active_shard_count }}
-      shard_indices: ${{ steps.prepare.outputs.shard_indices }}
+      shard_matrix: ${{ steps.prepare.outputs.shard_matrix }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -34,13 +34,13 @@ jobs:
           source scripts/ci/integration_shard.sh
           integrations=$(echo "$MATRIX" | jq -c 'map(select(. != "."))')
           lint_core=$(echo "$MATRIX" | jq -r 'if index(".") != null then "true" else "false" end')
-          shard_indices=$(integration_shard_active_indices_json "$integrations" "$INTEGRATION_SHARD_COUNT")
-          active_shard_count=$(echo "$shard_indices" | jq 'length')
+          shard_matrix=$(integration_shard_active_matrix_json "$integrations" "$INTEGRATION_SHARD_COUNT")
+          active_shard_count=$(echo "$shard_matrix" | jq 'length')
           echo "integrations=${integrations}" >> "$GITHUB_OUTPUT"
           echo "lint_core=${lint_core}" >> "$GITHUB_OUTPUT"
           echo "shard_count=${INTEGRATION_SHARD_COUNT}" >> "$GITHUB_OUTPUT"
           echo "active_shard_count=${active_shard_count}" >> "$GITHUB_OUTPUT"
-          echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
+          echo "shard_matrix=${shard_matrix}" >> "$GITHUB_OUTPUT"
 
   lint-core:
     name: 🌊 Ocean Core
@@ -67,15 +67,15 @@ jobs:
         run: make lint
 
   lint-integrations:
-    name: ${{ format('🚢 Lint integrations shard {0}/{1}', matrix.shard, needs.prepare-lint-matrix.outputs.active_shard_count) }}
+    name: ${{ format('🚢 Lint integrations shard {0}/{1}', matrix.number, needs.prepare-lint-matrix.outputs.active_shard_count) }}
     needs: [detect-changes, prepare-lint-matrix]
     runs-on: ubuntu-latest
-    if: needs.prepare-lint-matrix.outputs.shard_indices != '[]'
+    if: needs.prepare-lint-matrix.outputs.shard_matrix != '[]'
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJson(needs.prepare-lint-matrix.outputs.active_shard_count) }}
       matrix:
-        shard: ${{ fromJson(needs.prepare-lint-matrix.outputs.shard_indices) }}
+        include: ${{ fromJson(needs.prepare-lint-matrix.outputs.shard_matrix) }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
