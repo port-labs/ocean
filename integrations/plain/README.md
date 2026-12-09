@@ -79,7 +79,7 @@ Handlers re-fetch entities via GraphQL before upserting (except customer delete,
 
 ## Actions
 
-The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. Mutations are sent once and never retried automatically, because a retry could post a duplicate reply or note.
+The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. A mutation is resent only when Plain answers 429 (rate limited); Plain rejects rate-limited requests before running them (standard gateway rate limiting). The integration waits for Plain's `retry-after` (or 2, 4 and then 8 seconds without one; at most 60 seconds per wait) and resends it, up to 3 times, then fails the run. Each resend is posted to the action run as a warning log, sent in the background so a slow log call doesn't delay the resend. The logs keep their order and don't change the run's status label, and the run waits up to 5 seconds for them before reporting its result, so none is sent after it. Any other failure, such as a 5xx or a timeout, is never retried, because the mutation may have run and a retry could post a duplicate reply or note.
 
 | Action | Plain mutation | Required inputs | API key permission(s) |
 |--------|----------------|-----------------|-----------------------|
@@ -101,6 +101,13 @@ These write permissions are optional. Read-only installations keep syncing, and 
 
 Field keys are the schema `key` (for example `escalated`), not the display label (`Escalated`). Setting a field needs both `threadField:create` and `threadField:update` on the API key, plus `threadFieldSchema:read` for the schema lookup. Without them the run fails with `Insufficient permissions, missing "threadField:create"` (or the next missing permission).
 `reply_to_thread` and `send_discussion_message` send messages to customers or external channels (email, Slack, Cursor, agent sessions). Use them deliberately.
+
+Syncs, live events and actions share one Plain API rate limit per API key. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
+
+- **Shared rate limiter (Redis).** When Ocean's centralized rate limiter is available, every pod (resync, live events, actions) publishes Plain's headers to one shared pool and waits on it before each request, including action mutations, with Ocean's default thresholds. A 429 on any request makes every pod wait for Ocean's default block period.
+- **Without the shared limiter** nothing paces requests in the integration; the HTTP transport's own retries still apply.
+
+When Plain still answers 429 after the HTTP retries, the live event is retried after Plain's `retry-after` (or Ocean's backoff without one), up to 3 times, instead of being dropped. An action's mutation that gets a 429 is resent after waiting, up to 3 times; other failures are never retried.
 
 Actions return their result as the node output when run from a workflow (for example `threadId`, `noteId`, `messageId`).
 
