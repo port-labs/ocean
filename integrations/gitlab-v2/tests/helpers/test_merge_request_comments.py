@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -24,7 +24,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     PortResourceConfig,
 )
 
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 MERGE_REQUEST = {
     "id": 99,

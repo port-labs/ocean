@@ -8,7 +8,6 @@ would sleep until the daily reset.
 import time
 from http import HTTPStatus
 from types import TracebackType
-from typing import Optional
 
 import httpx
 
@@ -41,20 +40,20 @@ class PagerDutyRateLimitWrapper(RateLimitWrapper):
         self._limiter = limiter
 
     @property
-    def rate_limit_info(self) -> Optional[RateLimitInfo]:
+    def rate_limit_info(self) -> RateLimitInfo | None:
         return self._limiter.rate_limit_info
 
     @property
-    def daily_rate_limit_info(self) -> Optional[RateLimitInfo]:
+    def daily_rate_limit_info(self) -> RateLimitInfo | None:
         return self._limiter.daily_rate_limit_info
 
     @daily_rate_limit_info.setter
-    def daily_rate_limit_info(self, value: Optional[RateLimitInfo]) -> None:
+    def daily_rate_limit_info(self, value: RateLimitInfo | None) -> None:
         self._limiter.daily_rate_limit_info = value
 
     def update_rate_limits(
         self, headers: httpx.Headers, resource: str
-    ) -> Optional[RateLimitInfo]:
+    ) -> RateLimitInfo | None:
         return self._limiter.update_rate_limits(headers, resource)
 
     def check_daily_budget(self, endpoint: str) -> None:
@@ -65,9 +64,9 @@ class PagerDutyRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
@@ -86,7 +85,7 @@ class PagerDutyRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         limit = _header_int(response.headers, "ratelimit-limit")
         remaining = _header_int(response.headers, "ratelimit-remaining")
         reset_seconds = _header_int(response.headers, "ratelimit-reset")

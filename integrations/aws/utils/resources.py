@@ -1,6 +1,7 @@
 import asyncio
 import json
-from typing import Any, Literal, List, Dict, Callable
+from typing import Any, Literal
+from collections.abc import Callable
 import typing
 
 import aioboto3
@@ -125,7 +126,7 @@ async def process_single_cloudcontrol_resource(
     cloudcontrol_client: Any,
     account_id: str,
     region: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Process a single resource using the cloudcontrol get resource API.
     Attaches metadata and fixes unserializable properties.
@@ -146,7 +147,7 @@ async def process_single_cloudcontrol_resource(
 
 
 async def process_resources_chunk(
-    chunk: List[Any],
+    chunk: list[Any],
     kind: str,
     account_id: str,
     region: str,
@@ -154,7 +155,7 @@ async def process_resources_chunk(
     identifier_extractor: Callable[[Any], str] = lambda x: (
         x.get("Identifier", "") if isinstance(x, dict) else x
     ),
-) -> List[Dict[Any, Any]]:
+) -> list[dict[Any, Any]]:
     """
     Process a chunk of resources concurrently.
     Uses an extractor to obtain the identifier from each item.
@@ -180,7 +181,7 @@ async def process_resources_chunk(
             else:
                 raise res
         else:
-            processed_resources.append(typing.cast(Dict[Any, Any], res))
+            processed_resources.append(typing.cast(dict[Any, Any], res))
     return processed_resources
 
 

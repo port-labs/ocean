@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -11,7 +11,7 @@ from datadog.core.exporters.base_exporter import MAX_PAGE_SIZE
 from datadog.incremental import CHANGED_SERVICES_AUDIT_QUERY
 
 API_URL = "https://api.datadoghq.com"
-SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
 
 
 def _audit_event(ref: str) -> dict[str, Any]:

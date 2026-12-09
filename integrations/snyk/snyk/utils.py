@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, Optional
+from typing import Any
 
 from httpx import URL
 
@@ -29,7 +29,7 @@ def enrich_batch_with_data(
 
 def get_matching_organization(
     orgs: list[dict[str, Any]], org_id: str
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     for org in orgs:
         if org["id"] == org_id:
             return org

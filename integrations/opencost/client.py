@@ -1,5 +1,5 @@
 import typing
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from loguru import logger
@@ -36,7 +36,7 @@ class OpenCostClient:
         self,
         error: httpx.HTTPStatusError,
         resource: str,
-        ignored_errors: Optional[list[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> bool:
         """Check if the error should be ignored based on status code."""
         all_ignored_errors = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
@@ -53,9 +53,9 @@ class OpenCostClient:
     async def send_api_request(
         self,
         url: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        ignored_errors: Optional[list[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> dict[str, Any]:
         """Send API request with error handling and optional ignored errors."""
 

@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import AsyncGenerator, Dict, List, Any, Optional, Sequence, Tuple, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator, Sequence
 from urllib.parse import quote
 import httpx
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
@@ -53,7 +54,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: FileContentOptions](
         self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         """
         Fetch the content of a file from a repository using the Contents API.
         """
@@ -91,7 +92,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
         return {**response, "content": content}
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
+    async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Search for files across repositories and fetch their content.
@@ -106,7 +107,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         for repo_options in options:
             data = dict(repo_options)
             repo_name = cast(str, data["repo_name"])
-            files = cast(List[FileSearchOptions], data["files"])
+            files = cast(list[FileSearchOptions], data["files"])
 
             logger.debug(
                 f"Processing repository {repo_name} with {len(files)} file patterns"
@@ -140,9 +141,9 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
     async def collect_matched_files(
         self,
         repo_name: str,
-        file_patterns: List[FileSearchOptions],
-        changed_since: Optional[datetime] = None,
-    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        file_patterns: list[FileSearchOptions],
+        changed_since: datetime | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         graphql_files = []
         rest_files = []
 
@@ -203,8 +204,8 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         repo_name: str,
         branch: str,
         pattern: str,
-        changed_since: Optional[datetime] = None,
-    ) -> List[Dict[str, Any]]:
+        changed_since: datetime | None = None,
+    ) -> list[dict[str, Any]]:
         """Tree entries matching ``pattern``, limited to files changed since ``changed_since``.
 
         A file counts as changed when its own path changed or one of its
@@ -231,7 +232,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         ]
 
     async def process_rest_api_files(
-        self, files: List[Dict[str, Any]]
+        self, files: list[dict[str, Any]]
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         batch_files = []
         for file_entry in files:
@@ -286,7 +287,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         yield batch_files
 
     async def process_graphql_files(
-        self, files: List[Dict[str, Any]]
+        self, files: list[dict[str, Any]]
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         async for batch_result in self.process_files_in_batches(files):
             organization = batch_result["organization"]
@@ -325,14 +326,14 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def process_files_in_batches(
         self,
-        matched_file_entries: List[Dict[str, Any]],
+        matched_file_entries: list[dict[str, Any]],
         batch_size: int = 7,
-    ) -> AsyncGenerator[Dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any], None]:
         # Using batch_size = 7 to balance throughput and response size.
         # Each file blob can be up to 100KB; 7 files keeps payloads safely under ~700KB,
         # reducing risk of GraphQL timeouts while improving efficiency over smaller batches.
 
-        grouped: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
+        grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
         for entry in matched_file_entries:
             key = (entry["organization"], entry["repo_name"], entry["branch"])
             grouped[key].append(entry)
@@ -378,14 +379,14 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
     async def _process_retrieved_graphql_files(
         self,
         organization: str,
-        retrieved_files: Dict[str, Any],
-        file_paths: List[str],
-        file_metadata: Dict[str, bool],
-        file_shas: Dict[str, Optional[str]],
-        repository_metadata: Dict[str, Any],
+        retrieved_files: dict[str, Any],
+        file_paths: list[str],
+        file_metadata: dict[str, bool],
+        file_shas: dict[str, str | None],
+        repository_metadata: dict[str, Any],
         repo_name: str,
         branch: str,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         batch_files = []
 
         for field_name, file_data in retrieved_files.items():
@@ -435,7 +436,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def fetch_commit_diff(
         self, organization: str, repo_name: str, before_sha: str, after_sha: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Fetch the commit comparison data from GitHub API.
         """
@@ -457,7 +458,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
     @cache_coroutine_result()
     async def get_tree_recursive(
         self, organization: str, repo: str, branch: str
-    ) -> tuple[List[Dict[str, Any]], bool]:
+    ) -> tuple[list[dict[str, Any]], bool]:
         """Retrieve the recursive tree and whether GitHub truncated the response.
 
         Primary source for file kinds: 403 must raise GitHubTreeFetchError

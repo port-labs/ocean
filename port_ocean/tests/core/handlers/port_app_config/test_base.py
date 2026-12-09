@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import MagicMock, patch
 from pydantic.v1 import ValidationError
-from typing import Any, Dict
+from typing import Any
 
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.handlers.port_app_config.base import BasePortAppConfig
@@ -20,7 +20,7 @@ from port_ocean.exceptions.api import EmptyPortAppConfigError
 class MockPortAppConfig(BasePortAppConfig):
     mock_get_port_app_config: Any
 
-    async def _get_port_app_config(self) -> Dict[str, Any]:
+    async def _get_port_app_config(self) -> dict[str, Any]:
         return self.mock_get_port_app_config()
 
 

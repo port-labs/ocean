@@ -13,7 +13,8 @@ It holds the pure logic: reading a pull request's GraphQL node into
 """
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Literal, Mapping, Optional, Sequence
+from typing import Any, Literal
+from collections.abc import Iterable, Mapping, Sequence
 
 from wcmatch import fnmatch
 
@@ -70,8 +71,8 @@ class ObservedCheck:
     name: str
     outcome: CheckOutcome
     is_required: bool
-    started_at: Optional[str] = None
-    completed_at: Optional[str] = None
+    started_at: str | None = None
+    completed_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,18 +80,18 @@ class RequiredChecksSummary:
     status: RequiredChecksStatus
     failing: list[str]
     pending: list[str]
-    sha: Optional[str]
-    failed_at: Optional[str] = None
+    sha: str | None
+    failed_at: str | None = None
 
 
-def check_run_outcome(status: Optional[str], conclusion: Optional[str]) -> CheckOutcome:
+def check_run_outcome(status: str | None, conclusion: str | None) -> CheckOutcome:
     """Outcome of a GraphQL check run (``status`` and ``conclusion`` are uppercase enums)."""
     if status != "COMPLETED" or not conclusion:
         return "pending"
     return "success" if conclusion in _PASSING_CONCLUSIONS else "failure"
 
 
-def status_context_outcome(state: Optional[str]) -> CheckOutcome:
+def status_context_outcome(state: str | None) -> CheckOutcome:
     """Outcome of a GraphQL commit status (``state`` is an uppercase enum)."""
     if state == "SUCCESS":
         return "success"
@@ -137,7 +138,7 @@ def summarize_required_checks(
     expected: Sequence[str],
     observed: Sequence[ObservedCheck],
     excluded: Sequence[str],
-    sha: Optional[str],
+    sha: str | None,
 ) -> RequiredChecksSummary:
     """Reduce the required check names and the reported checks to the status.
 
@@ -195,7 +196,7 @@ def summarize_required_checks(
 
 
 def apply_required_checks(
-    pull_request: dict[str, Any], summary: Optional[RequiredChecksSummary]
+    pull_request: dict[str, Any], summary: RequiredChecksSummary | None
 ) -> None:
     """Write the summary onto the raw PR; ``None`` (unknown) sets the status to
     ``unknown`` and leaves the other fields null."""
@@ -212,10 +213,10 @@ def apply_required_checks(
 
 @dataclass
 class PullRequestChecks:
-    sha: Optional[str]
+    sha: str | None
     expected: list[str]
     observed: list[ObservedCheck]
-    next_cursor: Optional[str]
+    next_cursor: str | None
     # False when any part of the data could not be trusted (a check whose
     # isRequired came back null, or checks that could not all be read).
     complete: bool = True

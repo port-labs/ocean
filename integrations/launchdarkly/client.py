@@ -1,5 +1,6 @@
 import httpx
-from typing import Any, AsyncGenerator, Optional, Union
+from typing import Any
+from collections.abc import AsyncGenerator
 from loguru import logger
 from enum import StrEnum
 import asyncio
@@ -66,7 +67,7 @@ class LaunchDarklyClient:
 
         url = kind if not resource_path else f"{kind}/{resource_path}"
         url = url.replace("auditlogs", ObjectKind.AUDITLOG)
-        params: Optional[dict[str, Any]] = {"limit": page_size, **(query_params or {})}
+        params: dict[str, Any] | None = {"limit": page_size, **(query_params or {})}
 
         while url:
             try:
@@ -104,8 +105,8 @@ class LaunchDarklyClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[Union[dict[str, Any], list[Any]]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | list[Any] | None = None,
     ) -> dict[str, Any]:
         try:
             async with self._rate_limiter:

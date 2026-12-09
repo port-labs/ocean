@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, Sequence, cast
+from typing import Any, cast
+from collections.abc import Sequence
 
 from loguru import logger
 

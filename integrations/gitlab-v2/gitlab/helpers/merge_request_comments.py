@@ -1,4 +1,5 @@
-from typing import Any, Mapping, Union
+from typing import Any, Union
+from collections.abc import Mapping
 
 from pydantic.v1 import BaseModel, Extra
 

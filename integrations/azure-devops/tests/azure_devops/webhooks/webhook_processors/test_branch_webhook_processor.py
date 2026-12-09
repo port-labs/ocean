@@ -1,5 +1,5 @@
 import pytest
-from typing import Any, Dict, List
+from typing import Any
 from unittest.mock import MagicMock
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from azure_devops.webhooks.webhook_processors.branch_webhook_processor import (
@@ -214,7 +214,7 @@ def test_extract_branch_changes_malformed_refs() -> None:
     """Test static method with malformed ref data."""
     repository = {"id": "repo1", "name": "Test Repo"}
 
-    ref_updates: List[Dict[str, Any]] = [
+    ref_updates: list[dict[str, Any]] = [
         {"name": "refs/heads/main"},
         {"name": "refs/heads/branch", "oldObjectId": "old", "newObjectId": None},
         {},
