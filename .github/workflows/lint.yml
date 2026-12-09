@@ -40,6 +40,7 @@ jobs:
           else
             integrations=$(echo "$MATRIX" | jq -c 'map(select(. != "."))')
           fi
+          integrations=$(integration_shard_sorted_items_json "$integrations")
           shard_matrix=$(integration_shard_active_matrix_json "$integrations" "$INTEGRATION_SHARD_COUNT")
           active_shard_count=$(echo "$shard_matrix" | jq 'length')
           echo "integrations=${integrations}" >> "$GITHUB_OUTPUT"

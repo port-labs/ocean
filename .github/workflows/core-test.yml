@@ -79,7 +79,7 @@ jobs:
               if [ "$name" != "_infra" ]; then
                 echo "$name"
               fi
-            done | jq -R -s -c 'split("\n") | map(select(length > 0))'
+            done | jq -R -s -c 'split("\n") | map(select(length > 0)) | sort'
           )
           echo "integrations=$INTEGRATIONS" >> $GITHUB_OUTPUT
 

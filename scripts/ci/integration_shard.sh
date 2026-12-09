@@ -12,10 +12,16 @@
 
 INTEGRATION_SHARD_COUNT_DEFAULT="${INTEGRATION_SHARD_COUNT_DEFAULT:-10}"
 
+integration_shard_sorted_items_json() {
+  echo "$1" | jq -c 'sort'
+}
+
 # JSON array of shard indices that have at least one item (use for strategy.matrix).
 integration_shard_active_indices_json() {
   local items_json="$1"
   local shard_count="$2"
+
+  items_json=$(integration_shard_sorted_items_json "$items_json")
 
   echo "$items_json" | jq -c --argjson count "$shard_count" '
     . as $all |
@@ -45,6 +51,8 @@ map_integration_shard() {
   local items_json="$2"
   local shard="$3"
   local shard_count="${4:-$INTEGRATION_SHARD_COUNT_DEFAULT}"
+
+  items_json=$(integration_shard_sorted_items_json "$items_json")
 
   mapfile -t _folders < <(
     echo "$items_json" | jq -r --argjson shard "$shard" --argjson count "$shard_count" '
