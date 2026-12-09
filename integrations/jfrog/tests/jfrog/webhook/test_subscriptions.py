@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from jfrog.core.live_events import LiveEvents
 from jfrog.helpers.exceptions import JFrogPermissionError
 from jfrog.webhook.subscriptions import (
     desired_subscriptions,
@@ -14,12 +13,6 @@ from jfrog.webhook.subscriptions import (
 from tests.helpers import mock_client
 
 URL = "https://ocean.example.com/integration/webhook"
-# Three domains, one of them org-wide only, independent of the registered kinds.
-LIVE_EVENTS = [
-    LiveEvents(key="a", domain="a", event_types=("created",)),
-    LiveEvents(key="b", domain="b", event_types=("created",)),
-    LiveEvents(key="c", domain="c", event_types=("done",), project_scoped=False),
-]
 
 
 def test_key_prefix_matches_jfrog_key_pattern() -> None:
@@ -28,26 +21,32 @@ def test_key_prefix_matches_jfrog_key_pattern() -> None:
 
 def test_org_wide_subscriptions() -> None:
     subscriptions = desired_subscriptions("jfrog", URL, "s3cret")
-    [artifact] = subscriptions
-    assert artifact["key"] == "port-ocean-jfrog-artifact"
-    handler = artifact["handlers"][0]
+    by_key = {s["key"]: s for s in subscriptions}
+    assert sorted(by_key) == [
+        "port-ocean-jfrog-artifact",
+        "port-ocean-jfrog-build",
+        "port-ocean-jfrog-docker",
+        "port-ocean-jfrog-xray-scan",
+    ]
+    handler = by_key["port-ocean-jfrog-artifact"]["handlers"][0]
     assert handler["url"] == URL
     assert handler["secret"] == "s3cret"
     assert handler["use_secret_for_signing"] is True
     assert all("project_key" not in s for s in subscriptions)
     # Docker layers and manifests don't reach the artifact processor.
-    event_filter = artifact["event_filter"]
-    assert "**/sha256__*" in event_filter["criteria"]["excludePatterns"]
-    assert event_filter["event_types"] == ["deployed", "deleted", "moved", "copied"]
+    artifact_criteria = by_key["port-ocean-jfrog-artifact"]["event_filter"]["criteria"]
+    assert "**/sha256__*" in artifact_criteria["excludePatterns"]
+    docker = by_key["port-ocean-jfrog-docker"]["event_filter"]
+    assert docker["criteria"]["excludePatterns"] == []
+    assert docker["event_types"] == ["pushed", "deleted", "promoted"]
 
 
-def test_project_subscriptions_skip_org_only_domains() -> None:
-    subscriptions = desired_subscriptions(
-        "jfrog", URL, None, projects=["payments"], live_events=LIVE_EVENTS
-    )
+def test_project_subscriptions_skip_xray() -> None:
+    subscriptions = desired_subscriptions("jfrog", URL, None, projects=["payments"])
     assert sorted(s["key"] for s in subscriptions) == [
-        "port-ocean-jfrog-payments-a",
-        "port-ocean-jfrog-payments-b",
+        "port-ocean-jfrog-payments-artifact",
+        "port-ocean-jfrog-payments-build",
+        "port-ocean-jfrog-payments-docker",
     ]
     assert {s["project_key"] for s in subscriptions} == {"payments"}
     assert "secret" not in subscriptions[0]["handlers"][0]
@@ -60,7 +59,7 @@ def test_fingerprint_changes_with_secret() -> None:
 
 
 async def test_reconcile_creates_updates_and_deletes() -> None:
-    desired = desired_subscriptions("jfrog", URL, "s3cret", live_events=LIVE_EVENTS)
+    desired = desired_subscriptions("jfrog", URL, "s3cret")
     existing: list[dict[str, Any]] = [
         # Up to date: left alone.
         {**desired[0], "secret": ""},
@@ -68,12 +67,12 @@ async def test_reconcile_creates_updates_and_deletes() -> None:
         {**desired[1], "description": "old"},
         # Ours but no longer wanted: deleted.
         {
-            "key": "port-ocean-jfrog-old",
+            "key": "port-ocean-jfrog-artifact-property",
             "description": desired[0]["description"],
         },
         # Another integration's, same prefix: kept.
         {
-            "key": "port-ocean-jfrog-prod-a",
+            "key": "port-ocean-jfrog-prod-docker",
             "description": "Managed by Port Ocean integration jfrog-prod. cfg=x",
         },
     ]
@@ -92,9 +91,10 @@ async def test_reconcile_creates_updates_and_deletes() -> None:
     ]
     assert calls == [
         ("event/api/v1/subscriptions", "GET"),
-        ("event/api/v1/subscriptions/port-ocean-jfrog-b", "PUT"),
+        ("event/api/v1/subscriptions/port-ocean-jfrog-docker", "PUT"),
         ("event/api/v1/subscriptions", "POST"),
-        ("event/api/v1/subscriptions/port-ocean-jfrog-old", "DELETE"),
+        ("event/api/v1/subscriptions", "POST"),
+        ("event/api/v1/subscriptions/port-ocean-jfrog-artifact-property", "DELETE"),
     ]
     put_body = client.send_api_request.await_args_list[1].kwargs["json_data"]
     assert "key" not in put_body and put_body["handlers"][0]["secret"] == "s3cret"

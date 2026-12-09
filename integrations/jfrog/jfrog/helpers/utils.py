@@ -26,6 +26,18 @@ def resolve_host_url(url: str | None) -> str:
     return f"{parsed.scheme}://{parsed.hostname}{port}"
 
 
+def split_image_path(path: str) -> tuple[str, str]:
+    """`acme/base-node/16` -> (`acme/base-node`, `16`)."""
+    image, _, tag = path.rpartition("/")
+    return image, tag
+
+
+def is_tag_folder(path: str) -> bool:
+    """Whether a manifest's folder is a tag (``image/tag``). The child
+    manifests of a multi-arch image sit in ``sha256:...`` folders."""
+    return not path.rpartition("/")[2].startswith("sha256:")
+
+
 def aql_json(value: Any) -> str:
     """Serialise an AQL criteria or include argument."""
     return json.dumps(value, separators=(",", ":"))
