@@ -1933,14 +1933,14 @@ files = [
 
 [[package]]
 name = "port-ocean"
-version = "0.66.0"
+version = "0.66.3"
 description = "Port Ocean is a Python framework for building integrations that ingest data into Port, the platform for building your AI software factory."
 optional = false
 python-versions = "<4.0,>=3.12"
 groups = ["main"]
 files = [
-    {file = "port_ocean-0.66.0-py3-none-any.whl", hash = "sha256:349082d789e7985da4ffb5e2ad4f0244904cb30e616c628b0ba595d69d1f0b55"},
-    {file = "port_ocean-0.66.0.tar.gz", hash = "sha256:58fcb371dc3a5ac9f1c46fcd97f55d913f48a6476f57c35cd2787f6e8f9c2de1"},
+    {file = "port_ocean-0.66.3-py3-none-any.whl", hash = "sha256:d52d6e1ec4d701f01337ddf2b8a4b731e4297b079891ccd29603017d11a4e49e"},
+    {file = "port_ocean-0.66.3.tar.gz", hash = "sha256:5879a94990bae95e99c6ad38e21f0902d5d8c37278ca14a09bb58c97cbb56ee8"},
 ]
 
 [package.dependencies]
@@ -2507,7 +2507,7 @@ version = "6.0.4"
 description = "YAML parser and emitter for Python"
 optional = false
 python-versions = ">=3.10"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "pyyaml-6.0.4-cp310-cp310-macosx_10_15_x86_64.whl", hash = "sha256:78be5a1b05a5d1fd46d0290393e5deeb581fa617585462c1b84f7c6b0cb1e489"},
     {file = "pyyaml-6.0.4-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:e39017e1cef43d03b2ba427f60213e4b36dbc6fb092235fa3de3a510ce064d3c"},
@@ -2957,7 +2957,26 @@ files = [
 [package.extras]
 dev = ["black (>=19.3b0) ; python_version >= \"3.6\"", "pytest (>=4.6.2)"]
 
+[[package]]
+name = "yamllint"
+version = "1.38.0"
+description = "A linter for YAML files."
+optional = false
+python-versions = ">=3.10"
+groups = ["dev"]
+files = [
+    {file = "yamllint-1.38.0-py3-none-any.whl", hash = "sha256:fc394a5b3be980a4062607b8fdddc0843f4fa394152b6da21722f5d59013c220"},
+    {file = "yamllint-1.38.0.tar.gz", hash = "sha256:09e5f29531daab93366bb061e76019d5e91691ef0a40328f04c927387d1d364d"},
+]
+
+[package.dependencies]
+pathspec = ">=1.0.0"
+pyyaml = "*"
+
+[package.extras]
+dev = ["doc8", "flake8", "flake8-import-order", "rstcheck[sphinx]", "ruff", "sphinx"]
+
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "d558d2a29f93125ce11469f00ece8ee05a80e0ed34ba4912a1a3e2a316d14f8d"
+content-hash = "4d43cd05d836e65434b1e27871d17cee8d6bcab872150327bf55eff47708c2f1"

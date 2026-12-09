@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Literal
 
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
 from port_ocean.core.handlers.port_app_config.models import (
@@ -82,7 +82,7 @@ class DockerTagSelector(Selector):
         title="Include remote cache",
         description="Also sync tags cached from remote registries such as Docker Hub.",
     )
-    repositories: Optional[list[str]] = Field(
+    repositories: list[str] | None = Field(
         default=None,
         title="Repositories",
         description="Only sync tags from these Docker repositories. Default: all of them.",
@@ -109,7 +109,7 @@ class ArtifactSelector(Selector):
         title="Modified since days",
         description="Sync files deployed or modified in the last N days. Default is 30.",
     )
-    repositories: Optional[list[str]] = Field(
+    repositories: list[str] | None = Field(
         default=None,
         title="Repositories",
         description=(
@@ -139,7 +139,7 @@ class VulnerabilitySelector(Selector):
             "multiplies the number of entities."
         ),
     )
-    repositories: Optional[list[str]] = Field(
+    repositories: list[str] | None = Field(
         default=None,
         title="Repositories",
         description="Docker repositories to read. Default: every local and federated Docker repository.",

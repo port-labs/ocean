@@ -1,6 +1,7 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncIterator, Optional
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import quote
 
 from loguru import logger
@@ -26,7 +27,7 @@ PROMOTION_FIELDS = (
 )
 
 
-def project_of_build_repo(build_repo: str) -> Optional[str]:
+def project_of_build_repo(build_repo: str) -> str | None:
     """`payments-build-info` -> `payments`. Project keys contain no hyphen."""
     if build_repo == DEFAULT_BUILD_INFO_REPO:
         return None
@@ -37,7 +38,7 @@ def _aql_time(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def runs_query(since: datetime, extra: Optional[dict[str, Any]] = None) -> str:
+def runs_query(since: datetime, extra: dict[str, Any] | None = None) -> str:
     """Runs started since ``since``. Sorted so a build's runs are next to
     each other and offset paging is stable."""
     criteria = {"started": {"$gte": _aql_time(since)}, **(extra or {})}
@@ -47,7 +48,7 @@ def runs_query(since: datetime, extra: Optional[dict[str, Any]] = None) -> str:
     )
 
 
-def promotions_query(since: datetime, extra: Optional[dict[str, Any]] = None) -> str:
+def promotions_query(since: datetime, extra: dict[str, Any] | None = None) -> str:
     """Promotions since ``since``, oldest first."""
     criteria = {"created": {"$gte": _aql_time(since)}, **(extra or {})}
     return (
@@ -109,7 +110,7 @@ def to_build(
 
 class BuildExporter(AbstractJFrogExporter[JFrogClient]):
     async def _promotions(
-        self, since: datetime, extra: Optional[dict[str, Any]] = None
+        self, since: datetime, extra: dict[str, Any] | None = None
     ) -> dict[tuple[str, str, str], dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         async for page in self.client.paginate_aql(promotions_query(since, extra)):
@@ -120,7 +121,7 @@ class BuildExporter(AbstractJFrogExporter[JFrogClient]):
         self,
         since: datetime,
         promotions: dict[tuple[str, str, str], dict[str, Any]],
-        extra: Optional[dict[str, Any]] = None,
+        extra: dict[str, Any] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Fold the sorted run stream into builds, one build at a time."""
         runs: list[dict[str, Any]] = []
@@ -160,7 +161,7 @@ class BuildExporter(AbstractJFrogExporter[JFrogClient]):
     async def get_paginated_resources(
         self, options: BuildOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        since = datetime.now(timezone.utc) - timedelta(days=options["lookback_days"])
+        since = datetime.now(UTC) - timedelta(days=options["lookback_days"])
         promotions = await self._promotions(since)
         batch: list[dict[str, Any]] = []
         async for build in self._builds(since, promotions):
@@ -177,10 +178,10 @@ class BuildExporter(AbstractJFrogExporter[JFrogClient]):
 
     async def get_single_resource(
         self, name: str, build_repo: str, options: BuildOptions
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         """One build by name and build-info repo, or None if it has no runs
         left in the lookback window."""
-        since = datetime.now(timezone.utc) - timedelta(days=options["lookback_days"])
+        since = datetime.now(UTC) - timedelta(days=options["lookback_days"])
         promotions = await self._promotions(
             since, {"build.name": name, "build.repo": build_repo}
         )

@@ -1,5 +1,5 @@
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -32,7 +32,7 @@ EXCLUDED_PACKAGE_TYPES = {"docker", "buildinfo"}
 
 
 def artifact_repositories(
-    index: dict[str, dict[str, Any]], allowed: Optional[list[str]] = None
+    index: dict[str, dict[str, Any]], allowed: list[str] | None = None
 ) -> list[str]:
     """Repositories that hold artifacts: an explicit list, or every local and
     federated repository except Docker and build-info ones."""
@@ -71,9 +71,7 @@ class ArtifactExporter(AbstractJFrogExporter[JFrogClient]):
         if not repositories:
             logger.info("No artifact repositories in scope")
             return
-        since = datetime.now(timezone.utc) - timedelta(
-            days=options["modified_since_days"]
-        )
+        since = datetime.now(UTC) - timedelta(days=options["modified_since_days"])
         modified = {"$gt": since.strftime("%Y-%m-%dT%H:%M:%S.000Z")}
         for repos in chunked(repositories, REPOS_PER_QUERY):
             query = items_query({**aql_or("repo", repos), "modified": modified})
@@ -82,7 +80,7 @@ class ArtifactExporter(AbstractJFrogExporter[JFrogClient]):
 
     async def get_single_resource(
         self, repo: str, path: str, name: str
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         items = await self.client.run_aql(
             items_query({"repo": repo, "path": path or ".", "name": name})
         )

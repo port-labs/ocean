@@ -1,6 +1,7 @@
 import asyncio
 import json
-from typing import Any, AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import httpx
 from httpx import HTTPStatusError
@@ -49,9 +50,9 @@ class JFrogClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         json_data: Any = None,
-        content: Optional[str] = None,
+        content: str | None = None,
         content_type: str = "application/json",
         timeout: int = DEFAULT_TIMEOUT,
     ) -> Any:

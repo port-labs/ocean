@@ -1,4 +1,4 @@
-from typing import NotRequired, Optional, TypedDict
+from typing import NotRequired, TypedDict
 
 
 class ProjectOptions(TypedDict):
@@ -12,14 +12,14 @@ class BuildOptions(TypedDict):
 
 class DockerTagOptions(TypedDict):
     include_remote_cache: bool
-    repositories: NotRequired[Optional[list[str]]]
+    repositories: NotRequired[list[str] | None]
 
 
 class ArtifactOptions(TypedDict):
     modified_since_days: int
-    repositories: NotRequired[Optional[list[str]]]
+    repositories: NotRequired[list[str] | None]
 
 
 class VulnerabilityOptions(TypedDict):
     severities: list[str]
-    repositories: NotRequired[Optional[list[str]]]
+    repositories: NotRequired[list[str] | None]

@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import quote
 
 from loguru import logger
@@ -8,6 +8,8 @@ from jfrog.clients.client import JFrogClient, aql_json
 from jfrog.core.exporters.abstract_exporter import AbstractJFrogExporter
 from jfrog.core.exporters.repository_exporter import (
     REPOSITORIES_ENDPOINT as REPOSITORY_ENDPOINT,
+)
+from jfrog.core.exporters.repository_exporter import (
     RepositoryExporter,
 )
 from jfrog.core.options import DockerTagOptions
@@ -33,7 +35,7 @@ BATCH_SIZE = 500
 def docker_repositories(
     index: dict[str, dict[str, Any]],
     include_remote_cache: bool,
-    allowed: Optional[list[str]] = None,
+    allowed: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Docker repositories that hold manifests: local and federated, plus
     remote caches when asked. Virtual and remote repos hold no files."""
@@ -60,7 +62,7 @@ def manifest_query(extra: dict[str, Any]) -> str:
 
 
 def build_tag(
-    repo: str, path: str, rows: list[dict[str, Any]], project_key: Optional[str]
+    repo: str, path: str, rows: list[dict[str, Any]], project_key: str | None
 ) -> dict[str, Any]:
     """Fold the property rows of one tag folder into a Docker tag item."""
     item = rows[0]["items"][0]
@@ -96,7 +98,7 @@ async def xray_artifacts(
     client: JFrogClient,
     repo: str,
     tolerate_errors: bool = True,
-    search: Optional[str] = None,
+    search: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Xray's scanned artifacts of a repository, with issue counts and scan
     status, keyed by ``repo/path/name``. One call per 1,000 artifacts.
@@ -133,9 +135,7 @@ async def xray_artifacts(
 
 
 class DockerTagExporter(AbstractJFrogExporter[JFrogClient]):
-    async def _tags(
-        self, repo: str, project_key: Optional[str]
-    ) -> list[dict[str, Any]]:
+    async def _tags(self, repo: str, project_key: str | None) -> list[dict[str, Any]]:
         """A repository's tags, folded from its property rows."""
         rows_by_tag: dict[str, list[dict[str, Any]]] = {}
         async for page in self.client.paginate_aql(manifest_query({"item.repo": repo})):
@@ -170,7 +170,7 @@ class DockerTagExporter(AbstractJFrogExporter[JFrogClient]):
             for batch in chunked(tags, BATCH_SIZE):
                 yield batch
 
-    async def get_single_resource(self, repo: str, path: str) -> Optional[RAW_ITEM]:
+    async def get_single_resource(self, repo: str, path: str) -> RAW_ITEM | None:
         """One tag by repository and tag folder (``image/tag``), or None."""
         rows = await self.client.run_aql(
             manifest_query({"item.repo": repo, "item.path": path})

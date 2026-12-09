@@ -1,7 +1,7 @@
 import hashlib
 import json
 import re
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -67,8 +67,8 @@ def owner_tag(integration_id: str) -> str:
 def desired_subscriptions(
     integration_id: str,
     webhook_url: str,
-    secret: Optional[str],
-    projects: Optional[list[str]] = None,
+    secret: str | None,
+    projects: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """The subscriptions this integration should own.
 
@@ -85,7 +85,7 @@ def desired_subscriptions(
     if secret:
         handler["secret"] = secret
 
-    scopes: list[Optional[str]] = list(projects) if projects else [None]
+    scopes: list[str | None] = list(projects) if projects else [None]
     subscriptions = []
     for project in scopes:
         for suffix, (

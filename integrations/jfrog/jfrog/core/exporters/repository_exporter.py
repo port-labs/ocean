@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -14,7 +14,7 @@ STORAGE_ENDPOINT = "artifactory/api/storageinfo"
 DEFAULT_PROJECT = "default"
 
 
-def project_of(summary: dict[str, Any]) -> Optional[str]:
+def project_of(summary: dict[str, Any]) -> str | None:
     project_key = summary.get("projectKey")
     return None if not project_key or project_key == DEFAULT_PROJECT else project_key
 
