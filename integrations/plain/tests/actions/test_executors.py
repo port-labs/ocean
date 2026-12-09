@@ -356,3 +356,30 @@ async def test_partition_key_is_thread_id() -> None:
 async def test_partition_key_is_none_without_thread_id() -> None:
     run = make_run("create_thread", {"title": "t"})
     assert await CreateThreadExecutor()._get_partition_key(run) is None
+
+
+@pytest.mark.asyncio
+async def test_a_mutation_resend_is_reported_on_the_run(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    from plain.client import mutation_retry_listener
+
+    async def rate_limited_then_ok(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        listener = mutation_retry_listener.get()
+        assert listener is not None
+        await listener(8.0, 1, 3)
+        return {}
+
+    mock_plain_client.execute_mutation.side_effect = rate_limited_then_ok
+    executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
+    run = make_run("mark_thread_done", {"threadId": "th_1"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        await executor.execute(run)
+    messages = [call.args[1] for call in mock_port_client.post_run_log.await_args_list]
+    assert "Plain rate limited the request; retrying in 8s (retry 1 of 3)" in messages
+    retry_call = mock_port_client.post_run_log.await_args_list[-1]
+    assert retry_call.kwargs["level"] == "WARNING"
+    assert retry_call.kwargs["should_raise"] is False
+    # The listener is scoped to the run.
+    assert mutation_retry_listener.get() is None

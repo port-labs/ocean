@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextvars import ContextVar
 from http import HTTPStatus
 from typing import Any
 
@@ -60,7 +61,11 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
-from plain.rate_limit import parse_retry_after, seconds_until_quota_recovers
+from plain.rate_limit import (
+    parse_rate_limit_headers,
+    parse_retry_after,
+    seconds_until_quota_recovers,
+)
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
@@ -103,18 +108,35 @@ def _nested_connection(
 def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
     """Seconds to wait before resending a mutation that got a 429.
 
-    Plain's ``retry-after`` when given, else the local estimate of when the
-    budget is back, else a doubling fallback, so a resend never spins. With the
+    Plain's ``retry-after`` when given. Otherwise the quota headers on the 429
+    itself (or the last known ones): wait until Plain's fade gives a request
+    back. Otherwise a doubling fallback, so a resend never spins. With the
     centralized limiter, ``acquire`` also waits for the pool's block.
     """
     retry_after = parse_retry_after(response.headers)
     if retry_after is not None:
         wait = retry_after + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
     else:
-        wait = seconds_until_quota_recovers(reserve_fraction=0.0)
+        status = parse_rate_limit_headers(response.headers)
+        if status is not None:
+            wait = (
+                status.seconds_until_remaining_at_least(1)
+                + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
+            )
+        else:
+            wait = seconds_until_quota_recovers(reserve_fraction=0.0)
     if wait <= 0:
         wait = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
     return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
+
+
+# Called before each resend of a rate-limited mutation with (wait, retry,
+# max_retries). Set per action run (a context variable, so concurrent runs
+# don't share it) to report the wait on the run.
+MutationRetryListener = Callable[[float, int, int], Awaitable[None]]
+mutation_retry_listener: ContextVar[MutationRetryListener | None] = ContextVar(
+    "plain_mutation_retry_listener", default=None
+)
 
 
 class PlainClient:
@@ -238,10 +260,11 @@ class PlainClient:
     ) -> httpx.Response:
         """Send a request the retry transport won't retry, through the limiter.
 
-        A 429 means Plain rejected the request before running it, so with
-        ``retry_on_429`` it is resent after waiting, at most
-        ``MUTATION_RATE_LIMIT_MAX_RETRIES`` times. Any other failure is
-        returned as is: a mutation that hit a 5xx or a timeout may have run.
+        Plain rejects rate-limited requests before running them (standard
+        gateway rate limiting), so with ``retry_on_429`` a 429 is resent after
+        waiting, at most ``MUTATION_RATE_LIMIT_MAX_RETRIES`` times. Any other
+        failure is returned as is: a mutation that hit a 5xx or a timeout may
+        have run.
         """
         retries = 0
         while True:
@@ -263,6 +286,13 @@ class PlainClient:
                 retries,
                 MUTATION_RATE_LIMIT_MAX_RETRIES,
             )
+            listener = mutation_retry_listener.get()
+            if listener is not None:
+                try:
+                    await listener(wait, retries, MUTATION_RATE_LIMIT_MAX_RETRIES)
+                except Exception as error:
+                    # Reporting the wait must never fail the mutation.
+                    logger.warning("Could not report the mutation retry: {}", error)
             await asyncio.sleep(wait)
 
     async def execute_mutation(
@@ -274,8 +304,9 @@ class PlainClient:
     ) -> dict[str, Any]:
         """Run a mutation and return its payload.
 
-        It is resent only after a 429 (Plain rejected it before running it),
-        after waiting; any other failure is raised without resending.
+        It is resent only after a 429, after waiting (Plain rejects
+        rate-limited requests before running them, as standard gateway rate
+        limiting); any other failure is raised without resending.
 
         Raises ``PlainMutationError`` when the payload carries an ``error``.
         """

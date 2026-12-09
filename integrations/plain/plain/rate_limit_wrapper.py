@@ -27,7 +27,11 @@ from port_ocean.rate_limiting.pool_state_utils import LOW_REMAINING_RATIO_CEILIN
 from port_ocean.rate_limiting.rate_limit_wrapper import RateLimitWrapper
 
 from plain import rate_limit
-from plain.constants import RATE_LIMIT_POOL, RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS
+from plain.constants import (
+    RATE_LIMIT_POOL,
+    RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
+    RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
+)
 
 
 def published_limit(limit: int, reserve_fraction: float) -> int:
@@ -37,6 +41,27 @@ def published_limit(limit: int, reserve_fraction: float) -> int:
     even an exhausted budget from holding anyone back.
     """
     return max(1, round(limit * reserve_fraction / LOW_REMAINING_RATIO_CEILING))
+
+
+def _blocked_until(
+    response: httpx.Response, status: rate_limit.RateLimitStatus | None
+) -> float | None:
+    """When the pool should open again after a 429.
+
+    Plain's ``retry-after`` when given. Otherwise Plain's reset time: usage
+    starts fading out then, so requests are accepted again shortly after it
+    (plus a small margin). ``None`` leaves Ocean's default block (one minute,
+    the length of Plain's window), also when the reset is already past.
+    """
+    now = time.time()
+    retry_after = rate_limit.parse_retry_after(response.headers)
+    if retry_after is not None:
+        return now + retry_after
+    if status is not None:
+        reopen_at = status.reset_at + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
+        if reopen_at > now:
+            return reopen_at
+    return None
 
 
 class PlainRateLimitWrapper(RateLimitWrapper):
@@ -90,11 +115,7 @@ class PlainRateLimitWrapper(RateLimitWrapper):
             return None
         blocked_until = None
         if rate_limited:
-            retry_after = rate_limit.parse_retry_after(response.headers)
-            if retry_after is not None:
-                blocked_until = time.time() + retry_after
-            # Otherwise Ocean holds the pool for its default block (one minute,
-            # the length of Plain's window).
+            blocked_until = _blocked_until(response, status)
         if status is None:
             # A 429 without quota headers still blocks every pod; the last
             # published quota is left as it is.

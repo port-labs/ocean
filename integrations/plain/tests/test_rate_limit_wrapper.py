@@ -143,15 +143,40 @@ def test_429_blocks_the_pool_until_retry_after() -> None:
     assert state.blocked_until == now + 12
 
 
-def test_429_without_retry_after_uses_oceans_default_block() -> None:
+def test_429_without_retry_after_blocks_until_plains_reset() -> None:
     wrapper = PlainRateLimitWrapper()
     with _reserve(None):
         state = wrapper._parse_centralized_state(
-            _response(429, _headers(remaining=0)), context=""
+            _response(429, _headers(remaining=0, reset_in=30)), context=""
         )
-    assert state is not None and state.blocked_until is None
+    assert state is not None and state.reset_at is not None
+    # Usage starts fading at the reset, so the pool reopens just after it.
+    assert state.blocked_until == state.reset_at + 1.0
     assert wrapper._centralized_is_rate_limited(_response(429)) is True
     assert wrapper._centralized_is_rate_limited(_response(500)) is False
+
+
+def test_429_with_a_past_reset_uses_oceans_default_block() -> None:
+    with _reserve(None):
+        state = PlainRateLimitWrapper()._parse_centralized_state(
+            _response(429, _headers(remaining=0, reset_in=-5)), context=""
+        )
+    assert state is not None and state.blocked_until is None
+
+
+def test_429_without_any_timing_uses_oceans_default_block() -> None:
+    state = PlainRateLimitWrapper()._parse_centralized_state(_response(429), context="")
+    assert state is not None and state.blocked_until is None
+
+
+def test_retry_after_wins_over_the_reset_time() -> None:
+    now = 1_000_000.0
+    headers = {**_headers(remaining=0, reset_in=30), "retry-after": "3"}
+    with patch("plain.rate_limit_wrapper.time.time", return_value=now), _reserve(None):
+        state = PlainRateLimitWrapper()._parse_centralized_state(
+            _response(429, headers), context=""
+        )
+    assert state is not None and state.blocked_until == now + 3
 
 
 def test_429_without_quota_headers_still_blocks_every_pod() -> None:
@@ -630,3 +655,72 @@ def test_mutation_retry_wait_is_capped() -> None:
     assert _mutation_retry_wait(_429({"retry-after": "500"}), retry=1) == 60.0
     rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=600))
     assert _mutation_retry_wait(_429(), retry=1) == 60.0
+
+
+def test_mutation_retry_wait_uses_the_429s_own_quota_headers() -> None:
+    from plain.client import _mutation_retry_wait
+
+    # Nothing tracked locally (as with the centralized limiter): the 429's
+    # headers still give the wait until Plain's reset gives a request back.
+    assert rate_limit.get_rate_limit_status() is None
+    response = _429(_headers(remaining=0, reset_in=10))
+    assert 10.5 < _mutation_retry_wait(response, retry=1) <= 11.5
+
+
+@pytest.mark.asyncio
+async def test_redis_mode_mutation_429_without_retry_after_waits_for_the_reset() -> (
+    None
+):
+    calls, handler = _sequence(_429(_headers(remaining=0, reset_in=10)), _ok())
+    client = _client(handler)
+    wait, record, (redis, waits, records) = _shared_pool()
+    with (
+        redis,
+        waits,
+        records,
+        _reserve(None),
+        patch(CLIENT_SLEEP, new=AsyncMock()) as sleep,
+    ):
+        assert await _mutate(client) == {"ok": True}
+    assert len(calls) == 2
+    assert sleep.await_args is not None
+    assert 10.5 < sleep.await_args.args[0] <= 11.5
+    first = record.await_args_list[0]
+    _, state = first.args
+    assert first.kwargs == {"is_rate_limited": True}
+    assert state.blocked_until == state.reset_at + 1.0
+
+
+@pytest.mark.asyncio
+async def test_each_resend_is_reported_to_the_run_listener() -> None:
+    from plain.client import mutation_retry_listener
+
+    calls, handler = _sequence(_429(SLOW_DOWN), _429(SLOW_DOWN), _ok())
+    client = _client(handler)
+    reported = AsyncMock()
+    token = mutation_retry_listener.set(reported)
+    try:
+        with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
+            await _mutate(client)
+    finally:
+        mutation_retry_listener.reset(token)
+    assert len(calls) == 3
+    assert [call.args for call in reported.await_args_list] == [
+        (8.0, 1, 3),
+        (8.0, 2, 3),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
+    from plain.client import mutation_retry_listener
+
+    calls, handler = _sequence(_429(SLOW_DOWN), _ok())
+    client = _client(handler)
+    token = mutation_retry_listener.set(AsyncMock(side_effect=RuntimeError("down")))
+    try:
+        with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
+            assert await _mutate(client) == {"ok": True}
+    finally:
+        mutation_retry_listener.reset(token)
+    assert len(calls) == 2

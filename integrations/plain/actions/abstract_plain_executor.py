@@ -14,7 +14,7 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from actions.exceptions import PlainActionError
-from plain.client import PlainClient
+from plain.client import PlainClient, mutation_retry_listener
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
 
@@ -68,6 +68,18 @@ class AbstractPlainExecutor(AbstractExecutor):
             status_label=self.PROGRESS_LABEL,
             should_raise=False,
         )
+
+        async def report_retry(wait: float, retry: int, max_retries: int) -> None:
+            await ocean.port_client.post_run_log(
+                run,
+                f"Plain rate limited the request; retrying in {wait:.0f}s "
+                f"(retry {retry} of {max_retries})",
+                level="WARNING",
+                status_label="Rate limited",
+                should_raise=False,
+            )
+
+        listener_token = mutation_retry_listener.set(report_retry)
         try:
             result = await self.perform(payload)
         except ActionExecutionError:
@@ -80,6 +92,8 @@ class AbstractPlainExecutor(AbstractExecutor):
             OceanAbortException,
         ) as error:
             raise PlainActionError(str(error)) from error
+        finally:
+            mutation_retry_listener.reset(listener_token)
 
         if isinstance(run, WorkflowNodeRun):
             run.output = result.output
