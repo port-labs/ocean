@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -83,7 +84,7 @@ from github.core.exporters.pull_request_exporter.utils import (
     ],
 )
 def test_derive_review_decision_from_reviews(
-    reviews: list[dict[str, Any]], expected: Optional[str]
+    reviews: list[dict[str, Any]], expected: str | None
 ) -> None:
     assert derive_review_decision_from_reviews(reviews) == expected
 

@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
-from typing import Any, Optional, cast
+from typing import Any, cast
 from collections.abc import AsyncIterator, Callable, Iterable
 
 from loguru import logger
@@ -239,7 +239,7 @@ def flatten_graphql_review_and_checks(pr_node: dict[str, Any]) -> None:
         pr_node["checks_status"] = str(state).lower() if state is not None else None
 
 
-def derive_review_decision_from_reviews(reviews: list[dict[str, Any]]) -> Optional[str]:
+def derive_review_decision_from_reviews(reviews: list[dict[str, Any]]) -> str | None:
     """Approximate GitHub's reviewDecision from REST review payloads.
 
     Uses each reviewer's latest decisive review (APPROVED / CHANGES_REQUESTED).
@@ -271,8 +271,8 @@ async def _fetch_checks_status(
     client: GithubRestClient,
     organization: str,
     repo_name: str,
-    head_sha: Optional[str],
-) -> Optional[str]:
+    head_sha: str | None,
+) -> str | None:
     if not head_sha:
         return None
     endpoint = (
@@ -289,8 +289,8 @@ async def _fetch_review_decision(
     client: GithubRestClient,
     organization: str,
     repo_name: str,
-    pr_number: Optional[int],
-) -> Optional[str]:
+    pr_number: int | None,
+) -> str | None:
     if not pr_number:
         return None
     endpoint = (
