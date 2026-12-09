@@ -35,7 +35,7 @@ jobs:
           lint_core=$(echo "$MATRIX" | jq -r 'if index(".") != null then "true" else "false" end')
           if [ "${{ needs.detect-changes.outputs.core }}" = "true" ] || \
              [ "${{ needs.detect-changes.outputs.core_ci_files_changed }}" = "true" ]; then
-            integrations=$(find integrations -mindepth 1 -maxdepth 1 -type d ! -name '_infra' -exec basename {} \; \
+            integrations=$(find integrations -mindepth 1 -maxdepth 1 -type d \( ! -name '_infra' ! -name '.cursor' \) -exec basename {} \; \
               | jq -R -s -c 'split("\n") | map(select(length > 0))')
           else
             integrations=$(echo "$MATRIX" | jq -c 'map(select(. != "."))')

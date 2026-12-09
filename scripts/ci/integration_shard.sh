@@ -12,8 +12,9 @@
 
 INTEGRATION_SHARD_COUNT_DEFAULT="${INTEGRATION_SHARD_COUNT_DEFAULT:-10}"
 
+# Drop non-integration folder names (e.g. integrations/.cursor, _infra).
 integration_shard_sorted_items_json() {
-  echo "$1" | jq -c 'sort'
+  echo "$1" | jq -c '[.[] | select(. != "_infra" and . != ".cursor")] | sort'
 }
 
 # JSON array of shard indices that have at least one item (use for strategy.matrix).

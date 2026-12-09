@@ -76,7 +76,7 @@ jobs:
           INTEGRATIONS=$(
             for dir in integrations/*; do
               name=$(basename "$dir")
-              if [ "$name" != "_infra" ]; then
+              if [ "$name" != "_infra" ] && [ "$name" != ".cursor" ]; then
                 echo "$name"
               fi
             done | jq -R -s -c 'split("\n") | map(select(length > 0)) | sort'
