@@ -4,8 +4,9 @@ from typing import Any
 
 from loguru import logger
 
-from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.skill_plugin import SKILL_MD_FILENAME
+from gitlab.clients.gitlab_client import GitLabClient, _literal_tree_prefix
+from gitlab.helpers.skill_plugin import SKILL_MD_FILENAME, matches_skill_path
+from gitlab.helpers.utils import ancestor_dirs, build_search_query, changed_files
 
 TEXT_FILE_EXTENSIONS: frozenset[str] = frozenset(
     {
@@ -56,6 +57,101 @@ def skill_dir_prefix(skill_md_path: str) -> str:
     """Path prefix shared by every file inside the skill folder ("" at repo root)."""
     skill_dir = str(PurePosixPath(skill_md_path).parent)
     return "" if skill_dir == "." else f"{skill_dir}/"
+
+
+async def find_owning_skill_md_paths(
+    client: GitLabClient,
+    project: dict[str, Any],
+    ref: str,
+    changed_paths: set[str],
+    path_globs: list[str],
+) -> set[str]:
+    """SKILL.md paths of the closest skill containing each changed path.
+
+    Walks up from each changed path and lists only the folders that could hold a
+    matching SKILL.md, nearest first, stopping at the first one found. A folder is
+    listed at most once per call. A file inside a nested skill belongs only to that
+    skill, so outer skills are not rebuilt for it. A changed SKILL.md may be a newly
+    added nested skill, which takes its folder out of the parent's bundle, so for it the
+    walk starts above its own folder and the parent skill is its owner. Removed files
+    never get here (deleted paths are dropped upstream), so a removed nested SKILL.md
+    is only reflected in the parent by the next full resync.
+    """
+    skill_roots = {_literal_tree_prefix(pattern) for pattern in path_globs}
+    skill_md_by_folder: dict[str, str | None] = {}
+    owners: set[str] = set()
+    for path in changed_paths:
+        owner = await _closest_skill_md(
+            client, project, ref, path, path_globs, skill_roots, skill_md_by_folder
+        )
+        if owner is not None:
+            owners.add(owner)
+    return owners
+
+
+async def _closest_skill_md(
+    client: GitLabClient,
+    project: dict[str, Any],
+    ref: str,
+    path: str,
+    path_globs: list[str],
+    skill_roots: set[str],
+    skill_md_by_folder: dict[str, str | None],
+) -> str | None:
+    """SKILL.md of the nearest skill folder above ``path``, or ``None``.
+
+    ``skill_md_by_folder`` caches each folder's listing, so a folder is listed
+    once across all changed paths.
+    """
+    folders = _folders_nearest_first(path)
+    if PurePosixPath(path).name.lower() == SKILL_MD_FILENAME.lower():
+        folders = folders[1:]  # its own folder is the (nested) skill itself
+    for folder in folders:
+        if not _can_hold_skill(folder, skill_roots):
+            continue
+        if folder not in skill_md_by_folder:
+            skill_md_by_folder[folder] = await _skill_md_in_folder(
+                client, project, ref, folder, path_globs
+            )
+        owner = skill_md_by_folder[folder]
+        if owner is not None:
+            return owner
+    return None
+
+
+def _folders_nearest_first(path: str) -> list[str]:
+    """Folders containing ``path``, deepest first; the repository root (``""``) last."""
+    return sorted(ancestor_dirs(path), key=len, reverse=True) + [""]
+
+
+def _can_hold_skill(folder: str, skill_roots: set[str]) -> bool:
+    """True when ``folder`` is inside, or is, a root that the skill globs search."""
+    return any(
+        not root or folder == root or folder.startswith(f"{root}/")
+        for root in skill_roots
+    )
+
+
+async def _skill_md_in_folder(
+    client: GitLabClient,
+    project: dict[str, Any],
+    ref: str,
+    folder: str,
+    path_globs: list[str],
+) -> str | None:
+    """The SKILL.md directly inside ``folder`` that a full resync would emit, from one listing.
+
+    Same rule as the full resync: the repository tree match, then matches_skill_path.
+    """
+    async for batch in client.get_repository_tree(
+        project, folder, ref, recursive=False
+    ):
+        blob_paths = [entry["path"] for entry in batch if entry.get("type") == "blob"]
+        for pattern in path_globs:
+            for path in changed_files(build_search_query(pattern), blob_paths):
+                if matches_skill_path(path, path_globs):
+                    return path
+    return None
 
 
 def select_skill_folder_files(
