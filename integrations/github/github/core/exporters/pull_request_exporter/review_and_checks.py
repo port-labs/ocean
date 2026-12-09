@@ -23,10 +23,9 @@ async def enrich_pull_requests_with_review_and_checks(
     *,
     organization: str,
     repo_name: str,
-    include_review_and_check_status: bool,
-) -> list[dict[str, Any]]:
-    if not include_review_and_check_status or not pull_requests:
-        return pull_requests
+) -> None:
+    if not pull_requests:
+        return
 
     from github.core.exporters.pull_request_exporter.review_and_checks_enricher import (
         GraphQLReviewAndChecksEnricher,
@@ -38,4 +37,3 @@ async def enrich_pull_requests_with_review_and_checks(
     await GraphQLReviewAndChecksEnricher(
         graphql_client, organization, repo_name
     ).enrich(pull_requests)
-    return pull_requests

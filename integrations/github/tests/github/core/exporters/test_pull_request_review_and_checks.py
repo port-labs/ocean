@@ -57,21 +57,3 @@ async def test_graphql_review_and_checks_enricher() -> None:
     assert pull_requests[0]["checks_status"] == "failure"
 
 
-@pytest.mark.asyncio
-async def test_enrich_pull_requests_with_review_and_checks_noop_when_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    create_client = AsyncMock()
-    monkeypatch.setattr(
-        "github.core.exporters.pull_request_exporter.review_and_checks.create_github_client_for_org",
-        create_client,
-    )
-    prs = [{"number": 1}]
-    result = await enrich_pull_requests_with_review_and_checks(
-        prs,
-        organization="org",
-        repo_name="repo",
-        include_review_and_check_status=False,
-    )
-    assert result == prs
-    create_client.assert_not_called()

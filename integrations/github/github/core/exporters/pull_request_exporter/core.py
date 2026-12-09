@@ -142,7 +142,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 [pull_request],
                 organization=organization,
                 repo_name=cast(str, repo_name),
-                include_review_and_check_status=True,
             )
         return pull_request
 
@@ -191,12 +190,13 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         organization=organization,
                         comment_types=comment_types,
                     )
-                yield await enrich_pull_requests_with_review_and_checks(
-                    batch,
-                    organization=organization,
-                    repo_name=cast(str, repo_name),
-                    include_review_and_check_status=include_review_and_check_status,
-                )
+                if include_review_and_check_status:
+                    await enrich_pull_requests_with_review_and_checks(
+                        batch,
+                        organization=organization,
+                        repo_name=cast(str, repo_name),
+                    )
+                yield batch
 
         if "closed" in states:
             logger.info(
@@ -217,12 +217,13 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         organization=organization,
                         comment_types=comment_types,
                     )
-                yield await enrich_pull_requests_with_review_and_checks(
-                    batch,
-                    organization=organization,
-                    repo_name=cast(str, repo_name),
-                    include_review_and_check_status=include_review_and_check_status,
-                )
+                if include_review_and_check_status:
+                    await enrich_pull_requests_with_review_and_checks(
+                        batch,
+                        organization=organization,
+                        repo_name=cast(str, repo_name),
+                    )
+                yield batch
 
     def _build_pull_request_paginated_endpoint(
         self, organization: str, repo_name: str
