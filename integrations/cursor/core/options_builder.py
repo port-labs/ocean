@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from typing import cast
 
@@ -45,7 +45,7 @@ def build_admin_options(
     end_date: str,
 ) -> ListCursorAdminOptions:
     # Admin endpoints expect epoch-millisecond bounds.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start_datetime = now - timedelta(days=_parse_relative_days(start_date))
     end_datetime = now - timedelta(days=_parse_relative_days(end_date))
 

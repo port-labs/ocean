@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 
 from port_ocean.core.ocean_types import RAW_ITEM, ASYNC_GENERATOR_RESYNC_TYPE
@@ -10,7 +10,7 @@ class CheckmarxApiSecExporter(AbstractCheckmarxExporter):
     """Exporter for Checkmarx One API Security risks."""
 
     def _enrich_scan_result_with_scan_id(
-        self, scan_result: Dict[str, Any], scan_id: str
+        self, scan_result: dict[str, Any], scan_id: str
     ) -> dict[str, Any]:
         """Enrich scan result with scan ID."""
         scan_result["__scan_id"] = scan_id

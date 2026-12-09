@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncGenerator, Generator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -9,7 +10,7 @@ from pydantic.v1 import ValidationError
 from port_ocean.context.event import event_context
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
-CURSOR = datetime(2026, 11, 26, 9, 15, 0, tzinfo=timezone.utc)
+CURSOR = datetime(2026, 11, 26, 9, 15, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)

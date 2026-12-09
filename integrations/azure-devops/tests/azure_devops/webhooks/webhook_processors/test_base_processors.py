@@ -1,5 +1,5 @@
 import base64
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from integration import GitPortAppConfig
@@ -91,7 +91,7 @@ async def test_base_authenticate_failure_no_auth(
 async def test_base_validate_payload_success(
     base_processor: AzureDevOpsWebhookProcessorImpl,
 ) -> None:
-    valid_payload: Dict[str, Any] = {
+    valid_payload: dict[str, Any] = {
         "eventType": "user.created",
         "publisherId": "tfs",
         "resource": {"id": "123"},
@@ -103,7 +103,7 @@ async def test_base_validate_payload_success(
 async def test_base_validate_payload_failure(
     base_processor: AzureDevOpsWebhookProcessorImpl,
 ) -> None:
-    invalid_payloads: list[Dict[str, Any]] = [
+    invalid_payloads: list[dict[str, Any]] = [
         {"eventType": "user.created"},
         {"publisherId": "tfs", "resource": {}},
         {"eventType": "user.created", "publisherId": "tfs"},

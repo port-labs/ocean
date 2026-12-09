@@ -1,4 +1,3 @@
-from typing import Dict
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -115,7 +114,7 @@ class TestProjectWebhookProcessor:
     async def test_validate_payload(
         self,
         project_webhook_processor: ProjectWebhookProcessor,
-        payload: Dict[str, str],
+        payload: dict[str, str],
         expected: bool,
     ) -> None:
         result = await project_webhook_processor.validate_payload(payload)

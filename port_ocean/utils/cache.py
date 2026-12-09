@@ -3,7 +3,8 @@ import hashlib
 import base64
 import asyncio
 from weakref import WeakValueDictionary
-from typing import Callable, AsyncIterator, Awaitable, Any
+from typing import Any
+from collections.abc import Callable, AsyncIterator, Awaitable
 from port_ocean.cache.errors import FailedToReadCacheError, FailedToWriteCacheError
 from port_ocean.context.ocean import ocean
 from loguru import logger

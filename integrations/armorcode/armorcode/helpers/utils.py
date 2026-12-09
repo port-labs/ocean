@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 
 class ObjectKind(StrEnum):
@@ -14,4 +14,4 @@ class IgnoredError(NamedTuple):
     """Represents an error that should be ignored during API requests."""
 
     status: int | str
-    message: Optional[str] = None
+    message: str | None = None

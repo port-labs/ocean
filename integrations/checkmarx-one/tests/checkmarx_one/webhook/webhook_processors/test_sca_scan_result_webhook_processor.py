@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -219,7 +220,7 @@ class TestScaScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield sca_scan_result_data
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -257,7 +258,7 @@ class TestScaScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield []  # Empty results
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -293,7 +294,7 @@ class TestScaScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources_raises_error(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             raise Exception("API Error")
             yield []  # This line will never be reached
 
@@ -346,7 +347,7 @@ class TestScaScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield batch1
             yield batch2
 
@@ -385,7 +386,7 @@ class TestScaScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             captured_options.append(options)
             yield []
 

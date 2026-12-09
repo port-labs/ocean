@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic.v1 import Field
 
@@ -25,7 +25,7 @@ SitePermissionType = Literal["all", "none", "externalCollaborator"]
 
 
 class ConfluenceSpaceSelector(Selector):
-    space_type: Optional[SpaceType] = Field(
+    space_type: SpaceType | None = Field(
         default=None,
         alias="type",
         title="Space Type",
@@ -35,7 +35,7 @@ class ConfluenceSpaceSelector(Selector):
             "system, onboarding, xflow_sample_space."
         ),
     )
-    status: Optional[SpaceStatus] = Field(
+    status: SpaceStatus | None = Field(
         default=None,
         alias="status",
         title="Space Status",

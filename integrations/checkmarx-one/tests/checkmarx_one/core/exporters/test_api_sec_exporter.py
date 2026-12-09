@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import types
 
 from checkmarx_one.core.options import ListApiSecOptions
@@ -43,7 +44,7 @@ class TestCheckmarxApiSecExporter:
         # Create an async generator placeholder for send_paginated_request_api_sec
         async def mock_paginated_resources_api_sec(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -90,7 +91,7 @@ class TestCheckmarxApiSecExporter:
 
         async def mock_paginated_resources_api_sec(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield mock_results
 
         mock_client.send_paginated_request_api_sec = mock_paginated_resources_api_sec
@@ -116,7 +117,7 @@ class TestCheckmarxApiSecExporter:
 
         async def mock_paginated_resources_api_sec(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield []
 
         mock_client.send_paginated_request_api_sec = mock_paginated_resources_api_sec

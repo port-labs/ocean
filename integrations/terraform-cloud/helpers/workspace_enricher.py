@@ -1,5 +1,5 @@
 from asyncio import gather
-from typing import Any, List
+from typing import Any
 from loguru import logger
 
 from client import TerraformClient
@@ -20,7 +20,7 @@ async def _fetch_workspace_tags(
 
 
 async def enrich_workspaces_with_tags(
-    http_client: TerraformClient, workspaces: List[dict[str, Any]]
+    http_client: TerraformClient, workspaces: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Enriches workspaces with their tags."""
     enriched_workspaces = await gather(

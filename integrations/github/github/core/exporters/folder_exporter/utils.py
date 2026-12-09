@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any
 from github.core.options import (
     FolderSearchOptions,
     ListFolderOptions,
@@ -31,8 +31,8 @@ class FolderPatternMappingBuilder(
         self,
         org: str,
         repo: str,
-        items: List[FolderSearchOptions],
-        changed_since: Optional[datetime],
+        items: list[FolderSearchOptions],
+        changed_since: datetime | None,
     ) -> ListFolderOptions:
         return ListFolderOptions(
             organization=org,

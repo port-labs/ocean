@@ -1,4 +1,5 @@
-from typing import Optional, Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from loguru import logger
 from port_ocean.utils import http_async_client
@@ -11,7 +12,7 @@ RISKS_PAGE_SIZE = 50  # The risks page size is smaller due to the potential extr
 
 class KomodorClient:
     def __init__(
-        self, api_key: str, api_url: Optional[str] = "https://api.komodor.com/api/v2"
+        self, api_key: str, api_url: str | None = "https://api.komodor.com/api/v2"
     ):
         self.api_key = api_key
         self.api_url = api_url
@@ -27,8 +28,8 @@ class KomodorClient:
     async def _send_request(
         self,
         url: str,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
         method: str = "GET",
     ) -> Any:
         response = await self.http_client.request(

@@ -1,6 +1,7 @@
 import asyncio
 from http import HTTPStatus
-from typing import Any, AsyncGenerator, Dict, Literal, Optional
+from typing import Any, Literal
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -280,7 +281,7 @@ class PagerDutyClient(OAuthClient):
 
     async def get_service_analytics(
         self, service_ids: list[str], months_period: int = 3
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         logger.info(
             f"Fetching analytics for {len(service_ids)} services: {service_ids}"
         )
@@ -401,10 +402,10 @@ class PagerDutyClient(OAuthClient):
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
-        extensions: Optional[dict[str, Any]] = None,
-        headers: Optional[dict[str, str]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+        extensions: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         skip_retry: bool = False,
     ) -> dict[str, Any]:
         logger.debug(
@@ -531,6 +532,6 @@ class PagerDutyClient(OAuthClient):
 
         return entities
 
-    def get_rate_limit_status(self) -> Optional[RateLimitInfo]:
+    def get_rate_limit_status(self) -> RateLimitInfo | None:
         """Return the most-recently observed per-minute rate-limit info, or None if unknown."""
         return self._rate_limiter.rate_limit_info

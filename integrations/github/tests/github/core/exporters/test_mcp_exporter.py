@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import patch
 
 from github.clients.http.rest_client import GithubRestClient
@@ -9,7 +10,7 @@ from github.core.options import FileSearchOptions, ListFileSearchOptions
 TEST_REPOSITORY = {"name": "repo1", "full_name": "test-org/repo1"}
 
 
-def _mcp_search_options(*paths: str) -> List[ListFileSearchOptions]:
+def _mcp_search_options(*paths: str) -> list[ListFileSearchOptions]:
     return [
         ListFileSearchOptions(
             organization="test-org",
@@ -25,8 +26,8 @@ def _mcp_search_options(*paths: str) -> List[ListFileSearchOptions]:
 
 
 def _file_object(
-    path: str, content: Any, metadata: Dict[str, Any] | None = None
-) -> Dict[str, Any]:
+    path: str, content: Any, metadata: dict[str, Any] | None = None
+) -> dict[str, Any]:
     return {
         "organization": "test-org",
         "content": content,
@@ -57,7 +58,7 @@ class TestMcpExporter:
 
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [_file_object(".mcp.json", content)]
 
         exporter = McpExporter(rest_client)
@@ -92,7 +93,7 @@ class TestMcpExporter:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [_file_object("mcp.json", "not-json-object")]
 
         exporter = McpExporter(rest_client)
@@ -111,7 +112,7 @@ class TestMcpExporter:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [_file_object("mcp.json", {"unrelated": True})]
 
         exporter = McpExporter(rest_client)
@@ -132,7 +133,7 @@ class TestMcpExporter:
 
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [
                 _file_object(
                     ".mcp.json",

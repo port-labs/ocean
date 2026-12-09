@@ -1,4 +1,4 @@
-from typing import Any, Type
+from typing import Any
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 
@@ -29,9 +29,9 @@ class ListTagsForResourceAction(Action[list[dict[str, Any]]]):
 
 
 class RdsDbClusterActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: list[Type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[type[Action[list[dict[str, Any]]]]] = [
         DescribeDBClustersAction,
     ]
-    options: list[Type[Action[list[dict[str, Any]]]]] = [
+    options: list[type[Action[list[dict[str, Any]]]]] = [
         ListTagsForResourceAction,
     ]
