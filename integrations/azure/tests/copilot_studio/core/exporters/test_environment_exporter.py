@@ -3,10 +3,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure_integration.copilot_studio.core.exporters.environment_exporter import (
+from azure_integration.copilot_studio.core.exporters.environment import (
     EnvironmentExporter,
 )
-from azure_integration.copilot_studio.core.options import ListEnvironmentsOptions
+from azure_integration.copilot_studio.core.exporters.environment.options import (
+    ListEnvironmentsOptions,
+)
 from azure_integration.copilot_studio.helpers.exceptions import CopilotStudioApiError
 from azure_integration.copilot_studio.kinds import EnvironmentResourceConfig
 from azure_integration.overrides import AzurePortAppConfig
@@ -23,46 +25,7 @@ async def _collect(exporter: EnvironmentExporter, urls: list[str]) -> list[Any]:
     ]
 
 
-def _power_platform(pages: list[list[dict[str, Any]]]) -> MagicMock:
-    client = MagicMock()
-
-    async def paginate(*_: Any, **__: Any) -> Any:
-        for page in pages:
-            yield page
-
-    client.send_paginated_request = MagicMock(side_effect=paginate)
-    return client
-
-
-async def test_discovery_keeps_only_environments_with_dataverse() -> None:
-    client = _power_platform(
-        [
-            [
-                {
-                    "id": "env-1",
-                    "displayName": "Prod",
-                    "type": "Production",
-                    "azureRegion": "westus",
-                    "dataverseOrganizationUrl": "https://Prod.crm.dynamics.com/",
-                },
-                {"id": "env-2", "displayName": "No Dataverse"},
-            ]
-        ]
-    )
-    factory = MagicMock()
-    items = await _collect(EnvironmentExporter(client, factory), [])
-
-    assert [i["id"] for i in items] == ["env-1"]
-    assert items[0]["url"] == "https://prod.crm.dynamics.com"
-    assert items[0]["region"] == "westus"
-    assert items[0]["source"] == "discovery"
-    factory.assert_not_called()
-    _, kwargs = client.send_paginated_request.call_args
-    assert kwargs["params"]["api-version"]
-
-
-async def test_configured_urls_skip_discovery_and_unreachable_envs() -> None:
-    client = _power_platform([])
+async def test_configured_urls_skip_unreachable_envs() -> None:
     ok = MagicMock()
     ok.send_api_request = AsyncMock(
         return_value={
@@ -80,7 +43,7 @@ async def test_configured_urls_skip_discovery_and_unreachable_envs() -> None:
     clients = {"https://a.crm.dynamics.com": ok, "https://b.crm.dynamics.com": denied}
 
     items = await _collect(
-        EnvironmentExporter(client, clients.__getitem__),
+        EnvironmentExporter(clients.__getitem__),
         ["https://a.crm.dynamics.com", "https://b.crm.dynamics.com"],
     )
 
@@ -94,10 +57,8 @@ async def test_configured_urls_skip_discovery_and_unreachable_envs() -> None:
             "type": None,
             "region": "NA",
             "url": "https://a.crm.dynamics.com",
-            "source": "configured",
         }
     ]
-    client.send_paginated_request.assert_not_called()
 
 
 async def test_configured_urls_raise_non_access_errors() -> None:
@@ -107,7 +68,7 @@ async def test_configured_urls_raise_non_access_errors() -> None:
     )
     with pytest.raises(CopilotStudioApiError):
         await _collect(
-            EnvironmentExporter(_power_platform([]), lambda _: failing),
+            EnvironmentExporter(lambda _: failing),
             ["https://a.crm.dynamics.com"],
         )
 
@@ -136,3 +97,20 @@ def test_port_app_config_parses_environment_kind() -> None:
         "copilot-studio-environment"
         in ResourceKindsWithSpecialHandling.__members__.values()
     )
+
+
+async def test_missing_detail_yields_empty_environment() -> None:
+    client = MagicMock()
+    client.send_api_request = AsyncMock(return_value={})
+    items = await _collect(
+        EnvironmentExporter(lambda _: client), ["https://A.crm.dynamics.com/"]
+    )
+    assert items == [
+        {
+            "id": None,
+            "displayName": None,
+            "type": None,
+            "region": None,
+            "url": "https://a.crm.dynamics.com",
+        }
+    ]

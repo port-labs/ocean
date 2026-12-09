@@ -9,12 +9,13 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from azure_integration.copilot_studio.clients.client_factory import (
     get_configured_environment_urls,
     get_dataverse_client,
-    get_power_platform_client,
 )
-from azure_integration.copilot_studio.core.exporters.environment_exporter import (
+from azure_integration.copilot_studio.core.exporters.environment import (
     EnvironmentExporter,
 )
-from azure_integration.copilot_studio.core.options import ListEnvironmentsOptions
+from azure_integration.copilot_studio.core.exporters.environment.options import (
+    ListEnvironmentsOptions,
+)
 from azure_integration.copilot_studio.kinds import ObjectKind
 
 
@@ -22,7 +23,7 @@ from azure_integration.copilot_studio.kinds import ObjectKind
 async def resync_copilot_studio_environments(
     _kind: str,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    exporter = EnvironmentExporter(get_power_platform_client(), get_dataverse_client)
+    exporter = EnvironmentExporter(get_dataverse_client)
     async for batch in exporter.get_resources(
         ListEnvironmentsOptions(environment_urls=get_configured_environment_urls())
     ):
