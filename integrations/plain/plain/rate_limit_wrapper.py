@@ -99,6 +99,14 @@ class PlainRateLimitWrapper(RateLimitWrapper):
             # A 429 without quota headers still blocks every pod; the last
             # published quota is left as it is.
             return CentralizedRateLimitState(blocked_until=blocked_until)
+        # Core's backoff ceilings are fixed module constants (pool_state_utils
+        # LOW_REMAINING_RATIO_CEILING / MEDIUM_REMAINING_RATIO_CEILING), so the
+        # resync reserve is applied by scaling the published limit. This relies on
+        # core using `limit` only for the tier check. A cleaner follow-up would be
+        # a core change letting a RateLimitWrapper supply its own backoff ceiling
+        # (published into the pool state and used by PoolRedisState.should_back_off),
+        # which would also let GitHub's resyncRatelimitReservationThreshold work
+        # with the centralized limiter.
         return CentralizedRateLimitState(
             remaining=status.remaining,
             limit=published_limit(status.limit, rate_limit.resync_reserve_fraction()),
