@@ -37,7 +37,10 @@ class OceanAsyncClient(httpx.AsyncClient):
     ) -> httpx.AsyncBaseTransport:
         if ocean.config.disable_ip_outbound_blocker:
             return transport
-        return IPBlockerTransport(wrapped=transport)
+        return IPBlockerTransport(
+            wrapped=transport,
+            trusted_hosts=ocean.config.trusted_outbound_hosts,
+        )
 
     def _init_transport(  # type: ignore[override]
         self,
