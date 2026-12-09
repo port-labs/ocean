@@ -1388,7 +1388,9 @@ class TestGraphQLPullRequestExporterInternals:
     ) -> None:
         exporter = GraphQLPullRequestExporter(graphql_client)
         _, fallbacks = exporter._build_pr_queries(
-            "org", "repo1", PullRequestGraphQLOptions()
+            "org",
+            "repo1",
+            PullRequestGraphQLOptions(include_review_and_check_status=True),
         )
 
         fetch = AsyncMock(return_value="v")
@@ -1503,7 +1505,10 @@ class TestGraphQLPullRequestExporterInternals:
             pr_node,
             repo,
             "test-org",
-            gql_options=PullRequestGraphQLOptions(enrich_with_first_commit=True),
+            gql_options=PullRequestGraphQLOptions(
+                enrich_with_first_commit=True,
+                include_review_and_check_status=True,
+            ),
         )
 
         assert normalized["assignees"] == [{"login": "assignee"}]

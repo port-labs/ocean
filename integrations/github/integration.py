@@ -689,9 +689,10 @@ class GithubPullRequestSelector(RepoSearchSelector):
         alias="includeReviewAndCheckStatus",
         default=False,
         description=(
-            "When true, attach review_decision and checks_status on each pull request. "
-            "REST adds check-runs and reviews calls per PR; GraphQL flattens "
-            "reviewDecision and statusCheckRollup from the query."
+            "When true, attach review_decision and checks_status on each pull request "
+            "from GitHub GraphQL (reviewDecision and statusCheckRollup). With api: "
+            "graphql they are included in the list query; with api: rest they are "
+            "filled via a batched GraphQL side query (not extra REST calls per PR)."
         ),
     )
 

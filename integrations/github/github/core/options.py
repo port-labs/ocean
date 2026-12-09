@@ -77,6 +77,13 @@ class ListPullRequestOptions(RepositoryIdentifier):
 
 class PullRequestGraphQLOptions(BaseModel):
     enrich_with_first_commit: bool = Field(default=False)
+    include_review_and_check_status: bool = Field(
+        default=False,
+        description=(
+            "When true, reviewDecision and statusCheckRollup are selected and mapped "
+            "to review_decision / checks_status."
+        ),
+    )
     include_required_checks_status: bool = Field(
         default=False,
         description=(

@@ -139,7 +139,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             )
         if include_review_and_check_status:
             await enrich_pull_requests_with_review_and_checks(
-                self.client,
                 [pull_request],
                 organization=organization,
                 repo_name=cast(str, repo_name),
@@ -193,7 +192,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         comment_types=comment_types,
                     )
                 yield await enrich_pull_requests_with_review_and_checks(
-                    self.client,
                     batch,
                     organization=organization,
                     repo_name=cast(str, repo_name),
@@ -220,7 +218,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         comment_types=comment_types,
                     )
                 yield await enrich_pull_requests_with_review_and_checks(
-                    self.client,
                     batch,
                     organization=organization,
                     repo_name=cast(str, repo_name),
@@ -312,7 +309,6 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         include_comments, comment_types, max_comments = _pop_comment_attach_options(
             options_dict
         )
-        options_dict.pop("include_review_and_check_status", None)
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
@@ -384,7 +380,6 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         include_comments, comment_types, max_comments = _pop_comment_attach_options(
             options_dict
         )
-        options_dict.pop("include_review_and_check_status", None)
         _, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
         max_results = extras["max_results"]
@@ -762,7 +757,8 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         if "mergeable" in pr_node:
             normalized["mergeable"] = pr_node["mergeable"] == "MERGEABLE"
 
-        flatten_graphql_review_and_checks(normalized)
+        if opts.include_review_and_check_status:
+            flatten_graphql_review_and_checks(normalized)
 
         if opts.enrich_with_first_commit:
             self._enrich_with_first_commit(normalized, pr_node)
