@@ -4,17 +4,44 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  INTEGRATION_SHARD_COUNT: 5
+
 jobs:
   detect-changes:
     uses: ./.github/workflows/detect-changes-matrix.yml
-  lint:
-    name: ${{ matrix.folder == '.' && '🌊 Ocean Core' || format('🚢 {0}', matrix.folder) }}
+
+  prepare-lint-matrix:
+    name: Prepare lint matrix
     needs: detect-changes
     runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 5
-      matrix:
-        folder: ${{ fromJson(needs.detect-changes.outputs.matrix) }}
+    outputs:
+      integrations: ${{ steps.prepare.outputs.integrations }}
+      lint_core: ${{ steps.prepare.outputs.lint_core }}
+      shard_indices: ${{ steps.prepare.outputs.shard_indices }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+
+      - name: Split core vs integration targets
+        id: prepare
+        env:
+          MATRIX: ${{ needs.detect-changes.outputs.matrix }}
+          INTEGRATION_SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
+        run: |
+          source scripts/ci/integration_shard.sh
+          integrations=$(echo "$MATRIX" | jq -c 'map(select(. != "."))')
+          lint_core=$(echo "$MATRIX" | jq -r 'if index(".") != null then "true" else "false" end')
+          shard_indices=$(integration_shard_matrix_json "$INTEGRATION_SHARD_COUNT")
+          echo "integrations=${integrations}" >> "$GITHUB_OUTPUT"
+          echo "lint_core=${lint_core}" >> "$GITHUB_OUTPUT"
+          echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
+
+  lint-core:
+    name: 🌊 Ocean Core
+    needs: [detect-changes, prepare-lint-matrix]
+    runs-on: ubuntu-latest
+    if: needs.prepare-lint-matrix.outputs.lint_core == 'true'
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -29,17 +56,60 @@ jobs:
           cache: 'poetry'
 
       - name: Install dependencies
-        working-directory: ${{ matrix.folder != '.' && format('integrations/{0}', matrix.folder) || '.' }}
-        run: |
-          if [ "${{ matrix.folder }}" != "." ] && \
-             ([ "${{ needs.detect-changes.outputs.core }}" = "true" ] || \
-              [ "${{ needs.detect-changes.outputs.core_ci_files_changed }}" = "true" ]); then
-            make install/local-core
-          else
-            make install
-          fi
+        run: make install
 
       - name: Lint
-        working-directory: ${{ matrix.folder != '.' && format('integrations/{0}', matrix.folder) || '.' }}
+        run: make lint
+
+  lint-integrations:
+    name: ${{ format('🚢 Lint integrations shard {0}/{1}', matrix.shard, env.INTEGRATION_SHARD_COUNT) }}
+    needs: [detect-changes, prepare-lint-matrix]
+    runs-on: ubuntu-latest
+    if: needs.prepare-lint-matrix.outputs.integrations != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJson(env.INTEGRATION_SHARD_COUNT) }}
+      matrix:
+        shard: ${{ fromJson(needs.prepare-lint-matrix.outputs.shard_indices) }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+
+      - name: Install poetry
+        run: pipx install 'poetry>=2.0.0,<3.0.0'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'poetry'
+
+      - name: Lint integrations
+        env:
+          INTEGRATIONS: ${{ needs.prepare-lint-matrix.outputs.integrations }}
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
+          CORE_CHANGED: ${{ needs.detect-changes.outputs.core }}
+          CORE_CI_CHANGED: ${{ needs.detect-changes.outputs.core_ci_files_changed }}
         run: |
-          make lint
+          source scripts/ci/integration_shard.sh
+          map_integration_shard folders "$INTEGRATIONS" "$SHARD" "$SHARD_COUNT"
+
+          if [ ${#folders[@]} -eq 0 ]; then
+            echo "No integrations assigned to shard ${SHARD}"
+            exit 0
+          fi
+
+          echo "Shard ${SHARD} integrations: ${folders[*]}"
+
+          for folder in "${folders[@]}"; do
+            echo "Linting ${folder}"
+            install_target=install
+            if [ "$CORE_CHANGED" = "true" ] || [ "$CORE_CI_CHANGED" = "true" ]; then
+              install_target=install/local-core
+            fi
+            pushd "integrations/${folder}"
+            make "$install_target"
+            make lint
+            popd
+          done
