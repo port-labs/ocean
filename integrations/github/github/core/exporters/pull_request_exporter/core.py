@@ -43,12 +43,15 @@ from github.core.exporters.pull_request_exporter.comments_enricher import (
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
 )
+from github.core.exporters.pull_request_exporter.review_and_checks import (
+    enrich_pull_request_review_and_checks,
+    enrich_pull_requests_with_review_and_checks,
+    flatten_graphql_review_and_checks,
+)
 from github.helpers.pull_request_comments import CommentType
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_to_pull_request,
-    attach_review_and_checks_if_requested,
     enrich_pull_requests_with_comments,
-    flatten_graphql_review_and_checks,
     paginate_closed_pull_requests,
 )
 from port_ocean.core.incremental.strategies import (
@@ -99,6 +102,32 @@ def _pop_review_and_check_status_option(options: dict[str, Any]) -> bool:
 
 
 class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
+    async def _enrich_rest_batch(
+        self,
+        batch: list[dict[str, Any]],
+        *,
+        organization: str,
+        repo_name: str,
+        include_comments: bool,
+        comment_types: tuple[CommentType, ...] | None,
+        include_review_and_check_status: bool,
+    ) -> list[dict[str, Any]]:
+        enriched = batch
+        if include_comments:
+            enriched = await enrich_pull_requests_with_comments(
+                self.client,
+                enriched,
+                organization=organization,
+                comment_types=comment_types,
+            )
+        return await enrich_pull_requests_with_review_and_checks(
+            self.client,
+            enriched,
+            organization=organization,
+            repo_name=repo_name,
+            include_review_and_check_status=include_review_and_check_status,
+        )
+
     async def get_resource[ExporterOptionsT: SinglePullRequestOptions](
         self,
         options: ExporterOptionsT,
@@ -139,14 +168,14 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 organization=organization,
                 comment_types=comment_types,
             )
-        enriched = await attach_review_and_checks_if_requested(
-            self.client,
-            [pull_request],
-            organization=organization,
-            repo_name=cast(str, repo_name),
-            include_review_and_check_status=include_review_and_check_status,
-        )
-        return enriched[0]
+        if include_review_and_check_status:
+            pull_request = await enrich_pull_request_review_and_checks(
+                self.client,
+                organization,
+                cast(str, repo_name),
+                pull_request,
+            )
+        return pull_request
 
     async def get_paginated_resources[ExporterOptionsT: ListPullRequestOptions](
         self, options: ExporterOptionsT
@@ -185,19 +214,12 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             async for open_batch in self._fetch_open_pull_requests(
                 organization, cast(str, repo_name), incremental_cursor
             ):
-                batch = open_batch
-                if include_comments:
-                    batch = await enrich_pull_requests_with_comments(
-                        self.client,
-                        open_batch,
-                        organization=organization,
-                        comment_types=comment_types,
-                    )
-                yield await attach_review_and_checks_if_requested(
-                    self.client,
-                    batch,
+                yield await self._enrich_rest_batch(
+                    open_batch,
                     organization=organization,
                     repo_name=cast(str, repo_name),
+                    include_comments=include_comments,
+                    comment_types=comment_types,
                     include_review_and_check_status=include_review_and_check_status,
                 )
 
@@ -212,19 +234,12 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 updated_after,
                 None if incremental_cursor is not None else closed_after,
             ):
-                batch = closed_batch
-                if include_comments:
-                    batch = await enrich_pull_requests_with_comments(
-                        self.client,
-                        closed_batch,
-                        organization=organization,
-                        comment_types=comment_types,
-                    )
-                yield await attach_review_and_checks_if_requested(
-                    self.client,
-                    batch,
+                yield await self._enrich_rest_batch(
+                    closed_batch,
                     organization=organization,
                     repo_name=cast(str, repo_name),
+                    include_comments=include_comments,
+                    comment_types=comment_types,
                     include_review_and_check_status=include_review_and_check_status,
                 )
 

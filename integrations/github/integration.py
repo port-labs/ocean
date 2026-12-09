@@ -689,9 +689,11 @@ class GithubPullRequestSelector(RepoSearchSelector):
         alias="includeReviewAndCheckStatus",
         default=False,
         description=(
-            "When true, attach review_decision and checks_status on each pull request "
-            "so review and CI outcomes can be mapped. REST makes extra API calls; "
-            "GraphQL flattens fields already returned by the query."
+            "When true, attach review_decision and checks_status on each pull request. "
+            "REST loads check runs (including GitHub Actions), legacy commit status, "
+            "and reviews—about two extra calls per PR. GraphQL flattens reviewDecision "
+            "and statusCheckRollup from the query. Default port-app-config enables this "
+            "for the bundled githubPullRequest mapping."
         ),
     )
 

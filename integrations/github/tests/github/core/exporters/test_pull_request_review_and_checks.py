@@ -4,11 +4,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from github.core.exporters.pull_request_exporter.utils import (
-    attach_review_and_checks_if_requested,
+from github.core.exporters.pull_request_exporter.review_and_checks import (
     derive_review_decision_from_reviews,
     enrich_pull_request_review_and_checks,
+    enrich_pull_requests_with_review_and_checks,
     flatten_graphql_review_and_checks,
+    merge_checks_status_states,
+    rollup_checks_status_from_check_runs,
 )
 
 
@@ -124,7 +126,24 @@ async def test_enrich_pull_request_review_and_checks() -> None:
 
     client = MagicMock()
     client.base_url = "https://api.github.com"
-    client.send_api_request = AsyncMock(return_value={"state": "failure"})
+
+    async def api_request(
+        endpoint: str, *args: Any, **kwargs: Any
+    ) -> dict[str, Any] | None:
+        if endpoint.endswith("/status"):
+            return {"state": "success"}
+        if endpoint.endswith("/check-runs"):
+            return {
+                "check_runs": [
+                    {
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    }
+                ]
+            }
+        return None
+
+    client.send_api_request = AsyncMock(side_effect=api_request)
     client.send_paginated_request = MagicMock(side_effect=reviews_pages)
 
     pr = {
@@ -135,16 +154,23 @@ async def test_enrich_pull_request_review_and_checks() -> None:
 
     assert enriched["checks_status"] == "failure"
     assert enriched["review_decision"] == "changes_requested"
-    client.send_api_request.assert_awaited_once_with(
-        "https://api.github.com/repos/org/repo/commits/abc123/status"
+
+
+def test_rollup_checks_status_from_check_runs() -> None:
+    assert (
+        rollup_checks_status_from_check_runs(
+            [{"status": "COMPLETED", "conclusion": "FAILURE"}]
+        )
+        == "failure"
     )
+    assert merge_checks_status_states("success", "failure") == "failure"
 
 
 @pytest.mark.asyncio
-async def test_attach_review_and_checks_if_requested_noop_when_disabled() -> None:
+async def test_enrich_pull_requests_with_review_and_checks_noop_when_disabled() -> None:
     client = MagicMock()
     prs = [{"number": 1}]
-    result = await attach_review_and_checks_if_requested(
+    result = await enrich_pull_requests_with_review_and_checks(
         client,
         prs,
         organization="org",
