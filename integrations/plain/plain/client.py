@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator
 from http import HTTPStatus
 from typing import Any
@@ -20,6 +21,10 @@ from plain.exceptions import (
     missing_permission_names,
 )
 from plain.constants import (
+    MAX_MUTATION_RETRY_WAIT_SECONDS,
+    MUTATION_RATE_LIMIT_MAX_RETRIES,
+    MUTATION_RETRY_FALLBACK_WAIT_SECONDS,
+    RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
     TIMELINE_NESTED_PAGE_SIZE,
     WEBHOOK_EVENT_TYPES,
     WEBHOOK_NAME,
@@ -55,7 +60,7 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
-from plain.rate_limit import parse_retry_after
+from plain.rate_limit import parse_retry_after, seconds_until_quota_recovers
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
@@ -93,6 +98,23 @@ def _nested_connection(
             )
         return nodes, end_cursor
     return nodes, None
+
+
+def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
+    """Seconds to wait before resending a mutation that got a 429.
+
+    Plain's ``retry-after`` when given, else the local estimate of when the
+    budget is back, else a doubling fallback, so a resend never spins. With the
+    centralized limiter, ``acquire`` also waits for the pool's block.
+    """
+    retry_after = parse_retry_after(response.headers)
+    if retry_after is not None:
+        wait = retry_after + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
+    else:
+        wait = seconds_until_quota_recovers(reserve_fraction=0.0)
+    if wait <= 0:
+        wait = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
+    return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
 
 
 class PlainClient:
@@ -145,25 +167,18 @@ class PlainClient:
 
         # The retry transport calls the rate limiter only for requests it may
         # retry. Mutations and probes go straight through it, so wait on and
-        # record the quota here for them, exactly once per request. This mirrors
-        # core's routing only while no OAuth retry callback is registered (Plain
-        # uses an API key, so none is).
+        # record the quota here for them, once per attempt. This mirrors core's
+        # routing only while no OAuth retry callback is registered (Plain uses an
+        # API key, so none is).
         transport_handles_rate_limit = retryable and not skip_retry
         async with self.rate_limiter:
-            if not transport_handles_rate_limit:
-                await self.rate_limiter.acquire()
-            response = await self._http_client.post(
-                self._api_url,
-                json=body,
-                headers={
-                    "Authorization": f"Bearer {self._api_token}",
-                    "Content-Type": "application/json",
-                    "User-Agent": self._user_agent,
-                },
-                extensions=extensions,
-            )
-            if not transport_handles_rate_limit:
-                await self.rate_limiter.record_rate_limit_response(response)
+            if transport_handles_rate_limit:
+                response = await self._post(body, extensions)
+            else:
+                # Probes fail fast and report the 429; mutations wait and resend.
+                response = await self._send_rate_limited(
+                    body, extensions, retry_on_429=not skip_retry
+                )
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
             if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
@@ -200,6 +215,56 @@ class PlainClient:
             )
         return data
 
+    async def _post(
+        self, body: dict[str, Any], extensions: dict[str, Any]
+    ) -> httpx.Response:
+        return await self._http_client.post(
+            self._api_url,
+            json=body,
+            headers={
+                "Authorization": f"Bearer {self._api_token}",
+                "Content-Type": "application/json",
+                "User-Agent": self._user_agent,
+            },
+            extensions=extensions,
+        )
+
+    async def _send_rate_limited(
+        self,
+        body: dict[str, Any],
+        extensions: dict[str, Any],
+        *,
+        retry_on_429: bool,
+    ) -> httpx.Response:
+        """Send a request the retry transport won't retry, through the limiter.
+
+        A 429 means Plain rejected the request before running it, so with
+        ``retry_on_429`` it is resent after waiting, at most
+        ``MUTATION_RATE_LIMIT_MAX_RETRIES`` times. Any other failure is
+        returned as is: a mutation that hit a 5xx or a timeout may have run.
+        """
+        retries = 0
+        while True:
+            await self.rate_limiter.acquire()
+            response = await self._post(body, extensions)
+            # Recorded first, so a 429 also holds back the other pods.
+            await self.rate_limiter.record_rate_limit_response(response)
+            if (
+                response.status_code != HTTPStatus.TOO_MANY_REQUESTS
+                or not retry_on_429
+                or retries >= MUTATION_RATE_LIMIT_MAX_RETRIES
+            ):
+                return response
+            retries += 1
+            wait = _mutation_retry_wait(response, retries)
+            logger.warning(
+                "Plain rate limited a mutation; resending in {:.1f}s (retry {} of {})",
+                wait,
+                retries,
+                MUTATION_RATE_LIMIT_MAX_RETRIES,
+            )
+            await asyncio.sleep(wait)
+
     async def execute_mutation(
         self,
         mutation: str,
@@ -207,7 +272,10 @@ class PlainClient:
         operation_name: str,
         result_key: str,
     ) -> dict[str, Any]:
-        """Run a mutation once (no automatic retries) and return its payload.
+        """Run a mutation and return its payload.
+
+        It is resent only after a 429 (Plain rejected it before running it),
+        after waiting; any other failure is raised without resending.
 
         Raises ``PlainMutationError`` when the payload carries an ``error``.
         """

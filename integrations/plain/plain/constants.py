@@ -27,6 +27,15 @@ RATE_LIMIT_FADE_SECONDS = 60.0
 RATE_LIMIT_RECOVERY_MARGIN_SECONDS = 1.0
 # Longest a live event waits before retrying after a 429 (one rate-limit window).
 MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
+# A mutation that gets a 429 was rejected before it ran, so it is resent after
+# waiting, up to this many times. Other failures are never resent: the mutation
+# may have run.
+MUTATION_RATE_LIMIT_MAX_RETRIES = 3
+# Longest single wait before resending a mutation (one rate-limit window).
+MAX_MUTATION_RETRY_WAIT_SECONDS = 60.0
+# Wait before resending when Plain gave neither retry-after nor usable quota
+# headers; doubled on every retry.
+MUTATION_RETRY_FALLBACK_WAIT_SECONDS = 2.0
 
 # Canonical event types from Plain webhook schema 2026-09-11.
 THREAD_UPSERT_EVENTS = frozenset(

@@ -1,4 +1,5 @@
 import time
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -17,7 +18,7 @@ from port_ocean.rate_limiting.pool_state_utils import (
 
 from plain import rate_limit
 from plain.constants import RATE_LIMIT_POOL
-from plain.exceptions import PlainRateLimitError
+from plain.exceptions import PlainHTTPError, PlainRateLimitError
 from plain.rate_limit_wrapper import PlainRateLimitWrapper, published_limit
 
 API_URL = "https://core-api.uk.plain.com/graphql/v1"
@@ -357,26 +358,6 @@ def test_client_wires_the_wrapper_into_its_retry_transport() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_mutation_hitting_a_429_is_sent_once() -> None:
-    calls: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
-        return httpx.Response(429, text="slow down", headers={"retry-after": "1"})
-
-    client = _client(handler)
-    with (
-        _redis_off(),
-        patch("port_ocean.helpers.retry.asyncio.sleep", new=AsyncMock()),
-        pytest.raises(PlainRateLimitError),
-    ):
-        await client.execute_mutation(
-            "mutation M { m { error { message } } }", {}, "M", "m"
-        )
-    assert len(calls) == 1
-
-
-@pytest.mark.asyncio
 async def test_a_query_hitting_a_429_is_retried_by_the_transport() -> None:
     calls: list[httpx.Request] = []
 
@@ -432,38 +413,6 @@ async def test_redis_mode_mutation_waits_on_and_records_the_pool_once() -> None:
 
 
 @pytest.mark.asyncio
-async def test_redis_mode_mutation_429_marks_the_pool_rate_limited() -> None:
-    now = 1_000_000.0
-    calls: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
-        return httpx.Response(
-            429, text="slow down", headers={**_headers(remaining=0), "retry-after": "7"}
-        )
-
-    client = _client(handler)
-    wait, record, (redis, waits, records) = _shared_pool()
-    with (
-        redis,
-        waits,
-        records,
-        _reserve(None),
-        patch("plain.rate_limit_wrapper.time.time", return_value=now),
-        pytest.raises(PlainRateLimitError),
-    ):
-        await _mutate(client)
-    wait.assert_awaited_once()
-    record.assert_awaited_once()
-    assert record.await_args is not None
-    pool, state = record.await_args.args
-    assert pool == "graphql"
-    assert record.await_args.kwargs == {"is_rate_limited": True}
-    assert state.blocked_until == now + 7
-    assert len(calls) == 1
-
-
-@pytest.mark.asyncio
 async def test_local_mode_mutation_updates_the_local_status() -> None:
     client = _client(
         lambda request: httpx.Response(
@@ -474,19 +423,6 @@ async def test_local_mode_mutation_updates_the_local_status() -> None:
         await _mutate(client)
     status = rate_limit.get_rate_limit_status()
     assert status is not None and status.remaining == 321
-
-
-@pytest.mark.asyncio
-async def test_local_mode_mutation_429_updates_the_local_status() -> None:
-    client = _client(
-        lambda request: httpx.Response(
-            429, text="slow down", headers=_headers(remaining=0)
-        )
-    )
-    with _redis_off(), pytest.raises(PlainRateLimitError):
-        await _mutate(client)
-    status = rate_limit.get_rate_limit_status()
-    assert status is not None and status.remaining == 0
 
 
 @pytest.mark.asyncio
@@ -525,3 +461,172 @@ async def test_local_mode_headerless_mutation_counts_one_request() -> None:
         await _mutate(client)
     status = rate_limit.get_rate_limit_status()
     assert status is not None and status.remaining == 499
+
+
+# A mutation that gets a 429 is resent after waiting; nothing else is resent.
+
+CLIENT_SLEEP = "plain.client.asyncio.sleep"
+SLOW_DOWN = {"retry-after": "7"}
+
+
+def _sequence(*responses: httpx.Response) -> tuple[list[httpx.Request], Any]:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return responses[min(len(calls), len(responses)) - 1]
+
+    return calls, handler
+
+
+def _mode(redis_on: bool) -> ExitStack:
+    """Redis on (shared pool waits and records mocked) or the local limiter."""
+    stack = ExitStack()
+    stack.enter_context(_reserve(None))
+    if redis_on:
+        _, _, patches = _shared_pool()
+        for context in patches:
+            stack.enter_context(context)
+    else:
+        stack.enter_context(_redis_off())
+    return stack
+
+
+def _429(headers: dict[str, str] | None = None) -> httpx.Response:
+    return httpx.Response(429, text="slow down", headers=headers or {})
+
+
+def _ok() -> httpx.Response:
+    return httpx.Response(200, json=MUTATION_OK, headers=_headers(remaining=500))
+
+
+@pytest.mark.asyncio
+async def test_local_mode_mutation_429_is_resent_after_retry_after() -> None:
+    calls, handler = _sequence(_429({**_headers(remaining=0), **SLOW_DOWN}), _ok())
+    client = _client(handler)
+    with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()) as sleep:
+        result = await _mutate(client)
+    assert result == {"ok": True}
+    assert len(calls) == 2
+    sleep.assert_awaited_once_with(8.0)  # retry-after + 1s margin
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 500
+
+
+@pytest.mark.asyncio
+async def test_redis_mode_mutation_429_blocks_the_pool_and_is_resent() -> None:
+    now = 1_000_000.0
+    calls, handler = _sequence(_429({**_headers(remaining=0), **SLOW_DOWN}), _ok())
+    client = _client(handler)
+    wait, record, (redis, waits, records) = _shared_pool()
+    with (
+        redis,
+        waits,
+        records,
+        _reserve(None),
+        patch("plain.rate_limit_wrapper.time.time", return_value=now),
+        patch(CLIENT_SLEEP, new=AsyncMock()) as sleep,
+    ):
+        assert await _mutate(client) == {"ok": True}
+    assert len(calls) == 2
+    sleep.assert_awaited_once_with(8.0)
+    # Every attempt waits on and records the shared pool.
+    assert wait.await_count == 2
+    assert record.await_count == 2
+    first, second = record.await_args_list
+    pool, state = first.args
+    assert pool == "graphql"
+    assert first.kwargs == {"is_rate_limited": True}
+    assert state.blocked_until == now + 7
+    assert second.kwargs == {"is_rate_limited": False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("redis_on", [False, True])
+async def test_repeated_mutation_429s_stop_at_the_cap(redis_on: bool) -> None:
+    from plain.constants import MUTATION_RATE_LIMIT_MAX_RETRIES
+
+    calls, handler = _sequence(_429({**_headers(remaining=0), **SLOW_DOWN}))
+    client = _client(handler)
+    with _mode(redis_on), patch(CLIENT_SLEEP, new=AsyncMock()) as sleep:
+        with pytest.raises(PlainRateLimitError) as caught:
+            await _mutate(client)
+    assert MUTATION_RATE_LIMIT_MAX_RETRIES == 3
+    assert len(calls) == 1 + MUTATION_RATE_LIMIT_MAX_RETRIES
+    assert sleep.await_count == MUTATION_RATE_LIMIT_MAX_RETRIES
+    assert caught.value.retry_after == 7.0
+    if not redis_on:
+        status = rate_limit.get_rate_limit_status()
+        assert status is not None and status.remaining == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("redis_on", [False, True])
+async def test_a_mutation_5xx_is_never_resent(redis_on: bool) -> None:
+    calls, handler = _sequence(httpx.Response(500, text="boom"), _ok())
+    client = _client(handler)
+    with _mode(redis_on), patch(CLIENT_SLEEP, new=AsyncMock()) as sleep:
+        with pytest.raises(PlainHTTPError) as caught:
+            await _mutate(client)
+    assert not isinstance(caught.value, PlainRateLimitError)
+    assert len(calls) == 1
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_mutation_timeout_is_never_resent() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    client = _client(handler)
+    with (
+        _redis_off(),
+        patch(CLIENT_SLEEP, new=AsyncMock()) as sleep,
+        pytest.raises(httpx.ReadTimeout),
+    ):
+        await _mutate(client)
+    assert len(calls) == 1
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_probe_429_is_not_resent() -> None:
+    calls, handler = _sequence(_429(SLOW_DOWN), _ok())
+    client = _client(handler)
+    with (
+        _redis_off(),
+        patch(CLIENT_SLEEP, new=AsyncMock()) as sleep,
+        pytest.raises(PlainRateLimitError),
+    ):
+        await client.execute("query { ok }", skip_retry=True)
+    assert len(calls) == 1
+    sleep.assert_not_awaited()
+
+
+def test_mutation_retry_wait_uses_the_quota_estimate_without_retry_after() -> None:
+    from plain.client import _mutation_retry_wait
+
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=10))
+    # Until the reset, plus the first request fading back and the margin.
+    assert 10.5 < _mutation_retry_wait(_429(), retry=1) <= 11.5
+
+
+def test_mutation_retry_wait_falls_back_to_a_doubling_wait() -> None:
+    from plain.client import _mutation_retry_wait
+
+    assert [_mutation_retry_wait(_429(), retry) for retry in (1, 2, 3)] == [
+        2.0,
+        4.0,
+        8.0,
+    ]
+
+
+def test_mutation_retry_wait_is_capped() -> None:
+    from plain.client import _mutation_retry_wait
+
+    assert _mutation_retry_wait(_429({"retry-after": "500"}), retry=1) == 60.0
+    rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=600))
+    assert _mutation_retry_wait(_429(), retry=1) == 60.0
