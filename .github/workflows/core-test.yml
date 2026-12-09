@@ -7,9 +7,31 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  INTEGRATION_SHARD_COUNT: 10
+
 jobs:
   detect-changes:
     uses: ./.github/workflows/detect-changes-matrix.yml
+
+  prepare-integration-shards:
+    name: Prepare integration shard matrix
+    runs-on: ubuntu-latest
+    outputs:
+      shard_indices: ${{ steps.prepare.outputs.shard_indices }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+
+      - name: Set shard matrix indices
+        id: prepare
+        env:
+          INTEGRATION_SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
+        run: |
+          source scripts/ci/integration_shard.sh
+          shard_indices=$(integration_shard_matrix_json "$INTEGRATION_SHARD_COUNT")
+          echo "shard_indices=${shard_indices}" >> "$GITHUB_OUTPUT"
+
   test:
     name: 🌊 Ocean Core Unit Tests
     needs: detect-changes
@@ -138,15 +160,15 @@ jobs:
           fail_on_failure: true
 
   test-integrations:
-    name: ${{ format('🌊 Test integrations shard {0}/10', matrix.shard) }}
-    needs: test
+    name: ${{ format('🌊 Test integrations shard {0}/{1}', matrix.shard, env.INTEGRATION_SHARD_COUNT) }}
+    needs: [test, prepare-integration-shards]
     runs-on: ubuntu-latest
     if: ${{ needs.test.outputs.integrations != '[]' }}
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: ${{ fromJson(env.INTEGRATION_SHARD_COUNT) }}
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: ${{ fromJson(needs.prepare-integration-shards.outputs.shard_indices) }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -164,19 +186,10 @@ jobs:
         env:
           INTEGRATIONS: ${{ needs.test.outputs.integrations }}
           SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
         run: |
-          mapfile -t folders < <(
-            echo "$INTEGRATIONS" | jq -r --argjson shard "$SHARD" '
-              . as $all |
-              ($all | length) as $len |
-              10 as $count |
-              # Balanced partition: each shard gets floor(n/k) or ceil(n/k),
-              # so trailing shards are not left empty when n % k != 0.
-              ((($shard * $len) / $count) | floor) as $start |
-              (((($shard + 1) * $len) / $count) | floor) as $end |
-              $all[$start:$end][]
-            '
-          )
+          source scripts/ci/integration_shard.sh
+          map_integration_shard folders "$INTEGRATIONS" "$SHARD" "$SHARD_COUNT"
 
           if [ ${#folders[@]} -eq 0 ]; then
             echo "No integrations assigned to shard ${SHARD}"
