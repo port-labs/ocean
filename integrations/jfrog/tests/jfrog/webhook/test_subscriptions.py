@@ -1,4 +1,5 @@
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -7,6 +8,7 @@ from jfrog.webhook.subscriptions import (
     desired_subscriptions,
     key_prefix,
     reconcile_subscriptions,
+    setup_webhook_subscriptions,
 )
 from tests.helpers import mock_client
 
@@ -19,29 +21,32 @@ def test_key_prefix_matches_jfrog_key_pattern() -> None:
 
 def test_org_wide_subscriptions() -> None:
     subscriptions = desired_subscriptions("jfrog", URL, "s3cret")
-    assert [s["key"] for s in subscriptions] == [
+    by_key = {s["key"]: s for s in subscriptions}
+    assert sorted(by_key) == [
         "port-ocean-jfrog-artifact",
-        "port-ocean-jfrog-docker",
         "port-ocean-jfrog-build",
+        "port-ocean-jfrog-docker",
         "port-ocean-jfrog-xray-scan",
     ]
-    handler = subscriptions[0]["handlers"][0]
+    handler = by_key["port-ocean-jfrog-artifact"]["handlers"][0]
     assert handler["url"] == URL
     assert handler["secret"] == "s3cret"
     assert handler["use_secret_for_signing"] is True
     assert all("project_key" not in s for s in subscriptions)
     # Docker layers and manifests don't reach the artifact processor.
-    artifact_criteria = subscriptions[0]["event_filter"]["criteria"]
+    artifact_criteria = by_key["port-ocean-jfrog-artifact"]["event_filter"]["criteria"]
     assert "**/sha256__*" in artifact_criteria["excludePatterns"]
-    assert subscriptions[1]["event_filter"]["criteria"]["excludePatterns"] == []
+    docker = by_key["port-ocean-jfrog-docker"]["event_filter"]
+    assert docker["criteria"]["excludePatterns"] == []
+    assert docker["event_types"] == ["pushed", "deleted", "promoted"]
 
 
 def test_project_subscriptions_skip_xray() -> None:
     subscriptions = desired_subscriptions("jfrog", URL, None, projects=["payments"])
-    assert [s["key"] for s in subscriptions] == [
+    assert sorted(s["key"] for s in subscriptions) == [
         "port-ocean-jfrog-payments-artifact",
-        "port-ocean-jfrog-payments-docker",
         "port-ocean-jfrog-payments-build",
+        "port-ocean-jfrog-payments-docker",
     ]
     assert {s["project_key"] for s in subscriptions} == {"payments"}
     assert "secret" not in subscriptions[0]["handlers"][0]
@@ -97,7 +102,7 @@ async def test_reconcile_creates_updates_and_deletes() -> None:
 
 async def test_reconcile_without_permission_does_nothing() -> None:
     def forbidden(**_: Any) -> None:
-        raise JFrogPermissionError("no", status_code=403)
+        raise JFrogPermissionError("GET", "event/api/v1/subscriptions")
 
     client = mock_client({"event/api/v1/subscriptions": forbidden})
     await reconcile_subscriptions(
@@ -118,3 +123,37 @@ async def test_reconcile_reenables_disabled_subscription(enabled: bool) -> None:
     )
     await reconcile_subscriptions(client, "jfrog", desired)
     assert client.send_api_request.await_args_list[-1].kwargs["method"] == "PUT"
+
+
+def setup_ocean(ocean: MagicMock, base_url: str | None, **config: Any) -> None:
+    ocean.event_listener_type = "WEBHOOKS_ONLY"
+    ocean.app.base_url = base_url
+    ocean.integration_config = {"webhook_secret": "s3cret", **config}
+    ocean.config.integration.identifier = "jfrog"
+
+
+async def test_setup_subscribes_the_integration_webhook_path() -> None:
+    with (
+        patch("jfrog.webhook.subscriptions.ocean") as ocean,
+        patch("jfrog.webhook.subscriptions.create_jfrog_client"),
+        patch("jfrog.webhook.subscriptions.reconcile_subscriptions") as reconcile,
+    ):
+        setup_ocean(ocean, " https://ocean.example.com/ ")
+        await setup_webhook_subscriptions()
+    [_, integration_id, desired] = reconcile.await_args_list[-1].args
+    assert integration_id == "jfrog"
+    assert {s["handlers"][0]["url"] for s in desired} == {URL}
+
+
+@pytest.mark.parametrize(
+    "base_url, config",
+    [(None, {}), ("https://ocean.example.com", {"manage_webhooks": False})],
+)
+async def test_setup_is_skipped(base_url: str | None, config: dict[str, Any]) -> None:
+    with (
+        patch("jfrog.webhook.subscriptions.ocean") as ocean,
+        patch("jfrog.webhook.subscriptions.reconcile_subscriptions") as reconcile,
+    ):
+        setup_ocean(ocean, base_url, **config)
+        await setup_webhook_subscriptions()
+    reconcile.assert_not_awaited()

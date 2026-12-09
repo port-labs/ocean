@@ -5,7 +5,7 @@ import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
-from jfrog.clients.client_factory import ClientFactory
+from jfrog.clients import client_factory
 
 TEST_INTEGRATION_CONFIG: dict[str, Any] = {
     "jfrog_host_url": "https://acme.jfrog.io",
@@ -26,4 +26,4 @@ def mock_ocean_context() -> None:
     except PortOceanContextAlreadyInitializedError:
         pass
 
-    ClientFactory.clear()
+    client_factory._clients.clear()

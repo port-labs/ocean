@@ -1,28 +1,29 @@
+from enum import StrEnum
+
 from loguru import logger
 from port_ocean.context.ocean import ocean
 
-from jfrog.clients.client import JFrogClient
+from jfrog.clients.http.jfrog_client import JFrogClient
 from jfrog.helpers.exceptions import JFrogConfigError
 from jfrog.helpers.utils import resolve_host_url
 
 
-class ClientFactory:
-    """Singleton factory for the JFrog client."""
+class ClientType(StrEnum):
+    HTTP = "http"
 
-    _instances: dict[type, JFrogClient] = {}
 
-    @classmethod
-    def get_client(cls) -> JFrogClient:
-        if JFrogClient not in cls._instances:
-            config = ocean.integration_config
-            base_url = resolve_host_url(config.get("jfrog_host_url"))
-            token = config.get("jfrog_access_token")
-            if not isinstance(token, str) or not token.strip():
-                raise JFrogConfigError("jfrogAccessToken is required.")
-            cls._instances[JFrogClient] = JFrogClient(base_url, token.strip())
-            logger.info(f"Created JFrog client for {base_url}")
-        return cls._instances[JFrogClient]
+# Module level so tests can clear it.
+_clients: dict[ClientType, JFrogClient] = {}
 
-    @classmethod
-    def clear(cls) -> None:
-        cls._instances.clear()
+
+def create_jfrog_client(client_type: ClientType = ClientType.HTTP) -> JFrogClient:
+    """The JFrog client, built once from the integration config."""
+    if client_type not in _clients:
+        config = ocean.integration_config
+        base_url = resolve_host_url(config.get("jfrog_host_url"))
+        token = config.get("jfrog_access_token")
+        if not isinstance(token, str) or not token.strip():
+            raise JFrogConfigError("jfrogAccessToken is required.")
+        _clients[client_type] = JFrogClient(base_url, token.strip())
+        logger.info(f"Created JFrog client for {base_url}")
+    return _clients[client_type]

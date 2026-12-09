@@ -4,8 +4,13 @@ import re
 from typing import Any
 
 from loguru import logger
+from port_ocean.context.ocean import ocean
 
-from jfrog.clients.client import JFrogClient
+from jfrog.clients.client_factory import create_jfrog_client
+from jfrog.clients.http.jfrog_client import JFrogClient
+from jfrog.core.live_events import LiveEvents
+from jfrog.core.registry import all_live_events
+from jfrog.helpers.constants import WEBHOOK_PATH
 from jfrog.helpers.exceptions import (
     JFrogApiError,
     JFrogAuthenticationError,
@@ -14,45 +19,6 @@ from jfrog.helpers.exceptions import (
 
 SUBSCRIPTIONS_ENDPOINT = "event/api/v1/subscriptions"
 INTEGRATION_HEADER = "X-Port-Integration"
-
-_REPO_CRITERIA = {
-    "anyLocal": True,
-    "anyRemote": False,
-    "anyFederated": True,
-    "repoKeys": [],
-    "includePatterns": [],
-    "excludePatterns": [],
-}
-
-# Files the artifact kind doesn't sync, as Ant patterns on the path in the
-# repository: Docker layers and manifests (images are covered by Docker
-# events) and package-manager metadata folders such as `.npm`.
-ARTIFACT_EXCLUDE_PATTERNS = ["**/sha256__*", "**/*manifest.json", ".*/**"]
-
-# Key suffix -> (event domain, event types, criteria, works in a project).
-# JFrog allows one domain per subscription.
-SUBSCRIPTION_DOMAINS: dict[str, tuple[str, list[str], dict[str, Any], bool]] = {
-    "artifact": (
-        "artifact",
-        ["deployed", "deleted", "moved", "copied"],
-        {**_REPO_CRITERIA, "excludePatterns": ARTIFACT_EXCLUDE_PATTERNS},
-        True,
-    ),
-    "docker": ("docker", ["pushed", "deleted", "promoted"], _REPO_CRITERIA, True),
-    "build": (
-        "build",
-        ["uploaded", "deleted", "promoted"],
-        {
-            "anyBuild": True,
-            "selectedBuilds": [],
-            "includePatterns": [],
-            "excludePatterns": [],
-        },
-        True,
-    ),
-    # Project admins can't subscribe to Xray events, so org scope only.
-    "xray-scan": ("xray_scan_status", ["done"], {}, False),
-}
 
 
 def key_prefix(integration_id: str) -> str:
@@ -69,6 +35,7 @@ def desired_subscriptions(
     webhook_url: str,
     secret: str | None,
     projects: list[str] | None = None,
+    live_events: list[LiveEvents] | None = None,
 ) -> list[dict[str, Any]]:
     """The subscriptions this integration should own.
 
@@ -88,23 +55,19 @@ def desired_subscriptions(
     scopes: list[str | None] = list(projects) if projects else [None]
     subscriptions = []
     for project in scopes:
-        for suffix, (
-            domain,
-            events,
-            criteria,
-            in_project,
-        ) in SUBSCRIPTION_DOMAINS.items():
-            if project and not in_project:
+        for events in all_live_events() if live_events is None else live_events:
+            if project and not events.project_scoped:
                 continue
+            suffix = events.key
             subscription: dict[str, Any] = {
                 "key": (
                     f"{prefix}-{project}-{suffix}" if project else f"{prefix}-{suffix}"
                 ),
                 "enabled": True,
                 "event_filter": {
-                    "domain": domain,
-                    "event_types": events,
-                    "criteria": criteria,
+                    "domain": events.domain,
+                    "event_types": list(events.event_types),
+                    "criteria": events.criteria,
                 },
                 "handlers": [handler],
             }
@@ -185,3 +148,32 @@ async def reconcile_subscriptions(
                 logger.info(f"Deleted JFrog webhook subscription {key}")
             except JFrogApiError as error:
                 logger.warning(f"Could not delete subscription {key}: {error}")
+
+
+async def setup_webhook_subscriptions() -> None:
+    """Reconcile the JFrog subscriptions that deliver live events, unless
+    the integration can't receive them or the user manages them."""
+    if ocean.event_listener_type == "ONCE":
+        logger.info("Skipping webhook subscriptions because the event listener is ONCE")
+        return
+    config = ocean.integration_config
+    if not config.get("manage_webhooks", True):
+        logger.info("manageWebhooks is off; skipping webhook subscriptions")
+        return
+    # A stray space in OCEAN__BASE_URL would end up in the subscription URL.
+    base_url = (ocean.app.base_url or "").strip().rstrip("/")
+    if not base_url:
+        logger.warning("No base URL is set; skipping webhook subscriptions")
+        return
+    if not config.get("webhook_secret"):
+        logger.warning(
+            "No webhookSecret is set: JFrog events will be accepted unsigned."
+        )
+    integration_id = ocean.config.integration.identifier
+    desired = desired_subscriptions(
+        integration_id,
+        webhook_url=f"{base_url}/integration{WEBHOOK_PATH}",
+        secret=config.get("webhook_secret"),
+        projects=config.get("webhook_projects") or None,
+    )
+    await reconcile_subscriptions(create_jfrog_client(), integration_id, desired)

@@ -17,7 +17,7 @@
           "kind": "build"
         },
         {
-          "kind": "dockerTag"
+          "kind": "docker-tag"
         },
         {
           "kind": "artifact"

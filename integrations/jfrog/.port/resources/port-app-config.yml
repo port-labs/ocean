@@ -4,7 +4,8 @@ resources:
   - kind: project
     selector:
       query: "true"
-      includeMembers: false
+      # Add "members" for each project's users and groups (2 API calls per project).
+      enrichments: []
     port:
       entity:
         mappings:
@@ -43,7 +44,8 @@ resources:
     selector:
       query: "true"
       lookbackDays: 90
-      includeVcs: false
+      # Add "vcs" for the latest run's revision and branch (1 API call per build).
+      enrichments: []
     port:
       entity:
         mappings:
@@ -64,7 +66,7 @@ resources:
           relations:
             project: .projectKey
 
-  - kind: dockerTag
+  - kind: docker-tag
     selector:
       query: "true"
       includeRemoteCache: false

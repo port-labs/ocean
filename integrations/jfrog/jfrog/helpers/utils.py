@@ -1,5 +1,5 @@
-from enum import StrEnum
-from typing import Any, TypeVar
+import json
+from typing import Any, NamedTuple, TypeVar
 from urllib.parse import urlparse
 
 from jfrog.helpers.exceptions import JFrogConfigError
@@ -7,18 +7,11 @@ from jfrog.helpers.exceptions import JFrogConfigError
 T = TypeVar("T")
 
 
-class ObjectKind(StrEnum):
-    PROJECT = "project"
-    REPOSITORY = "repository"
-    BUILD = "build"
-    DOCKER_TAG = "dockerTag"
-    ARTIFACT = "artifact"
-    VULNERABILITY = "vulnerability"
+class IgnoredError(NamedTuple):
+    """An HTTP status a caller expects and handles, e.g. 404 on a get-one."""
 
-
-# Build runs of repos outside any project live in this build-info repo.
-DEFAULT_BUILD_INFO_REPO = "artifactory-build-info"
-REMOTE_CACHE_SUFFIX = "-cache"
+    status: int
+    message: str
 
 
 def resolve_host_url(url: str | None) -> str:
@@ -43,6 +36,11 @@ def is_tag_folder(path: str) -> bool:
     """Whether a manifest's folder is a tag (``image/tag``). The child
     manifests of a multi-arch image sit in ``sha256:...`` folders."""
     return not path.rpartition("/")[2].startswith("sha256:")
+
+
+def aql_json(value: Any) -> str:
+    """Serialise an AQL criteria or include argument."""
+    return json.dumps(value, separators=(",", ":"))
 
 
 def aql_or(field: str, values: list[str]) -> dict[str, Any]:
