@@ -1,20 +1,14 @@
 """Attach review_decision and checks_status via batched GraphQL (REST list path)."""
 
-import asyncio
 from itertools import batched
 from typing import Any
 
-import httpx
-from loguru import logger
-
 from github.clients.http.graphql_client import GithubGraphQLClient
+from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
+    fetch_graphql_pr_batch_with_bisect,
+)
 from github.core.exporters.pull_request_exporter.review_and_checks import (
     flatten_graphql_review_and_checks,
-)
-from github.helpers.exceptions import (
-    GraphQLClientError,
-    GraphQLErrorGroup,
-    RateLimitException,
 )
 from github.helpers.gql_queries import (
     generate_pull_requests_review_and_checks_gql,
@@ -22,19 +16,6 @@ from github.helpers.gql_queries import (
 )
 
 GRAPHQL_PRS_PER_QUERY = 25
-
-_FETCH_ERRORS = (
-    GraphQLErrorGroup,
-    GraphQLClientError,
-    RateLimitException,
-    httpx.HTTPError,
-)
-
-
-def _is_too_heavy(error: Exception) -> bool:
-    return isinstance(
-        error, GraphQLErrorGroup
-    ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
 class GraphQLReviewAndChecksEnricher:
@@ -72,27 +53,14 @@ class GraphQLReviewAndChecksEnricher:
             pull_request["checks_status"] = node.get("checks_status")
 
     async def _fetch_chunk(self, numbers: list[int]) -> dict[int, dict[str, Any]]:
-        try:
-            return await self._query(numbers)
-        except _FETCH_ERRORS as error:
-            if _is_too_heavy(error) and len(numbers) > 1:
-                middle = len(numbers) // 2
-                logger.warning(
-                    f"[GraphQL] Review/check status query for {self._organization}/"
-                    f"{self._repo_name}#{numbers} was too heavy; retrying as "
-                    f"{middle} and {len(numbers) - middle} pull request(s)"
-                )
-                left, right = await asyncio.gather(
-                    self._fetch_chunk(numbers[:middle]),
-                    self._fetch_chunk(numbers[middle:]),
-                )
-                return {**left, **right}
-            logger.warning(
-                f"[GraphQL] Failed to fetch review/check status for "
-                f"{self._organization}/{self._repo_name}#{numbers}",
-                exc_info=True,
-            )
-            return {}
+        return await fetch_graphql_pr_batch_with_bisect(
+            numbers,
+            organization=self._organization,
+            repo_name=self._repo_name,
+            query_label="Review/check status",
+            fetch=self._query,
+            on_failure=lambda _numbers: {},
+        )
 
     async def _query(self, numbers: list[int]) -> dict[int, dict[str, Any]]:
         payload = self._client.build_graphql_payload(

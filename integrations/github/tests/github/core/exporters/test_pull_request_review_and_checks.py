@@ -55,5 +55,3 @@ async def test_graphql_review_and_checks_enricher() -> None:
 
     assert pull_requests[0]["review_decision"] == "changes_requested"
     assert pull_requests[0]["checks_status"] == "failure"
-
-

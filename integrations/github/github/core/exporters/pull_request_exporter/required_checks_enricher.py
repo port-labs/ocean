@@ -10,10 +10,12 @@ from itertools import batched
 from typing import Any
 from collections.abc import Mapping, Sequence
 
-import httpx
 from loguru import logger
 
 from github.clients.http.graphql_client import GithubGraphQLClient
+from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
+    fetch_graphql_pr_batch_with_bisect,
+)
 from github.core.exporters.pull_request_exporter.required_checks import (
     PullRequestChecks,
     RequiredChecksSummary,
@@ -22,12 +24,7 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     parse_pull_request_node,
     summarize_required_checks,
 )
-from github.helpers.exceptions import (
-    GraphQLClientError,
-    GraphQLErrorGroup,
-    GraphQLForbiddenFieldError,
-    RateLimitException,
-)
+from github.helpers.exceptions import GraphQLErrorGroup
 from github.helpers.gql_queries import (
     REQUIRED_CHECKS_CONTEXTS_PAGE_SIZE,
     generate_pull_requests_required_checks_gql,
@@ -46,24 +43,6 @@ _CONTEXTS_PAGE_SIZE_BACKOFF = (REQUIRED_CHECKS_CONTEXTS_PAGE_SIZE, 50, 25, 10)
 # A pull request with more checks than this is reported as unknown rather than read
 # without bound.
 MAX_CONTEXT_PAGES_PER_PR = 10
-
-
-# What reading the checks can fail with: GraphQL errors, HTTP errors and rate limits.
-# Anything else is a bug and should surface rather than leave the status unknown.
-_FETCH_ERRORS = (
-    GraphQLErrorGroup,
-    GraphQLForbiddenFieldError,
-    GraphQLClientError,
-    RateLimitException,
-    httpx.HTTPError,
-)
-
-
-def _is_too_heavy(error: Exception) -> bool:
-    """Whether GitHub rejected the query for its size, so fewer PRs may fit."""
-    return isinstance(
-        error, GraphQLErrorGroup
-    ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
 class GraphQLRequiredChecksEnricher:
@@ -114,28 +93,19 @@ class GraphQLRequiredChecksEnricher:
     async def _summarize_chunk(
         self, numbers: list[int]
     ) -> dict[int, RequiredChecksSummary | None]:
-        try:
-            checks = await self._fetch_chunk(numbers)
-        except _FETCH_ERRORS as error:
-            if _is_too_heavy(error) and len(numbers) > 1:
-                middle = len(numbers) // 2
-                logger.warning(
-                    f"[GraphQL] Required checks query for {self._organization}/"
-                    f"{self._repo_name}#{numbers} was too heavy; retrying as "
-                    f"{middle} and {len(numbers) - middle} pull request(s)"
-                )
-                halves = await asyncio.gather(
-                    self._summarize_chunk(numbers[:middle]),
-                    self._summarize_chunk(numbers[middle:]),
-                )
-                return {**halves[0], **halves[1]}
-            logger.warning(
-                "[GraphQL] Failed to compute required checks status for "
-                f"{self._organization}/{self._repo_name}#{numbers}",
-                exc_info=True,
-            )
-            return {number: None for number in numbers}
+        return await fetch_graphql_pr_batch_with_bisect(
+            numbers,
+            organization=self._organization,
+            repo_name=self._repo_name,
+            query_label="Required checks",
+            fetch=self._fetch_and_summarize,
+            on_failure=lambda batch: {number: None for number in batch},
+        )
 
+    async def _fetch_and_summarize(
+        self, numbers: list[int]
+    ) -> dict[int, RequiredChecksSummary | None]:
+        checks = await self._fetch_chunk(numbers)
         summaries: dict[int, RequiredChecksSummary | None] = {}
         for number in numbers:
             pr_checks = checks.get(number)
