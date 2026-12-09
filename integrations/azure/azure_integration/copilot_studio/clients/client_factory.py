@@ -10,6 +10,7 @@ from azure_integration.copilot_studio.helpers.constants import (
     DATAVERSE_API_PATH,
     DEFAULT_PAGE_SIZE,
 )
+from azure_integration.copilot_studio.helpers.utils import normalize_environment_url
 
 _token_provider: AzureTokenProvider | None = None
 _dataverse_clients: dict[str, CopilotStudioHttpClient] = {}
@@ -22,13 +23,9 @@ def _get_token_provider() -> AzureTokenProvider:
     return _token_provider
 
 
-def _normalize_environment_url(environment_url: str) -> str:
-    return environment_url.strip().rstrip("/").lower()
-
-
 def get_dataverse_client(environment_url: str) -> CopilotStudioHttpClient:
     """One client per Dataverse environment; each needs its own token scope."""
-    env_url = _normalize_environment_url(environment_url)
+    env_url = normalize_environment_url(environment_url)
     client = _dataverse_clients.get(env_url)
     if client is None:
         client = CopilotStudioHttpClient(
@@ -48,7 +45,7 @@ def get_dataverse_client(environment_url: str) -> CopilotStudioHttpClient:
 def get_configured_environment_urls() -> list[str]:
     """Dataverse environment URLs to sync Copilot Studio from; empty means nothing is synced."""
     urls = ocean.integration_config.get("copilot_studio_environment_urls") or []
-    return [_normalize_environment_url(url) for url in urls if url]
+    return [normalize_environment_url(url) for url in urls if url]
 
 
 async def clear_client_cache() -> None:

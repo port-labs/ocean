@@ -2,9 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
-def normalize_url(url: str | None) -> str | None:
-    return url.strip().rstrip("/").lower() if url else None
+from azure_integration.copilot_studio.helpers.utils import normalize_environment_url
 
 
 class DataverseOrganization(BaseModel):
@@ -29,7 +27,7 @@ class DataverseOrganization(BaseModel):
             "displayName": self.FriendlyName or self.UniqueName,
             "type": None,
             "region": self.Geo,
-            "url": normalize_url(environment_url),
+            "url": normalize_environment_url(environment_url),
         }
 
 
