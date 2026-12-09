@@ -1,6 +1,6 @@
 WEBHOOK_PATH_SUFFIX = "/integration/webhook"
 WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
-WEBHOOK_TARGET_VERSION = "2026-09-11"
+WEBHOOK_TARGET_VERSION = "2026-10-26"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
 # Redis pool for Plain's GraphQL API quota (one quota per API key).
@@ -18,7 +18,7 @@ MAX_MUTATION_RETRY_WAIT_SECONDS = 60.0
 # headers; doubled on every retry.
 MUTATION_RETRY_FALLBACK_WAIT_SECONDS = 2.0
 
-# Canonical event types from Plain webhook schema 2026-09-11.
+# Canonical event types from Plain webhook schema 2026-10-26.
 THREAD_UPSERT_EVENTS = frozenset(
     {
         "thread.thread_created",
@@ -75,7 +75,19 @@ DISCUSSION_EVENTS = frozenset(
 DISCUSSION_MESSAGE_EVENTS = frozenset({"discussion.message_created"})
 
 COMPANY_EVENTS = CUSTOMER_UPSERT_EVENTS
-TENANT_EVENTS = frozenset({"thread.thread_tenant_updated"})
+ACCOUNT_DELETE_EVENTS = frozenset({"account.account_deleted"})
+ACCOUNT_UPSERT_EVENTS = frozenset(
+    {
+        "account.account_created",
+        "account.account_updated",
+        "account.account_field_created",
+        "account.account_field_updated",
+        "account.account_field_deleted",
+    }
+)
+ACCOUNT_EVENTS = ACCOUNT_UPSERT_EVENTS | ACCOUNT_DELETE_EVENTS
+# A customer joining or leaving an account changes the customer's account relation.
+CUSTOMER_MEMBERSHIP_EVENTS = frozenset({"account.account_membership_changed"})
 USER_EVENTS = frozenset({"thread.thread_assignment_transitioned"})
 MACHINE_USER_EVENTS = frozenset({"thread.thread_assignment_transitioned"})
 
@@ -86,7 +98,8 @@ WEBHOOK_EVENT_TYPES = sorted(
     | DISCUSSION_EVENTS
     | DISCUSSION_MESSAGE_EVENTS
     | COMPANY_EVENTS
-    | TENANT_EVENTS
+    | ACCOUNT_EVENTS
+    | CUSTOMER_MEMBERSHIP_EVENTS
     | USER_EVENTS
     | MACHINE_USER_EVENTS
 )

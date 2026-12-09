@@ -15,6 +15,13 @@ class PlainGraphQLError(Exception):
         super().__init__(_format_graphql_errors(errors))
 
 
+class PlainEntityNotFoundError(PlainGraphQLError):
+    """Raised when a single-entity query returns ``null`` for the requested id."""
+
+    def __init__(self, label: str, entity_id: str) -> None:
+        super().__init__([{"message": f"Plain {label} '{entity_id}' was not found"}])
+
+
 class PlainHTTPError(Exception):
     """Raised when Plain returns a non-2xx response before GraphQL parsing."""
 
