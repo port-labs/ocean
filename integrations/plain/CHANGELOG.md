@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.0-beta (2026-12-09)
+
+
+### Features
+
+- Coordinate Plain's API rate limit across resync, live events and actions (including action mutations) using Ocean's shared rate limiter, fed by Plain's x-ratelimit-* response headers. Ocean's default thresholds apply. A live event that still gets a 429 after the HTTP retries is retried after Plain's retry-after. An action whose mutation gets a 429 now waits for Plain's retry-after (or 2, 4 and 8 seconds without one) and resends it, up to 3 times, instead of failing at once; other failures are still never retried.
+
+
 ## 0.5.4-beta (2026-12-09)
 
 
