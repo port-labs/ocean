@@ -392,3 +392,131 @@ async def test_a_query_hitting_a_429_is_retried_by_the_transport() -> None:
     assert len(calls) == 2
     status = rate_limit.get_rate_limit_status()
     assert status is not None and status.remaining == 900
+
+
+# Requests the retry transport does not retry (mutations, probes) still go
+# through the rate limiter, exactly once.
+
+SHARED = "port_ocean.rate_limiting.rate_limit_wrapper"
+MUTATION_OK = {"data": {"m": {"ok": True}}}
+
+
+def _shared_pool() -> tuple[AsyncMock, AsyncMock, Any]:
+    wait, record = AsyncMock(), AsyncMock()
+    patches = (
+        _redis_on(),
+        patch(f"{SHARED}.await_centralized_rate_limit", wait),
+        patch(f"{SHARED}.record_centralized_rate_limit", record),
+    )
+    return wait, record, patches
+
+
+async def _mutate(client: Any) -> Any:
+    return await client.execute_mutation(
+        "mutation M { m { ok error { message } } }", {}, "M", "m"
+    )
+
+
+@pytest.mark.asyncio
+async def test_redis_mode_mutation_waits_on_and_records_the_pool_once() -> None:
+    client = _client(
+        lambda request: httpx.Response(200, json=MUTATION_OK, headers=_headers())
+    )
+    wait, record, (redis, waits, records) = _shared_pool()
+    with redis, waits, records, _reserve(None):
+        await _mutate(client)
+    wait.assert_awaited_once_with("graphql")
+    record.assert_awaited_once()
+    assert record.await_args is not None
+    assert record.await_args.kwargs == {"is_rate_limited": False}
+
+
+@pytest.mark.asyncio
+async def test_redis_mode_mutation_429_marks_the_pool_rate_limited() -> None:
+    now = 1_000_000.0
+    client = _client(
+        lambda request: httpx.Response(
+            429, text="slow down", headers={**_headers(remaining=0), "retry-after": "7"}
+        )
+    )
+    wait, record, (redis, waits, records) = _shared_pool()
+    with (
+        redis,
+        waits,
+        records,
+        _reserve(None),
+        patch("plain.rate_limit_wrapper.time.time", return_value=now),
+        pytest.raises(PlainRateLimitError),
+    ):
+        await _mutate(client)
+    wait.assert_awaited_once()
+    record.assert_awaited_once()
+    assert record.await_args is not None
+    pool, state = record.await_args.args
+    assert pool == "graphql"
+    assert record.await_args.kwargs == {"is_rate_limited": True}
+    assert state.blocked_until == now + 7
+
+
+@pytest.mark.asyncio
+async def test_local_mode_mutation_updates_the_local_status() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            200, json=MUTATION_OK, headers=_headers(remaining=321)
+        )
+    )
+    with _redis_off():
+        await _mutate(client)
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 321
+
+
+@pytest.mark.asyncio
+async def test_local_mode_mutation_429_updates_the_local_status() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            429, text="slow down", headers=_headers(remaining=0)
+        )
+    )
+    with _redis_off(), pytest.raises(PlainRateLimitError):
+        await _mutate(client)
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 0
+
+
+@pytest.mark.asyncio
+async def test_a_probe_waits_on_and_records_the_pool_once() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            200, json={"data": {"ok": {}}}, headers=_headers()
+        )
+    )
+    wait, record, (redis, waits, records) = _shared_pool()
+    with redis, waits, records, _reserve(None):
+        await client.execute("query { ok }", skip_retry=True)
+    wait.assert_awaited_once()
+    record.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_retryable_query_is_not_counted_twice() -> None:
+    client = _client(
+        lambda request: httpx.Response(
+            200, json={"data": {"ok": {}}}, headers=_headers()
+        )
+    )
+    wait, record, (redis, waits, records) = _shared_pool()
+    with redis, waits, records, _reserve(None):
+        await client.execute("query { ok }")
+    wait.assert_awaited_once()
+    record.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_local_mode_headerless_mutation_counts_one_request() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=500))
+    client = _client(lambda request: httpx.Response(200, json=MUTATION_OK))
+    with _redis_off():
+        await _mutate(client)
+    status = rate_limit.get_rate_limit_status()
+    assert status is not None and status.remaining == 499

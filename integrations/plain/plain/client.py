@@ -143,7 +143,13 @@ class PlainClient:
             extensions["retryable"] = True
         # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
+        # The retry transport calls the rate limiter only for requests it may
+        # retry. Mutations and probes go straight through it, so wait on and
+        # record the quota here for them, exactly once per request.
+        transport_handles_rate_limit = retryable and not skip_retry
         async with self.rate_limiter:
+            if not transport_handles_rate_limit:
+                await self.rate_limiter.acquire()
             response = await self._http_client.post(
                 self._api_url,
                 json=body,
@@ -154,6 +160,8 @@ class PlainClient:
                 },
                 extensions=extensions,
             )
+            if not transport_handles_rate_limit:
+                await self.rate_limiter.record_rate_limit_response(response)
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
             if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
