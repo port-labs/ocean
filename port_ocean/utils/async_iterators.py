@@ -1,8 +1,8 @@
 import asyncio
+import contextlib
 import typing
 from dataclasses import dataclass
 
-import aiostream
 from loguru import logger
 
 CANCELLED_TASK_CLEANUP_TIMEOUT = 10
@@ -55,6 +55,12 @@ if typing.TYPE_CHECKING:
     from asyncio import Semaphore
 
 
+async def _close_iterator(iterator: typing.AsyncIterator[typing.Any]) -> None:
+    aclose = getattr(iterator, "aclose", None)
+    if aclose is not None:
+        await aclose()
+
+
 async def stream_async_iterators_tasks(
     *tasks: typing.AsyncIterable[typing.Any],
 ) -> typing.AsyncIterable[typing.Any]:
@@ -95,10 +101,30 @@ async def stream_async_iterators_tasks(
             yield batch_items
         return
 
-    combine = aiostream.stream.merge(tasks[0], *tasks[1:])
-    async with combine.stream() as streamer:
-        async for batch_items in streamer:
+    iterators = [aiter(task) for task in tasks]
+    pending: dict[int, asyncio.Future[typing.Any]] = {
+        index: asyncio.ensure_future(anext(iterator))
+        for index, iterator in enumerate(iterators)
+    }
+    try:
+        while pending:
+            await asyncio.wait(pending.values(), return_when=asyncio.FIRST_COMPLETED)
+            index = min(i for i, task in pending.items() if task.done())
+            task = pending.pop(index)
+            try:
+                batch_items = task.result()
+            except StopAsyncIteration:
+                await _close_iterator(iterators[index])
+                continue
             yield batch_items
+            pending[index] = asyncio.ensure_future(anext(iterators[index]))
+    finally:
+        for task in pending.values():
+            task.cancel()
+        await asyncio.gather(*pending.values(), return_exceptions=True)
+        async with contextlib.AsyncExitStack() as stack:
+            for iterator in iterators:
+                stack.push_async_callback(_close_iterator, iterator)
 
 
 async def semaphore_async_iterator(
