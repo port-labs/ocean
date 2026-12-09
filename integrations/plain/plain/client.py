@@ -14,7 +14,6 @@ from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.helpers.retry import RetryConfig
 from pydantic import ValidationError
 
-from plain.accounts import flatten_account
 from plain.exceptions import (
     PlainEntityNotFoundError,
     PlainGraphQLError,
@@ -64,7 +63,12 @@ from plain.queries import (
 from plain.models import ThreadFieldSchema
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
-from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
+from plain.utils import (
+    edges_to_nodes,
+    flatten_account,
+    get_nested,
+    is_ai_discussion,
+)
 
 
 def _nested_connection(

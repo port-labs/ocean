@@ -1,4 +1,4 @@
-from plain.accounts import flatten_account
+from plain.utils import flatten_account
 
 
 def _field(key: str, typename: str, **value: object) -> dict[str, object]:
