@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.28.9 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 6.28.8 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 6.28.7 (2026-12-07)
+
+
+### Bug Fixes
+
+- When includeRequiredChecksStatus is enabled, skip the required checks GraphQL enrichment for draft, closed and merged pull requests, so it only costs API quota for open pull requests that are ready for review.
+
+
 ## 6.28.6 (2026-12-03)
 
 
