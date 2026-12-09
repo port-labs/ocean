@@ -1,4 +1,4 @@
-from typing import Callable, TYPE_CHECKING, Any, Union
+from typing import Callable, TYPE_CHECKING, Any, Type, TypeVar, Union
 
 from fastapi import APIRouter
 from port_ocean.helpers.metric.metric import Metrics
@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from port_ocean.identity_propagation.oauth_broker.providers import OAuth2Provider
 
 from loguru import logger
+
+SettingsModel = TypeVar("SettingsModel", bound=BaseModel)
 
 
 class PortOceanContext:
@@ -72,6 +74,27 @@ class PortOceanContext:
         if isinstance(self.app.config.integration.config, BaseModel):
             return self.app.config.integration.config.model_dump(mode="json")
         return self.app.config.integration.config
+
+    def settings_as(self, model: Type[SettingsModel]) -> SettingsModel:
+        """The integration's settings as *model*, the instance Ocean parsed.
+
+        Takes the model and checks it rather than returning ``BaseModel`` for
+        the caller to cast: a cast to the wrong model type-checks and only
+        surfaces as an AttributeError inside a handler.
+
+        Unlike ``integration_config``, which dumps a fresh dict per call, this
+        is the parsed instance Ocean validated at startup. Mutating it mutates
+        process-wide state.
+        """
+        config = self.app.config.integration.config
+        if not isinstance(config, model):
+            raise TypeError(
+                f"integration settings are {type(config).__name__}, not "
+                f"{model.__name__}. The model is the integration's "
+                "IntegrationConfigClass, or one built from .port/spec.json when "
+                "that class does not resolve."
+            )
+        return config
 
     @property
     def port_client(self) -> "PortClient":
