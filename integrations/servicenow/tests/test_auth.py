@@ -2,6 +2,8 @@ import pytest
 import base64
 from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
+
 from auth.basic_authenticator import BasicAuthenticator
 from auth.oauth_authenticator import (
     OAuthClientCredentialsAuthenticator,
@@ -207,3 +209,29 @@ class TestOAuthClientCredentialsAuthenticator:
 
         assert all(token.access_token == tokens[0].access_token for token in tokens)
         assert call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_fetch_token_skips_retry_when_probing(
+        self, oauth_authenticator: OAuthClientCredentialsAuthenticator
+    ) -> None:
+        mock_response = MagicMock()
+        mock_response.json.return_value = {
+            "access_token": "probe_token",
+            "expires_in": 1800,
+            "token_type": "Bearer",
+        }
+        mock_response.raise_for_status.return_value = None
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_response)
+        oauth_authenticator.skip_retry = True
+
+        with patch(
+            "auth.oauth_authenticator.OAuthClientCredentialsAuthenticator._http_client",
+            new_callable=lambda: property(lambda self: mock_client),
+        ):
+            await oauth_authenticator._fetch_token()
+
+        assert mock_client.post.await_args is not None
+        assert mock_client.post.await_args.kwargs["extensions"] == {
+            SKIP_RETRY_EXTENSION_KEY: True
+        }

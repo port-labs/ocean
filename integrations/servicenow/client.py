@@ -4,7 +4,7 @@ import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from auth.abstract_authenticator import AbstractServiceNowAuthenticator
 from rate_limiter import LIMIT_RESET_HEADER, RETRY_AFTER_HEADER, ServiceNowRateLimiter
@@ -71,6 +71,37 @@ class ServicenowClient:
                 f"HTTP error occurred while fetching Servicenow data: {str(e)}"
             )
             raise
+        finally:
+            if response is not None:
+                await self._rate_limiter.update_from_response(response)
+
+    async def send_probe_request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: Optional[Dict[str, Any]] = None,
+        json_data: Optional[Dict[str, Any]] = None,
+    ) -> httpx.Response:
+        """Send one test-connection request and return the response as-is.
+
+        Resync uses ``make_request``, which retries and turns a 404 into ``None``.
+        A probe needs the status code itself, and it must not wait out the
+        ServiceNow retry backoff when the credentials are rejected.
+        """
+        self.authenticator.skip_retry = True
+        response: Optional[httpx.Response] = None
+        try:
+            async with self._rate_limiter:
+                await self._ensure_auth_headers()
+                response = await self.http_client.request(
+                    method=method,
+                    url=url,
+                    params=params,
+                    json=json_data,
+                    extensions={SKIP_RETRY_EXTENSION_KEY: True},
+                )
+                return response
         finally:
             if response is not None:
                 await self._rate_limiter.update_from_response(response)

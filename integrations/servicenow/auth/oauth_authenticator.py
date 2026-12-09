@@ -7,7 +7,7 @@ import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 from pydantic.v1 import BaseModel, PrivateAttr
 
 from auth.abstract_authenticator import AbstractServiceNowAuthenticator
@@ -81,10 +81,12 @@ class OAuthClientCredentialsAuthenticator(AbstractServiceNowAuthenticator):
             }
             data = {"grant_type": "client_credentials"}
 
+            extensions = {SKIP_RETRY_EXTENSION_KEY: True} if self.skip_retry else None
             response = await self._http_client.post(
                 self.token_url,
                 data=data,
                 headers=headers,
+                extensions=extensions,
             )
             response.raise_for_status()
 
