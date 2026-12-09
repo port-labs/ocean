@@ -25,7 +25,6 @@ from plain.constants import (
     MAX_MUTATION_RETRY_WAIT_SECONDS,
     MUTATION_RATE_LIMIT_MAX_RETRIES,
     MUTATION_RETRY_FALLBACK_WAIT_SECONDS,
-    RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
     TIMELINE_NESTED_PAGE_SIZE,
     WEBHOOK_EVENT_TYPES,
     WEBHOOK_NAME,
@@ -61,11 +60,7 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
-from plain.rate_limit import (
-    parse_rate_limit_headers,
-    parse_retry_after,
-    seconds_until_quota_recovers,
-)
+from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
@@ -108,27 +103,15 @@ def _nested_connection(
 def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
     """Seconds to wait before resending a mutation that got a 429.
 
-    Plain's ``retry-after`` when given. Otherwise the quota headers on the 429
-    itself (or the last known ones): wait until Plain's fade gives a request
-    back, but never less than a doubling fallback (2s, 4s, 8s), so a past reset
-    or a stale estimate never makes a resend spin. Capped at
-    ``MAX_MUTATION_RETRY_WAIT_SECONDS``. With the centralized limiter,
-    ``acquire`` also waits for the pool's block.
+    Plain's ``retry-after`` when given, otherwise a doubling fallback (2s, 4s,
+    8s). Capped at ``MAX_MUTATION_RETRY_WAIT_SECONDS``. ``acquire`` also waits for
+    the shared pool's block.
     """
     retry_after = parse_retry_after(response.headers)
     if retry_after is not None:
-        wait = retry_after + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
+        wait = retry_after
     else:
-        status = parse_rate_limit_headers(response.headers)
-        if status is not None:
-            estimate = (
-                status.seconds_until_remaining_at_least(1)
-                + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
-            )
-        else:
-            estimate = seconds_until_quota_recovers(reserve_fraction=0.0)
-        doubling = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
-        wait = max(estimate, doubling)
+        wait = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
     return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
 
 

@@ -53,7 +53,6 @@ For a `TODO` thread with a missing, deprecated or unrecognised `statusDetail`, `
 |-----------|----------|---------|---------|
 | `apiToken` | yes | | Bearer token for the GraphQL API |
 | `apiUrl` | no | `https://core-api.uk.plain.com/graphql/v1` | GraphQL endpoint |
-| `resyncRateLimitReservePercent` | no | `20` | Whole percent (0-90) of Plain's rate limit budget that resync keeps free for live events and actions. Resync requests wait once this share or less remains. Live events and actions are never held back by it. An invalid value falls back to 20 with a warning |
 | `webhookSecret` | no | unset | Optional. Not required for webhook registration. When set, verifies `Plain-Request-Signature` on inbound events |
 
 For local runs, set the same values as environment variables, for example `OCEAN__INTEGRATION__CONFIG__API_TOKEN`. See `.env.example`.
@@ -80,7 +79,7 @@ Handlers re-fetch entities via GraphQL before upserting (except customer delete,
 
 ## Actions
 
-The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. A mutation is resent only when Plain answers 429 (rate limited); Plain rejects rate-limited requests before running them (standard gateway rate limiting). The integration waits for Plain's `retry-after` (or until Plain's reset gives a request back, but at least 2, 4 and then 8 seconds; at most 60 seconds per wait) and resends it, up to 3 times, then fails the run. Each resend is posted to the action run as a warning log, sent in the background so a slow log call doesn't delay the resend. The logs keep their order and don't change the run's status label, and the run waits up to 5 seconds for them before reporting its result, so none is sent after it. Any other failure, such as a 5xx or a timeout, is never retried, because the mutation may have run and a retry could post a duplicate reply or note.
+The integration can run these actions from Port self-service actions and workflows. Each action calls a Plain GraphQL mutation. A mutation is resent only when Plain answers 429 (rate limited); Plain rejects rate-limited requests before running them (standard gateway rate limiting). The integration waits for Plain's `retry-after` (or 2, 4 and then 8 seconds without one; at most 60 seconds per wait) and resends it, up to 3 times, then fails the run. Each resend is posted to the action run as a warning log, sent in the background so a slow log call doesn't delay the resend. The logs keep their order and don't change the run's status label, and the run waits up to 5 seconds for them before reporting its result, so none is sent after it. Any other failure, such as a 5xx or a timeout, is never retried, because the mutation may have run and a retry could post a duplicate reply or note.
 
 | Action | Plain mutation | Required inputs | API key permission(s) |
 |--------|----------------|-----------------|-----------------------|
@@ -105,10 +104,10 @@ Field keys are the schema `key` (for example `escalated`), not the display label
 
 Syncs, live events and actions share one Plain API rate limit per API key. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
 
-- **Shared rate limiter (Redis).** When Ocean's centralized rate limiter is available, every pod (resync, live events, actions) publishes Plain's headers to one shared pool and waits on it before each request, including action mutations, so they coordinate across pods. A full resync backs off once `resyncRateLimitReservePercent` (default 20%) or less of the budget remains. It resumes at Plain's reset time rather than once 70% is back; the next response refreshes the shared status, so a resync that is still below the reserve pauses again. Live events and actions wait only when the budget is used up. A 429 on any request, mutations included, makes every pod wait until Plain's `retry-after`, or without it until just after Plain's reset time, for at most about a minute (Plain's window). Ocean's default one-minute block applies when neither is known or the reset is already in the past.
-- **Local fallback.** Without the shared limiter, the integration tracks the headers in the process (a response without them counts as one request against the last known value while the usage it saw has not fully faded). Plain counts usage in full for the clock minute it was made in, then fades it out evenly over the next minute, so `x-ratelimit-reset` is where the fade starts and the full budget is back 60 seconds later; the integration estimates that fade. Resync requests start waiting when less than `resyncRateLimitReservePercent` of the budget remains and then wait until 70% is back (or the configured percent, if higher). A new action run waits only when the budget is used up.
+- **Shared rate limiter (Redis).** When Ocean's centralized rate limiter is available, every pod (resync, live events, actions) publishes Plain's headers to one shared pool and waits on it before each request, including action mutations, with Ocean's default thresholds. A 429 on any request makes every pod wait for Ocean's default block period.
+- **Without the shared limiter** nothing paces requests in the integration; the HTTP transport's own retries still apply.
 
-Live events never wait on the reserve; when Plain still answers 429 after the HTTP retries, the live event is retried after Plain's `retry-after` (or, without one, once the budget has recovered), up to 3 times, instead of being dropped. An action's mutation that gets a 429 is resent after waiting, up to 3 times; other failures are never retried.
+When Plain still answers 429 after the HTTP retries, the live event is retried after Plain's `retry-after` (or Ocean's backoff without one), up to 3 times, instead of being dropped. An action's mutation that gets a 429 is resent after waiting, up to 3 times; other failures are never retried.
 
 Actions return their result as the node output when run from a workflow (for example `threadId`, `noteId`, `messageId`).
 

@@ -1,5 +1,4 @@
 import asyncio
-import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -247,37 +246,15 @@ async def test_invalid_inputs_raise(
 
 
 @pytest.mark.asyncio
-async def test_rate_limit_hooks_follow_plain_headers(
-    mock_plain_client: MagicMock,
-) -> None:
-    from plain import rate_limit
-
+async def test_rate_limit_hooks_never_pause(mock_plain_client: MagicMock) -> None:
     from plain.rate_limit_wrapper import PlainRateLimitWrapper
 
     mock_plain_client.rate_limiter = PlainRateLimitWrapper()
     executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
     run = make_run("mark_thread_done", {"threadId": "th_1"})
-    rate_limit.reset_rate_limit_status()
-    try:
-        assert await executor.is_close_to_rate_limit(run) is False
-        assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
-
-        # Actions keep no reserve: a nearly spent budget still runs.
-        rate_limit._latest = rate_limit.RateLimitStatus(
-            limit=1000, remaining=3, reset_at=time.time() + 30
-        )
-        assert await executor.is_close_to_rate_limit(run) is False
-        assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
-
-        rate_limit._latest = rate_limit.RateLimitStatus(
-            limit=1000, remaining=0, reset_at=time.time() + 30
-        )
-        assert await executor.is_close_to_rate_limit(run) is True
-        # Until the reset, plus the first request fading back and the margin.
-        wait = await executor.get_remaining_seconds_until_rate_limit(run)
-        assert 30 < wait <= 32
-    finally:
-        rate_limit.reset_rate_limit_status()
+    # Ocean's centralized limiter paces every request; the executor never pauses.
+    assert await executor.is_close_to_rate_limit(run) is False
+    assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
 
 
 def test_registry_registers_every_spec_action() -> None:
