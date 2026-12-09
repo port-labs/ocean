@@ -98,15 +98,7 @@
       "title": "Copilot Studio environment URLs",
       "type": "array",
       "required": false,
-      "description": "Optional list of Dataverse environment URLs (e.g. https://contoso.crm.dynamics.com) to sync Copilot Studio agents from. When empty, environments are discovered through the Power Platform API. The integration's app registration must be added as an application user in each environment."
-    },
-    {
-      "name": "powerPlatformApiHost",
-      "title": "Power Platform API host",
-      "type": "url",
-      "required": false,
-      "default": "https://api.powerplatform.com",
-      "description": "Power Platform API base URL used for Copilot Studio environment discovery. Change only for sovereign clouds."
+      "description": "List of Dataverse environment URLs (e.g. https://contoso.crm.dynamics.com) to sync Copilot Studio agents from. Copilot Studio is synced only for the environments listed here. The integration's app registration must be added as an application user in each environment."
     }
   ],
   "deploymentMethodRequirements": [
