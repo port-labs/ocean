@@ -44,7 +44,6 @@ from github.core.exporters.pull_request_exporter.required_checks_enricher import
     GraphQLRequiredChecksEnricher,
 )
 from github.core.exporters.pull_request_exporter.review_and_checks import (
-    enrich_pull_request_review_and_checks,
     enrich_pull_requests_with_review_and_checks,
     flatten_graphql_review_and_checks,
 )
@@ -97,10 +96,6 @@ def _pop_comment_attach_options(
     )
 
 
-def _pop_review_and_check_status_option(options: dict[str, Any]) -> bool:
-    return bool(options.pop("include_review_and_check_status", False))
-
-
 class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
     async def _enrich_rest_batch(
         self,
@@ -138,8 +133,8 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_review_and_check_status = _pop_review_and_check_status_option(
-            options_dict
+        include_review_and_check_status = bool(
+            options_dict.pop("include_review_and_check_status", False)
         )
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number = params["pr_number"]
@@ -169,11 +164,12 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 comment_types=comment_types,
             )
         if include_review_and_check_status:
-            pull_request = await enrich_pull_request_review_and_checks(
+            await enrich_pull_requests_with_review_and_checks(
                 self.client,
-                organization,
-                cast(str, repo_name),
-                pull_request,
+                [pull_request],
+                organization=organization,
+                repo_name=cast(str, repo_name),
+                include_review_and_check_status=True,
             )
         return pull_request
 
@@ -193,8 +189,8 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_review_and_check_status = _pop_review_and_check_status_option(
-            options_dict
+        include_review_and_check_status = bool(
+            options_dict.pop("include_review_and_check_status", False)
         )
         repo_name, organization, extras = parse_github_options(options_dict)
         states = extras["states"]

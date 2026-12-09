@@ -5,12 +5,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from github.core.exporters.pull_request_exporter.review_and_checks import (
+    checks_status_from_check_runs,
     derive_review_decision_from_reviews,
-    enrich_pull_request_review_and_checks,
     enrich_pull_requests_with_review_and_checks,
     flatten_graphql_review_and_checks,
-    merge_checks_status_states,
-    rollup_checks_status_from_check_runs,
 )
 
 
@@ -111,8 +109,22 @@ def test_flatten_graphql_review_and_checks_handles_nulls() -> None:
     assert pr_node["checks_status"] is None
 
 
+def test_checks_status_from_check_runs() -> None:
+    assert (
+        checks_status_from_check_runs(
+            [{"status": "COMPLETED", "conclusion": "FAILURE"}]
+        )
+        == "failure"
+    )
+    assert checks_status_from_check_runs([]) is None
+    assert (
+        checks_status_from_check_runs([{"status": "IN_PROGRESS", "conclusion": None}])
+        == "pending"
+    )
+
+
 @pytest.mark.asyncio
-async def test_enrich_pull_request_review_and_checks() -> None:
+async def test_enrich_pull_requests_with_review_and_checks() -> None:
     async def reviews_pages(
         *_args: Any, **_kwargs: Any
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -130,8 +142,6 @@ async def test_enrich_pull_request_review_and_checks() -> None:
     async def api_request(
         endpoint: str, *args: Any, **kwargs: Any
     ) -> dict[str, Any] | None:
-        if endpoint.endswith("/status"):
-            return {"state": "success"}
         if endpoint.endswith("/check-runs"):
             return {
                 "check_runs": [
@@ -150,20 +160,16 @@ async def test_enrich_pull_request_review_and_checks() -> None:
         "number": 12,
         "head": {"sha": "abc123"},
     }
-    enriched = await enrich_pull_request_review_and_checks(client, "org", "repo", pr)
-
-    assert enriched["checks_status"] == "failure"
-    assert enriched["review_decision"] == "changes_requested"
-
-
-def test_rollup_checks_status_from_check_runs() -> None:
-    assert (
-        rollup_checks_status_from_check_runs(
-            [{"status": "COMPLETED", "conclusion": "FAILURE"}]
-        )
-        == "failure"
+    enriched = await enrich_pull_requests_with_review_and_checks(
+        client,
+        [pr],
+        organization="org",
+        repo_name="repo",
+        include_review_and_check_status=True,
     )
-    assert merge_checks_status_states("success", "failure") == "failure"
+
+    assert enriched[0]["checks_status"] == "failure"
+    assert enriched[0]["review_decision"] == "changes_requested"
 
 
 @pytest.mark.asyncio
