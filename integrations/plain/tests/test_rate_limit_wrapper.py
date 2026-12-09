@@ -725,13 +725,25 @@ async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
     reporter = MutationRetryReporter(AsyncMock(side_effect=RuntimeError("down")))
     token = mutation_retry_listener.set(reporter)
     try:
-        with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
+        with (
+            _redis_off(),
+            patch(CLIENT_SLEEP, new=AsyncMock()),
+            patch("plain.client.logger") as logger,
+        ):
             assert await _mutate(client) == {"ok": True}
-        # The background report fails quietly.
-        await reporter.drain()
+            tasks = set(reporter.pending)
+            # The background report fails quietly.
+            await reporter.drain()
     finally:
         mutation_retry_listener.reset(token)
     assert len(calls) == 2
+    # The failure is logged, and the report task itself ends cleanly.
+    assert any(
+        call.args[0] == "Could not report the mutation retry: {}"
+        and str(call.args[1]) == "down"
+        for call in logger.warning.call_args_list
+    )
+    assert tasks and all(t.done() and t.exception() is None for t in tasks)
 
 
 def test_pool_block_is_capped_at_one_window() -> None:
@@ -788,9 +800,17 @@ async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
         listener_finished.set()
 
     reporter = MutationRetryReporter(slow_listener)
+
+    async def sleep(wait: float) -> None:
+        # The report is already started when the wait begins.
+        assert reporter.pending
+
     token = mutation_retry_listener.set(reporter)
     try:
-        with _redis_off(), patch(CLIENT_SLEEP, new=AsyncMock()):
+        with (
+            _redis_off(),
+            patch(CLIENT_SLEEP, new=AsyncMock(side_effect=sleep)) as slept,
+        ):
             result = await asyncio.wait_for(_mutate(client), timeout=5)
             # The resend already happened while the listener is still running.
             assert result == {"ok": True}
@@ -801,6 +821,7 @@ async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
     finally:
         mutation_retry_listener.reset(token)
         release_listener.set()
+    slept.assert_awaited_once()
     await asyncio.wait_for(reporter.drain(), timeout=5)
     # The report finished (it ran in the run's context) and was released.
     assert listener_finished.is_set()
@@ -824,6 +845,31 @@ async def test_resend_reports_reach_the_run_in_order() -> None:
         reporter.report(8.0, retry)
     await reporter.drain()
     assert sent == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_report_does_not_stop_the_next_one() -> None:
+    from plain.client import MutationRetryReporter
+
+    hung = asyncio.Event()
+    sent: list[int] = []
+
+    async def listener(wait: float, retry: int, max_retries: int) -> None:
+        if retry == 1:
+            await hung.wait()
+        sent.append(retry)
+
+    reporter = MutationRetryReporter(listener)
+    reporter.report(8.0, 1)
+    reporter.report(8.0, 2)
+    first, second = sorted(reporter.pending, key=lambda t: t is reporter._last)
+    await asyncio.sleep(0)
+    first.cancel()
+    await asyncio.wait_for(reporter.drain(), timeout=5)
+    assert first.cancelled()
+    # The chained report still goes out once the one before it is gone.
+    assert not second.cancelled() and second.exception() is None
+    assert sent == [2]
 
 
 @pytest.mark.asyncio

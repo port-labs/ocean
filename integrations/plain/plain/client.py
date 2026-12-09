@@ -145,7 +145,7 @@ class MutationRetryReporter:
     Each report is a task, so a slow run-log call never delays the resend. The
     reporter keeps the tasks referenced, sends them in order (each waits for
     the one before it), and ``drain`` lets the run wait for them before it
-    completes, so no retry log lands after the run's final result. Reporting
+    completes, so no retry log is sent after the run's final result. Reporting
     never fails the mutation.
     """
 
@@ -164,7 +164,8 @@ class MutationRetryReporter:
         self, previous: asyncio.Task[None] | None, wait: float, retry: int
     ) -> None:
         if previous is not None:
-            # Keep the run's logs in order; the previous one never raises.
+            # Keep the run's logs in order. asyncio.wait, not await: a cancelled
+            # previous report must not cancel this one.
             await asyncio.wait({previous})
         try:
             await self._callback(wait, retry, MUTATION_RATE_LIMIT_MAX_RETRIES)
@@ -181,8 +182,9 @@ class MutationRetryReporter:
         for task in still_running:
             task.cancel()
         if still_running:
-            # Let the cancellations finish, so nothing is sent after the run.
-            await asyncio.wait(still_running)
+            # Let the cancellations finish (briefly), so nothing new is sent
+            # after the run.
+            await asyncio.wait(still_running, timeout=1)
 
 
 # The current action run's reporter. A context variable, so concurrent runs

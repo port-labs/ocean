@@ -100,6 +100,8 @@ class AbstractPlainExecutor(AbstractExecutor):
             raise PlainActionError(str(error)) from error
         finally:
             # Let pending retry logs land before the run's result is reported.
+            # If the run is cancelled again during the drain (shutdown), the
+            # pending reports aren't cancelled; they end with the event loop.
             await reporter.drain()
             mutation_retry_listener.reset(listener_token)
 
