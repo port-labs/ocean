@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import UTC
 from typing import Any, cast
 
 from dateutil import parser
@@ -96,7 +96,7 @@ class _MergeRequestWebhookProcessorBase(_GitlabAbstractWebhookProcessor):
 
         if context.updated_at_raw and context.state != "opened":
             updated_at = parser.parse(context.updated_at_raw).replace(
-                tzinfo=timezone.utc
+                tzinfo=UTC
             )
             if updated_at < selector.updated_after_datetime:
                 logger.info(
