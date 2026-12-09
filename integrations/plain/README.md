@@ -11,16 +11,34 @@ Ocean integration that syncs [Plain](https://www.plain.com/) support data into P
 | Kind | Plain query | Permission(s) |
 |------|-------------|---------------|
 | `company` | `companies` | `company:read` |
-| `tenant` | `tenants` | `tenant:read` |
+| `account` | `accounts` | `account:read`, `accountField:read`, `tier:read` |
 | `user` | `users` | `user:read`, `roles:read` |
 | `machine-user` | `machineUsers` | `machineUser:read` |
-| `customer` | `customers` | `customer:read`, `customerTenantMembership:read` |
-| `thread` | `threads` | `thread:read`, `tier:read` |
+| `customer` | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` |
+| `thread` | `threads` | `thread:read`, `tier:read`, `account:read` |
 | `thread-message` | `thread.timelineEntries` | `thread:read`, `timeline:read` |
 | `discussion` | `discussions` filtered by thread | `thread:read`, `threadDiscussion:read` |
 | `discussion-message` | `discussion.messages` | `thread:read`, `threadDiscussion:read`, `threadDiscussionMessage:read` |
 
-Mappings live in `.port/resources/port-app-config.yml`. Blueprints are `plainCompany`, `plainTenant`, `plainUser`, `plainMachineUser`, `plainCustomer`, `plainThread`, `plainThreadMessage`, `plainDiscussion`, and `plainDiscussionMessage`. A thread `assignee` relation is set only when `assignedTo` is a `User`; a `machineAssignee` relation is set when it is a `MachineUser`. Thread tier is synced as a string property (`.tier.name`), not a separate kind. Machine users sync all by default (including deleted); set `excludeDeleted: true` on the machine-user selector to skip deleted ones at sync time, or keep them and filter in Port with a query such as `.isDeleted == false`. Customer tenants come from `tenantMemberships`. Every kind selector supports `pageSize` (default `100`, max `100`) to control GraphQL list page size for that mapping block; for thread-message, discussion, and discussion-message kinds, `pageSize` also controls how many threads are batched together per GraphQL call. On the thread, thread-message, discussion, and discussion-message selectors, `excludeDoneThreads: true` syncs only `TODO` and `SNOOZED` threads. When it is `false`, optional `threadStatuses` (for example `[TODO, SNOOZED]`) limits which statuses sync; omit it to sync every status. On discussion and discussion-message, `excludeAiDiscussions: true` skips Cursor and agent-session discussions (and their messages) at fetch time; `false` syncs every discussion including AI ones. Each flag is independent. The next resync uses the saved mapping. Thread messages are timeline entries that have text. Discussions are the internal conversations on those threads. A discussion message is related to its discussion and to the parent thread. Slack links and email recipients are stored when Plain sends them.
+Mappings live in `.port/resources/port-app-config.yml`. Blueprints are `plainCompany`, `plainAccount`, `plainUser`, `plainMachineUser`, `plainCustomer`, `plainThread`, `plainThreadMessage`, `plainDiscussion`, and `plainDiscussionMessage`. A thread `assignee` relation is set only when `assignedTo` is a `User`; a `machineAssignee` relation is set when it is a `MachineUser`. Thread tier is synced as a string property (`.tier.name`), not a separate kind. Machine users sync all by default (including deleted); set `excludeDeleted: true` on the machine-user selector to skip deleted ones at sync time, or keep them and filter in Port with a query such as `.isDeleted == false`. Customer accounts come from `accountMemberships`, and a thread's account from `account`. Every kind selector supports `pageSize` (default `100`, max `100`) to control GraphQL list page size for that mapping block; for thread-message, discussion, and discussion-message kinds, `pageSize` also controls how many threads are batched together per GraphQL call. On the thread, thread-message, discussion, and discussion-message selectors, `excludeDoneThreads: true` syncs only `TODO` and `SNOOZED` threads. When it is `false`, optional `threadStatuses` (for example `[TODO, SNOOZED]`) limits which statuses sync; omit it to sync every status. On discussion and discussion-message, `excludeAiDiscussions: true` skips Cursor and agent-session discussions (and their messages) at fetch time; `false` syncs every discussion including AI ones. Each flag is independent. The next resync uses the saved mapping. Thread messages are timeline entries that have text. Discussions are the internal conversations on those threads. A discussion message is related to its discussion and to the parent thread. Slack links and email recipients are stored when Plain sends them.
+
+### Accounts
+
+The `account` kind replaces the old `tenant` kind: Plain renamed tenants to accounts and deprecated the `tenants` API. An account has a `source` (`HUBSPOT`, `SALESFORCE`, `ATTIO`, `API` or `EMAIL_DOMAIN` for accounts Plain creates from customer email domains), its domains, its tier and its fields.
+
+Account fields are the values synced from the account's source (for example HubSpot properties such as `lifecyclestage`) or set through the API. They are synced as one `fields` object keyed by Plain's external field ID, and only the fields an account actually has are present, for example `{"lifecyclestage": "Customer", "hs_object_id": 123}`. Map individual values in the mapping with `.fields.lifecyclestage`. Dates are ISO 8601 strings, and user and account references are lists of Plain IDs.
+
+The account selector supports, besides `pageSize`:
+
+| Option | Meaning |
+|--------|---------|
+| `sources` | Sync only accounts from these sources, for example `[HUBSPOT]`. Unset syncs every source. |
+| `fieldIds` | Keep only these field IDs in `fields`. Unset keeps all of them. Use it to leave out noise such as `hs_object_id`. |
+
+`logoUrl` is not synced because Plain's logo URLs carry a token in the query string. The `isDeleted` filter of Plain's accounts query made no difference when tried, so it is not used; deleted accounts leave Port through their `account.account_deleted` event.
+
+**Migrating from `tenant`:** rename `kind: tenant` to `kind: account` and point it at the `plainAccount` blueprint (replacing `plainTenant`). The customer relation `tenants` is now `accounts`, and the thread relation `tenant` is now `account`. Existing `plainTenant` entities are not removed automatically; delete them in Port once the account kind is syncing. The API key needs `account:read`, `accountField:read` (for the field values) and `tier:read` for the account kind. Threads also need `account:read`, and customers need `customerAccountMembership:read` (instead of `customerTenantMembership:read`) and `account:read`. The permission probe checks these for every kind in your mapping. Plain's own docs still list these under the old tenant names (`tenant:read`), but the API checks the `account:*` names.
+
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
 
@@ -65,13 +83,13 @@ Live events also work when the integration is hosted by Port (SaaS), with the sa
 
 | Kind | Live-event source |
 |------|-------------------|
-| `thread` | `thread.thread_*` (created, status, assignment, labels, fields, tenant, locked, …) |
-| `customer` | `customer.customer_created` / `updated` / `deleted` / `changed` |
+| `thread` | `thread.thread_*` (created, status, assignment, labels, fields, account (`thread_tenant_updated`), locked, …) |
+| `customer` | `customer.customer_created` / `updated` / `deleted` / `changed`, and `account.account_membership_changed` (a customer joined or left an account) |
 | `thread-message` | Channel/timeline events (`thread.email_received`, `timeline.timeline_entry_changed`, …) |
 | `discussion` | `discussion.discussion_created`, `discussion.message_created`, approval events |
 | `discussion-message` | `discussion.message_created` |
 | `company` | No `company.*` webhooks — refreshed from customer create/update events |
-| `tenant` | No `tenant.*` webhooks — refreshed from `thread.thread_tenant_updated` |
+| `account` | `account.account_created` / `updated` / `deleted` and `account.account_field_created` / `updated` / `deleted`. The account is re-fetched before upserting (event payloads lack the tier and the other fields), and a burst of events for one account is served by a single fetch. |
 | `user` | No `user.*` webhooks — refreshed from `thread.thread_assignment_transitioned` when the assignee is a human user |
 | `machine-user` | No `machineUser.*` webhooks — refreshed from `thread.thread_assignment_transitioned` when the assignee is a machine user |
 
@@ -118,9 +136,10 @@ Run `ocean probe` (or `python debug_probe.py`) with the same env as a normal run
 ## Limitations
 
 - Live events need an event listener that processes webhooks and a reachable `OCEAN__BASE_URL`.
-- Plain does not emit dedicated company/tenant/user webhooks; those kinds update only when related thread/customer events fire.
+- Plain does not emit dedicated company/user webhooks; those kinds update only when related thread/customer events fire.
+- Account events are delivered by webhook target version `2026-10-06` or later. The integration registers its target on `2026-10-26`; a webhook target you create yourself must use the same version to receive them.
 - Only the UK GraphQL host is known to resolve. `apiUrl` is an override if Plain adds another region.
-- Customer tenants come from the first page of `tenantMemberships` (at most 100). That selection needs `customerTenantMembership:read` in addition to `customer:read`.
+- Customer accounts come from the first page of `accountMemberships` (at most 100). That selection needs `customerAccountMembership:read` in addition to `customer:read`.
 - The user query selects `role`, which needs `roles:read` in addition to `user:read`.
 - Thread messages come from `thread.timelineEntries`, which needs `timeline:read` in addition to `thread:read`.
 - Thread tier is selected as nested `tier { id name }` and mapped to a string. That nested field needs `tier:read` in addition to `thread:read`.

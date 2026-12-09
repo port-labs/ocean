@@ -43,7 +43,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
     assert config.create_missing_related_entities is True
     assert [resource.kind for resource in config.resources] == [
         "company",
-        "tenant",
+        "account",
         "user",
         "machine-user",
         "customer",
@@ -55,7 +55,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
     identifiers = [blueprint["identifier"] for blueprint in blueprints]
     assert identifiers == [
         "plainCompany",
-        "plainTenant",
+        "plainAccount",
         "plainUser",
         "plainMachineUser",
         "plainCustomer",
@@ -66,10 +66,10 @@ def test_blueprint_and_port_app_config_parse() -> None:
     ]
     by_id = {blueprint["identifier"]: blueprint for blueprint in blueprints}
     assert by_id["plainCustomer"]["relations"]["company"]["target"] == "plainCompany"
-    assert by_id["plainCustomer"]["relations"]["tenants"]["target"] == "plainTenant"
-    assert by_id["plainCustomer"]["relations"]["tenants"]["many"] is True
+    assert by_id["plainCustomer"]["relations"]["accounts"]["target"] == "plainAccount"
+    assert by_id["plainCustomer"]["relations"]["accounts"]["many"] is True
     assert by_id["plainThread"]["relations"]["customer"]["target"] == "plainCustomer"
-    assert by_id["plainThread"]["relations"]["tenant"]["target"] == "plainTenant"
+    assert by_id["plainThread"]["relations"]["account"]["target"] == "plainAccount"
     assert by_id["plainThread"]["relations"]["assignee"]["target"] == "plainUser"
     assert (
         by_id["plainThread"]["relations"]["machineAssignee"]["target"]
@@ -130,7 +130,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
 def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     mappings = _mappings()
     company = _load_json(FIXTURES / "company.json")
-    tenant = _load_json(FIXTURES / "tenant.json")
+    account = _load_json(FIXTURES / "account.json")
     user = _load_json(FIXTURES / "user.json")
     customer = _load_json(FIXTURES / "customer.json")
     thread = _load_json(FIXTURES / "thread.json")
@@ -138,12 +138,24 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
 
     assert _apply(mappings["company"]["identifier"], company) == "co_1"
     assert _apply(mappings["company"]["title"], company) == "Analytical Engines"
-    assert _apply(mappings["tenant"]["identifier"], tenant) == "te_1"
-    tenant_url = mappings["tenant"]["properties"]["url"]
-    assert _apply(tenant_url, tenant) == "https://acme.example"
-    assert _apply(tenant_url, {"url": "appflame.com"}) == "https://appflame.com"
-    assert _apply(tenant_url, {"url": "http://appflame.com"}) == "http://appflame.com"
-    assert _apply(tenant_url, {"url": None}) is None
+    assert _apply(mappings["account"]["identifier"], account) == "te_1"
+    assert _apply(mappings["account"]["title"], account) == "Acme EU"
+    account_url = mappings["account"]["properties"]["url"]
+    assert _apply(account_url, account) == "https://acme.example"
+    assert _apply(account_url, {"url": "appflame.com"}) == "https://appflame.com"
+    assert _apply(account_url, {"url": "http://appflame.com"}) == "http://appflame.com"
+    assert _apply(account_url, {"url": None}) is None
+    account_properties = mappings["account"]["properties"]
+    assert _apply(account_properties["source"], account) == "HUBSPOT"
+    assert _apply(account_properties["primaryDomain"], account) == "acme.example"
+    assert _apply(account_properties["alternateDomains"], account) == ["acme.eu"]
+    assert _apply(account_properties["isDomainAutoJoinEnabled"], account) is False
+    assert _apply(account_properties["tier"], account) == "Strategic"
+    assert _apply(account_properties["fields"], account) == {
+        "lifecyclestage": "Customer",
+        "hs_object_id": 123,
+    }
+    assert _apply(account_properties["tier"], {"tier": None}) is None
     assert _apply(mappings["user"]["identifier"], user) == "us_1"
     assert _apply(mappings["user"]["title"], user) == "Grace Hopper"
     assert _apply(mappings["user"]["properties"]["role"], user) == "Support"
@@ -154,7 +166,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
         "ada@example.com"
     )
     assert _apply(mappings["customer"]["relations"]["company"], customer) == "co_1"
-    assert _apply(mappings["customer"]["relations"]["tenants"], customer) == [
+    assert _apply(mappings["customer"]["relations"]["accounts"], customer) == [
         "te_1",
         "te_2",
     ]
@@ -175,7 +187,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     assert _apply(mappings["thread"]["identifier"], thread) == "th_1"
     assert _apply(mappings["thread"]["title"], thread) == "Login help"
     assert _apply(mappings["thread"]["relations"]["customer"], thread) == "c_1"
-    assert _apply(mappings["thread"]["relations"]["tenant"], thread) == "te_1"
+    assert _apply(mappings["thread"]["relations"]["account"], thread) == "te_1"
     assert _apply(mappings["thread"]["relations"]["assignee"], thread) == "us_1"
     assert _apply(mappings["thread"]["relations"]["machineAssignee"], thread) is None
     assert _apply(mappings["thread"]["properties"]["labels"], thread) == ["Billing"]
@@ -186,7 +198,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
 
     assert _apply(mappings["thread"]["title"], machine_thread) == "T-200"
     assert _apply(mappings["thread"]["relations"]["assignee"], machine_thread) is None
-    assert _apply(mappings["thread"]["relations"]["tenant"], machine_thread) is None
+    assert _apply(mappings["thread"]["relations"]["account"], machine_thread) is None
     assert _apply(mappings["thread"]["properties"]["tier"], machine_thread) is None
     assert (
         _apply(mappings["thread"]["relations"]["machineAssignee"], machine_thread)
@@ -304,9 +316,10 @@ def test_thread_fields_mapping_includes_every_field_type() -> None:
 
 def test_mappings_handle_null_lists() -> None:
     mappings = _mappings()
-    customer_no_tenants = {"tenantMemberships": None}
+    customer_no_accounts = {"accountMemberships": None}
     assert (
-        _apply(mappings["customer"]["relations"]["tenants"], customer_no_tenants) == []
+        _apply(mappings["customer"]["relations"]["accounts"], customer_no_accounts)
+        == []
     )
 
     thread_no_labels = {"labels": None}
