@@ -145,7 +145,9 @@ class PlainClient:
 
         # The retry transport calls the rate limiter only for requests it may
         # retry. Mutations and probes go straight through it, so wait on and
-        # record the quota here for them, exactly once per request.
+        # record the quota here for them, exactly once per request. This mirrors
+        # core's routing only while no OAuth retry callback is registered (Plain
+        # uses an API key, so none is).
         transport_handles_rate_limit = retryable and not skip_retry
         async with self.rate_limiter:
             if not transport_handles_rate_limit:

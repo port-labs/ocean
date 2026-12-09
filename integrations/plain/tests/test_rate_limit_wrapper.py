@@ -434,11 +434,15 @@ async def test_redis_mode_mutation_waits_on_and_records_the_pool_once() -> None:
 @pytest.mark.asyncio
 async def test_redis_mode_mutation_429_marks_the_pool_rate_limited() -> None:
     now = 1_000_000.0
-    client = _client(
-        lambda request: httpx.Response(
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(
             429, text="slow down", headers={**_headers(remaining=0), "retry-after": "7"}
         )
-    )
+
+    client = _client(handler)
     wait, record, (redis, waits, records) = _shared_pool()
     with (
         redis,
@@ -456,6 +460,7 @@ async def test_redis_mode_mutation_429_marks_the_pool_rate_limited() -> None:
     assert pool == "graphql"
     assert record.await_args.kwargs == {"is_rate_limited": True}
     assert state.blocked_until == now + 7
+    assert len(calls) == 1
 
 
 @pytest.mark.asyncio
