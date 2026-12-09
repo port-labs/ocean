@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.29.0 (2026-12-09)
+
+
+### Features
+
+- Attach pull request comments with includeComments, keep empty-body reviews, and refresh comments on pull request webhooks
+
+
 ## 6.28.12 (2026-12-09)
 
 

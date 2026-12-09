@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Attach pull request comments with includeComments, keep empty-body reviews, and refresh comments on pull request webhooks
