@@ -76,32 +76,6 @@ async def test_ignored_errors_return_none() -> None:
     )
 
 
-async def test_send_paginated_request_follows_the_offset() -> None:
-    client, http = _client(
-        _response(200, {"data": [{"n": 1}], "offset": 1}),
-        _response(200, {"data": [{"n": 2}], "offset": -1}),
-    )
-    pages = [
-        page
-        async for page in client.send_paginated_request(
-            "xray/api/v1/artifacts", params={"repo": "r"}, page_size=1
-        )
-    ]
-    assert pages == [[{"n": 1}], [{"n": 2}]]
-    assert [c.kwargs["params"] for c in http.request.call_args_list] == [
-        {"repo": "r", "num_of_rows": 1, "offset": 0},
-        {"repo": "r", "num_of_rows": 1, "offset": 1},
-    ]
-
-
-async def test_send_paginated_request_stops_on_an_offset_that_does_not_advance() -> (
-    None
-):
-    client, http = _client(_response(200, {"data": [{"n": 1}], "offset": 0}))
-    pages = [page async for page in client.send_paginated_request("x")]
-    assert pages == [[{"n": 1}]]
-
-
 async def test_run_aql_posts_text_plain() -> None:
     client, http = _client(_response(200, {"results": [{"name": "a"}]}))
     assert await client.run_aql('items.find({"repo":"libs"})') == [{"name": "a"}]

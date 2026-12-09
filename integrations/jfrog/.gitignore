@@ -151,8 +151,3 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
-
-# The repository root ignores every build/ folder; this is the build kind's example.
-!/.port/examples/build/
-!/jfrog/core/exporters/build/
-!/tests/jfrog/core/exporters/build/

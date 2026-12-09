@@ -10,7 +10,6 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookRequestAdapter,
 )
 
-from jfrog.clients.http.jfrog_client import JFrogClient
 from jfrog.config.port_app_config import JFrogPortAppConfig
 
 Responder = Callable[..., Any]
@@ -40,12 +39,6 @@ def mock_client(
     client.send_api_request = AsyncMock(side_effect=send_api_request)
     client.run_aql = AsyncMock(side_effect=run_aql)
     client.paginate_aql = paginate_aql
-    # The real paging logic, over the mocked send_api_request.
-    client.send_paginated_request = (
-        lambda *args, **kwargs: JFrogClient.send_paginated_request(
-            client, *args, **kwargs
-        )
-    )
     return client
 
 

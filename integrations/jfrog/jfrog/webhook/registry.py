@@ -4,23 +4,9 @@ from jfrog.helpers.constants import WEBHOOK_PATH
 from jfrog.webhook.webhook_processors.artifact_webhook_processor import (
     ArtifactWebhookProcessor,
 )
-from jfrog.webhook.webhook_processors.build_webhook_processor import (
-    BuildWebhookProcessor,
-)
-from jfrog.webhook.webhook_processors.docker_tag_webhook_processor import (
-    DockerTagWebhookProcessor,
-)
-from jfrog.webhook.webhook_processors.xray_scan_webhook_processor import (
-    XrayScanWebhookProcessor,
-)
 
 # One processor per event domain declared in the kinds' live_events.py.
-WEBHOOK_PROCESSORS = (
-    ArtifactWebhookProcessor,
-    BuildWebhookProcessor,
-    DockerTagWebhookProcessor,
-    XrayScanWebhookProcessor,
-)
+WEBHOOK_PROCESSORS = (ArtifactWebhookProcessor,)
 
 
 def register_live_events() -> None:

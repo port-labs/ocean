@@ -36,7 +36,7 @@ def affected_paths(data: dict[str, Any]) -> set[tuple[str, str]]:
 
 def is_package_file(data: dict[str, Any]) -> bool:
     """Skip what the artifact kind doesn't sync: Docker layers and manifests
-    (docker-tag covers images), remote-cache files and metadata folders."""
+    remote-cache files and metadata folders."""
     name, path = data.get("name", ""), data.get("path", "")
     return not (
         name.startswith("sha256__")

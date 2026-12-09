@@ -1,5 +1,4 @@
 from typing import Any
-from urllib.parse import quote
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -9,10 +8,8 @@ from jfrog.core.exporters.abstract_exporter import AbstractExporter
 from jfrog.core.exporters.repository.options import ListRepositoryOptions
 from jfrog.helpers.constants import REMOTE_CACHE_SUFFIX
 from jfrog.helpers.exceptions import JFrogPermissionError
-from jfrog.helpers.utils import IgnoredError
 
 REPOSITORIES_ENDPOINT = "artifactory/api/repositories"
-REPOSITORY_ENDPOINT = "artifactory/api/repositories/{key}"
 STORAGE_ENDPOINT = "artifactory/api/storageinfo"
 # storageinfo reports repositories outside any project as project "default".
 DEFAULT_PROJECT = "default"
@@ -21,16 +18,6 @@ DEFAULT_PROJECT = "default"
 def project_of(summary: dict[str, Any]) -> str | None:
     project_key = summary.get("projectKey")
     return None if not project_key or project_key == DEFAULT_PROJECT else project_key
-
-
-async def repository_project(client: JFrogClient, key: str) -> str | None:
-    """The project of one repository, from its configuration. None when
-    the repository is outside any project or no longer exists."""
-    config = await client.send_api_request(
-        REPOSITORY_ENDPOINT.format(key=quote(key, safe="")),
-        ignored_errors=[IgnoredError(404, f"Repository {key} no longer exists")],
-    )
-    return (config or {}).get("projectKey") or None
 
 
 class RepositoryExporter(AbstractExporter[JFrogClient]):

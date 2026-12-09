@@ -2,9 +2,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from jfrog.core.exporters.repository import ListRepositoryOptions, RepositoryExporter
-from jfrog.core.exporters.repository.exporter import repository_project
 from jfrog.helpers.exceptions import JFrogPermissionError
-from jfrog.helpers.utils import IgnoredError
 from tests.helpers import collect, mock_client
 
 REPOSITORIES = [
@@ -71,11 +69,3 @@ async def test_repository_index_adds_remote_caches() -> None:
         "packageType": "docker",
         "projectKey": "infra",
     }
-
-
-async def test_repository_project_ignores_a_missing_repository() -> None:
-    client = mock_client({"artifactory/api/repositories/a": {"projectKey": "p"}})
-    assert await repository_project(client, "a") == "p"
-    assert await repository_project(client, "gone") is None
-    ignored = client.send_api_request.await_args.kwargs["ignored_errors"]
-    assert ignored == [IgnoredError(404, "Repository gone no longer exists")]

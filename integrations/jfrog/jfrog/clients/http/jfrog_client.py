@@ -14,7 +14,6 @@ from jfrog.helpers.constants import (
     AQL_TIMEOUT,
     DEFAULT_TIMEOUT,
     MAX_CONCURRENT_REQUESTS,
-    XRAY_PAGE_SIZE,
 )
 from jfrog.helpers.exceptions import (
     JFrogApiError,
@@ -103,29 +102,6 @@ class JFrogClient:
         except ValueError:
             # A few endpoints (e.g. deletes) answer with plain text or nothing.
             return None
-
-    async def send_paginated_request(
-        self,
-        endpoint: str,
-        params: dict[str, Any] | None = None,
-        page_size: int = XRAY_PAGE_SIZE,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Page a list endpoint that takes ``num_of_rows`` and ``offset`` and
-        answers ``{"data": [...], "offset": <next>}``, with ``-1`` on the
-        last page (Xray's list endpoints)."""
-        offset = 0
-        while True:
-            response = await self.send_api_request(
-                endpoint,
-                params={**(params or {}), "num_of_rows": page_size, "offset": offset},
-            )
-            page = (response or {}).get("data") or []
-            if page:
-                yield page
-            next_offset = (response or {}).get("offset", -1)
-            if next_offset in (-1, None) or next_offset <= offset:
-                return
-            offset = next_offset
 
     async def run_aql(self, query: str) -> list[dict[str, Any]]:
         """Run one AQL query. AQL takes the query as text/plain."""
