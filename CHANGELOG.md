@@ -7,6 +7,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.66.3 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Modernize type annotations across Ocean core and integrations for Ruff UP
+    (pyupgrade) rules, using built-in generics and collections.abc imports.
+
+
 ## 0.66.2 (2026-12-08)
 
 
