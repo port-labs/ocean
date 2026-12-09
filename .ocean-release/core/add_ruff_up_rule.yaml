@@ -1,5 +1,0 @@
-bump: patch
-changelog-type: improvement
-changelog: >-
-  Modernize type annotations across Ocean core and integrations for Ruff UP
-  (pyupgrade) rules, using built-in generics and collections.abc imports.
