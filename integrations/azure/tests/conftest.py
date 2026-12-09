@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import AsyncMock
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 import pytest
@@ -14,7 +14,7 @@ def mock_azure_credential() -> AsyncMock:
 
 
 @pytest.fixture
-def mock_subscription() -> Dict[str, Any]:
+def mock_subscription() -> dict[str, Any]:
     """Mock Azure Subscription"""
     return {
         "id": "/subscriptions/test-subscription-id",
@@ -26,7 +26,7 @@ def mock_subscription() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_resource_group() -> Dict[str, Any]:
+def mock_resource_group() -> dict[str, Any]:
     """Mock Azure Resource Group"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg",
@@ -41,7 +41,7 @@ def mock_resource_group() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_container_app() -> Dict[str, Any]:
+def mock_container_app() -> dict[str, Any]:
     """Mock Azure Container App"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.App/containerApps/test-app",
@@ -56,7 +56,7 @@ def mock_container_app() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_storage_account() -> Dict[str, Any]:
+def mock_storage_account() -> dict[str, Any]:
     """Mock Azure Storage Account"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.Storage/storageAccounts/teststorage",
@@ -71,7 +71,7 @@ def mock_storage_account() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_virtual_machine() -> Dict[str, Any]:
+def mock_virtual_machine() -> dict[str, Any]:
     """Mock Azure Virtual Machine"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.Compute/virtualMachines/test-vm",
@@ -87,7 +87,7 @@ def mock_virtual_machine() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_aks_cluster() -> Dict[str, Any]:
+def mock_aks_cluster() -> dict[str, Any]:
     """Mock Azure Kubernetes Service Cluster"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.ContainerService/managedClusters/test-aks",
@@ -103,7 +103,7 @@ def mock_aks_cluster() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_load_balancer() -> Dict[str, Any]:
+def mock_load_balancer() -> dict[str, Any]:
     """Mock Azure Load Balancer"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.Network/loadBalancers/test-lb",
@@ -118,7 +118,7 @@ def mock_load_balancer() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_service_bus_namespace() -> Dict[str, Any]:
+def mock_service_bus_namespace() -> dict[str, Any]:
     """Mock ServiceBus Namespace resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-namespace",
@@ -142,7 +142,7 @@ def mock_service_bus_namespace() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_application_insights() -> Dict[str, Any]:
+def mock_application_insights() -> dict[str, Any]:
     """Mock Application Insights resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.Insights/components/test-appinsights",
@@ -168,7 +168,7 @@ def mock_application_insights() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_key_vault() -> Dict[str, Any]:
+def mock_key_vault() -> dict[str, Any]:
     """Mock Key Vault resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/test-keyvault",
@@ -201,7 +201,7 @@ def mock_key_vault() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_service_bus_queue() -> Dict[str, Any]:
+def mock_service_bus_queue() -> dict[str, Any]:
     """Mock ServiceBus Queue resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-namespace/queues/test-queue",
@@ -216,7 +216,7 @@ def mock_service_bus_queue() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_service_bus_topic() -> Dict[str, Any]:
+def mock_service_bus_topic() -> dict[str, Any]:
     """Mock ServiceBus Topic resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-namespace/topics/test-topic",
@@ -231,7 +231,7 @@ def mock_service_bus_topic() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def mock_service_bus_subscription() -> Dict[str, Any]:
+def mock_service_bus_subscription() -> dict[str, Any]:
     """Mock ServiceBus Subscription resource"""
     return {
         "id": "/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.ServiceBus/namespaces/test-namespace/topics/test-topic/subscriptions/test-subscription",

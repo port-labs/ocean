@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import types
 
 from checkmarx_one.core.options import ListScanOptions, SingleScanOptions
@@ -42,7 +43,7 @@ class TestCheckmarxScanExporter:
         # Create an async generator placeholder for send_paginated_request
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -65,7 +66,7 @@ class TestCheckmarxScanExporter:
         }
 
     @pytest.fixture
-    def sample_scans_batch(self, sample_scan: dict[str, Any]) -> List[dict[str, Any]]:
+    def sample_scans_batch(self, sample_scan: dict[str, Any]) -> list[dict[str, Any]]:
         """Sample batch of scans for testing."""
         return [
             sample_scan,
@@ -97,7 +98,7 @@ class TestCheckmarxScanExporter:
         self,
         scan_exporter: CheckmarxScanExporter,
         mock_client: AsyncMock,
-        sample_scans_batch: List[dict[str, Any]],
+        sample_scans_batch: list[dict[str, Any]],
     ) -> None:
         """Test getting scans without any parameters."""
 
@@ -105,7 +106,7 @@ class TestCheckmarxScanExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -113,7 +114,7 @@ class TestCheckmarxScanExporter:
 
         mock_client.send_paginated_request = mock_paginated_resources
 
-        results: List[List[dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         list_options = ListScanOptions()
         async for batch in scan_exporter.get_paginated_resources(list_options):
             results.append(batch)
@@ -129,7 +130,7 @@ class TestCheckmarxScanExporter:
         self,
         scan_exporter: CheckmarxScanExporter,
         mock_client: AsyncMock,
-        sample_scans_batch: List[dict[str, Any]],
+        sample_scans_batch: list[dict[str, Any]],
     ) -> None:
         """Test getting scans filtered by project IDs."""
 
@@ -137,7 +138,7 @@ class TestCheckmarxScanExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -145,7 +146,7 @@ class TestCheckmarxScanExporter:
 
         mock_client.send_paginated_request = mock_paginated_resources
 
-        results: List[List[dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         list_options = ListScanOptions(project_names=["proj-1", "proj-2"])
         async for batch in scan_exporter.get_paginated_resources(list_options):
             results.append(batch)

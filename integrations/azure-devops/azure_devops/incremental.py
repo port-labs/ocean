@@ -1,6 +1,6 @@
 """Incremental sync strategy constants and helpers for Azure DevOps."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
@@ -26,9 +26,9 @@ def wiql_changed_after_clause(cursor: datetime, *, time_precision: bool = False)
     request must include ``timePrecision=true``.
     """
     if time_precision:
-        cursor_value = cursor.astimezone(timezone.utc).isoformat()
+        cursor_value = cursor.astimezone(UTC).isoformat()
     else:
-        cursor_value = cursor.astimezone(timezone.utc).date().isoformat()
+        cursor_value = cursor.astimezone(UTC).date().isoformat()
     return f"[System.ChangedDate] >= '{cursor_value}'"
 
 

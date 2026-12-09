@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
@@ -92,7 +92,7 @@ async def resync_spaces(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 
 @ocean.router.post("/webhook")
-async def handle_webhook_request(data: Dict[str, Any]) -> Dict[str, Any]:
+async def handle_webhook_request(data: dict[str, Any]) -> dict[str, Any]:
     """
     Handle the webhook request from Octopus Deploy.
     """

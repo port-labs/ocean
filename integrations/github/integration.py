@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from fastapi import Request
 from loguru import logger
 from pydantic.v1 import BaseModel, Field, root_validator, validator
@@ -32,7 +32,7 @@ from github.helpers.datetime_selectors import (
     ISO_8601_SELECTOR_REGEX,
     parse_selector_iso_datetime,
 )
-from typing import Any, Dict, List, Optional, Type, Literal, ClassVar
+from typing import Any, Literal, ClassVar
 
 from github.entity_processors.file_entity_processor import FileEntityProcessor
 from github.helpers.models import RepoSearchParams
@@ -52,7 +52,7 @@ from github.helpers.port_app_config import (
 _INCREMENTAL_SYNC_SELECTOR_NOTE = " Ignored during incremental sync."
 
 
-def _optional_iso_datetime(value: Optional[str]) -> Optional[datetime]:
+def _optional_iso_datetime(value: str | None) -> datetime | None:
     if not value:
         return None
     return parse_selector_iso_datetime(value)
@@ -76,7 +76,7 @@ class ExcludeArchivedSelector(BaseModel):
 
 
 class RepoSearchSelector(Selector, ExcludeArchivedSelector):
-    repo_search: Optional[RepoSearchParams] = Field(
+    repo_search: RepoSearchParams | None = Field(
         title="Repositories",
         alias="repoSearch",
         description=(
@@ -112,7 +112,7 @@ class GitHubCollaboratorRelationshipSelector(BaseModel):
 
 
 class GitHubRepositoryRelationSelector(BaseModel):
-    collaborators: Optional[GitHubCollaboratorRelationshipSelector] = Field(
+    collaborators: GitHubCollaboratorRelationshipSelector | None = Field(
         title="Collaborators",
         description="Fetch collaborators of the repository.",
         default=None,
@@ -175,18 +175,18 @@ class GithubRepositorySelector(RepoSearchSelector, IncludedFilesConfig):
             }
         }
 
-    include: Optional[List[Literal["collaborators", "teams", "sbom"]]] = Field(
+    include: list[Literal["collaborators", "teams", "sbom"]] | None = Field(
         title="Additional Repository Data",
         description="Fetch additional data related to the repository. The accepted values are: <a target='_blank' href='https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/github-ocean/examples#:~:text=teams%20with%20access%20to%20the%20repository'>teams</a>, <a target='_blank' href='https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/github-ocean/examples#:~:text=collaborators%20of%20the%20repository'>collaborators</a>, <a target='_blank' href='https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/github-ocean/examples#:~:text=%3A%20Ingests%20the-,Software%20Bill%20of%20Materials%20(SBOM),-for%20the%20repository'>sbom</a>",
         default_factory=list,
     )
-    included_relations: Optional[GitHubRepositoryRelationSelector] = Field(
+    included_relations: GitHubRepositoryRelationSelector | None = Field(
         alias="includedRelations",
         title="Additional Repository Data",
         description="Fetch additional data related to the repository. The accepted values are: <a target='_blank' href='https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/github-ocean/examples/#repositories-with-multiple-relationships'>teams, collaborators, sbom, custom properties and pages</a>",
         default=None,
     )
-    updated_since: Optional[str] = Field(
+    updated_since: str | None = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -198,7 +198,7 @@ class GithubRepositorySelector(RepoSearchSelector, IncludedFilesConfig):
     )
 
     @property
-    def updated_since_datetime(self) -> Optional[datetime]:
+    def updated_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.updated_since)
 
     @property
@@ -243,7 +243,7 @@ class RepositoryBranchMapping(BaseModel):
         title="Repository Name",
         description="The repository name to fetch from.",
     )
-    branch: Optional[str] = Field(
+    branch: str | None = Field(
         title="Branch",
         default=None,
         description="Branch to use; repo's default branch will be used if not specified.",
@@ -254,12 +254,12 @@ class RepositoryBranchMapping(BaseModel):
 
 
 class RepositorySourceModel(ExcludeArchivedSelector):
-    organization: Optional[str] = Field(
+    organization: str | None = Field(
         title="Organization",
         default=None,
         description="GitHub organization name.",
     )
-    repos: Optional[list[RepositoryBranchMapping]] = Field(
+    repos: list[RepositoryBranchMapping] | None = Field(
         title="Repositories",
         description="Repositories and branches to fetch folders from.",
         default=None,
@@ -376,7 +376,7 @@ class GithubSkillSelector(Selector):
 
     class Config:
         @staticmethod
-        def schema_extra(schema: dict[str, Any], model: Type[BaseModel]) -> None:
+        def schema_extra(schema: dict[str, Any], model: type[BaseModel]) -> None:
             default_paths = model.__fields__["paths"].default
             schema["properties"]["paths"]["default"] = [
                 path.dict(by_alias=True, exclude_none=True, exclude_defaults=True)
@@ -409,7 +409,7 @@ class GithubPluginSelector(Selector):
             "a matching manifest or directory marker exists in the repository."
         ),
     )
-    max_depth: Optional[int] = Field(
+    max_depth: int | None = Field(
         title="Max plugin root depth",
         alias="maxDepth",
         default=None,
@@ -430,7 +430,7 @@ class GithubPluginSelector(Selector):
     )
 
     @validator("max_depth")
-    def validate_max_depth(cls, value: Optional[int]) -> Optional[int]:
+    def validate_max_depth(cls, value: int | None) -> int | None:
         if value is not None and value < 1:
             raise ValueError("maxDepth must be greater than or equal to 1")
         return value
@@ -480,7 +480,7 @@ class GithubMcpSelector(Selector):
 
     class Config:
         @staticmethod
-        def schema_extra(schema: dict[str, Any], model: Type[BaseModel]) -> None:
+        def schema_extra(schema: dict[str, Any], model: type[BaseModel]) -> None:
             default_paths = model.__fields__["paths"].default
             schema["properties"]["paths"]["default"] = [
                 path.dict(by_alias=True, exclude_none=True, exclude_defaults=True)
@@ -568,7 +568,7 @@ class GithubPullRequestSelector(RepoSearchSelector):
         default=["open"],
         description="Filter pull requests by states (e.g. ['open']).",
     )
-    max_results: Optional[int] = Field(
+    max_results: int | None = Field(
         title="Max merged pull requests",
         alias="maxResults",
         default=None,
@@ -584,7 +584,7 @@ class GithubPullRequestSelector(RepoSearchSelector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
-    closed_since_date: Optional[str] = Field(
+    closed_since_date: str | None = Field(
         title="Closed PRs Since Date",
         alias="closedSinceDate",
         default=None,
@@ -647,20 +647,20 @@ class GithubPullRequestSelector(RepoSearchSelector):
     )
 
     @property
-    def updated_after(self) -> Optional[datetime]:
+    def updated_after(self) -> datetime | None:
         if self.closed_since_date is not None:
             return None
         return days_ago(self.since)
 
     @property
-    def closed_after(self) -> Optional[datetime]:
+    def closed_after(self) -> datetime | None:
         if self.closed_since_date is None:
             return None
         parsed = datetime.fromisoformat(self.closed_since_date)
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
     @property
-    def effective_max_results(self) -> Optional[int]:
+    def effective_max_results(self) -> int | None:
         if self.max_results is not None:
             return self.max_results
         if self.closed_since_date is not None:
@@ -690,12 +690,12 @@ class GithubIssueSelector(RepoSearchSelector):
         default="open",
         description="Filter by issue state (open, closed, or all).",
     )
-    labels: Optional[list[str]] = Field(
+    labels: list[str] | None = Field(
         title="Labels",
         default=None,
         description="Filter issues by labels; issues must have ALL specified labels (e.g. ['bug', 'enhancement']).",
     )
-    updated_since: Optional[str] = Field(
+    updated_since: str | None = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -707,12 +707,12 @@ class GithubIssueSelector(RepoSearchSelector):
     )
 
     @property
-    def labels_str(self) -> Optional[str]:
+    def labels_str(self) -> str | None:
         """Convert labels list to comma-separated string for GitHub API."""
         return ",".join(self.labels) if self.labels else None
 
     @property
-    def updated_since_datetime(self) -> Optional[datetime]:
+    def updated_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.updated_since)
 
 
@@ -772,12 +772,12 @@ class GithubDependabotAlertSelector(RepoSearchSelector):
         description="Filter alerts by states (e.g. ['auto_dismissed', 'dismissed', 'fixed', 'open']).",
         default=["open"],
     )
-    severity: Optional[list[Literal["low", "medium", "high", "critical"]]] = Field(
+    severity: list[Literal["low", "medium", "high", "critical"]] | None = Field(
         title="Severity",
         description="Filter alerts by severity (e.g. ['low', 'medium']).",
         default=None,
     )
-    ecosystems: Optional[
+    ecosystems: (
         list[
             Literal[
                 "composer",
@@ -791,12 +791,13 @@ class GithubDependabotAlertSelector(RepoSearchSelector):
                 "rust",
             ]
         ]
-    ] = Field(
+        | None
+    ) = Field(
         title="Ecosystems",
         description="Filter alerts by package ecosystem (e.g. ['npm', 'pip']).",
         default=None,
     )
-    updated_since: Optional[str] = Field(
+    updated_since: str | None = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -808,17 +809,17 @@ class GithubDependabotAlertSelector(RepoSearchSelector):
     )
 
     @property
-    def severity_str(self) -> Optional[str]:
+    def severity_str(self) -> str | None:
         """Convert severity list to comma-separated string for GitHub API."""
         return ",".join(self.severity) if self.severity else None
 
     @property
-    def ecosystems_str(self) -> Optional[str]:
+    def ecosystems_str(self) -> str | None:
         """Convert ecosystems list to comma-separated string for GitHub API."""
         return ",".join(self.ecosystems) if self.ecosystems else None
 
     @property
-    def updated_since_datetime(self) -> Optional[datetime]:
+    def updated_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.updated_since)
 
 
@@ -844,14 +845,14 @@ class GithubCodeScanningAlertSelector(RepoSearchSelector):
         description="Filter alerts by state (e.g. 'open', 'closed', 'dismissed', 'fixed').",
         default="open",
     )
-    severity: Optional[
-        Literal["critical", "high", "medium", "low", "warning", "note", "error"]
-    ] = Field(
+    severity: (
+        Literal["critical", "high", "medium", "low", "warning", "note", "error"] | None
+    ) = Field(
         title="Severity",
         description="Filter alerts by severity level (e.g. 'critical', 'high', 'medium', 'low', 'warning', 'note', 'error').",
         default=None,
     )
-    updated_since: Optional[str] = Field(
+    updated_since: str | None = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -863,7 +864,7 @@ class GithubCodeScanningAlertSelector(RepoSearchSelector):
     )
 
     @property
-    def updated_since_datetime(self) -> Optional[datetime]:
+    def updated_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.updated_since)
 
 
@@ -884,12 +885,12 @@ class GithubCodeScanningAlertConfig(ResourceConfig):
 
 
 class GithubDeploymentSelector(RepoSearchSelector):
-    task: Optional[str] = Field(
+    task: str | None = Field(
         title="Task name",
         description="Filter deployments by task name (e.g. deploy, deploy:migrations).",
         default=None,
     )
-    environment: Optional[str] = Field(
+    environment: str | None = Field(
         title="Environment name",
         description="Filter deployments by environment name (e.g. staging, production).",
         default=None,
@@ -904,7 +905,7 @@ class GithubDeploymentSelector(RepoSearchSelector):
             "deployment-level __commitCount. Defaults to false."
         ),
     )
-    created_since: Optional[str] = Field(
+    created_since: str | None = Field(
         default=None,
         alias="createdSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -916,7 +917,7 @@ class GithubDeploymentSelector(RepoSearchSelector):
     )
 
     @property
-    def created_since_datetime(self) -> Optional[datetime]:
+    def created_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.created_since)
 
 
@@ -937,12 +938,12 @@ class GithubDeploymentConfig(ResourceConfig):
 
 
 class GithubDeploymentStatusSelector(RepoSearchSelector):
-    task: Optional[str] = Field(
+    task: str | None = Field(
         title="Task name",
         description="Filter deployment statuses by deployment task name (e.g. deploy, deploy:migrations).",
         default=None,
     )
-    environment: Optional[str] = Field(
+    environment: str | None = Field(
         title="Environment name",
         description="Filter deployment statuses by deployment environment name (e.g. staging, production).",
         default=None,
@@ -977,7 +978,7 @@ class GithubSecretScanningAlertSelector(RepoSearchSelector):
         description="Control whether the secret content is included.",
         default=True,
     )
-    updated_since: Optional[str] = Field(
+    updated_since: str | None = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -989,7 +990,7 @@ class GithubSecretScanningAlertSelector(RepoSearchSelector):
     )
 
     @property
-    def updated_since_datetime(self) -> Optional[datetime]:
+    def updated_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.updated_since)
 
 
@@ -1031,7 +1032,7 @@ class GithubBranchSelector(RepoSearchSelector):
             "pick them up; they are updated on the next full resync."
         ),
     )
-    branch_names: List[str] = Field(
+    branch_names: list[str] = Field(
         title="Branch Names",
         default_factory=list,
         alias="branchNames",
@@ -1085,7 +1086,7 @@ class GithubPackageSelector(Selector):
         min_items=1,
         description="GitHub package types to ingest.",
     )
-    visibility: Optional[Literal["public", "private", "internal"]] = Field(
+    visibility: Literal["public", "private", "internal"] | None = Field(
         title="Visibility",
         default=None,
         description=(
@@ -1103,7 +1104,7 @@ class GithubPackageSelector(Selector):
             "limit and may slow down the resync."
         ),
     )
-    max_versions: Optional[int] = Field(
+    max_versions: int | None = Field(
         title="Max Versions",
         alias="maxVersions",
         default=10,
@@ -1158,7 +1159,7 @@ class GithubEnvironmentSelector(RepoSearchSelector):
 
 
 class GithubWorkflowRunSelector(RepoSearchSelector):
-    statuses: Optional[
+    statuses: (
         list[
             Literal[
                 "completed",
@@ -1177,12 +1178,13 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
                 "pending",
             ]
         ]
-    ] = Field(
+        | None
+    ) = Field(
         title="Statuses",
         default=None,
         description="Filter workflow runs by status or conclusion. Accepts a list of values. Each additional status value results in one extra API call per workflow — keep the list small.",
     )
-    since: Optional[int] = Field(
+    since: int | None = Field(
         title="Lookback Days",
         default=None,
         ge=1,
@@ -1191,7 +1193,7 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
-    since_date: Optional[str] = Field(
+    since_date: str | None = Field(
         title="Since Date",
         default=None,
         description=(
@@ -1201,7 +1203,7 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
     )
 
     @property
-    def created_after(self) -> Optional[str]:
+    def created_after(self) -> str | None:
         if self.since is not None:
             return f">={to_rfc3339(days_ago(self.since))}"
         if self.since_date is not None:
@@ -1226,7 +1228,7 @@ class GithubWorkflowRunConfig(ResourceConfig):
 
 
 class GithubReleaseSelector(RepoSearchSelector):
-    created_since: Optional[str] = Field(
+    created_since: str | None = Field(
         default=None,
         alias="createdSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -1238,7 +1240,7 @@ class GithubReleaseSelector(RepoSearchSelector):
     )
 
     @property
-    def created_since_datetime(self) -> Optional[datetime]:
+    def created_since_datetime(self) -> datetime | None:
         return _optional_iso_datetime(self.created_since)
 
 
@@ -1307,7 +1309,7 @@ class GithubCollaboratorConfig(ResourceConfig):
 
 
 class GithubPortAppConfig(PortAppConfig):
-    organizations: List[str] = Field(
+    organizations: list[str] = Field(
         title="Organizations",
         default_factory=list,
         description=(
@@ -1365,7 +1367,7 @@ class GitManipulationHandler(JQEntityProcessor):
     async def _search(
         self, data: dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
-        entity_processor: Type[JQEntityProcessor]
+        entity_processor: type[JQEntityProcessor]
         if pattern.startswith(FILE_PROPERTY_PREFIX):
             logger.warning(
                 f"DEPRECATION: Using 'file://' prefix in mappings is deprecated and will be removed in a future version. "
@@ -1392,7 +1394,7 @@ class GithubLiveEventsGroupProcessorManager(
     LiveEventsProcessorManager, GithubHandlerMixin
 ):
     def register_processor(
-        self, path: str, processor: Type[AbstractWebhookProcessor]
+        self, path: str, processor: type[AbstractWebhookProcessor]
     ) -> None:
         """Register a webhook processor for a specific path with optional filter
 
@@ -1406,13 +1408,13 @@ class GithubLiveEventsGroupProcessorManager(
 
         if path not in self._processors_classes:
             self._processors_classes[path] = []
-            self._event_queues[path] = GroupQueue(("group_id"))
+            self._event_queues[path] = GroupQueue("group_id")
             self._register_route(path)
 
         self._processors_classes[path].append(processor)
 
     def _register_route(self, path: str) -> None:
-        async def handle_webhook(request: Request) -> Dict[str, str]:
+        async def handle_webhook(request: Request) -> dict[str, str]:
             """Handle incoming webhook requests for a specific path."""
             try:
                 webhook_event = await WebhookEvent.from_request(request)

@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, cast, Optional
+from typing import Any, cast
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.helpers.utils import (
@@ -21,7 +21,7 @@ class RestEnvironmentExporter(AbstractGithubExporter[GithubRestClient]):
         env_name: str,
         organization: str,
         environment: dict[str, Any],
-        semaphore: Optional[asyncio.Semaphore] = None,
+        semaphore: asyncio.Semaphore | None = None,
     ) -> dict[str, Any]:
         """Fetch all variables for an environment and attach them as __variables."""
 
@@ -46,7 +46,7 @@ class RestEnvironmentExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleEnvironmentOptions](
         self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         """Get a single environment for a repository."""
 
         repo_name, organization, params = parse_github_options(dict(options))

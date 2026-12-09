@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Iterator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncIterator, Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -76,7 +77,7 @@ async def test_get_paginated_resources_with_cursor_fetches_windows_ending_after_
     since_ts: int,
     expected_windows: list[tuple[int, int]],
 ) -> None:
-    since = datetime.fromtimestamp(since_ts, tz=timezone.utc)
+    since = datetime.fromtimestamp(since_ts, tz=UTC)
 
     await _drain(
         SloHistoryExporter(mock_datadog_client).get_paginated_resources(

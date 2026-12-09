@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncGenerator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncGenerator
 import pytest
 from unittest.mock import AsyncMock, patch
 from github.core.exporters.secret_scanning_alert_exporter import (
@@ -188,7 +189,7 @@ class TestRestSecretScanningAlertExporter:
         self, rest_client: GithubRestClient
     ) -> None:
         exporter = RestSecretScanningAlertExporter(rest_client)
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
         mixed_alerts = [
             {
                 "number": 50,

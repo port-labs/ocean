@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 from port_ocean.core.handlers import JQEntityProcessor
 from gitlab.clients.client_factory import create_gitlab_client
@@ -14,7 +14,7 @@ _semaphore = asyncio.Semaphore(2)
 
 class SearchEntityProcessor(JQEntityProcessor):
     async def _search(
-        self, data: Dict[str, Any], pattern: str, field: str | None = None
+        self, data: dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
         async with _semaphore:
             async with _rate_limiter:
