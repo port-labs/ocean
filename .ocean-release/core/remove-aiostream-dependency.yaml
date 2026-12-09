@@ -1,6 +1,0 @@
-bump: patch
-changelog-type: improvement
-changelog: >-
-  Removed the aiostream dependency and reimplemented
-  stream_async_iterators_tasks with asyncio, keeping fail-fast with sibling
-  cancellation and backpressure.
