@@ -380,6 +380,7 @@ async def test_a_mutation_resend_is_reported_on_the_run(
     assert "Plain rate limited the request; retrying in 8s (retry 1 of 3)" in messages
     retry_call = mock_port_client.post_run_log.await_args_list[-1]
     assert retry_call.kwargs["level"] == "WARNING"
+    assert retry_call.kwargs["status_label"] == "Rate limited"
     assert retry_call.kwargs["should_raise"] is False
     # The listener is scoped to the run.
     assert mutation_retry_listener.get() is None

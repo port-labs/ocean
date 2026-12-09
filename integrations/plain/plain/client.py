@@ -110,8 +110,10 @@ def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
 
     Plain's ``retry-after`` when given. Otherwise the quota headers on the 429
     itself (or the last known ones): wait until Plain's fade gives a request
-    back. Otherwise a doubling fallback, so a resend never spins. With the
-    centralized limiter, ``acquire`` also waits for the pool's block.
+    back, but never less than a doubling fallback (2s, 4s, 8s), so a past reset
+    or a stale estimate never makes a resend spin. Capped at
+    ``MAX_MUTATION_RETRY_WAIT_SECONDS``. With the centralized limiter,
+    ``acquire`` also waits for the pool's block.
     """
     retry_after = parse_retry_after(response.headers)
     if retry_after is not None:
@@ -119,15 +121,26 @@ def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
     else:
         status = parse_rate_limit_headers(response.headers)
         if status is not None:
-            wait = (
+            estimate = (
                 status.seconds_until_remaining_at_least(1)
                 + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
             )
         else:
-            wait = seconds_until_quota_recovers(reserve_fraction=0.0)
-    if wait <= 0:
-        wait = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
+            estimate = seconds_until_quota_recovers(reserve_fraction=0.0)
+        doubling = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
+        wait = max(estimate, doubling)
     return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
+
+
+async def _notify_mutation_retry(wait: float, retry: int) -> None:
+    """Tell the action run about a resend; reporting must never fail it."""
+    listener = mutation_retry_listener.get()
+    if listener is None:
+        return
+    try:
+        await listener(wait, retry, MUTATION_RATE_LIMIT_MAX_RETRIES)
+    except Exception as error:
+        logger.warning("Could not report the mutation retry: {}", error)
 
 
 # Called before each resend of a rate-limited mutation with (wait, retry,
@@ -286,14 +299,10 @@ class PlainClient:
                 retries,
                 MUTATION_RATE_LIMIT_MAX_RETRIES,
             )
-            listener = mutation_retry_listener.get()
-            if listener is not None:
-                try:
-                    await listener(wait, retries, MUTATION_RATE_LIMIT_MAX_RETRIES)
-                except Exception as error:
-                    # Reporting the wait must never fail the mutation.
-                    logger.warning("Could not report the mutation retry: {}", error)
-            await asyncio.sleep(wait)
+            # Report the wait while waiting, so a slow run log can't delay it.
+            await asyncio.gather(
+                _notify_mutation_retry(wait, retries), asyncio.sleep(wait)
+            )
 
     async def execute_mutation(
         self,

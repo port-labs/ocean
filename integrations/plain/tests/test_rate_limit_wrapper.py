@@ -1,3 +1,4 @@
+import asyncio
 import time
 from contextlib import ExitStack
 from datetime import datetime, timezone
@@ -723,4 +724,65 @@ async def test_a_failing_run_listener_does_not_fail_the_mutation() -> None:
             assert await _mutate(client) == {"ok": True}
     finally:
         mutation_retry_listener.reset(token)
+    assert len(calls) == 2
+
+
+def test_pool_block_is_capped_at_one_window() -> None:
+    now = 1_000_000.0
+    huge_retry_after = {**_headers(remaining=0), "retry-after": "500"}
+    far_reset = _headers(remaining=0, reset_in=600)
+    with patch("plain.rate_limit_wrapper.time.time", return_value=now), _reserve(None):
+        wrapper = PlainRateLimitWrapper()
+        by_retry_after = wrapper._parse_centralized_state(
+            _response(429, huge_retry_after), context=""
+        )
+    with _reserve(None):
+        before = time.time()
+        by_reset = PlainRateLimitWrapper()._parse_centralized_state(
+            _response(429, far_reset), context=""
+        )
+    assert by_retry_after is not None and by_retry_after.blocked_until == now + 61.0
+    assert by_reset is not None and by_reset.blocked_until is not None
+    assert before + 60 < by_reset.blocked_until <= time.time() + 61.0
+
+
+def test_mutation_retry_wait_never_drops_below_the_doubling_fallback() -> None:
+    from plain.client import _mutation_retry_wait
+
+    # A reset already in the past: the headers alone would allow a near-instant
+    # resend.
+    past = _429(_headers(remaining=0, reset_in=-120))
+    assert [_mutation_retry_wait(past, retry) for retry in (1, 2, 3)] == [
+        2.0,
+        4.0,
+        8.0,
+    ]
+    # Quota still left on a 429 (the headers say a request is available now).
+    remaining = _429(_headers(remaining=50, reset_in=30))
+    assert _mutation_retry_wait(remaining, retry=2) == 4.0
+
+
+@pytest.mark.asyncio
+async def test_a_slow_run_log_does_not_delay_the_resend() -> None:
+    from plain.client import mutation_retry_listener
+
+    calls, handler = _sequence(_429(SLOW_DOWN), _ok())
+    client = _client(handler)
+    waiting = asyncio.Event()
+
+    async def fake_sleep(seconds: float) -> None:
+        waiting.set()
+
+    async def slow_listener(wait: float, retry: int, max_retries: int) -> None:
+        # Only finishes once the wait has started, so running the two one after
+        # the other would never finish.
+        await waiting.wait()
+
+    token = mutation_retry_listener.set(slow_listener)
+    try:
+        with _redis_off(), patch(CLIENT_SLEEP, new=fake_sleep):
+            result = await asyncio.wait_for(_mutate(client), timeout=5)
+    finally:
+        mutation_retry_listener.reset(token)
+    assert result == {"ok": True}
     assert len(calls) == 2

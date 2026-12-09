@@ -28,6 +28,7 @@ from port_ocean.rate_limiting.rate_limit_wrapper import RateLimitWrapper
 
 from plain import rate_limit
 from plain.constants import (
+    MAX_POOL_BLOCK_SECONDS,
     RATE_LIMIT_POOL,
     RATE_LIMIT_RECOVERY_MARGIN_SECONDS,
     RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS,
@@ -50,17 +51,19 @@ def _blocked_until(
 
     Plain's ``retry-after`` when given. Otherwise Plain's reset time: usage
     starts fading out then, so requests are accepted again shortly after it
-    (plus a small margin). ``None`` leaves Ocean's default block (one minute,
-    the length of Plain's window), also when the reset is already past.
+    (plus a small margin). Either is capped at ``MAX_POOL_BLOCK_SECONDS`` from
+    now. ``None`` leaves Ocean's default block (one minute, the length of
+    Plain's window), also when the reset is already in the past.
     """
     now = time.time()
+    latest = now + MAX_POOL_BLOCK_SECONDS
     retry_after = rate_limit.parse_retry_after(response.headers)
     if retry_after is not None:
-        return now + retry_after
+        return min(now + retry_after, latest)
     if status is not None:
         reopen_at = status.reset_at + RATE_LIMIT_RECOVERY_MARGIN_SECONDS
         if reopen_at > now:
-            return reopen_at
+            return min(reopen_at, latest)
     return None
 
 
