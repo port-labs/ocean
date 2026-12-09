@@ -251,6 +251,9 @@ async def test_rate_limit_hooks_follow_plain_headers(
 ) -> None:
     from plain import rate_limit
 
+    from plain.rate_limit_wrapper import PlainRateLimitWrapper
+
+    mock_plain_client.rate_limiter = PlainRateLimitWrapper()
     executor = create_executor(MarkThreadDoneExecutor, mock_plain_client)
     run = make_run("mark_thread_done", {"threadId": "th_1"})
     rate_limit.reset_rate_limit_status()
@@ -258,13 +261,20 @@ async def test_rate_limit_hooks_follow_plain_headers(
         assert await executor.is_close_to_rate_limit(run) is False
         assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
 
+        # Actions keep no reserve: a nearly spent budget still runs.
         rate_limit._latest = rate_limit.RateLimitStatus(
             limit=1000, remaining=3, reset_at=time.time() + 30
         )
+        assert await executor.is_close_to_rate_limit(run) is False
+        assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
+
+        rate_limit._latest = rate_limit.RateLimitStatus(
+            limit=1000, remaining=0, reset_at=time.time() + 30
+        )
         assert await executor.is_close_to_rate_limit(run) is True
-        # 997 used: 300 (30%) are back about 18s after the reset, plus the margin.
+        # Until the reset, plus the first request fading back and the margin.
         wait = await executor.get_remaining_seconds_until_rate_limit(run)
-        assert 30 < wait <= 55
+        assert 30 < wait <= 32
     finally:
         rate_limit.reset_rate_limit_status()
 

@@ -1,19 +1,26 @@
 """Track Plain's API rate limit from response headers and pace requests with it.
 
 Plain returns ``x-ratelimit-limit``, ``x-ratelimit-remaining`` and
-``x-ratelimit-reset`` (an ISO 8601 timestamp) on every API-key request. The
-latest values are kept at module level because syncs and actions use separate
-``PlainClient`` instances that share one API key, so they share one quota.
+``x-ratelimit-reset`` (an ISO 8601 timestamp) on every API-key request.
+
+This module is the local limiter. ``PlainRateLimitWrapper`` uses it only when
+Ocean's centralized (Redis) rate limiter is not available, for example a
+self-hosted installation that runs syncs, live events and actions in one
+process. The latest values are kept at module level because syncs and actions
+use separate ``PlainClient`` instances in that process. With the centralized
+limiter, the quota is shared across pods in Redis instead and this state is not
+used for pacing.
 
 Plain's window is anchored to UTC clock minutes and usage fades out linearly:
 requests made in a minute count in full until it ends, then count less at a
 steady rate over the next 60 seconds. ``x-ratelimit-reset`` is therefore where
 the fade starts, not where the budget is back; it is full 60 seconds later.
 
-Thresholds are a share of the budget Plain reports in ``x-ratelimit-limit``.
-Actions start waiting below 10% remaining and resync requests below 20%; once
-waiting, they wait until 30% (actions) or 70% (resync) of the budget is back, so
-they do not stop again after a few requests. Live events (webhook handling) never wait on it, so they only back off on a
+Resync requests start waiting when less than ``resyncRateLimitReservePercent``
+(default 20%) of the budget in ``x-ratelimit-limit`` remains, and once waiting
+they wait until 70% (or the reserve, if higher) is back, so they do not stop
+again after a few requests. Actions wait only when the budget is used up, and
+live events (webhook handling) never wait on it, so they only back off on a
 real 429.
 """
 
@@ -95,13 +102,8 @@ def _parse_reset(value: str) -> float | None:
     return parsed.timestamp()
 
 
-def record_rate_limit_headers(headers: Mapping[str, str]) -> None:
-    """Store the rate limit from a response.
-
-    A response without usable headers still consumed a request, so while the
-    last known usage has not fully faded its ``remaining`` drops by one.
-    """
-    global _latest
+def parse_rate_limit_headers(headers: Mapping[str, str]) -> RateLimitStatus | None:
+    """Read Plain's rate limit headers; ``None`` when any is missing or malformed."""
     limit, remaining, reset = (
         headers.get(LIMIT_HEADER),
         headers.get(REMAINING_HEADER),
@@ -112,13 +114,26 @@ def record_rate_limit_headers(headers: Mapping[str, str]) -> None:
         limit_value = int(limit) if limit is not None else None
         remaining_value = int(remaining) if remaining is not None else None
     except ValueError:
-        limit_value = remaining_value = None
+        return None
     if limit_value is None or remaining_value is None or reset_at is None:
-        _count_request_without_headers()
-        return
-    _latest = RateLimitStatus(
+        return None
+    return RateLimitStatus(
         limit=limit_value, remaining=remaining_value, reset_at=reset_at
     )
+
+
+def record_rate_limit_headers(headers: Mapping[str, str]) -> None:
+    """Store the rate limit from a response.
+
+    A response without usable headers still consumed a request, so while the
+    last known usage has not fully faded its ``remaining`` drops by one.
+    """
+    global _latest
+    status = parse_rate_limit_headers(headers)
+    if status is None:
+        _count_request_without_headers()
+        return
+    _latest = status
 
 
 def _count_request_without_headers() -> None:

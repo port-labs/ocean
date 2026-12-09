@@ -4,18 +4,22 @@ WEBHOOK_TARGET_VERSION = "2026-09-11"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
 # Share of the rate limit budget (x-ratelimit-limit) that must stay free.
-# Actions start waiting below 10% remaining, resync below 20% by default; the band
-# between them is kept for actions. The resync share is configurable
-# (resyncRateLimitReservePercent), this is its default.
-RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS = 0.1
+# Resync requests back off once less than this remains, which keeps the rest for
+# live events and actions. Configurable with resyncRateLimitReservePercent; this
+# is its default.
 RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC = 0.2
+# Actions keep no reserve: a new action run waits only when the budget is used
+# up (the quota the resync reserve leaves free is for them).
+RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS = 0.0
 # Highest configurable resync share. Above it a resync would wait for almost the
 # whole budget every time.
 MAX_RESYNC_RATE_LIMIT_RESERVE_PERCENT = 90
-# Once waiting, they wait until this share of the budget is back (not just back
-# above the trigger), so they do not stop again after a few requests.
-RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS = 0.3
+# Without the centralized limiter, a waiting resync waits until this share of
+# the budget is back (not just back above its trigger), so it does not stop
+# again after a few requests.
 RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC = 0.7
+# Redis pool for Plain's GraphQL API quota (one quota per API key).
+RATE_LIMIT_POOL = "graphql"
 # Plain counts usage in full for the clock minute it was made in, then fades it
 # out linearly over the next minute; the budget is whole again after that.
 RATE_LIMIT_FADE_SECONDS = 60.0

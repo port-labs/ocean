@@ -7,20 +7,22 @@ import httpx
 import pytest
 from port_ocean.context.event import EventType
 from port_ocean.exceptions.context import EventContextNotFoundError
+from port_ocean.helpers.retry import RetryConfig, RetryTransport
 
 from plain import rate_limit
 from plain.constants import (
     RATE_LIMIT_RESERVE_FRACTION_FOR_ACTIONS as ACTIONS,
     RATE_LIMIT_RESERVE_FRACTION_FOR_RESYNC as RESYNC,
-    RATE_LIMIT_RESUME_FRACTION_FOR_ACTIONS as ACTIONS_RESUME,
     RATE_LIMIT_RESUME_FRACTION_FOR_RESYNC as RESYNC_RESUME,
 )
 from plain.exceptions import PlainHTTPError, PlainRateLimitError
 
 API_URL = "https://core-api.uk.plain.com/graphql/v1"
 
-# With the 1000-request budget used by _headers: 10% and 20% of it.
-ACTIONS_MIN = 100
+# A generic 10% threshold, and with the 1000-request budget used by _headers:
+# 10% and the default 20% resync reserve of it.
+TEN_PERCENT = 0.1
+TEN_PERCENT_MIN = 100
 RESYNC_MIN = 200
 
 
@@ -108,42 +110,42 @@ def test_headerless_response_without_any_status_stays_unknown() -> None:
 
 
 def test_not_close_without_any_status() -> None:
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
-    assert rate_limit.seconds_until_quota_recovers(ACTIONS) == 0.0
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is False
+    assert rate_limit.seconds_until_quota_recovers(TEN_PERCENT) == 0.0
 
 
 def test_not_close_with_plenty_remaining() -> None:
     rate_limit.record_rate_limit_headers(_headers(remaining=500))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
-    assert rate_limit.seconds_until_quota_recovers(ACTIONS) == 0.0
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is False
+    assert rate_limit.seconds_until_quota_recovers(TEN_PERCENT) == 0.0
 
 
 def test_close_when_below_threshold_waits_until_the_quota_recovers() -> None:
     rate_limit.record_rate_limit_headers(_headers(remaining=5, reset_in=30))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is True
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is True
     # Not just until the reset: 995 used must fade to 900 (about 5.7s after it).
-    assert 35 < rate_limit.seconds_until_quota_recovers(ACTIONS) <= 40
+    assert 35 < rate_limit.seconds_until_quota_recovers(TEN_PERCENT) <= 40
 
 
 def test_threshold_is_exclusive() -> None:
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN - 1))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is True
+    rate_limit.record_rate_limit_headers(_headers(remaining=TEN_PERCENT_MIN))
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is False
+    rate_limit.record_rate_limit_headers(_headers(remaining=TEN_PERCENT_MIN - 1))
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is True
 
 
 def test_fully_faded_usage_lets_the_run_proceed() -> None:
     rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=-61))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
-    assert rate_limit.seconds_until_quota_recovers(ACTIONS) == 0.0
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is False
+    assert rate_limit.seconds_until_quota_recovers(TEN_PERCENT) == 0.0
 
 
 def test_reset_time_is_not_recovery() -> None:
     # Plain fades usage over the minute after the reset, so a spent budget is
     # still nearly spent right at the reset.
     rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=-1))
-    assert rate_limit.is_close_to_rate_limit(ACTIONS) is True
-    assert 4 < rate_limit.seconds_until_quota_recovers(ACTIONS) < 10
+    assert rate_limit.is_close_to_rate_limit(TEN_PERCENT) is True
+    assert 4 < rate_limit.seconds_until_quota_recovers(TEN_PERCENT) < 10
 
 
 def test_estimated_remaining_follows_the_linear_fade() -> None:
@@ -157,8 +159,8 @@ def test_estimated_remaining_follows_the_linear_fade() -> None:
     assert status.estimated_remaining(now + 600) == 1000
 
 
-def test_resume_fractions() -> None:
-    assert (ACTIONS_RESUME, RESYNC_RESUME) == (0.3, 0.7)
+def test_resume_fraction() -> None:
+    assert RESYNC_RESUME == 0.7
 
 
 def test_resync_waits_until_70_percent_is_back() -> None:
@@ -168,11 +170,11 @@ def test_resync_waits_until_70_percent_is_back() -> None:
     assert 52.5 < wait <= 53.5
 
 
-def test_actions_wait_until_30_percent_is_back() -> None:
+def test_actions_wait_only_until_the_budget_is_no_longer_empty() -> None:
     rate_limit.record_rate_limit_headers(_headers(remaining=0, reset_in=10))
-    # Reset (10s) + 30% of the fade (18s) + the 1s margin.
-    wait = rate_limit.seconds_until_quota_recovers(ACTIONS, ACTIONS_RESUME)
-    assert 28.5 < wait <= 29.5
+    # Reset (10s) + the first request fading back (~0.06s) + the 1s margin.
+    wait = rate_limit.seconds_until_quota_recovers(ACTIONS)
+    assert 10.5 < wait <= 11.5
 
 
 def test_waiting_only_starts_below_the_trigger_not_the_resume_level() -> None:
@@ -207,11 +209,19 @@ def _client(handler: Any) -> Any:
         "api_url": API_URL,
     }
     mock_ocean.config.integration.identifier = "plain"
-    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     with patch("plain.client.ocean", mock_ocean):
         from plain.client import PlainClient
 
-        return PlainClient(http_client=http_client)
+        client = PlainClient(http_client=httpx.AsyncClient())
+    # The same transport chain as production (rate limiter on every attempt),
+    # without retries so a 429 surfaces at once.
+    client._http_client = httpx.AsyncClient(
+        transport=RetryTransport(
+            wrapped_transport=httpx.MockTransport(handler),
+            retry_config=RetryConfig(max_attempts=0, rate_limiter=client.rate_limiter),
+        )
+    )
+    return client
 
 
 @pytest.mark.asyncio
@@ -324,7 +334,7 @@ async def test_client_pauses_a_resync_request_but_not_a_live_event_request() -> 
 
 
 def test_thresholds_are_a_share_of_the_budget() -> None:
-    assert (ACTIONS, RESYNC) == (0.1, 0.2)
+    assert (ACTIONS, RESYNC) == (0.0, 0.2)
     rate_limit.record_rate_limit_headers(_headers(remaining=150, limit=1000))
     assert rate_limit.is_close_to_rate_limit(RESYNC) is True
     assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
@@ -344,17 +354,18 @@ def test_zero_fraction_only_counts_an_exhausted_window() -> None:
 
 def test_actions_and_resync_use_different_thresholds() -> None:
     assert ACTIONS < RESYNC
-    # Between the two thresholds a resync request waits but an action still runs.
-    rate_limit.record_rate_limit_headers(_headers(remaining=ACTIONS_MIN + 1))
+    # Below the resync reserve a resync request waits but an action still runs;
+    # actions wait only for an exhausted budget.
+    rate_limit.record_rate_limit_headers(_headers(remaining=1))
     assert rate_limit.is_close_to_rate_limit(RESYNC) is True
     assert rate_limit.is_close_to_rate_limit(ACTIONS) is False
+    rate_limit.record_rate_limit_headers(_headers(remaining=0))
+    assert rate_limit.is_close_to_rate_limit(ACTIONS) is True
 
 
 @pytest.mark.asyncio
-async def test_resync_waits_but_an_action_does_not_between_the_thresholds() -> None:
-    rate_limit.record_rate_limit_headers(
-        _headers(remaining=ACTIONS_MIN + 1, reset_in=30)
-    )
+async def test_resync_waits_but_an_action_does_not_below_the_reserve() -> None:
+    rate_limit.record_rate_limit_headers(_headers(remaining=1, reset_in=30))
     with (
         patch("plain.rate_limit.event", _event(EventType.RESYNC)),
         patch("plain.rate_limit.asyncio.sleep") as sleep,

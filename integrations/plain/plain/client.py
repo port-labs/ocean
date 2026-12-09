@@ -9,6 +9,7 @@ from port_ocean.context.resource import resource
 from port_ocean.exceptions.context import ResourceContextNotFoundError
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.helpers.async_client import OceanAsyncClient
+from port_ocean.helpers.retry import RetryConfig
 from pydantic import ValidationError
 
 from plain.exceptions import (
@@ -54,11 +55,8 @@ from plain.queries import (
     LIST_THREAD_FIELD_SCHEMAS,
 )
 from plain.models import ThreadFieldSchema
-from plain.rate_limit import (
-    parse_retry_after,
-    record_rate_limit_headers,
-    wait_if_resync_close_to_rate_limit,
-)
+from plain.rate_limit import parse_retry_after
+from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
 
 
@@ -110,9 +108,13 @@ class PlainClient:
             )
         self._api_url = str(api_url).rstrip("/")
         self._user_agent = f"port-ocean-plain/{ocean.config.integration.identifier}"
+        self.rate_limiter = PlainRateLimitWrapper()
+        # The retry transport waits on the rate limiter before every attempt and
+        # records the quota headers of every response, including errors.
         self._http_client = http_client or OceanAsyncClient(
             timeout=ocean.config.client_timeout,
             headers={"User-Agent": self._user_agent},
+            retry_config=RetryConfig(rate_limiter=self.rate_limiter),
         )
 
     async def execute(
@@ -141,18 +143,17 @@ class PlainClient:
             extensions["retryable"] = True
         # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
-        await wait_if_resync_close_to_rate_limit()
-        response = await self._http_client.post(
-            self._api_url,
-            json=body,
-            headers={
-                "Authorization": f"Bearer {self._api_token}",
-                "Content-Type": "application/json",
-                "User-Agent": self._user_agent,
-            },
-            extensions=extensions,
-        )
-        record_rate_limit_headers(response.headers)
+        async with self.rate_limiter:
+            response = await self._http_client.post(
+                self._api_url,
+                json=body,
+                headers={
+                    "Authorization": f"Bearer {self._api_token}",
+                    "Content-Type": "application/json",
+                    "User-Agent": self._user_agent,
+                },
+                extensions=extensions,
+            )
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
             if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
