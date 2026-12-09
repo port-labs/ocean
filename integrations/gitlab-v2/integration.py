@@ -1,4 +1,4 @@
-from typing import Literal, Any, Type, List, Optional
+from typing import ClassVar, Literal, Any, Type, List, Optional
 from loguru import logger
 from pydantic.v1 import BaseModel, Field, validator
 
@@ -248,6 +248,7 @@ class JobsSelector(ProjectSelector):
 
 
 class ProjectResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api",)
     kind: Literal["project"] = Field(
         title="GitLab Project",
         description="GitLab project resource kind.",
@@ -259,6 +260,7 @@ class ProjectResourceConfig(ResourceConfig):
 
 
 class GroupResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "group_access")
     kind: Literal["group"] = Field(
         title="GitLab Group",
         description="GitLab group resource kind.",
@@ -285,6 +287,7 @@ class GitlabMemberSelector(GroupSelector):
 
 
 class GitlabGroupWithMembersResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "group_members")
     kind: Literal["group-with-members"] = Field(
         title="GitLab Group With Members",
         description="GitLab group with members resource kind.",
@@ -296,6 +299,7 @@ class GitlabGroupWithMembersResourceConfig(ResourceConfig):
 
 
 class GitlabMemberResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "group_members")
     kind: Literal["member"] = Field(
         title="GitLab Member",
         description="GitLab member resource kind.",
@@ -328,6 +332,7 @@ class GitlabProjectMemberSelector(Selector):
 
 
 class GitlabProjectWithMembersResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api",)
     kind: Literal["project-with-members"] = Field(
         title="GitLab Project With Members",
         description="GitLab project with members resource kind.",
@@ -389,6 +394,7 @@ class GitLabFilesSelector(GroupSelector):
 
 
 class GitLabFilesResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["file"] = Field(
         title="GitLab File",
         description="GitLab file resource kind.",
@@ -436,6 +442,7 @@ class GitLabSkillSelector(GroupSelector):
 
 
 class GitLabSkillResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["skill"] = Field(
         title="GitLab Skill",
         description="Agent Skill (SKILL.md) resource kind.",
@@ -460,6 +467,7 @@ class GitLabPluginSelector(GroupSelector):
 
 
 class GitLabPluginResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["plugin"] = Field(
         title="GitLab Plugin",
         description="Agent plugin package resource kind.",
@@ -556,6 +564,7 @@ class GitlabMergeRequestSelector(GroupSelector):
 
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "group_merge_requests")
     kind: Literal["merge-request"] = Field(
         title="GitLab Merge Request",
         description="GitLab merge request resource kind.",
@@ -567,6 +576,7 @@ class GitlabMergeRequestResourceConfig(ResourceConfig):
 
 
 class TagResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["tag"] = Field(
         title="GitLab Tag",
         description="GitLab tag resource kind.",
@@ -578,6 +588,7 @@ class TagResourceConfig(ResourceConfig):
 
 
 class ReleaseResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "releases")
     kind: Literal["release"] = Field(
         title="GitLab Release",
         description="GitLab release resource kind.",
@@ -589,6 +600,7 @@ class ReleaseResourceConfig(ResourceConfig):
 
 
 class GitLabFoldersResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["folder"] = Field(
         title="GitLab Folder",
         description="GitLab folder resource kind.",
@@ -645,6 +657,7 @@ class IssueSelector(GroupSelector):
 
 
 class GitlabIssueResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "group_issues")
     kind: Literal["issue"] = Field(
         title="GitLab Issue",
         description="GitLab issue resource kind.",
@@ -671,6 +684,7 @@ class GitlabVisibilityConfig(BaseModel):
 
 
 class PipelineResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "builds")
     kind: Literal["pipeline"] = Field(
         title="GitLab Pipeline",
         description="GitLab pipeline resource kind.",
@@ -682,6 +696,7 @@ class PipelineResourceConfig(ResourceConfig):
 
 
 class JobResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "builds")
     kind: Literal["job"] = Field(
         title="GitLab Job",
         description="GitLab job resource kind.",
@@ -693,6 +708,7 @@ class JobResourceConfig(ResourceConfig):
 
 
 class BranchResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "repository")
     kind: Literal["branch"] = Field(
         title="GitLab Branch",
         description="A GitLab branch belonging to a project repository.",
@@ -817,6 +833,7 @@ class GitlabDeploymentSelector(Selector):
 
 
 class GitlabDeploymentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("read_api", "environments")
     kind: Literal[ObjectKind.DEPLOYMENT] = Field(
         title="GitLab Deployment",
         description="GitLab deployment resource kind, representing a CI/CD deployment to an environment.",

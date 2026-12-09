@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added test connection (probe) support, verifying the GitLab token and the read access of each resource kind in each group the token belongs to

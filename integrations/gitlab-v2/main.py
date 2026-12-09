@@ -8,6 +8,7 @@ from gitlab.actions.registry import register_actions_executors
 from gitlab.oauth.registry import register_oauth_provider
 from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.core.probe import ProbeContext
 from port_ocean.utils.async_iterators import (
     stream_async_iterators_tasks,
 )
@@ -33,6 +34,7 @@ from gitlab.helpers.incremental import (
     resolve_effective_datetime,
 )
 from gitlab.helpers.skill_plugin_resync import resync_plugins, resync_skills
+from gitlab.probe import GitLabPermissionProbe
 from integration import (
     GitLabFilesResourceConfig,
     GitLabSkillResourceConfig,
@@ -138,6 +140,15 @@ async def _fetch_included_files_content(
             )
             included[file_path] = None
     return included
+
+
+@ocean.on_probe()
+async def probe(context: ProbeContext) -> ProbeContext:
+    logger.info(
+        f"Probing GitLab access for {len(context.available_kinds)} resource kinds"
+    )
+    await GitLabPermissionProbe(context).run()
+    return context
 
 
 @ocean.on_start()
