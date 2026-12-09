@@ -131,16 +131,3 @@ resources:
             resource_group: >-
               .id | split("/") | .[3] |= ascii_downcase |.[4] |= ascii_downcase
               | .[:5] |join("/")
-  - kind: copilot-studio-environment
-    selector:
-      query: 'true'
-    port:
-      entity:
-        mappings:
-          identifier: .id
-          title: .displayName // .id
-          blueprint: '"copilotStudioEnvironment"'
-          properties:
-            url: .url
-            type: .type
-            region: .region

@@ -19,8 +19,9 @@ from azure_integration.copilot_studio.kinds import ObjectKind
 
 
 @ocean.on_resync(ObjectKind.ENVIRONMENT)
-async def resync_copilot_studio_environments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    del kind
+async def resync_copilot_studio_environments(
+    _kind: str,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
     exporter = EnvironmentExporter(get_power_platform_client(), get_dataverse_client)
     async for batch in exporter.get_resources(
         ListEnvironmentsOptions(environment_urls=get_configured_environment_urls())

@@ -1,0 +1,10 @@
+{
+  "id": "env-1",
+  "displayName": "Prod",
+  "type": "Production",
+  "region": "westus",
+  "url": "https://prod.crm.dynamics.com",
+  "source": "discovery",
+  "dataverseOrganizationUrl": "https://Prod.crm.dynamics.com/",
+  "azureRegion": "westus"
+}

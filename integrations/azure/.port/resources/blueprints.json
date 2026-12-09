@@ -91,33 +91,5 @@
         "many": false
       }
     }
-  },
-  {
-    "identifier": "copilotStudioEnvironment",
-    "title": "Copilot Studio Environment",
-    "icon": "Azure",
-    "description": "A Power Platform environment with Dataverse that can host Copilot Studio agents",
-    "schema": {
-      "properties": {
-        "url": {
-          "title": "Environment URL",
-          "type": "string",
-          "format": "url"
-        },
-        "type": {
-          "title": "Type",
-          "type": "string"
-        },
-        "region": {
-          "title": "Region",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
   }
 ]
