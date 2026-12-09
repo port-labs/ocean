@@ -135,8 +135,8 @@ class VulnerabilitySelector(Selector):
         default=["Critical", "High"],
         title="Severities",
         description=(
-            "Only sync vulnerabilities of these severities. Adding Medium and Low "
-            "multiplies the number of entities."
+            "Only sync vulnerabilities of these severities. Leave this empty to "
+            "sync every severity. Adding Medium and Low multiplies the number of entities."
         ),
     )
     repositories: list[str] | None = Field(
