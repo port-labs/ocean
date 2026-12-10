@@ -28,20 +28,18 @@ def _checks(context: ProbeContext) -> dict[str, ProbeCheckStatus]:
 async def test_probe_reads_every_table_in_one_batch(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {kind: HTTPStatus.OK for kind in TABLE_KINDS}
     )
     probe_context.available_kinds = [*TABLE_KINDS, CUSTOM_KIND]
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    probe_client.make_request.assert_awaited_once()
-    assert probe_client.make_request.await_args.args[0] == (
-        "https://test-instance.service-now.com/api/now/v1/batch"
-    )
-    assert probe_client.make_request.await_args.kwargs["method"] == "POST"
-    assert probe_client.make_request.await_args.kwargs["skip_retry"] is True
-    body = probe_client.make_request.await_args.kwargs["json_data"]
+    probe_client.send_probe_request.assert_awaited_once()
+    method, url = probe_client.send_probe_request.await_args.args
+    assert method == "POST"
+    assert url == "https://test-instance.service-now.com/api/now/v1/batch"
+    body = probe_client.send_probe_request.await_args.kwargs["json_data"]
     requests = body["rest_requests"]
     assert [item["id"] for item in requests] == list(TABLE_KINDS)
     assert requests[0]["exclude_response_headers"] is True
@@ -63,7 +61,7 @@ async def test_probe_reads_every_table_in_one_batch(
 async def test_probe_reports_each_table_status_from_the_batch(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {
             ObjectKind.INCIDENT: HTTPStatus.OK,
             ObjectKind.USER_GROUP: HTTPStatus.FORBIDDEN,
@@ -76,7 +74,7 @@ async def test_probe_reports_each_table_status_from_the_batch(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    probe_client.make_request.assert_awaited_once()
+    probe_client.send_probe_request.assert_awaited_once()
     by_kind = {check.kind: check for check in probe_context.checks}
     assert by_kind[ObjectKind.INCIDENT].status is ProbeCheckStatus.SUCCESS
     assert by_kind[ObjectKind.USER_GROUP].status is ProbeCheckStatus.FAILURE
@@ -102,7 +100,7 @@ async def test_probe_reports_each_table_status_from_the_batch(
 async def test_probe_fails_when_the_batch_rejects_credentials(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {}, status_code=HTTPStatus.UNAUTHORIZED
     )
     probe_context.available_kinds = [ObjectKind.INCIDENT]
@@ -121,7 +119,7 @@ async def test_probe_fails_when_the_batch_rejects_credentials(
 async def test_probe_fails_when_every_table_rejects_authentication(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {
             ObjectKind.INCIDENT: HTTPStatus.UNAUTHORIZED,
             ObjectKind.USER_GROUP: HTTPStatus.UNAUTHORIZED,
@@ -143,7 +141,7 @@ async def test_probe_fails_when_every_table_rejects_authentication(
 async def test_probe_keeps_other_kinds_when_one_table_is_unauthorized(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {
             ObjectKind.INCIDENT: HTTPStatus.UNAUTHORIZED,
             ObjectKind.USER_GROUP: HTTPStatus.OK,
@@ -164,7 +162,7 @@ async def test_probe_keeps_other_kinds_when_one_table_is_unauthorized(
 async def test_probe_fails_when_the_token_request_is_rejected(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.side_effect = http_status_error(
+    probe_client.send_probe_request.side_effect = http_status_error(
         HTTPStatus.UNAUTHORIZED
     )
     probe_context.available_kinds = [ObjectKind.INCIDENT]
@@ -184,7 +182,7 @@ async def test_probe_fails_when_servicenow_is_unreachable(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
     error = httpx.ConnectError("connection refused")
-    probe_client.make_request.side_effect = error
+    probe_client.send_probe_request.side_effect = error
     probe_context.available_kinds = [ObjectKind.INCIDENT]
 
     await ServiceNowPermissionProbe(probe_context).run()
@@ -201,7 +199,7 @@ async def test_probe_fails_when_servicenow_is_unreachable(
 async def test_probe_marks_tables_unknown_when_the_batch_returns_a_server_error(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.return_value = batch_response(
+    probe_client.send_probe_request.return_value = batch_response(
         {}, status_code=HTTPStatus.INTERNAL_SERVER_ERROR
     )
     probe_context.available_kinds = [ObjectKind.INCIDENT, ObjectKind.USER_GROUP]
@@ -219,7 +217,7 @@ async def test_probe_marks_tables_unknown_when_the_batch_returns_a_server_error(
 async def test_probe_falls_back_to_one_read_per_table_when_batch_is_missing(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.side_effect = [
+    probe_client.send_probe_request.side_effect = [
         batch_response({}, status_code=HTTPStatus.NOT_FOUND),
         table_response(HTTPStatus.OK),
         table_response(HTTPStatus.FORBIDDEN),
@@ -228,10 +226,10 @@ async def test_probe_falls_back_to_one_read_per_table_when_batch_is_missing(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    assert probe_client.make_request.await_count == 3
-    table_calls = probe_client.make_request.await_args_list[1:]
-    assert [call.kwargs["method"] for call in table_calls] == ["GET", "GET"]
-    assert table_calls[0].args[0].endswith("/api/now/table/incident")
+    assert probe_client.send_probe_request.await_count == 3
+    table_calls = probe_client.send_probe_request.await_args_list[1:]
+    assert [call.args[0] for call in table_calls] == ["GET", "GET"]
+    assert table_calls[0].args[1].endswith("/api/now/table/incident")
     assert table_calls[0].kwargs["params"]["sysparm_limit"] == "1"
     assert table_calls[0].kwargs["params"]["sysparm_fields"] == "sys_id"
     assert _checks(probe_context) == {
@@ -244,7 +242,7 @@ async def test_probe_falls_back_to_one_read_per_table_when_batch_is_missing(
 async def test_probe_retries_only_tables_the_batch_did_not_finish(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.side_effect = [
+    probe_client.send_probe_request.side_effect = [
         batch_response(
             {ObjectKind.INCIDENT: HTTPStatus.OK},
             unserviced=[ObjectKind.USER_GROUP],
@@ -255,10 +253,10 @@ async def test_probe_retries_only_tables_the_batch_did_not_finish(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    assert probe_client.make_request.await_count == 2
+    assert probe_client.send_probe_request.await_count == 2
     retry_ids = [
         item["id"]
-        for item in probe_client.make_request.await_args_list[1].kwargs[
+        for item in probe_client.send_probe_request.await_args_list[1].kwargs[
             "json_data"
         ]["rest_requests"]
     ]
@@ -272,7 +270,7 @@ async def test_probe_retries_only_tables_the_batch_did_not_finish(
 async def test_probe_marks_a_table_unknown_when_the_retry_is_still_unserviced(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.side_effect = [
+    probe_client.send_probe_request.side_effect = [
         batch_response({}, unserviced=[ObjectKind.INCIDENT]),
         batch_response({}, unserviced=[ObjectKind.INCIDENT]),
     ]
@@ -280,7 +278,7 @@ async def test_probe_marks_a_table_unknown_when_the_retry_is_still_unserviced(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    assert probe_client.make_request.await_count == 2
+    assert probe_client.send_probe_request.await_count == 2
     assert probe_context.checks[0].status is ProbeCheckStatus.UNKNOWN
     assert probe_context.checks[0].message == (
         "ServiceNow did not finish the access check for the incident table, "
@@ -295,7 +293,7 @@ async def test_probe_marks_tables_unknown_on_an_unexpected_batch_body(
     request = httpx.Request(
         "POST", "https://test-instance.service-now.com/api/now/v1/batch"
     )
-    probe_client.make_request.return_value = httpx.Response(
+    probe_client.send_probe_request.return_value = httpx.Response(
         200, request=request, json=["not-an-object"]
     )
     probe_context.available_kinds = [ObjectKind.INCIDENT]
@@ -314,7 +312,7 @@ async def test_probe_marks_tables_unknown_on_an_unexpected_batch_body(
 async def test_probe_fails_when_a_fallback_read_rejects_credentials(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
-    probe_client.make_request.side_effect = [
+    probe_client.send_probe_request.side_effect = [
         batch_response({}, status_code=HTTPStatus.FORBIDDEN),
         table_response(HTTPStatus.UNAUTHORIZED),
     ]
@@ -338,7 +336,7 @@ async def test_probe_does_not_call_servicenow_for_a_custom_kind_only(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    probe_client.make_request.assert_not_awaited()
+    probe_client.send_probe_request.assert_not_awaited()
     assert probe_context.checks == []
 
 
