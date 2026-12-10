@@ -2,7 +2,8 @@ import asyncio
 import copy
 import functools
 from enum import StrEnum
-from typing import Any, AsyncGenerator, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -206,7 +207,7 @@ class WizClient:
         self,
         resource: str,
         variables: dict[str, Any],
-        max_pages: Optional[int] = None,
+        max_pages: int | None = None,
         partition_label: str | None = None,
     ) -> AsyncGenerator[list[Any], None]:
         chain_variables = copy.deepcopy(variables)

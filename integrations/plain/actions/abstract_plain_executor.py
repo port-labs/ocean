@@ -14,7 +14,11 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from actions.exceptions import PlainActionError
-from plain.client import PlainClient
+from plain.client import (
+    MutationRetryReporter,
+    PlainClient,
+    mutation_retry_listener,
+)
 from plain.exceptions import PlainGraphQLError, PlainHTTPError, PlainMutationError
 
 
@@ -41,14 +45,16 @@ class AbstractPlainExecutor(AbstractExecutor):
     def __init__(self) -> None:
         self.client = PlainClient()
 
-    # Plain does not document rate-limit headers; rely on the client's 429 handling.
+    # Syncs, live events and actions share one Plain quota per API key. With the
+    # centralized limiter every request already waits on the shared pool, so these
+    # return False/0; otherwise a run waits only when the budget is used up.
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
-        return False
+        return self.client.rate_limiter.is_close_to_rate_limit()
 
     async def get_remaining_seconds_until_rate_limit(
         self, run: IntegrationRun
     ) -> float:
-        return 0.0
+        return self.client.rate_limiter.seconds_until_rate_limit_reset()
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         """Run actions on the same thread sequentially."""
@@ -66,6 +72,20 @@ class AbstractPlainExecutor(AbstractExecutor):
             status_label=self.PROGRESS_LABEL,
             should_raise=False,
         )
+
+        async def report_retry(wait: float, retry: int, max_retries: int) -> None:
+            await ocean.port_client.post_run_log(
+                run,
+                f"Plain rate limited the request; retrying in {wait:.0f}s "
+                f"(retry {retry} of {max_retries})",
+                level="WARNING",
+                # No status label: the run keeps its progress label, and a late
+                # retry log can never replace the final one.
+                should_raise=False,
+            )
+
+        reporter = MutationRetryReporter(report_retry)
+        listener_token = mutation_retry_listener.set(reporter)
         try:
             result = await self.perform(payload)
         except ActionExecutionError:
@@ -78,6 +98,12 @@ class AbstractPlainExecutor(AbstractExecutor):
             OceanAbortException,
         ) as error:
             raise PlainActionError(str(error)) from error
+        finally:
+            # Let pending retry logs land before the run's result is reported.
+            # If the run is cancelled again during the drain (shutdown), the
+            # pending reports aren't cancelled; they end with the event loop.
+            await reporter.drain()
+            mutation_retry_listener.reset(listener_token)
 
         if isinstance(run, WorkflowNodeRun):
             run.output = result.output

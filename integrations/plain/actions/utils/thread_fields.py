@@ -22,7 +22,7 @@ def _to_bool(key: str, value: Any) -> bool:
 def _to_number(key: str, value: Any) -> float:
     if isinstance(value, bool):
         raise InvalidActionParametersError(f"Thread field '{key}' expects a number")
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         return float(value)
     if isinstance(value, str):
         try:

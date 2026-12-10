@@ -1,5 +1,4 @@
 from enum import StrEnum
-from typing import Optional
 
 from pydantic.v1 import BaseModel
 
@@ -75,4 +74,4 @@ class FakeProject(BaseModel):
     id: str
     name: str
     owner: FakeOwner
-    metadata: Optional[ProjectMetadata] = None
+    metadata: ProjectMetadata | None = None

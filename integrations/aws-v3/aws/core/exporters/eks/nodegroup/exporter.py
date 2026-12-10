@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.eks.nodegroup.actions import (
@@ -17,8 +18,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class EksNodegroupExporter(IResourceExporter[list[NodegroupRecord]]):
     _service_name: SupportedServices = "eks"
-    _model_cls: Type[EksNodegroup] = EksNodegroup
-    _actions_map: Type[EksNodegroupActionsMap] = EksNodegroupActionsMap
+    _model_cls: type[EksNodegroup] = EksNodegroup
+    _actions_map: type[EksNodegroupActionsMap] = EksNodegroupActionsMap
 
     async def get_resource(self, options: SingleEksNodegroupRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single EKS nodegroup."""

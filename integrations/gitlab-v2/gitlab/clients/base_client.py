@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from loguru import logger
@@ -68,14 +68,14 @@ class HTTPBaseClient:
         self,
         method: str,
         path: str,
-        params: Optional[dict[str, Any]] = None,
-        data: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         url = f"{self.base_url}/{path}"
 
         async with self._rate_limiter:
             logger.info(f"Sending {method} request to {url}")
-            response: Optional[httpx.Response] = None
+            response: httpx.Response | None = None
             try:
                 response = await self._client.request(
                     method=method,

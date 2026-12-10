@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
-from typing import Any, AsyncIterator, Iterator
+from typing import Any
+from collections.abc import AsyncIterator, Iterator
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import httpx
@@ -1034,7 +1035,7 @@ async def test_trigger_agent_rejects_requires_action_idle() -> None:
     idle_event = BetaManagedAgentsSessionStatusIdleEvent(
         id="idle_1",
         type="session.status_idle",
-        processed_at=datetime(2026, 6, 15, 8, 0, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 8, 0, tzinfo=UTC),
         stop_reason=BetaManagedAgentsSessionRequiresAction(
             type="requires_action", event_ids=["evt_1"]
         ),

@@ -1,4 +1,3 @@
-from typing import Optional
 from loguru import logger
 
 from port_ocean.context.event import EventType
@@ -17,7 +16,7 @@ DEFAULT_SYNC_TIER_MULTIPLIERS: dict[str, float] = {
 }
 
 
-def _derive_sync_tier() -> Optional[str]:
+def _derive_sync_tier() -> str | None:
     """Sync tier for this pod, from event-listener settings loaded before RetryConfig
     construction. One flag per mode, checked in order (incremental before plain resync,
     since incremental_sync_enabled is the more specific condition). Returns None when no

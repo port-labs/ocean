@@ -1,6 +1,7 @@
 """Tests for UpdateRepoExternalCustomPropertiesExecutor."""
 
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
