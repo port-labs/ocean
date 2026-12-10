@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.66.6 (2026-12-10)
+
+
+### Bug Fixes
+
+- Optimized bump all time
+
+
 ## 0.66.5 (2026-12-09)
 
 
