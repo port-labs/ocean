@@ -7,11 +7,12 @@ from port_ocean.utils import http_async_client
 from azure_integration.copilot_studio.clients.auth.token_provider import (
     AzureTokenProvider,
 )
-from azure_integration.copilot_studio.helpers.constants import (
-    ERROR_BODY_LIMIT,
-    NEXT_LINK_KEYS,
-)
 from azure_integration.copilot_studio.helpers.exceptions import CopilotStudioApiError
+
+# Cap error bodies so logs stay readable when the API returns a large payload.
+ERROR_BODY_LIMIT = 500
+# Lowercased pagination keys; casing differs between Microsoft APIs (`@odata.nextLink`, `@odata.nextlink`, `nextLink`).
+NEXT_LINK_KEYS = frozenset({"@odata.nextlink", "nextlink"})
 
 
 class CopilotStudioHttpClient:
