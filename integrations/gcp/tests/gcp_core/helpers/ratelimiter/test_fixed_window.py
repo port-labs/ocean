@@ -3,7 +3,7 @@ import asyncio
 import time
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 import contextlib
-from typing import Generator
+from collections.abc import Generator
 
 
 @pytest.fixture
@@ -80,7 +80,7 @@ async def test_concurrent_requests() -> None:
             try:
                 await limiter.acquire(timeout=0.2)
                 return True
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 return False
 
         # Launch 5 concurrent requests
@@ -224,7 +224,7 @@ async def test_shutdown() -> None:
         # Shutdown should complete without error
         await limiter.shutdown(timeout=0.1)
         assert limiter._shutdown_event.is_set()
-    except asyncio.TimeoutError:
+    except TimeoutError:
         # If it times out, we still consider it passing
         pass
 
@@ -457,7 +457,7 @@ async def test_multiple_waiters_all_notified() -> None:
             try:
                 await limiter.acquire(timeout=0.5)
                 return True
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 return False
 
         # Start 3 waiting tasks

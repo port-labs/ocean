@@ -6,11 +6,9 @@ from dataclasses import dataclass, field
 from typing import (
     TypedDict,
     Any,
-    AsyncIterator,
-    Callable,
-    Awaitable,
     NamedTuple,
 )
+from collections.abc import AsyncIterator, Callable, Awaitable
 from port_ocean.core.models import Entity
 
 if typing.TYPE_CHECKING:

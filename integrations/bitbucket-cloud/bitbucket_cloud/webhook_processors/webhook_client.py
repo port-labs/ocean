@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from bitbucket_cloud.client import BitbucketClient
 from loguru import logger
 from bitbucket_cloud.webhook_processors.events import (

@@ -32,13 +32,13 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || \
              [ "${{ needs.detect-changes.outputs.core }}" = "true" ] || \
              [ "${{ needs.detect-changes.outputs.core_ci_files_changed }}" = "true" ]; then
-            names=$(find integrations -mindepth 1 -maxdepth 1 -type d ! -name '_infra' -exec basename {} \; \
+            names=$(find integrations -mindepth 1 -maxdepth 1 -type d \( ! -name '_infra' ! -name '.cursor' \) -exec basename {} \; \
               | jq -R -s -c 'split("\n") | map(select(length > 0))')
           else
             names='${{ needs.detect-changes.outputs.integrations }}'
           fi
 
-          filtered=$(echo "$names" | jq -c '[.[] | select(. != "_infra" and . != "")]')
+          filtered=$(echo "$names" | jq -c '[.[] | select(. != "_infra" and . != ".cursor" and . != "")]')
           echo "Integration candidates: ${filtered}"
           echo "integrations=${filtered}" >> $GITHUB_OUTPUT
 

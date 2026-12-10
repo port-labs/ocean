@@ -1,6 +1,5 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
-from typing import Optional
 
 from loguru import logger
 
@@ -26,10 +25,10 @@ class AbstractAzureDevopsExecutor(AbstractExecutor):
     # complete synchronously rely on this default when `register_executor` reads
     # it. The explicit type keeps mypy happy when a subclass overrides it with a
     # processor class.
-    WEBHOOK_PROCESSOR_CLASS: Optional[type[AbstractWebhookProcessor]] = None
+    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
     def __init__(self) -> None:
-        self._client: Optional[AzureDevopsClient] = None
+        self._client: AzureDevopsClient | None = None
 
     @property
     def client(self) -> AzureDevopsClient:

@@ -29,3 +29,18 @@ def test_init_transport_wraps_with_ip_blocker_based_on_config(
         transport = client._transport
 
     assert isinstance(transport, expected_outer_transport)
+
+
+def test_init_transport_passes_trusted_outbound_hosts() -> None:
+    mock_config = MagicMock()
+    mock_config.disable_ip_outbound_blocker = False
+    mock_config.trusted_outbound_hosts = ["api.example-port.test"]
+    mock_config.ssl.third_party = MagicMock(verify=True)
+
+    with patch("port_ocean.helpers.async_client.ocean") as mock_ocean:
+        mock_ocean.config = mock_config
+        client = OceanAsyncClient()
+        transport = client._transport
+
+    assert isinstance(transport, IPBlockerTransport)
+    assert transport._trusted_hosts == frozenset({"api.example-port.test"})

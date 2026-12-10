@@ -1,5 +1,6 @@
 import pytest
-from typing import Any, AsyncGenerator, Dict
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 
 from github.helpers.exceptions import GraphQLForbiddenFieldError
@@ -44,7 +45,7 @@ class TestEnrichWithRepository:
 
     def test_enrich_empty_response(self) -> None:
         """Test enriching empty response."""
-        response: Dict[str, Any] = {}
+        response: dict[str, Any] = {}
         repo_name = "test-repo"
 
         result = enrich_with_repository(response, repo_name)
@@ -153,7 +154,7 @@ class TestExtractRepoParams:
 
     def test_extract_empty_dict(self) -> None:
         """Test that empty dict raises KeyError."""
-        params: Dict[str, Any] = {}
+        params: dict[str, Any] = {}
 
         with pytest.raises(KeyError, match="organization"):
             parse_github_options(params)
@@ -199,7 +200,7 @@ async def test_enrich_user_with_primary_email_sets_email() -> None:
     ]
     client.make_request.return_value = resp
 
-    user: Dict[str, Any] = {"login": "alice"}
+    user: dict[str, Any] = {"login": "alice"}
     result = await enrich_user_with_primary_email(client, user)
 
     assert result["email"] == "primary@example.com"
@@ -213,7 +214,7 @@ async def test_enrich_user_with_primary_email_handles_empty_response() -> None:
     resp.json.return_value = []
     client.make_request.return_value = resp
 
-    user: Dict[str, Any] = {"lxxogin": "alice"}
+    user: dict[str, Any] = {"lxxogin": "alice"}
     result = await enrich_user_with_primary_email(client, user)
 
     # Should return user unchanged when no primary email is found
@@ -251,7 +252,6 @@ class TestEnterpriseSamlFallback:
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Simulates org/enterprise SAML being null (TypeError from _extract_nodes)."""
         raise TypeError("NoneType is not subscriptable")
-        yield  # noqa: unreachable - required for AsyncGenerator return type
 
     @pytest.mark.asyncio
     async def test_org_saml_returns_data_no_enterprise_fallback(self) -> None:
@@ -370,7 +370,6 @@ class TestEnterpriseSamlFallback:
             *args: Any, **kwargs: Any
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             raise GraphQLForbiddenFieldError({"samlIdentityProvider"})
-            yield  # noqa: unreachable
 
         async def mock_ent_paginated(
             *args: Any, **kwargs: Any
@@ -406,7 +405,6 @@ class TestEnterpriseSamlFallback:
             *args: Any, **kwargs: Any
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             raise GraphQLForbiddenFieldError({"samlIdentityProvider"})
-            yield  # noqa: unreachable
 
         client.send_paginated_request.side_effect = (
             lambda *args, **kwargs: mock_forbidden_generator()
