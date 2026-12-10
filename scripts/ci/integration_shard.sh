@@ -8,7 +8,7 @@
 #
 # shard and shard_count are zero-based indices; shard_count is the matrix size
 # (e.g. 10 jobs with shard in 0..9). Set INTEGRATION_SHARD_COUNT once per workflow
-# (workflow env) and pass it to integration_shard_active_indices_json in a prepare job.
+# (workflow env). Normalize the list once in prepare with integration_shard_sorted_items_json.
 
 INTEGRATION_SHARD_COUNT_DEFAULT="${INTEGRATION_SHARD_COUNT_DEFAULT:-10}"
 
@@ -21,8 +21,6 @@ integration_shard_sorted_items_json() {
 integration_shard_active_indices_json() {
   local items_json="$1"
   local shard_count="$2"
-
-  items_json=$(integration_shard_sorted_items_json "$items_json")
 
   echo "$items_json" | jq -c --argjson count "$shard_count" '
     . as $all |
@@ -52,8 +50,6 @@ map_integration_shard() {
   local items_json="$2"
   local shard="$3"
   local shard_count="${4:-$INTEGRATION_SHARD_COUNT_DEFAULT}"
-
-  items_json=$(integration_shard_sorted_items_json "$items_json")
 
   mapfile -t _folders < <(
     echo "$items_json" | jq -r --argjson shard "$shard" --argjson count "$shard_count" '

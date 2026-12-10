@@ -20,6 +20,7 @@ jobs:
     if: ${{ needs.test.result == 'success' && needs.test.outputs.integrations != '[]' }}
     runs-on: ubuntu-latest
     outputs:
+      integrations: ${{ steps.prepare.outputs.integrations }}
       shard_count: ${{ steps.prepare.outputs.shard_count }}
       active_shard_count: ${{ steps.prepare.outputs.active_shard_count }}
       shard_matrix: ${{ steps.prepare.outputs.shard_matrix }}
@@ -34,8 +35,10 @@ jobs:
           INTEGRATION_SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
         run: |
           source scripts/ci/integration_shard.sh
-          shard_matrix=$(integration_shard_active_matrix_json "$INTEGRATIONS" "$INTEGRATION_SHARD_COUNT")
+          integrations=$(integration_shard_sorted_items_json "$INTEGRATIONS")
+          shard_matrix=$(integration_shard_active_matrix_json "$integrations" "$INTEGRATION_SHARD_COUNT")
           active_shard_count=$(echo "$shard_matrix" | jq 'length')
+          echo "integrations=${integrations}" >> "$GITHUB_OUTPUT"
           echo "shard_count=${INTEGRATION_SHARD_COUNT}" >> "$GITHUB_OUTPUT"
           echo "active_shard_count=${active_shard_count}" >> "$GITHUB_OUTPUT"
           echo "shard_matrix=${shard_matrix}" >> "$GITHUB_OUTPUT"
@@ -79,7 +82,7 @@ jobs:
               if [ "$name" != "_infra" ] && [ "$name" != ".cursor" ]; then
                 echo "$name"
               fi
-            done | jq -R -s -c 'split("\n") | map(select(length > 0)) | sort'
+            done | jq -R -s -c 'split("\n") | map(select(length > 0))'
           )
           echo "integrations=$INTEGRATIONS" >> $GITHUB_OUTPUT
 
@@ -192,7 +195,7 @@ jobs:
 
       - name: Test integrations with local core
         env:
-          INTEGRATIONS: ${{ needs.test.outputs.integrations }}
+          INTEGRATIONS: ${{ needs.prepare-integration-shards.outputs.integrations }}
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ env.INTEGRATION_SHARD_COUNT }}
         run: |
