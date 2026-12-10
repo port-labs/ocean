@@ -34,6 +34,7 @@ class ResourceKindsWithSpecialHandling(enum.StrEnum):
     FOUNDRY_MEMORY_STORE = "foundry-memory-store"
     FOUNDRY_SKILL = "foundry-skill"
     FOUNDRY_TOOLBOX = "foundry-toolbox"
+    COPILOT_STUDIO_ENVIRONMENT = "copilot-studio-environment"
 
 
 def get_current_resource_config() -> (
