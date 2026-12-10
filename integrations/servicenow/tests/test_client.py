@@ -428,3 +428,35 @@ class TestServicenowClient:
         assert servicenow_client.authenticator.skip_retry is True
         assert mock_request.await_args is not None
         assert mock_request.await_args.kwargs["extensions"] == {"skip_retry": True}
+
+    @pytest.mark.asyncio
+    async def test_send_probe_request_does_not_arm_rate_limit_cooldown(
+        self, servicenow_client: ServicenowClient
+    ) -> None:
+        """A probe 429 must not make the next probe call sleep for Retry-After."""
+        request = httpx.Request(
+            "POST", "https://test-instance.service-now.com/api/now/v1/batch"
+        )
+        mock_response = httpx.Response(
+            429,
+            request=request,
+            headers={"retry-after": "1800"},
+        )
+        cooldown_before = servicenow_client._rate_limiter._cooldown_until
+
+        with (
+            patch.object(
+                servicenow_client.http_client,
+                "request",
+                AsyncMock(return_value=mock_response),
+            ),
+            patch("rate_limiter.asyncio.sleep", AsyncMock()) as sleep,
+        ):
+            response = await servicenow_client.send_probe_request(
+                "POST",
+                "https://test-instance.service-now.com/api/now/v1/batch",
+            )
+
+        assert response.status_code == 429
+        sleep.assert_not_awaited()
+        assert servicenow_client._rate_limiter._cooldown_until == cooldown_before
