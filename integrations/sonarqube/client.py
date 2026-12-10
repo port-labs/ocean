@@ -302,6 +302,11 @@ class SonarQubeClient:
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
 
+        # projects/search doesn't return tags, components/show does
+        if "tags" not in project:
+            component = await self.get_single_component(project)
+            project["tags"] = component.get("tags", [])
+
         project["__measures"] = await self.get_measures(project_key)
 
         branches = await self.get_branches(project_key)
