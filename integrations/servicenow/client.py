@@ -81,8 +81,8 @@ class ServicenowClient:
         method: str,
         url: str,
         *,
-        params: Optional[Dict[str, Any]] = None,
-        json_data: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Send one test-connection request and return the response as-is.
 
@@ -91,7 +91,7 @@ class ServicenowClient:
         ServiceNow retry backoff when the credentials are rejected.
         """
         self.authenticator.skip_retry = True
-        response: Optional[httpx.Response] = None
+        response: httpx.Response | None = None
         try:
             async with self._rate_limiter:
                 await self._ensure_auth_headers()
