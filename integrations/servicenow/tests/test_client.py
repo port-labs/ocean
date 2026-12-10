@@ -418,10 +418,10 @@ class TestServicenowClient:
             "request",
             AsyncMock(return_value=mock_response),
         ) as mock_request:
-            response = await servicenow_client.send_probe_request(
-                "GET",
+            response = await servicenow_client.make_request(
                 "https://test-instance.service-now.com/api/now/table/incident",
                 params={"sysparm_limit": "1"},
+                skip_retry=True,
             )
 
         assert response.status_code == 404
@@ -452,9 +452,10 @@ class TestServicenowClient:
             ),
             patch("rate_limiter.asyncio.sleep", AsyncMock()) as sleep,
         ):
-            response = await servicenow_client.send_probe_request(
-                "POST",
+            response = await servicenow_client.make_request(
                 "https://test-instance.service-now.com/api/now/v1/batch",
+                method="POST",
+                skip_retry=True,
             )
 
         assert response.status_code == 429

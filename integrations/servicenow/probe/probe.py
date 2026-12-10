@@ -188,9 +188,9 @@ class ServiceNowPermissionProbe:
     ) -> tuple[dict[str, _Status], list[str]]:
         base_url = client.servicenow_url.rstrip("/")
         try:
-            response = await client.send_probe_request(
-                "POST",
+            response = await client.make_request(
                 f"{base_url}{_BATCH_PATH}",
+                method="POST",
                 json_data={
                     "batch_request_id": "port-ocean-probe",
                     "rest_requests": [
@@ -206,6 +206,7 @@ class ServiceNowPermissionProbe:
                         for table in tables
                     ],
                 },
+                skip_retry=True,
             )
         except httpx.HTTPStatusError as error:
             raise ProbeRequestFailed(
@@ -217,6 +218,11 @@ class ServiceNowPermissionProbe:
                 f"{error}"
             ) from error
 
+        if response is None:
+            raise ProbeRequestFailed(
+                "ServiceNow returned an empty response while verifying the connection, "
+                "so access could not be verified."
+            )
         if response.status_code in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND):
             raise BatchApiUnavailable()
         if response.status_code == HTTPStatus.UNAUTHORIZED:
@@ -228,10 +234,11 @@ class ServiceNowPermissionProbe:
     async def _probe_table(self, client: ServicenowClient, table: str) -> int:
         base_url = client.servicenow_url.rstrip("/")
         try:
-            response = await client.send_probe_request(
-                "GET",
+            response = await client.make_request(
                 f"{base_url}/api/now/table/{table}",
                 params=dict(_PROBE_PARAMS),
+                method="GET",
+                skip_retry=True,
             )
         except httpx.HTTPStatusError as error:
             raise ProbeRequestFailed(
@@ -243,6 +250,11 @@ class ServiceNowPermissionProbe:
                 f"{error}"
             ) from error
 
+        if response is None:
+            raise ProbeRequestFailed(
+                "ServiceNow returned an empty response while verifying the connection, "
+                "so access could not be verified."
+            )
         return response.status_code
 
 

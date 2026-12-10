@@ -48,7 +48,27 @@ class ServicenowClient:
         params: dict[str, Any] | None = None,
         method: str = "GET",
         json_data: dict[str, Any] | None = None,
+        *,
+        skip_retry: bool = False,
     ) -> httpx.Response | None:
+        """Send one ServiceNow request.
+
+        Resync leaves ``skip_retry`` false: the call is paced, retried, and a
+        404 becomes ``None``. Test connection passes ``skip_retry=True``, same
+        as the other probes: the status code is returned as-is, and a 429 does
+        not start the rate-limiter cooldown.
+        """
+        if skip_retry:
+            self.authenticator.skip_retry = True
+            await self._ensure_auth_headers()
+            return await self.http_client.request(
+                url=url,
+                params=params,
+                method=method,
+                json=json_data,
+                extensions={SKIP_RETRY_EXTENSION_KEY: True},
+            )
+
         response = None
         try:
             async with self._rate_limiter:
@@ -75,31 +95,6 @@ class ServicenowClient:
         finally:
             if response is not None:
                 await self._rate_limiter.update_from_response(response)
-
-    async def send_probe_request(
-        self,
-        method: str,
-        url: str,
-        *,
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-    ) -> httpx.Response:
-        """Send one test-connection request and return the response as-is.
-
-        Resync uses ``make_request``, which retries and turns a 404 into ``None``.
-        A probe needs the status code itself. It does not use the rate limiter:
-        a 429 must not start the Retry-After or 1800s cooldown, or the next
-        probe call would sleep inside the limiter instead of failing fast.
-        """
-        self.authenticator.skip_retry = True
-        await self._ensure_auth_headers()
-        return await self.http_client.request(
-            method=method,
-            url=url,
-            params=params,
-            json=json_data,
-            extensions={SKIP_RETRY_EXTENSION_KEY: True},
-        )
 
     async def get_record_by_sys_id(
         self, table_name: str, sys_id: str

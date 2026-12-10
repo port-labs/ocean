@@ -60,6 +60,6 @@ def probe_context() -> ProbeContext:
 def probe_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     client = MagicMock()
     client.servicenow_url = "https://test-instance.service-now.com"
-    client.send_probe_request = AsyncMock()
+    client.make_request = AsyncMock()
     monkeypatch.setattr("probe.probe.initialize_client", lambda **kwargs: client)
     return client
