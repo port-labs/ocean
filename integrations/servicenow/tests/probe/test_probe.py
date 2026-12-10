@@ -47,21 +47,14 @@ async def test_probe_reads_every_table_in_one_batch(
         "/api/now/table/incident?sysparm_limit=1&sysparm_fields=sys_id"
         "&sysparm_exclude_reference_link=true"
     )
-    expected: dict[str, ProbeCheckStatus] = {
+    assert _checks(probe_context) == {
         kind: ProbeCheckStatus.SUCCESS for kind in TABLE_KINDS
     }
-    expected[CUSTOM_KIND] = ProbeCheckStatus.UNKNOWN
-    assert _checks(probe_context) == expected
+    assert CUSTOM_KIND not in _checks(probe_context)
     incident = next(
         check for check in probe_context.checks if check.kind == ObjectKind.INCIDENT
     )
     assert incident.message == "Read access to the incident table verified."
-    custom = next(check for check in probe_context.checks if check.kind == CUSTOM_KIND)
-    assert custom.message == (
-        "Custom tables are not verified during test connection. "
-        "Each table has its own access control, and the table name "
-        "is chosen in the mapping."
-    )
 
 
 @pytest.mark.asyncio
@@ -123,11 +116,14 @@ async def test_probe_fails_when_the_batch_rejects_credentials(
 
 
 @pytest.mark.asyncio
-async def test_probe_fails_when_a_batch_item_is_unauthorized(
+async def test_probe_fails_when_every_table_rejects_authentication(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
     probe_client.send_probe_request.return_value = batch_response(
-        {ObjectKind.INCIDENT: HTTPStatus.UNAUTHORIZED}
+        {
+            ObjectKind.INCIDENT: HTTPStatus.UNAUTHORIZED,
+            ObjectKind.USER_GROUP: HTTPStatus.UNAUTHORIZED,
+        }
     )
     probe_context.available_kinds = [ObjectKind.INCIDENT, ObjectKind.USER_GROUP]
 
@@ -139,6 +135,27 @@ async def test_probe_fails_when_a_batch_item_is_unauthorized(
         "Ensure the instance URL and credentials are valid."
     )
     assert probe_context.checks == []
+
+
+@pytest.mark.asyncio
+async def test_probe_keeps_other_kinds_when_one_table_is_unauthorized(
+    probe_client: MagicMock, probe_context: ProbeContext
+) -> None:
+    probe_client.send_probe_request.return_value = batch_response(
+        {
+            ObjectKind.INCIDENT: HTTPStatus.UNAUTHORIZED,
+            ObjectKind.USER_GROUP: HTTPStatus.OK,
+        }
+    )
+    probe_context.available_kinds = [ObjectKind.INCIDENT, ObjectKind.USER_GROUP]
+
+    await ServiceNowPermissionProbe(probe_context).run()
+
+    assert probe_context.status is not ProbeStatus.FAILED
+    assert _checks(probe_context) == {
+        ObjectKind.INCIDENT: ProbeCheckStatus.UNKNOWN,
+        ObjectKind.USER_GROUP: ProbeCheckStatus.SUCCESS,
+    }
 
 
 @pytest.mark.asyncio
@@ -179,22 +196,21 @@ async def test_probe_fails_when_servicenow_is_unreachable(
 
 
 @pytest.mark.asyncio
-async def test_probe_fails_when_the_batch_returns_a_server_error(
+async def test_probe_marks_tables_unknown_when_the_batch_returns_a_server_error(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
     probe_client.send_probe_request.return_value = batch_response(
         {}, status_code=HTTPStatus.INTERNAL_SERVER_ERROR
     )
-    probe_context.available_kinds = [ObjectKind.INCIDENT]
+    probe_context.available_kinds = [ObjectKind.INCIDENT, ObjectKind.USER_GROUP]
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    assert probe_context.status is ProbeStatus.FAILED
-    assert probe_context.message == (
-        "ServiceNow returned HTTP 500 while verifying the connection, "
-        "so access could not be verified."
-    )
-    assert probe_context.checks == []
+    assert probe_context.status is not ProbeStatus.FAILED
+    assert _checks(probe_context) == {
+        ObjectKind.INCIDENT: ProbeCheckStatus.UNKNOWN,
+        ObjectKind.USER_GROUP: ProbeCheckStatus.UNKNOWN,
+    }
 
 
 @pytest.mark.asyncio
@@ -271,7 +287,7 @@ async def test_probe_marks_a_table_unknown_when_the_retry_is_still_unserviced(
 
 
 @pytest.mark.asyncio
-async def test_probe_fails_on_an_unexpected_batch_body(
+async def test_probe_marks_tables_unknown_on_an_unexpected_batch_body(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
     request = httpx.Request(
@@ -284,11 +300,12 @@ async def test_probe_fails_on_an_unexpected_batch_body(
 
     await ServiceNowPermissionProbe(probe_context).run()
 
-    assert probe_context.status is ProbeStatus.FAILED
-    assert probe_context.message == (
-        "ServiceNow returned an unexpected response from the Batch API."
+    assert probe_context.status is not ProbeStatus.FAILED
+    assert probe_context.checks[0].status is ProbeCheckStatus.UNKNOWN
+    assert probe_context.checks[0].message == (
+        "ServiceNow did not finish the access check for the incident table, "
+        "so access could not be verified."
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -320,12 +337,7 @@ async def test_probe_does_not_call_servicenow_for_a_custom_kind_only(
     await ServiceNowPermissionProbe(probe_context).run()
 
     probe_client.send_probe_request.assert_not_awaited()
-    assert probe_context.checks[0].status is ProbeCheckStatus.UNKNOWN
-    assert probe_context.checks[0].message == (
-        "Custom tables are not verified during test connection. "
-        "Each table has its own access control, and the table name "
-        "is chosen in the mapping."
-    )
+    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio

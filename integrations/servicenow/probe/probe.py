@@ -31,9 +31,6 @@ _AUTHENTICATION_FAILURE = (
     "Failed to verify ServiceNow authentication. "
     "Ensure the instance URL and credentials are valid."
 )
-_UNEXPECTED_BATCH_RESPONSE = (
-    "ServiceNow returned an unexpected response from the Batch API."
-)
 
 # status code, or None when the batch reported the request as unserviced
 _Status = int | None
@@ -64,9 +61,11 @@ class ServiceNowPermissionProbe:
     ServiceNow has no permissions API that answers every table at once. The
     probe sends one Table API read per kind (``sysparm_limit=1``, ``sys_id``
     only) inside a single Batch API call, and does not retry. A rejected
-    token or an unreachable instance fails the probe. A 403 or 404 on one
-    table fails only that kind. The Batch API is skipped, and each table is
-    read on its own, only when the batch endpoint itself is unavailable.
+    token, an unreachable instance, or a login rejected for every table fails
+    the probe. One table's status never does: ``401`` on a single table is
+    unknown, and ``403`` or ``404`` fails only that kind. The Batch API is
+    skipped, and each table is read on its own, only when the batch endpoint
+    itself is unavailable.
     """
 
     def __init__(self, context: ProbeContext) -> None:
@@ -97,16 +96,15 @@ class ServiceNowPermissionProbe:
             await self.context.fail(error.message)
             return
 
-        checks = await self.context.setup_unscoped_checks()
+        reported_kinds = self.context.available_kinds
+        self.context.available_kinds = [
+            kind for kind in reported_kinds if kind != CUSTOM_KIND
+        ]
+        try:
+            checks = await self.context.setup_unscoped_checks()
+        finally:
+            self.context.available_kinds = reported_kinds
         for check in checks:
-            if check.kind == CUSTOM_KIND:
-                check.status = ProbeCheckStatus.UNKNOWN
-                check.message = (
-                    "Custom tables are not verified during test connection. "
-                    "Each table has its own access control, and the table name "
-                    "is chosen in the mapping."
-                )
-                continue
             outcome = outcomes.get(check.kind)
             if outcome is None:
                 check.status = ProbeCheckStatus.UNKNOWN
@@ -181,11 +179,13 @@ class ServiceNowPermissionProbe:
             statuses.update(retried)
             for table in still_unserviced:
                 statuses[table] = None
+        if _login_rejected(statuses, tables):
+            raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
         return statuses
 
     async def _send_batch(
         self, client: ServicenowClient, tables: list[str]
-    ) -> tuple[dict[str, int], list[str]]:
+    ) -> tuple[dict[str, _Status], list[str]]:
         base_url = client.servicenow_url.rstrip("/")
         try:
             response = await client.send_probe_request(
@@ -222,10 +222,7 @@ class ServiceNowPermissionProbe:
         if response.status_code == HTTPStatus.UNAUTHORIZED:
             raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
-            raise ProbeRequestFailed(
-                f"ServiceNow returned HTTP {response.status_code} while verifying "
-                "the connection, so access could not be verified."
-            )
+            return {table: response.status_code for table in tables}, []
         return _parse_batch_response(response, tables)
 
     async def _probe_table(self, client: ServicenowClient, table: str) -> int:
@@ -246,8 +243,6 @@ class ServiceNowPermissionProbe:
                 f"{error}"
             ) from error
 
-        if response.status_code == HTTPStatus.UNAUTHORIZED:
-            raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
         return response.status_code
 
 
@@ -270,6 +265,12 @@ def _outcome_for_status(table: str, status_code: _Status) -> Outcome:
         return (
             ProbeCheckStatus.UNKNOWN,
             f"ServiceNow did not finish the access check for the {table} table, "
+            "so access could not be verified.",
+        )
+    if status_code == HTTPStatus.UNAUTHORIZED:
+        return (
+            ProbeCheckStatus.UNKNOWN,
+            f"ServiceNow rejected authentication while checking the {table} table, "
             "so access could not be verified.",
         )
     if status_code == HTTPStatus.OK:
@@ -295,28 +296,37 @@ def _outcome_for_status(table: str, status_code: _Status) -> Outcome:
     )
 
 
+def _login_rejected(statuses: dict[str, _Status], tables: list[str]) -> bool:
+    """True only when every table was answered with 401.
+
+    One 401 beside a real table result means that table could not be checked.
+    It does not mean the login failed for the whole probe.
+    """
+    return bool(tables) and all(
+        statuses.get(table) == HTTPStatus.UNAUTHORIZED for table in tables
+    )
+
+
 def _parse_batch_response(
     response: httpx.Response, requested: list[str]
-) -> tuple[dict[str, int], list[str]]:
+) -> tuple[dict[str, _Status], list[str]]:
     try:
         payload = response.json()
-    except ValueError as error:
-        raise ProbeRequestFailed(_UNEXPECTED_BATCH_RESPONSE) from error
+    except ValueError:
+        return {table: None for table in requested}, []
     if not isinstance(payload, dict):
-        raise ProbeRequestFailed(_UNEXPECTED_BATCH_RESPONSE)
+        return {table: None for table in requested}, []
 
     serviced_raw = payload.get("serviced_requests")
     if not isinstance(serviced_raw, list):
-        raise ProbeRequestFailed(_UNEXPECTED_BATCH_RESPONSE)
+        return {table: None for table in requested}, []
 
-    serviced: dict[str, int] = {}
+    serviced: dict[str, _Status] = {}
     for item in serviced_raw:
         parsed = _serviced_item(item)
         if parsed is None:
             continue
         table, status_code = parsed
-        if status_code == HTTPStatus.UNAUTHORIZED:
-            raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
         serviced[table] = status_code
 
     unserviced = [

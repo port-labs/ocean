@@ -1,4 +1,3 @@
-from port_ocean.core.handlers.port_app_config.models import CUSTOM_KIND
 from port_ocean.core.handlers.port_app_config.validators import (
     get_kind_probe_permissions,
     get_port_app_config_kinds,
@@ -25,7 +24,6 @@ def test_each_kind_maps_to_its_table_read() -> None:
         ObjectKind.SERVICE_CATALOG: (ObjectKind.SERVICE_CATALOG,),
         ObjectKind.VULNERABILITY: (ObjectKind.VULNERABILITY,),
         ObjectKind.RELEASE_PROJECT: (ObjectKind.RELEASE_PROJECT,),
-        CUSTOM_KIND: ("table_read",),
     }
     assert set(get_port_app_config_kinds(ServiceNowPortAppConfig)) == set(permissions)
 

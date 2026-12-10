@@ -149,7 +149,6 @@ class ReleaseProjectResourceConfig(ResourceConfig):
 
 
 class CustomResourceConfig(ResourceConfig):
-    probe_permissions: ClassVar[tuple[str, ...]] = ("table_read",)
     probe_description: ClassVar[str] = (
         "Test connection does not verify custom tables. Each table has its own "
         "access control, and the table name is chosen in the mapping."
