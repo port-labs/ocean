@@ -1677,14 +1677,14 @@ testing = ["coverage", "pytest", "pytest-benchmark"]
 
 [[package]]
 name = "port-ocean"
-version = "0.66.5"
+version = "0.66.6"
 description = "Port Ocean is a Python framework for building integrations that ingest data into Port, the platform for building your AI software factory."
 optional = false
 python-versions = "<4.0,>=3.12"
 groups = ["main"]
 files = [
-    {file = "port_ocean-0.66.5-py3-none-any.whl", hash = "sha256:d04338e48c1804b901f0c18df22ae29313e30dd2be8b6eba424581034f678bf0"},
-    {file = "port_ocean-0.66.5.tar.gz", hash = "sha256:5359d9ada5637cbf47454bd87bd93b9b25ac7dab427090f1514e939c5ddc20ee"},
+    {file = "port_ocean-0.66.6-py3-none-any.whl", hash = "sha256:e4205e08f40c6a29a38b11fa212fc917b8ef4d15e473008fc56eb3ee4783c6d0"},
+    {file = "port_ocean-0.66.6.tar.gz", hash = "sha256:e4aab8855a5cf995a768e7b00ba12637f3fba10b542d8babfe9eee94dad31381"},
 ]
 
 [package.dependencies]
@@ -2735,4 +2735,4 @@ dev = ["doc8", "flake8", "flake8-import-order", "rstcheck[sphinx]", "ruff", "sph
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "feae7f0cbd39d191cf97920d90d0639604731b9b54f8047af7dfe7ba3befa54c"
+content-hash = "9b539a4b0e1a9a61dd8a493c61624164909fbd54ba2e720608f8ec805103ad51"
