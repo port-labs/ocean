@@ -1,6 +1,6 @@
 import pytest
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 
 from client import ServicenowClient
@@ -402,3 +402,61 @@ class TestServicenowClient:
                     "active=true^ORDERBYuser_name^ORDERBYDESCsys_created_on"
                     in call_args[1]["params"]["sysparm_query"]
                 )
+
+    @pytest.mark.asyncio
+    async def test_send_probe_request_returns_status_without_retry(
+        self, servicenow_client: ServicenowClient
+    ) -> None:
+        """Probe reads the status code, including 404, and does not retry it."""
+        request = httpx.Request(
+            "GET", "https://test-instance.service-now.com/api/now/table/incident"
+        )
+        mock_response = httpx.Response(404, request=request, json={"error": {}})
+
+        with patch.object(
+            servicenow_client.http_client,
+            "request",
+            AsyncMock(return_value=mock_response),
+        ) as mock_request:
+            response = await servicenow_client.send_probe_request(
+                "GET",
+                "https://test-instance.service-now.com/api/now/table/incident",
+                params={"sysparm_limit": "1"},
+            )
+
+        assert response.status_code == 404
+        assert servicenow_client.authenticator.skip_retry is True
+        assert mock_request.await_args is not None
+        assert mock_request.await_args.kwargs["extensions"] == {"skip_retry": True}
+
+    @pytest.mark.asyncio
+    async def test_send_probe_request_does_not_arm_rate_limit_cooldown(
+        self, servicenow_client: ServicenowClient
+    ) -> None:
+        """A probe 429 must not make the next probe call sleep for Retry-After."""
+        request = httpx.Request(
+            "POST", "https://test-instance.service-now.com/api/now/v1/batch"
+        )
+        mock_response = httpx.Response(
+            429,
+            request=request,
+            headers={"retry-after": "1800"},
+        )
+        cooldown_before = servicenow_client._rate_limiter._cooldown_until
+
+        with (
+            patch.object(
+                servicenow_client.http_client,
+                "request",
+                AsyncMock(return_value=mock_response),
+            ),
+            patch("rate_limiter.asyncio.sleep", AsyncMock()) as sleep,
+        ):
+            response = await servicenow_client.send_probe_request(
+                "POST",
+                "https://test-instance.service-now.com/api/now/v1/batch",
+            )
+
+        assert response.status_code == 429
+        sleep.assert_not_awaited()
+        assert servicenow_client._rate_limiter._cooldown_until == cooldown_before

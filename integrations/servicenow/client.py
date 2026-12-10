@@ -5,7 +5,7 @@ import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from auth.abstract_authenticator import AbstractServiceNowAuthenticator
 from rate_limiter import LIMIT_RESET_HEADER, RETRY_AFTER_HEADER, ServiceNowRateLimiter
@@ -75,6 +75,31 @@ class ServicenowClient:
         finally:
             if response is not None:
                 await self._rate_limiter.update_from_response(response)
+
+    async def send_probe_request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Send one test-connection request and return the response as-is.
+
+        Resync uses ``make_request``, which retries and turns a 404 into ``None``.
+        A probe needs the status code itself. It does not use the rate limiter:
+        a 429 must not start the Retry-After or 1800s cooldown, or the next
+        probe call would sleep inside the limiter instead of failing fast.
+        """
+        self.authenticator.skip_retry = True
+        await self._ensure_auth_headers()
+        return await self.http_client.request(
+            method=method,
+            url=url,
+            params=params,
+            json=json_data,
+            extensions={SKIP_RETRY_EXTENSION_KEY: True},
+        )
 
     async def get_record_by_sys_id(
         self, table_name: str, sys_id: str

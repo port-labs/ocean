@@ -1,0 +1,1 @@
+from probe.probe import ServiceNowPermissionProbe as ServiceNowPermissionProbe

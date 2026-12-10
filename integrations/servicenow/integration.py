@@ -19,6 +19,14 @@ class ObjectKind(StrEnum):
     RELEASE_PROJECT = "release_project"
 
 
+def _table_probe_description(table: str) -> str:
+    return (
+        "Test connection verifies read access to the "
+        f"{table} table with one Table API request, "
+        "sent in one batch with the other kinds."
+    )
+
+
 class APIQueryParams(BaseModel):
     sysparm_display_value: Literal["true", "false", "all"] | None = Field(
         alias="sysparmDisplayValue",
@@ -70,6 +78,8 @@ class ResourceSelector(Selector):
 
 
 class IncidentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.INCIDENT,)
+    probe_description: ClassVar[str] = _table_probe_description(ObjectKind.INCIDENT)
     selector: ResourceSelector = Field(
         title="Incident Selector",
         description="Selector for filtering ServiceNow incident records",
@@ -81,6 +91,8 @@ class IncidentResourceConfig(ResourceConfig):
 
 
 class UserGroupResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.USER_GROUP,)
+    probe_description: ClassVar[str] = _table_probe_description(ObjectKind.USER_GROUP)
     selector: ResourceSelector = Field(
         title="User Group Selector",
         description="Selector for filtering ServiceNow user group records",
@@ -92,6 +104,10 @@ class UserGroupResourceConfig(ResourceConfig):
 
 
 class ServiceCatalogResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.SERVICE_CATALOG,)
+    probe_description: ClassVar[str] = _table_probe_description(
+        ObjectKind.SERVICE_CATALOG
+    )
     selector: ResourceSelector = Field(
         title="Service Catalog Selector",
         description="Selector for filtering ServiceNow service catalog records",
@@ -103,6 +119,10 @@ class ServiceCatalogResourceConfig(ResourceConfig):
 
 
 class VulnerabilityResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.VULNERABILITY,)
+    probe_description: ClassVar[str] = _table_probe_description(
+        ObjectKind.VULNERABILITY
+    )
     selector: ResourceSelector = Field(
         title="Vulnerability Selector",
         description="Selector for filtering ServiceNow vulnerable item records",
@@ -114,6 +134,10 @@ class VulnerabilityResourceConfig(ResourceConfig):
 
 
 class ReleaseProjectResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.RELEASE_PROJECT,)
+    probe_description: ClassVar[str] = _table_probe_description(
+        ObjectKind.RELEASE_PROJECT
+    )
     selector: ResourceSelector = Field(
         title="Release Project Selector",
         description="Selector for filtering ServiceNow release project records",
@@ -125,6 +149,10 @@ class ReleaseProjectResourceConfig(ResourceConfig):
 
 
 class CustomResourceConfig(ResourceConfig):
+    probe_description: ClassVar[str] = (
+        "Test connection does not verify custom tables. Each table has its own "
+        "access control, and the table name is chosen in the mapping."
+    )
     selector: ResourceSelector = Field(
         title="Custom Resource Selector",
         description="Selector for filtering records from a custom ServiceNow table",
