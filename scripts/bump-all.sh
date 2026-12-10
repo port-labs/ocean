@@ -59,7 +59,7 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
     if [[ -n "${SUFFIX}" && "${SUFFIX}" =~ ${NUMERIC_SUFFIX_REGEX} ]]; then
         SUFFIX_PREFIX=${BASH_REMATCH[1]}   # e.g., post
         SUFFIX_NUMBER=${BASH_REMATCH[2]}   # e.g., 1
-        ((SUFFIX_NUMBER++))
+        SUFFIX_NUMBER=$((SUFFIX_NUMBER + 1))
         SUFFIX="${SUFFIX_PREFIX}${SUFFIX_NUMBER}"
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}.${SUFFIX}"
 
@@ -67,13 +67,13 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
     elif [[ ! ${PATCH_VERSION} =~ ${NUMBER_ONLY} && ${PATCH_VERSION} =~ ${PATCH_WITH_SUFFIX} ]]; then
         NUMERIC_PART=${BASH_REMATCH[1]}
         NON_NUMERIC=${BASH_REMATCH[2]}
-        ((NUMERIC_PART++))
+        NUMERIC_PART=$((NUMERIC_PART + 1))
         PATCH_VERSION="${NUMERIC_PART}${NON_NUMERIC}"
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}"
 
     # Case 3: regular version, just bump patch
     else
-        ((PATCH_VERSION++))
+        PATCH_VERSION=$((PATCH_VERSION + 1))
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}"
     fi
 
