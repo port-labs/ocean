@@ -1,6 +1,7 @@
 import base64
-from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, Optional
+from datetime import datetime, timedelta, UTC
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import jwt
 
@@ -42,7 +43,7 @@ class GitHubAppAuthenticator(AbstractGitHubAuthenticator):
         )
 
     async def get_token(self) -> GitHubToken:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app#about-json-web-tokens-jwts
         issued_at = now - timedelta(seconds=self._JWT_CLOCK_DRIFT_SECONDS)
         expires_at = now + timedelta(minutes=self._JWT_EXPIRY_MINUTES)
@@ -67,7 +68,7 @@ class GitHubAppAuthenticator(AbstractGitHubAuthenticator):
             X_GitHub_Api_Version="2022-11-28",
         )
 
-    def _parse_next_link(self, link_header: str) -> Optional[str]:
+    def _parse_next_link(self, link_header: str) -> str | None:
         for part in link_header.split(","):
             part = part.strip()
             if 'rel="next"' in part:
@@ -112,7 +113,7 @@ class GitHubAppAuthenticator(AbstractGitHubAuthenticator):
     async def iter_app_installations(
         self, *, skip_retry: bool = False
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        url: Optional[str] = f"{self.github_host}/app/installations"
+        url: str | None = f"{self.github_host}/app/installations"
         headers = (await self.get_headers()).as_dict()
 
         while url:

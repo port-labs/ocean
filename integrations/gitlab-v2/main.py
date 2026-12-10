@@ -54,6 +54,9 @@ from integration import (
 )
 
 from gitlab.webhook.constants import WEBHOOK_PATH
+from gitlab.webhook.webhook_processors.merge_request_comment_webhook_processor import (
+    MergeRequestCommentWebhookProcessor,
+)
 from gitlab.webhook.webhook_processors.merge_request_webhook_processor import (
     MergeRequestWebhookProcessor,
 )
@@ -706,6 +709,7 @@ async def on_resync_deployments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 ocean.add_webhook_processor(WEBHOOK_PATH, GroupWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestWebhookProcessor)
+ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestCommentWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, IssueWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PushWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PipelineWebhookProcessor)

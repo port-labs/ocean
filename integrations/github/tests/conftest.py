@@ -1,5 +1,6 @@
 import time
-from typing import Any, Dict, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -27,7 +28,7 @@ from github.clients.client_factory import create_github_client_for_org
 from github.helpers.utils import GithubClientType, ObjectKind
 from github.clients.http.base_client import AbstractGithubClient
 
-TEST_INTEGRATION_CONFIG: Dict[str, Any] = {
+TEST_INTEGRATION_CONFIG: dict[str, Any] = {
     "github_token": "mock-github-token",
     "github_organization": "test-org",
     "github_app_id": "appid",

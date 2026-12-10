@@ -1,6 +1,6 @@
 import os
 from enum import Enum
-from typing import Any, Literal, Optional, Self, Type
+from typing import Any, Literal, Self
 from urllib.parse import urlparse
 
 from loguru import logger
@@ -379,7 +379,7 @@ class CentralizedRateLimiterSettings(BaseOceanModel):
 class IntegrationConfiguration(BaseOceanSettings):
     model_config = SettingsConfigDict(extra="allow")
 
-    integration_config_model: Type[BaseModel] | None = Field(default=None, exclude=True)
+    integration_config_model: type[BaseModel] | None = Field(default=None, exclude=True)
 
     allow_environment_variables_jq_access: bool = True
     initialize_port_resources: bool = True
@@ -413,7 +413,7 @@ class IntegrationConfiguration(BaseOceanSettings):
     )
     max_event_processing_seconds: float = 90.0
     max_wait_seconds_before_shutdown: float = 5.0
-    caching_storage_mode: Optional[CachingStorageMode] = Field(
+    caching_storage_mode: CachingStorageMode | None = Field(
         default=CachingStorageMode.disk
     )
 
@@ -421,6 +421,7 @@ class IntegrationConfiguration(BaseOceanSettings):
     upsert_entities_batch_max_size_in_bytes: int = 1024 * 1024
     lakehouse_enabled: bool = True
     disable_ip_outbound_blocker: bool | None = None
+    trusted_outbound_hosts: list[str] = Field(default_factory=list)
     lakehouse_buffer_interval_seconds: float = 10.0
     lakehouse_buffer_max_count: int = 50
     processing_mode: ProcessingMode = ProcessingMode.dsp
@@ -496,7 +497,7 @@ class IntegrationConfiguration(BaseOceanSettings):
             return self
 
         # Using the integration dynamic config model to parse the config
-        def parse_config(model: Type[BaseModel], config: Any) -> BaseModel:
+        def parse_config(model: type[BaseModel], config: Any) -> BaseModel:
             # In some cases, the config is parsed as a string so we need to handle it
             # Example: when the config is loaded from the environment variables and there is an object inside the config
             if isinstance(config, str):

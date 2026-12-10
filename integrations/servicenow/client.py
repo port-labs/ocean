@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Optional, Dict
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -44,10 +45,10 @@ class ServicenowClient:
     async def make_request(
         self,
         url: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        json_data: Optional[Dict[str, Any]] = None,
-    ) -> Optional[httpx.Response]:
+        json_data: dict[str, Any] | None = None,
+    ) -> httpx.Response | None:
         response = None
         try:
             async with self._rate_limiter:
@@ -108,7 +109,7 @@ class ServicenowClient:
 
     async def get_record_by_sys_id(
         self, table_name: str, sys_id: str
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         url = f"{self.table_base_url}/{table_name}/{sys_id}"
         response = await self.make_request(url)
         if not response:
@@ -119,7 +120,7 @@ class ServicenowClient:
         return result
 
     async def get_paginated_resource(
-        self, resource_kind: str, api_query_params: Optional[dict[str, Any]] = None
+        self, resource_kind: str, api_query_params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         await self._ensure_auth_headers()
 
@@ -130,7 +131,7 @@ class ServicenowClient:
             f"{user_query}^{default_ordering}" if user_query else default_ordering
         )
 
-        params: Optional[dict[str, Any]] = {
+        params: dict[str, Any] | None = {
             "sysparm_limit": PAGE_SIZE,
             "sysparm_query": enhanced_query,
             **safe_params,

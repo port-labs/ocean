@@ -1,5 +1,5 @@
 import asyncio
-from typing import List, cast
+from typing import cast
 from loguru import logger
 from github.clients.client_factory import create_github_client_for_org
 from github.webhook.webhook_processors.check_runs.file_validation import (
@@ -92,7 +92,7 @@ class CheckRunValidatorWebhookProcessor(BasePullRequestWebhookProcessor):
         head_sha: str,
         pr_number: int,
         repository_type: str,
-        validation_mappings: List[ResourceConfigToPatternMapping],
+        validation_mappings: list[ResourceConfigToPatternMapping],
     ) -> None:
         logger.info(
             f"Fetching commit diff for repository {repo_name} of organization: {organization} from {base_sha} to {head_sha}"
@@ -131,7 +131,7 @@ class CheckRunValidatorWebhookProcessor(BasePullRequestWebhookProcessor):
             async for file_results in file_exporter.get_paginated_resources(
                 repo_path_map
             ):
-                typed_file_results = cast(List[FileObject], file_results)
+                typed_file_results = cast(list[FileObject], file_results)
 
                 tasks = [
                     validation_service.validate_pull_request_files(

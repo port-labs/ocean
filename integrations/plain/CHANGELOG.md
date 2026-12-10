@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.3-beta (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.5.2-beta (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.5.1-beta (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.5.0-beta (2026-12-08)
+
+
+### Features
+
+- Added integration actions - create_thread, reply_to_thread, add_thread_note, mark_thread_done, mark_thread_todo, assign_thread, unassign_thread, change_thread_priority, add_thread_labels, set_thread_fields and send_discussion_message. Actions need write permissions on the API key, which stay optional so existing read-only installations keep working.
+
+
 ## 0.4.4-beta (2026-12-03)
 
 

@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator, Generator
 from _pytest.fixtures import SubRequest
 from port_ocean.context.event import event_context, EventType
 import pytest
@@ -17,6 +18,7 @@ from github.clients.rate_limiter.utils import (
     extract_graphql_rate_limit_info,
 )
 from github.clients.rate_limiter.registry import GitHubRateLimiterRegistry
+from datetime import UTC
 
 
 @pytest.fixture(params=[("rest", 5), ("graphql", 5), ("search", 5)])
@@ -65,9 +67,9 @@ class _DummyAuthenticator:
         self,
         method: str,
         url: str,
-        params: Optional[dict[str, Any]] = None,
-        json: Optional[dict[str, Any]] = None,
-        headers: Optional[dict[str, str]] = None,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         follow_redirects: bool = False,
     ) -> httpx.Response:
         return self._response
@@ -101,10 +103,10 @@ class _DummyBaseClient(AbstractGithubClient):
     async def send_paginated_request(
         self,
         resource: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        ignored_errors: Optional[List[Any]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ignored_errors: list[Any] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if False:
             yield []
 
@@ -938,9 +940,9 @@ class TestExtractGraphQLRateLimitInfo:
     def test_extract_secondary_rate_limit_date_retry_after(self) -> None:
         """Extract secondary rate limit from date-format retry-after header."""
         future_time = int(time.time()) + 120
-        from datetime import datetime as dt, timezone
+        from datetime import datetime as dt
 
-        future_datetime = dt.fromtimestamp(future_time, tz=timezone.utc)
+        future_datetime = dt.fromtimestamp(future_time, tz=UTC)
         date_str = future_datetime.strftime("%a, %d %b %Y %H:%M:%S GMT")
 
         mock_response = Mock(spec=httpx.Response)

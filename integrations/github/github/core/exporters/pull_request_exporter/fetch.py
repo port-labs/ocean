@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from github.clients.client_factory import create_github_client_for_org
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
@@ -19,7 +19,7 @@ async def fetch_single_pull_request(
     pr_number: int,
     resource_config: GithubPullRequestConfig,
     repo: dict[str, Any] | None = None,
-) -> Optional[RAW_ITEM]:
+) -> RAW_ITEM | None:
     """Fetch one PR with the mapping's API (GraphQL or REST)."""
     is_graphql = resource_config.selector.api == GithubClientType.GRAPHQL
     exporter: AbstractGithubExporter[Any]

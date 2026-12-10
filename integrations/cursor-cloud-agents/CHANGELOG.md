@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.3 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.6.2 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.6.1 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.6.0 (2026-12-08)
+
+
+### Features
+
+- >-
+    Extend reportCompletion on v1 create_agent and trigger_agent to poll the v1 run
+    API until completion; v0 continues to use webhooks.
+
+
 ## 0.5.1 (2026-12-03)
 
 

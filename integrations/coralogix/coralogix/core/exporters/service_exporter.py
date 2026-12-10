@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -65,7 +65,7 @@ class ServiceExporter(AbstractCoralogixExporter[CoralogixClient]):
 
     async def _resolve_metrics(
         self, source: MetricsSource, lookback: str, label_filter: str
-    ) -> Optional[SpanMetricNames]:
+    ) -> SpanMetricNames | None:
         if source != MetricsSource.AUTO:
             return SPAN_METRIC_NAMES[source]
         for candidate, names in SPAN_METRIC_NAMES.items():
@@ -95,7 +95,7 @@ class ServiceExporter(AbstractCoralogixExporter[CoralogixClient]):
         return values
 
     async def _collect(
-        self, options: ServiceOptions, service_name: Optional[str] = None
+        self, options: ServiceOptions, service_name: str | None = None
     ) -> list[RAW_ITEM]:
         window = options.get("window", DEFAULT_WINDOW)
         lookback = options.get("lookback", DEFAULT_LOOKBACK)
@@ -174,7 +174,7 @@ class ServiceExporter(AbstractCoralogixExporter[CoralogixClient]):
 
     async def get_single_resource(
         self, resource_id: str, options: ServiceOptions | None = None
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         query_options = options or ServiceOptions(
             window=DEFAULT_WINDOW,
             lookback=DEFAULT_LOOKBACK,
