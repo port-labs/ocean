@@ -468,39 +468,16 @@ async def test_get_single_project_is_called_with_correct_params(
     mock_get_measures.return_value = {}
     mock_get_branches = AsyncMock()
     mock_get_branches.return_value = [{"isMain": True}]
-    mock_get_component = AsyncMock()
-    mock_get_component.return_value = {"tags": ["a", "b"]}
 
     sonarqube_client.http_client = MockHttpxClient([])  # type: ignore
-    monkeypatch.setattr(sonarqube_client, "get_single_component", mock_get_component)
     monkeypatch.setattr(sonarqube_client, "get_measures", mock_get_measures)
     monkeypatch.setattr(sonarqube_client, "get_branches", mock_get_branches)
 
-    result = await sonarqube_client.get_single_project(dict(PURE_PROJECTS[0]))
+    await sonarqube_client.get_single_project(PURE_PROJECTS[0])
 
-    mock_get_component.assert_awaited_once()
-    assert result["tags"] == ["a", "b"]
     mock_get_measures.assert_any_call(PURE_PROJECTS[0]["key"])
 
     mock_get_branches.assert_any_call(PURE_PROJECTS[0]["key"])
-
-
-async def test_get_single_project_skips_component_fetch_when_tags_present(
-    mock_ocean_context: Any,
-    monkeypatch: Any,
-) -> None:
-    sonarqube_client = SonarQubeClient(
-        "https://sonarqube.com", "token", "organization_id", "app_host", False
-    )
-    mock_get_component = AsyncMock()
-    monkeypatch.setattr(sonarqube_client, "get_single_component", mock_get_component)
-    monkeypatch.setattr(sonarqube_client, "get_measures", AsyncMock(return_value=[]))
-    monkeypatch.setattr(sonarqube_client, "get_branches", AsyncMock(return_value=[]))
-
-    result = await sonarqube_client.get_single_project({"key": "k", "tags": ["x"]})
-
-    mock_get_component.assert_not_awaited()
-    assert result["tags"] == ["x"]
 
 
 async def test_get_single_project_handles_ignored_errors_return_no_branches(
@@ -524,10 +501,6 @@ async def test_get_single_project_handles_ignored_errors_return_no_branches(
                 "status_code": 403,
                 "json": {"errors": [{"msg": "Insufficient privileges"}]},
             },
-            {
-                "status_code": 403,
-                "json": {"errors": [{"msg": "Insufficient privileges"}]},
-            },
         ]
     )  # type: ignore
 
@@ -537,7 +510,6 @@ async def test_get_single_project_handles_ignored_errors_return_no_branches(
     assert result["__measures"] == []
     assert result["__branches"] == []
     assert result["__branch"] == {}
-    assert result["tags"] == []
 
 
 async def test_projects_will_return_correct_data(
@@ -1096,12 +1068,21 @@ async def test_get_custom_projects_with_enrich_project(
 
         # Mock get_single_project to return enriched projects
         async def mock_get_single_project(project: dict[str, Any]) -> dict[str, Any]:
-            return next(
-                (p for p in enriched_projects if p["key"] == project["key"]), project
-            )
+            enriched = next(p for p in enriched_projects if p["key"] == project["key"])
+            project.update(enriched)
+            return project
 
         monkeypatch.setattr(
             sonarqube_client, "get_single_project", mock_get_single_project
+        )
+
+        # projects/search has no tags, so they come from components/show
+        tags_by_key = {"project1": {"tags": ["a", "b"]}, "project2": {}}
+        mock_get_single_component = AsyncMock(
+            side_effect=lambda project: tags_by_key[project["key"]]
+        )
+        monkeypatch.setattr(
+            sonarqube_client, "get_single_component", mock_get_single_component
         )
 
         # ACT
@@ -1120,6 +1101,11 @@ async def test_get_custom_projects_with_enrich_project(
             assert "__link" in project
 
         assert all(project["key"] in ["project1", "project2"] for project in results)
+        assert mock_get_single_component.await_count == 2
+        assert {p["key"]: p["tags"] for p in results} == {
+            "project1": ["a", "b"],
+            "project2": [],
+        }
 
 
 async def test_issues_pagination_limit(

@@ -302,11 +302,6 @@ class SonarQubeClient:
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
 
-        # projects/search doesn't return tags, components/show does
-        if "tags" not in project:
-            component = await self.get_single_component(project)
-            project["tags"] = component.get("tags", [])
-
         project["__measures"] = await self.get_measures(project_key)
 
         branches = await self.get_branches(project_key)
@@ -325,6 +320,13 @@ class SonarQubeClient:
 
         return project
 
+    async def _get_enriched_project(self, project: dict[str, Any]) -> dict[str, Any]:
+        # projects/search doesn't return tags (components/show does), so add
+        # them here to match what webhook events and the resync produce.
+        component = await self.get_single_component(project)
+        project["tags"] = component.get("tags", [])
+        return await self.get_single_project(project)
+
     async def get_custom_projects(
         self, params: dict[str, Any] = {}, enrich_project: bool = False
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -338,10 +340,10 @@ class SonarQubeClient:
             query_params=params,
         ):
             # if enrich_project is True, fetch the project details
-            # including measures, branches and link
+            # including tags, measures, branches and link
             if enrich_project:
                 yield await asyncio.gather(
-                    *[self.get_single_project(project) for project in projects]
+                    *[self._get_enriched_project(project) for project in projects]
                 )
             else:
                 yield projects
