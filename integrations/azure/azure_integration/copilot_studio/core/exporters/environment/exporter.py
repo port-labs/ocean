@@ -1,5 +1,5 @@
 import asyncio
-from typing import Callable
+from collections.abc import Callable
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
