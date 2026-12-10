@@ -1,4 +1,4 @@
-from typing import Literal, Any
+from typing import List, Literal, Optional, Union, Any
 from datetime import datetime
 
 from pydantic.v1 import Field, BaseModel
@@ -32,7 +32,7 @@ from azure_devops.helpers.datetime_selectors import (
 _INCREMENTAL_SYNC_SELECTOR_NOTE = " Ignored during incremental sync."
 
 
-def _optional_iso_datetime(value: str | None) -> datetime | None:
+def _optional_iso_datetime(value: Optional[str]) -> Optional[datetime]:
     if not value:
         return None
     return parse_selector_iso_datetime(value)
@@ -59,7 +59,7 @@ class AzureDevopsProjectResourceConfig(ResourceConfig):
 
 
 class AdvancedSecurityFilter(BaseModel):
-    states: list[Literal["active", "dismissed", "fixed", "autoDismissed"]] | None = (
+    states: Optional[List[Literal["active", "dismissed", "fixed", "autoDismissed"]]] = (
         Field(
             alias="states",
             default=None,
@@ -67,22 +67,21 @@ class AdvancedSecurityFilter(BaseModel):
             description="List of states to filter alerts by. If not provided, all states will be fetched.",
         )
     )
-    severities: (
-        list[Literal["low", "medium", "high", "critical", "note", "warning", "error"]]
-        | None
-    ) = Field(
+    severities: Optional[
+        List[Literal["low", "medium", "high", "critical", "note", "warning", "error"]]
+    ] = Field(
         alias="severity",
         default=None,
         title="Severities",
         description="List of severity levels to filter alerts by. If not provided, all severity levels will be fetched.",
     )
-    alert_type: Literal["dependency", "code", "secret"] | None = Field(
+    alert_type: Optional[Literal["dependency", "code", "secret"]] = Field(
         default=None,
         alias="alertType",
         title="Alert Type",
         description="Type of alerts to filter by. If not provided, all alerts will be fetched.",
     )
-    updated_since: str | None = Field(
+    updated_since: Optional[str] = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -111,7 +110,7 @@ class AdvancedSecurityFilter(BaseModel):
 
 
 class AzureDevopsAdvancedSecuritySelector(Selector):
-    criteria: AdvancedSecurityFilter | None = Field(
+    criteria: Optional[AdvancedSecurityFilter] = Field(
         default=None,
         title="Criteria",
         description="Filter criteria for alerts. If not provided, all alerts will be fetched.",
@@ -142,7 +141,7 @@ class AzureDevopsWorkItemResourceConfig(ResourceConfig):
             title="Expand",
             description="Expand options for work items. Allowed values are 'None', 'Fields', 'Relations', 'Links' and 'All'. Default value is 'All'.",
         )
-        updated_since: str | None = Field(
+        updated_since: Optional[str] = Field(
             default=None,
             alias="updatedSince",
             regex=ISO_8601_SELECTOR_REGEX,
@@ -154,7 +153,7 @@ class AzureDevopsWorkItemResourceConfig(ResourceConfig):
         )
 
         @property
-        def updated_since_datetime(self) -> datetime | None:
+        def updated_since_datetime(self) -> Optional[datetime]:
             return _optional_iso_datetime(self.updated_since)
 
     kind: Literal["work-item"] = Field(
@@ -168,11 +167,11 @@ class AzureDevopsWorkItemResourceConfig(ResourceConfig):
 
 
 class FilePattern(BaseModel):
-    path: str | list[str] = Field(
+    path: Union[str, List[str]] = Field(
         title="Path",
         description="Explicit file path(s) to fetch, Can be a single path or a list of paths. For further details, <a target='_blank' href='https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/git/azure-devops/examples/#mapping-files'>Check our docs</a>.",
     )
-    repos: list[str] | None = Field(
+    repos: Optional[List[str]] = Field(
         default=None,
         title="Specific Repositories",
         description="List of repository names to scan. If None, scans all repositories.",
@@ -271,13 +270,13 @@ class AzureDevopsTestRunSelector(Selector):
         title="Include Results",
         description="Whether to include test results for each test run, defaults to true",
     )
-    code_coverage: CodeCoverageConfig | None = Field(
+    code_coverage: Optional[CodeCoverageConfig] = Field(
         default=None,
         alias="codeCoverage",
         title="Code Coverage",
         description="Whether to include code coverage data for each test run, defaults to None",
     )
-    updated_since: str | None = Field(
+    updated_since: Optional[str] = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -287,7 +286,7 @@ class AzureDevopsTestRunSelector(Selector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
-    updated_until: str | None = Field(
+    updated_until: Optional[str] = Field(
         default=None,
         alias="updatedUntil",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -299,11 +298,11 @@ class AzureDevopsTestRunSelector(Selector):
     )
 
     @property
-    def updated_since_datetime(self) -> datetime | None:
+    def updated_since_datetime(self) -> Optional[datetime]:
         return _optional_iso_datetime(self.updated_since)
 
     @property
-    def updated_until_datetime(self) -> datetime | None:
+    def updated_until_datetime(self) -> Optional[datetime]:
         return _optional_iso_datetime(self.updated_until)
 
 
@@ -403,7 +402,7 @@ class AzureDevopsUserSelector(Selector):
         title="Source",
         description="Where to read users from. 'graph' uses the read-only Graph Users API (vso.graph scope); 'entitlements' uses the Member Entitlement Management API, which also returns license data but requires an elevated scope.",
     )
-    subject_types: list[str] | None = Field(
+    subject_types: Optional[list[str]] = Field(
         default=None,
         alias="subjectTypes",
         title="Subject Types",
@@ -415,15 +414,15 @@ class AzureDevopsUserSelector(Selector):
         title="Include Group Memberships",
         description="Graph source only. Enrich each user with their direct group memberships (__groups) and derived project entitlements (__projects).",
     )
-    include_fields: (
-        list[Literal["license", "extensions", "projects", "groupRules"]] | None
-    ) = Field(
+    include_fields: Optional[
+        list[Literal["license", "extensions", "projects", "groupRules"]]
+    ] = Field(
         default=None,
         alias="includeFields",
         title="Include Fields",
         description="Entitlements source only. List of additional properties to include in user entitlements.",
     )
-    api_version: str | None = Field(
+    api_version: Optional[str] = Field(
         default=None,
         alias="apiVersion",
         title="API Version",
@@ -509,7 +508,7 @@ class AzureDevopsColumnConfig(ResourceConfig):
 
 
 class AzureDevopsReleaseSelector(Selector):
-    expand: (
+    expand: Optional[
         Literal[
             "environments",
             "artifacts",
@@ -518,31 +517,32 @@ class AzureDevopsReleaseSelector(Selector):
             "variables",
             "tags",
         ]
-        | None
-    ) = Field(
+    ] = Field(
         default=None,
         title="Expand",
         description="Property to expand on each release. When set, the expanded data is available in JQ mappings.",
     )
-    status_filter: Literal["abandoned", "active", "draft", "undefined"] | None = Field(
-        alias="statusFilter",
-        default=None,
-        title="Status Filter",
-        description="Filter releases by status.",
+    status_filter: Optional[Literal["abandoned", "active", "draft", "undefined"]] = (
+        Field(
+            alias="statusFilter",
+            default=None,
+            title="Status Filter",
+            description="Filter releases by status.",
+        )
     )
-    tag_filter: list[str] | None = Field(
+    tag_filter: Optional[list[str]] = Field(
         alias="tagFilter",
         default=None,
         title="Tag Filter",
         description="List of tags to filter releases by.",
     )
-    source_branch_filter: str | None = Field(
+    source_branch_filter: Optional[str] = Field(
         alias="sourceBranchFilter",
         default=None,
         title="Source Branch Filter",
         description="Filter releases by artifact source branch (e.g. 'refs/heads/main').",
     )
-    min_created_time: str | None = Field(
+    min_created_time: Optional[str] = Field(
         alias="minCreatedTime",
         default=None,
         regex=ISO_8601_SELECTOR_REGEX,
@@ -552,7 +552,7 @@ class AzureDevopsReleaseSelector(Selector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
-    max_created_time: str | None = Field(
+    max_created_time: Optional[str] = Field(
         alias="maxCreatedTime",
         default=None,
         regex=ISO_8601_SELECTOR_REGEX,
@@ -594,7 +594,7 @@ class AzureDevopsBuildSelector(AzureDevopsSelector):
             "shipped (__sha, __timestamp in UTC, __commitCount). Defaults to false."
         ),
     )
-    updated_since: str | None = Field(
+    updated_since: Optional[str] = Field(
         default=None,
         alias="updatedSince",
         regex=ISO_8601_SELECTOR_REGEX,
@@ -606,7 +606,7 @@ class AzureDevopsBuildSelector(AzureDevopsSelector):
     )
 
     @property
-    def updated_since_datetime(self) -> datetime | None:
+    def updated_since_datetime(self) -> Optional[datetime]:
         return _optional_iso_datetime(self.updated_since)
 
 
@@ -655,17 +655,16 @@ class AzureDevopsEnvironmentConfig(ResourceConfig):
 
 
 class AzureDevopsReleaseDefinitionSelector(Selector):
-    expand: (
+    expand: Optional[
         Literal[
             "environments", "artifacts", "triggers", "variables", "tags", "lastRelease"
         ]
-        | None
-    ) = Field(
+    ] = Field(
         default="environments",
         title="Expand",
         description="Property to expand on each release definition. Defaults to 'environments' which provides stage information.",
     )
-    tag_filter: list[str] | None = Field(
+    tag_filter: Optional[list[str]] = Field(
         alias="tagFilter",
         default=None,
         title="Tag Filter",
@@ -697,7 +696,7 @@ class AzureDevopsReleaseDefinitionConfig(ResourceConfig):
 
 
 class AzureDevopsReleaseDeploymentSelector(Selector):
-    updated_since: str | None = Field(
+    updated_since: Optional[str] = Field(
         alias="updatedSince",
         default=None,
         regex=ISO_8601_SELECTOR_REGEX,
@@ -707,7 +706,7 @@ class AzureDevopsReleaseDeploymentSelector(Selector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
-    updated_until: str | None = Field(
+    updated_until: Optional[str] = Field(
         alias="updatedUntil",
         default=None,
         regex=ISO_8601_SELECTOR_REGEX,
@@ -719,11 +718,11 @@ class AzureDevopsReleaseDeploymentSelector(Selector):
     )
 
     @property
-    def updated_since_datetime(self) -> datetime | None:
+    def updated_since_datetime(self) -> Optional[datetime]:
         return _optional_iso_datetime(self.updated_since)
 
     @property
-    def updated_until_datetime(self) -> datetime | None:
+    def updated_until_datetime(self) -> Optional[datetime]:
         return _optional_iso_datetime(self.updated_until)
 
     def to_api_params(self) -> dict[str, str]:
@@ -770,7 +769,7 @@ class AzureDevopsIterationConfig(ResourceConfig):
 
 
 class AzureDevopsAreaPathSelector(Selector):
-    depth: int | None = Field(
+    depth: Optional[int] = Field(
         default=None,
         alias="depth",
         title="Depth",
@@ -804,7 +803,7 @@ class AzureDevopsGroupMemberResourceConfig(ResourceConfig):
 
 
 class AzureDevopsWikiSelector(Selector):
-    wiki_type: Literal["projectWiki", "codeWiki"] | None = Field(
+    wiki_type: Optional[Literal["projectWiki", "codeWiki"]] = Field(
         alias="wikiType",
         default=None,
         title="Wiki Type",
@@ -816,7 +815,7 @@ class AzureDevopsWikiSelector(Selector):
         title="Include Content",
         description="Whether to fetch the markdown content of each wiki page. Defaults to false to reduce API calls and payload size.",
     )
-    api_version: str | None = Field(
+    api_version: Optional[str] = Field(
         default=None,
         alias="apiVersion",
         title="API Version",
@@ -836,7 +835,7 @@ class AzureDevopsWikiResourceConfig(ResourceConfig):
 
 
 class GitPortAppConfig(PortAppConfig):
-    spec_path: list[str] | str = Field(
+    spec_path: List[str] | str = Field(
         alias="specPath",
         default="port.yml",
         title="Spec Path",

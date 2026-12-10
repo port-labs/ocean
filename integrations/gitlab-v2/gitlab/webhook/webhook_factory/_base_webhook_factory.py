@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Dict
 
 import httpx
 from loguru import logger
@@ -28,7 +28,7 @@ class BaseWebhookFactory[T: EventConfig](ABC):
 
     async def create(
         self, webhook_url: str, gitlab_webhook_endpoint: str
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """
         Create a webhook, with built-in existence check.
 
@@ -81,15 +81,15 @@ class BaseWebhookFactory[T: EventConfig](ABC):
                 return True
         return False
 
-    def _build_payload(self, webhook_url: str, events: T) -> dict[str, Any]:
+    def _build_payload(self, webhook_url: str, events: T) -> Dict[str, Any]:
         return {"url": webhook_url, **events.to_dict()}
 
-    def _validate_response(self, response: dict[str, Any]) -> bool:
+    def _validate_response(self, response: Dict[str, Any]) -> bool:
         return bool(response and "id" in response and "url" in response)
 
     async def _send_request(
-        self, gitlab_webhook_endpoint: str, data: dict[str, Any]
-    ) -> dict[str, Any]:
+        self, gitlab_webhook_endpoint: str, data: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """
         Abstract method to send webhook creation request.
 

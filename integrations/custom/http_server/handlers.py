@@ -4,8 +4,7 @@ Handlers for HTTP Server integration.
 Provides pagination handlers using strategy pattern.
 """
 
-from typing import Any
-from collections.abc import Callable, Awaitable
+from typing import Dict, Any, List, Callable, Awaitable, Optional
 from collections.abc import AsyncGenerator as AsyncGenType
 
 import httpx
@@ -21,11 +20,11 @@ _OFFSET_LIST_ENVELOPE_KEYS = ("data", "items", "results", "content")
 
 
 def _dict_response_has_next(
-    response_data: dict[str, Any],
-    config: dict[str, Any],
-    get_nested_value: Callable[[dict[str, Any], str], Any],
+    response_data: Dict[str, Any],
+    config: Dict[str, Any],
+    get_nested_value: Callable[[Dict[str, Any], str], Any],
     *,
-    default_has_next: Callable[[dict[str, Any]], bool],
+    default_has_next: Callable[[Dict[str, Any]], bool],
 ) -> bool:
     """Determine whether more pages exist. Precedence:
 
@@ -57,19 +56,19 @@ class PaginationHandler:
     def __init__(
         self,
         client: httpx.AsyncClient,
-        config: dict[str, Any],
-        extract_items_fn: Callable[[Any], list[dict[str, Any]]],
+        config: Dict[str, Any],
+        extract_items_fn: Callable[[Any], List[Dict[str, Any]]],
         make_request_fn: Callable[
             [
                 str,
                 str,
-                dict[str, Any] | None,
-                dict[str, str],
-                dict[str, Any] | None,
+                Optional[Dict[str, Any]],
+                Dict[str, str],
+                Optional[Dict[str, Any]],
             ],
             Awaitable[httpx.Response],
         ],
-        get_nested_value_fn: Callable[[dict[str, Any], str], Any],
+        get_nested_value_fn: Callable[[Dict[str, Any], str], Any],
     ) -> None:
         self.client = client
         self.config = config
@@ -82,10 +81,10 @@ class PaginationHandler:
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         """Fetch all pages - override in subclasses"""
         raise NotImplementedError
         yield  # Make this actually a generator for type checking
@@ -98,10 +97,10 @@ class NonePagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         response = await self.make_request(url, method, params, headers, body)
         response_data = response.json()
         # Yield raw response as single-item batch for Ocean's data_path extraction
@@ -115,17 +114,17 @@ class PagePagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         page_param = self.config.get("pagination_param", "page")
         size_param = self.config.get("size_param", "size")
         start_page = int(self.config.get("start_page", 1))
 
         page = start_page
 
-        def _page_default_has_next(data: dict[str, Any]) -> bool:
+        def _page_default_has_next(data: Dict[str, Any]) -> bool:
             return (
                 data.get("next_page") is not None
                 or data.get("next") is not None
@@ -169,9 +168,9 @@ class PagePagination(PaginationHandler):
 
 
 def _offset_default_has_next(
-    response_data: dict[str, Any],
-    config: dict[str, Any],
-    get_nested_value: Callable[[dict[str, Any], str], Any],
+    response_data: Dict[str, Any],
+    config: Dict[str, Any],
+    get_nested_value: Callable[[Dict[str, Any], str], Any],
     *,
     offset: int,
     page_size: int,
@@ -236,10 +235,10 @@ class OffsetPagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         offset_param = self.config.get("pagination_param", "offset")
         limit_param = self.config.get("size_param", "limit")
         placement = self.config.get("pagination_placement", "query")
@@ -261,8 +260,8 @@ class OffsetPagination(PaginationHandler):
         offset = initial_offset
 
         while True:
-            current_params: dict[str, Any] | None
-            current_body: dict[str, Any] | None
+            current_params: Optional[Dict[str, Any]]
+            current_body: Optional[Dict[str, Any]]
             if use_body_placement:
                 current_params = dict(params) if params else {}
                 body_payload = dict(body) if isinstance(body, dict) else {}
@@ -290,7 +289,7 @@ class OffsetPagination(PaginationHandler):
                 current_offset = offset
 
                 def _default_has_next(
-                    data: dict[str, Any],
+                    data: Dict[str, Any],
                     *,
                     _offset: int = current_offset,
                 ) -> bool:
@@ -337,10 +336,10 @@ class CursorPagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         cursor_param = self.config.get("pagination_param", "cursor")
         limit_param = self.config.get("size_param", "limit")
         cursor_path = self.config.get("cursor_path", "")
@@ -355,8 +354,8 @@ class CursorPagination(PaginationHandler):
         cursor = None
 
         while True:
-            current_params: dict[str, Any] | None
-            current_body: dict[str, Any] | None
+            current_params: Optional[Dict[str, Any]]
+            current_body: Optional[Dict[str, Any]]
             if use_body_placement:
                 current_params = dict(params) if params else {}
                 body_payload = dict(body) if isinstance(body, dict) else {}
@@ -428,15 +427,15 @@ class NextLinkPagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         next_link_path = self.config.get("next_link_path", "@odata.nextLink")
         base_url = self.config.get("base_url", "")
 
         current_url = url
-        current_params: dict[str, Any] | None = params
+        current_params: Optional[Dict[str, Any]] = params
 
         while True:
             response = await self.make_request(
@@ -477,14 +476,14 @@ class HeaderLinkPagination(PaginationHandler):
         self,
         url: str,
         method: str,
-        params: dict[str, Any],
-        headers: dict[str, str],
-        body: dict[str, Any] | None = None,
-    ) -> AsyncGenType[list[dict[str, Any]], None]:
+        params: Dict[str, Any],
+        headers: Dict[str, str],
+        body: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenType[List[Dict[str, Any]], None]:
         link_rel = self.config.get("header_link_rel", "next")
 
         current_url = url
-        current_params: dict[str, Any] | None = params
+        current_params: Optional[Dict[str, Any]] = params
 
         while True:
             response = await self.make_request(
@@ -517,13 +516,13 @@ PAGINATION_HANDLERS = {
 def get_pagination_handler(
     pagination_type: str,
     client: httpx.AsyncClient,
-    config: dict[str, Any],
-    extract_items_fn: Callable[[Any], list[dict[str, Any]]],
+    config: Dict[str, Any],
+    extract_items_fn: Callable[[Any], List[Dict[str, Any]]],
     make_request_fn: Callable[
-        [str, str, dict[str, Any] | None, dict[str, str], dict[str, Any] | None],
+        [str, str, Optional[Dict[str, Any]], Dict[str, str], Optional[Dict[str, Any]]],
         Awaitable[httpx.Response],
     ],
-    get_nested_value_fn: Callable[[dict[str, Any], str], Any],
+    get_nested_value_fn: Callable[[Dict[str, Any], str], Any],
 ) -> PaginationHandler:
     """Get the appropriate pagination handler"""
     handler_class = PAGINATION_HANDLERS.get(pagination_type, NonePagination)

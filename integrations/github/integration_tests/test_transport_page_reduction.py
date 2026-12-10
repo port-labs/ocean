@@ -13,8 +13,7 @@ requests and assert on the page sizes the transport actually sent.
 
 import json
 from collections.abc import Iterator
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx

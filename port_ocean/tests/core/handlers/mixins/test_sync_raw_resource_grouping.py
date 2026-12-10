@@ -1,7 +1,6 @@
 """Resources grouped at fetch time: blocks sharing a resourceId fetch once in DSP mode."""
 
-from typing import Any
-from collections.abc import AsyncGenerator, Generator
+from typing import Any, AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

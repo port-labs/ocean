@@ -1,7 +1,6 @@
 target-version = "py312"
 
 [lint]
-extend-select = ["UP"]
 # Never enforce `E501` (line length violations).
 ignore = ["E501"]
 

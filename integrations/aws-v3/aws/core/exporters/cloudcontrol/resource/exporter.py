@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aiobotocore.config import AioConfig
 from loguru import logger
@@ -30,8 +29,8 @@ CLOUD_CONTROL_CLIENT_CONFIG = AioConfig(
 
 class CloudControlExporter(IResourceExporter[CloudControlActionInput]):
     _service_name: SupportedServices = "cloudcontrol"
-    _model_cls: type[CloudControlResource] = CloudControlResource
-    _actions_map: type[CloudControlActionsMap] = CloudControlActionsMap
+    _model_cls: Type[CloudControlResource] = CloudControlResource
+    _actions_map: Type[CloudControlActionsMap] = CloudControlActionsMap
 
     def _proxy(self, region: str) -> AioBaseClientProxy:
         return AioBaseClientProxy(

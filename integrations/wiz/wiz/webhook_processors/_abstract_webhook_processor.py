@@ -9,12 +9,13 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 from port_ocean.context.ocean import ocean
 from initialize_client import init_client
 from fastapi import HTTPException
+from typing import Optional
 
 
 class WizAbstractWebhookProcessor(AbstractWebhookProcessor):
 
     _client = init_client()
-    _verification_token: str | None = ocean.integration_config[
+    _verification_token: Optional[str] = ocean.integration_config[
         "wiz_webhook_verification_token"
     ]
 

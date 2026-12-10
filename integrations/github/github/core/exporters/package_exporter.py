@@ -1,8 +1,7 @@
 from abc import ABC
 from functools import partial
 from collections.abc import Sequence
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote
 import asyncio
 
@@ -107,7 +106,7 @@ class RestPackageExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         org_type: str,
         strategy: PackageTypeStrategy,
-        max_versions: int | None = None,
+        max_versions: Optional[int] = None,
     ) -> dict[str, Any]:
         versions: list[dict[str, Any]] = []
         endpoint = (
@@ -131,7 +130,7 @@ class RestPackageExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SinglePackageOptions](
         self, options: ExporterOptionsT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         _, organization, params = parse_github_options(dict(options))
         package_name = params["package_name"]
         org_type = params.get("org_type", "Organization")

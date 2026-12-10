@@ -1,6 +1,7 @@
 import asyncio
 import base64
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import httpx
 from loguru import logger
@@ -18,13 +19,15 @@ class ServiceNowToken(BaseModel):
     access_token: str
     expires_in: int
     token_type: str
-    _created_at: datetime = PrivateAttr(default_factory=lambda: datetime.now(UTC))
+    _created_at: datetime = PrivateAttr(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
     _time_buffer: timedelta = PrivateAttr(default_factory=lambda: timedelta(minutes=2))
 
     @property
     def is_expired(self) -> bool:
         expires_at = self._created_at + timedelta(seconds=self.expires_in)
-        return datetime.now(UTC) >= (expires_at - self._time_buffer)
+        return datetime.now(timezone.utc) >= (expires_at - self._time_buffer)
 
 
 class OAuthClientCredentialsAuthenticator(AbstractServiceNowAuthenticator):
@@ -35,7 +38,7 @@ class OAuthClientCredentialsAuthenticator(AbstractServiceNowAuthenticator):
         self.token_url = f"{self.servicenow_url}/oauth_token.do"
         self.client_id = client_id
         self.client_secret = client_secret
-        self.cached_token: ServiceNowToken | None = None
+        self.cached_token: Optional[ServiceNowToken] = None
         self.token_lock = asyncio.Lock()
 
     @property

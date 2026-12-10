@@ -6,8 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-from collections.abc import Mapping
+from typing import Any, Mapping
 
 from tools.integration_validation.mock_server.exceptions import ResponseRenderError
 from tools.integration_validation.mock_server.matcher import RouteMatch

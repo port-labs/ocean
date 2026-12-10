@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from typing import Mapping
 
 from integration import GithubPortAppConfig
 from port_ocean.core.handlers.port_app_config.validators import (

@@ -1,3 +1,5 @@
+from typing import Optional, Type
+
 from github.clients.auth.personal_access_token_authenticator import (
     PersonalTokenAuthenticator,
 )
@@ -16,7 +18,7 @@ MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS = 20
 
 
 class AbstractGithubExecutor(AbstractExecutor):
-    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
+    WEBHOOK_PROCESSOR_CLASS: Optional[Type[AbstractWebhookProcessor]] = None
 
     async def _get_rest_client(self, run: IntegrationRun) -> GithubRestClient:
         organization = run.execution_properties.get("org")

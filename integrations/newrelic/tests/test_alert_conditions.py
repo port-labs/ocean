@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
-from typing import Any
+from typing import Dict, Any, List, Optional
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
@@ -44,7 +44,7 @@ class TestAlertConditionsHandler:
         alert_conditions_handler: AlertConditionsHandler,
     ) -> None:
         """Test successful retrieval of tags for an entity."""
-        mock_response: dict[str, Any] = {
+        mock_response: Dict[str, Any] = {
             "data": {
                 "actor": {
                     "entity": {
@@ -90,7 +90,7 @@ class TestAlertConditionsHandler:
         alert_conditions_handler: AlertConditionsHandler,
     ) -> None:
         """Test when entity is not found."""
-        mock_response: dict[str, Any] = {"data": {"actor": {"entity": None}}}
+        mock_response: Dict[str, Any] = {"data": {"actor": {"entity": None}}}
 
         with (
             patch(
@@ -283,7 +283,7 @@ class TestAlertConditionsHandler:
         first_page_headers = MagicMock()
 
         # Make headers.get return the Link header for "Link" or "link", None otherwise
-        def first_page_headers_get(key: str) -> str | None:
+        def first_page_headers_get(key: str) -> Optional[str]:
             if key.lower() == "link":
                 return '<https://api.newrelic.com/v2/alerts_nrql_conditions.json?policy_id=123&page=2>; rel="next"'
             return None
@@ -328,7 +328,7 @@ class TestAlertConditionsHandler:
         alert_conditions_handler: AlertConditionsHandler,
     ) -> None:
         """Test enriching condition with tags when entity_guid is present."""
-        condition: dict[str, Any] = {
+        condition: Dict[str, Any] = {
             "id": 123,
             "name": "Test Condition",
             "entity_guid": "test-entity-guid",
@@ -360,7 +360,7 @@ class TestAlertConditionsHandler:
         alert_conditions_handler: AlertConditionsHandler,
     ) -> None:
         """Test enriching condition when entity_guid is not present."""
-        condition: dict[str, Any] = {
+        condition: Dict[str, Any] = {
             "id": 123,
             "name": "Test Condition",
         }
@@ -383,7 +383,7 @@ class TestAlertConditionsHandler:
             return_value=[123, 456],
         ):
             # Mock list_alert_conditions_for_policy for each policy
-            async def mock_list_conditions(policy_id: int) -> list[dict[str, Any]]:
+            async def mock_list_conditions(policy_id: int) -> List[Dict[str, Any]]:
                 if policy_id == 123:
                     return [
                         {
@@ -412,7 +412,7 @@ class TestAlertConditionsHandler:
                     "enrich_condition_with_tags",
                     side_effect=lambda c: {**c, "tags": {}},
                 ):
-                    conditions: list[dict[str, Any]] = [
+                    conditions: List[Dict[str, Any]] = [
                         condition
                         async for condition in alert_conditions_handler.list_alert_conditions()
                     ]
@@ -433,7 +433,7 @@ class TestAlertConditionsHandler:
             "list_alert_policies",
             return_value=[],
         ):
-            conditions: list[dict[str, Any]] = [
+            conditions: List[Dict[str, Any]] = [
                 condition
                 async for condition in alert_conditions_handler.list_alert_conditions()
             ]
@@ -455,7 +455,7 @@ class TestAlertConditionsHandler:
                 "list_alert_conditions_for_policy",
                 return_value=[],
             ):
-                conditions: list[dict[str, Any]] = [
+                conditions: List[Dict[str, Any]] = [
                     condition
                     async for condition in alert_conditions_handler.list_alert_conditions()
                 ]

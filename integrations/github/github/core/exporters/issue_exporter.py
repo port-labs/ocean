@@ -1,4 +1,4 @@
-from typing import cast
+from typing import cast, Optional
 from github.helpers.utils import (
     enrich_with_repository,
     parse_github_options,
@@ -19,7 +19,7 @@ class RestIssueExporter(AbstractGithubExporter[GithubRestClient]):
     async def get_resource[ExporterOptionsT: SingleIssueOptions](
         self,
         options: ExporterOptionsT,
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         repo_name, organization, params = parse_github_options(dict(options))
         issue_number = params["issue_number"]
 

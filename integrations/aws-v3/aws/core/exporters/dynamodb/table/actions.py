@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Type
 
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from aws.core.helpers.utils import execute_concurrent_aws_operations
@@ -80,11 +80,11 @@ class GetTableBackupStatusAction(Action[DynamoDBTableActionInput]):
 
 
 class DynamoDBTableActionsMap(ActionMap[DynamoDBTableActionInput]):
-    defaults: list[type[Action[DynamoDBTableActionInput]]] = [
+    defaults: list[Type[Action[DynamoDBTableActionInput]]] = [
         ListTablesAction,
         GetTableDetailsAction,
     ]
-    options: list[type[Action[DynamoDBTableActionInput]]] = [
+    options: list[Type[Action[DynamoDBTableActionInput]]] = [
         GetTableTagsAction,
         GetTableBackupStatusAction,
     ]

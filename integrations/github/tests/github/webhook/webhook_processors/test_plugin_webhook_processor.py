@@ -1,5 +1,5 @@
 import json
-from typing import Any
+from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -135,9 +135,9 @@ async def _handle(
     changed: list[dict[str, str]],
     tree: list[str],
     *,
-    old_tree: list[str] | None = None,
+    old_tree: Optional[list[str]] = None,
     truncated: frozenset[str] = frozenset(),
-    names: dict[str, str] | None = None,
+    names: Optional[dict[str, str]] = None,
 ) -> tuple[WebhookEventRawResults, MagicMock]:
     """Run handle_event for an explicit repo with a mocked diff and git trees.
 

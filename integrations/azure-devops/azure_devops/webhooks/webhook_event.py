@@ -10,21 +10,21 @@ FULL_PAYLOAD_CONSUMER_INPUTS = {
 
 
 class WebhookSubscription(BaseModel):
-    id: str | None = None
+    id: Optional[str] = None
     publisherId: str
     eventType: str
     consumerId: str = "webHooks"
     consumerActionId: str = "httpRequest"
-    consumerInputs: dict[str, str] | None = None
-    publisherInputs: dict[str, str] | None = None
-    status: str | None = None
+    consumerInputs: Optional[dict[str, str]] = None
+    publisherInputs: Optional[dict[str, str]] = None
+    status: Optional[str] = None
 
     def set_webhook_details(
         self,
         url: str,
         auth_username: str | None = None,
-        webhook_secret: str | None = None,
-        project_id: str | None = None,
+        webhook_secret: Optional[str] = None,
+        project_id: Optional[str] = None,
     ) -> None:
         self.consumerInputs = {
             "url": url,
@@ -63,7 +63,7 @@ class WebhookSubscription(BaseModel):
 
         current_url = self.consumerInputs.get("url")
         current_project_id = (self.publisherInputs or {}).get("projectId")
-        matching_subscriptions: list[WebhookSubscription] = []
+        matching_subscriptions: list["WebhookSubscription"] = []
 
         for subscribed_event in subscribed_events:
             if not subscribed_event.consumerInputs:

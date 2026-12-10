@@ -27,8 +27,7 @@ from github.core.options import (
 )
 from github.helpers.utils import GithubClientType
 from port_ocean.context.event import event_context
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any
 
 from integration import GithubFilePattern, RepositoryBranchMapping
 
@@ -36,7 +35,7 @@ TEST_FILE_CONTENT = "Hello, World!"
 TEST_FILE_CONTENT_BASE64 = base64.b64encode(TEST_FILE_CONTENT.encode()).decode()
 
 
-def make_file_response() -> dict[str, Any]:
+def make_file_response() -> Dict[str, Any]:
     """Return a fresh copy each time — prevents pop("content") mutations from
     bleeding between parallel pytest-xdist workers that share module globals."""
     return {
@@ -66,7 +65,7 @@ TEST_REPO_METADATA = {
     "default_branch": "main",
 }
 
-TEST_TREE_ENTRIES: list[dict[str, Any]] = [
+TEST_TREE_ENTRIES: List[Dict[str, Any]] = [
     {
         "type": "blob",
         "path": "test.txt",
@@ -748,7 +747,7 @@ class TestRestFileExporter:
 
         def tree_side_effect(
             org: str, repo: str, branch: str
-        ) -> tuple[list[dict[str, Any]], bool]:
+        ) -> tuple[List[Dict[str, Any]], bool]:
             if repo == "broken-repo":
                 raise GitHubTreeFetchError(
                     f"Tree fetch failed for {org}/{repo}@{branch}: "
@@ -860,7 +859,7 @@ class TestRestFileExporterRepoNotFound:
 
         async def repo_metadata_side_effect(
             client: Any, org: str, repo: str
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             nonlocal call_count
             call_count += 1
             # First call → 404, second call → valid metadata
@@ -930,7 +929,7 @@ class TestRestFileExporterRepoNotFound:
                 AsyncMock(return_value={}),  # 404
             ),
         ):
-            results: list[Any] = []
+            results: List[Any] = []
             async for batch in exporter.process_rest_api_files(files):
                 results.extend(batch)
 
@@ -964,7 +963,7 @@ class TestRestFileExporterRepoNotFound:
 
         async def repo_metadata_side_effect(
             client: Any, org: str, repo: str
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             nonlocal call_count
             call_count += 1
             return {} if repo == "gone-repo" else TEST_REPO_METADATA
@@ -976,7 +975,7 @@ class TestRestFileExporterRepoNotFound:
 
         # make_file_response() returns a fresh dict each call, so pop("content")
         # in one iteration never affects the next.
-        async def fresh_get_resource(options: Any) -> dict[str, Any]:
+        async def fresh_get_resource(options: Any) -> Dict[str, Any]:
             return make_file_response()
 
         with (
@@ -991,7 +990,7 @@ class TestRestFileExporterRepoNotFound:
                 AsyncMock(return_value=mock_file_obj),
             ),
         ):
-            results: list[Any] = []
+            results: List[Any] = []
             async for batch in exporter.process_rest_api_files(files):
                 results.extend(batch)
 
@@ -1007,7 +1006,7 @@ class TestRestFileExporterRepoNotFound:
         entire batch is skipped."""
         exporter = RestFileExporter(rest_client)
 
-        async def mock_batches() -> AsyncGenerator[dict[str, Any], None]:
+        async def mock_batches() -> AsyncGenerator[Dict[str, Any], None]:
             yield {
                 "organization": "test-org",
                 "repo": "gone-repo",
@@ -1027,7 +1026,7 @@ class TestRestFileExporterRepoNotFound:
                 AsyncMock(return_value={}),  # 404
             ),
         ):
-            results: list[Any] = []
+            results: List[Any] = []
             async for batch in exporter.process_graphql_files([]):
                 results.extend(batch)
 
@@ -1068,7 +1067,7 @@ class TestRestFileExporterRepoNotFound:
             ),
         ):
             async with event_context("test_event"):
-                results: list[Any] = []
+                results: List[Any] = []
                 async for batch in exporter.get_paginated_resources(options):
                     results.extend(batch)
 
@@ -1121,13 +1120,13 @@ class TestRestFileExporterRepoNotFound:
 
         async def repo_metadata_side_effect(
             client: Any, org: str, repo: str
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             # gone-repo → 404 (falsy empty dict), live-repo → real metadata
             return {} if repo == "gone-repo" else TEST_REPO_METADATA
 
         async def tree_side_effect(
             org: str, repo: str, branch: str
-        ) -> tuple[list[dict[str, Any]], bool]:
+        ) -> tuple[List[Dict[str, Any]], bool]:
             return ([], False) if repo == "gone-repo" else (live_tree, False)
 
         # Stub the GraphQL network call only (process_files_in_batches internals)
@@ -1137,7 +1136,7 @@ class TestRestFileExporterRepoNotFound:
 
         async def mock_batches(
             matched_file_entries: Any, batch_size: int = 7
-        ) -> AsyncGenerator[dict[str, Any], None]:
+        ) -> AsyncGenerator[Dict[str, Any], None]:
             yield {
                 "organization": "test-org",
                 "repo": "live-repo",
@@ -1170,7 +1169,7 @@ class TestRestFileExporterRepoNotFound:
             ),
         ):
             async with event_context("test_event"):
-                results: list[Any] = []
+                results: List[Any] = []
                 async for batch in exporter.get_paginated_resources(options):
                     results.extend(batch)
 
@@ -1227,7 +1226,7 @@ class TestFileExporterUtils:
 
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {"name": "repo1", "default_branch": "main"},
                 {"name": "repo2", "default_branch": "master"},
@@ -1237,7 +1236,7 @@ class TestFileExporterUtils:
 
         async def mock_orgs(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [{"login": "test-org", "type": "Organization"}]
 
         org_exporter.get_paginated_resources = mock_orgs
@@ -1298,7 +1297,7 @@ class TestFileExporterUtils:
         # Act
         async def mock_orgs(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [{"login": "test-org", "type": "Organization"}]
 
         org_exporter.get_paginated_resources = mock_orgs

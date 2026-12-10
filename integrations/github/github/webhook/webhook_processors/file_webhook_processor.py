@@ -308,7 +308,7 @@ class FileWebhookProcessor(BaseRepositoryWebhookProcessor):
             file_path = file_info["filename"]
             if should_use_previous_filename:
                 file_path = file_info.get("previous_filename") or file_path
-            patterns: list[GithubFilePattern] = file_info["patterns"]
+            patterns: list["GithubFilePattern"] = file_info["patterns"]
 
             for pattern in patterns:
                 try:

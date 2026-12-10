@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from botocore.exceptions import ClientError
 
@@ -18,8 +17,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class EcsTaskDefinitionExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "ecs"
-    _model_cls: type[TaskDefinition] = TaskDefinition
-    _actions_map: type[EcsTaskDefinitionActionsMap] = EcsTaskDefinitionActionsMap
+    _model_cls: Type[TaskDefinition] = TaskDefinition
+    _actions_map: Type[EcsTaskDefinitionActionsMap] = EcsTaskDefinitionActionsMap
 
     async def get_resource(
         self, options: SingleTaskDefinitionRequest

@@ -1,5 +1,5 @@
 import pytest
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 from botocore.exceptions import ClientError
 from aws.core.exporters.ecs.task_definition.exporter import EcsTaskDefinitionExporter

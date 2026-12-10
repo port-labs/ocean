@@ -1,6 +1,5 @@
 from http import HTTPStatus
-from typing import Any
-from collections.abc import Callable, Coroutine, Mapping
+from typing import Any, Callable, Coroutine, Mapping, Optional, Union
 import typing
 
 import httpx
@@ -28,20 +27,20 @@ class AzureDevOpsRetryTransport(RetryTransport):
 
     def __init__(
         self,
-        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
+        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
         max_attempts: int = 10,
         max_backoff_wait: float = 60.0,
         base_delay: float = 0.1,
         jitter_ratio: float = 0.1,
         respect_retry_after_header: bool = True,
-        retryable_methods: typing.Iterable[str] | None = None,
-        retry_status_codes: typing.Iterable[int] | None = None,
-        retry_config: RetryConfig | None = None,
-        logger: Any | None = None,
-        rate_limiter: AzureDevOpsRateLimitWrapper | None = None,
-        auth_header_refresher: (
-            Callable[[], Coroutine[Any, Any, dict[str, str]]] | None
-        ) = None,
+        retryable_methods: Optional[typing.Iterable[str]] = None,
+        retry_status_codes: Optional[typing.Iterable[int]] = None,
+        retry_config: Optional[RetryConfig] = None,
+        logger: Optional[Any] = None,
+        rate_limiter: Optional[AzureDevOpsRateLimitWrapper] = None,
+        auth_header_refresher: Optional[
+            Callable[[], Coroutine[Any, Any, dict[str, str]]]
+        ] = None,
     ) -> None:
         super().__init__(
             wrapped_transport=wrapped_transport,
@@ -72,10 +71,10 @@ class AzureDevOpsRetryTransport(RetryTransport):
     async def before_retry_async(
         self,
         request: httpx.Request,
-        response: httpx.Response | None,
+        response: Optional[httpx.Response],
         sleep_time: float,
         attempt: int,
-    ) -> httpx.Request | None:
+    ) -> Optional[httpx.Request]:
         request.extensions["azure_devops_retry_attempt"] = attempt
         request.extensions["azure_devops_max_retry_attempts"] = (
             self._retry_config.max_attempts
@@ -117,8 +116,8 @@ class AzureDevOpsRetryTransport(RetryTransport):
     def _calculate_sleep(
         self,
         attempts_made: int,
-        headers: httpx.Headers | Mapping[str, str],
-        status_code: int | None = None,
+        headers: Union[httpx.Headers, Mapping[str, str]],
+        status_code: Optional[int] = None,
     ) -> float:
         if status_code in {HTTPStatus.TOO_MANY_REQUESTS, None}:
             return self._apply_sync_tier_jitter(float(ADO_RATE_LIMIT_WINDOW_SECONDS))
@@ -128,8 +127,8 @@ class AzureDevOpsRetryTransport(RetryTransport):
         self,
         request: httpx.Request,
         sleep_time: float,
-        response: httpx.Response | None,
-        error: Exception | None,
+        response: Optional[httpx.Response],
+        error: Optional[Exception],
     ) -> None:
         retry_attempt = request.extensions.get("azure_devops_retry_attempt")
         max_retry_attempts = request.extensions.get("azure_devops_max_retry_attempts")

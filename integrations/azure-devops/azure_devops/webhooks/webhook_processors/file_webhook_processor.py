@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, Dict, List, Optional, cast
 import asyncio
 from loguru import logger
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -78,13 +78,13 @@ class FileWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     async def _process_push_updates(
         self,
         config: AzureDevopsFileResourceConfig,
-        push_data: dict[str, Any],
-        updates: list[dict[str, Any]],
+        push_data: Dict[str, Any],
+        updates: List[Dict[str, Any]],
         client: AzureDevopsClient,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-        created_files: list[dict[str, Any]] = []
-        modified_files: list[dict[str, Any]] = []
-        deleted_files: list[dict[str, Any]] = []
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+        created_files: List[Dict[str, Any]] = []
+        modified_files: List[Dict[str, Any]] = []
+        deleted_files: List[Dict[str, Any]] = []
         tasks = []
 
         for update in updates:
@@ -115,10 +115,10 @@ class FileWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     async def _process_changed_files_for_ref(
         self,
         config: AzureDevopsFileResourceConfig,
-        push_data: dict[str, Any],
-        update: dict[str, Any],
+        push_data: Dict[str, Any],
+        update: Dict[str, Any],
         client: AzureDevopsClient,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
         logger.info(f"Processing ref update: {update}")
         repo_id = push_data["resource"]["repository"]["id"]
         new_commit = update["newObjectId"]
@@ -134,11 +134,11 @@ class FileWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
         commit_id: str,
         config: AzureDevopsFileResourceConfig,
         client: AzureDevopsClient,
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
         logger.info(f"Fetching file changes for commit {commit_id} in repo {repo_id}")
-        created_files: list[dict[str, Any]] = []
-        modified_files: list[dict[str, Any]] = []
-        deleted_files: list[dict[str, Any]] = []
+        created_files: List[Dict[str, Any]] = []
+        modified_files: List[Dict[str, Any]] = []
+        deleted_files: List[Dict[str, Any]] = []
 
         try:
             repo_info = await client.get_repository(repo_id)
@@ -202,11 +202,11 @@ class FileWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
 
     async def _build_file_entity(
         self,
-        repo_info: dict[str, Any],
+        repo_info: Dict[str, Any],
         commit_id: str,
-        changed_file: dict[str, Any],
+        changed_file: Dict[str, Any],
         client: AzureDevopsClient,
-    ) -> dict[str, Any] | None:
+    ) -> Optional[Dict[str, Any]]:
         try:
             file_path = changed_file["item"]["path"]
             file_content = await client.get_file_by_commit(
@@ -243,8 +243,8 @@ class FileWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
             return None
 
     def _build_deleted_file_entity(
-        self, repo_info: dict[str, Any], changed_file: dict[str, Any]
-    ) -> dict[str, Any]:
+        self, repo_info: Dict[str, Any], changed_file: Dict[str, Any]
+    ) -> Dict[str, Any]:
         if "item" in changed_file:
             changed_file["item"]["objectId"] = changed_file["item"].get(
                 "originalObjectId", ""

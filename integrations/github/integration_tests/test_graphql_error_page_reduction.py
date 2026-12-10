@@ -11,8 +11,7 @@ pagination -> Port entities).
 """
 
 import os
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable
 
 import pytest
 

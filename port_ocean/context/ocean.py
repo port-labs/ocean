@@ -1,5 +1,4 @@
-from typing import TYPE_CHECKING, Any, Union
-from collections.abc import Callable
+from typing import Callable, TYPE_CHECKING, Any, Union
 
 from fastapi import APIRouter
 from port_ocean.helpers.metric.metric import Metrics

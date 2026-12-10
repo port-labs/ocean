@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.ecs.service.actions import EcsServiceActionsMap
@@ -17,8 +16,8 @@ from aws.utils import RegionHelper
 
 class EcsServiceExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "ecs"
-    _model_cls: type[Service] = Service
-    _actions_map: type[EcsServiceActionsMap] = EcsServiceActionsMap
+    _model_cls: Type[Service] = Service
+    _actions_map: Type[EcsServiceActionsMap] = EcsServiceActionsMap
 
     async def get_resource(self, options: SingleServiceRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single ECS service."""

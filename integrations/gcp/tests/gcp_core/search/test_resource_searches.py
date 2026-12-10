@@ -1,6 +1,5 @@
 from asyncio import BoundedSemaphore
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Generator
 from unittest.mock import AsyncMock, patch, MagicMock
 import pytest
 import sys

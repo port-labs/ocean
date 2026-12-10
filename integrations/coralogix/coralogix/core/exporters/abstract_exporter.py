@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Optional
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_coroutine_result
@@ -23,7 +23,7 @@ class AbstractCoralogixExporter[T: CoralogixClient](ABC):
     @abstractmethod
     async def get_single_resource(
         self, resource_id: str, options: Any = None
-    ) -> RAW_ITEM | None: ...
+    ) -> Optional[RAW_ITEM]: ...
 
     @cache_coroutine_result()
     async def get_team_url(self) -> str:

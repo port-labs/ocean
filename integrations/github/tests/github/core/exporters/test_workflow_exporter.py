@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 import pytest
 from unittest.mock import patch
 from github.clients.http.rest_client import GithubRestClient

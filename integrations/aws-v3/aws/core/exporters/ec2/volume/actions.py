@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Type
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 
@@ -31,5 +31,5 @@ class DescribeVolumeAttributeAction(Action[list[dict[str, Any]]]):
 class EbsVolumeActionsMap(ActionMap[list[dict[str, Any]]]):
     """Groups all actions for EBS volumes."""
 
-    defaults: list[type[Action[list[dict[str, Any]]]]] = [DescribeVolumesAction]
-    options: list[type[Action[list[dict[str, Any]]]]] = [DescribeVolumeAttributeAction]
+    defaults: list[Type[Action[list[dict[str, Any]]]]] = [DescribeVolumesAction]
+    options: list[Type[Action[list[dict[str, Any]]]]] = [DescribeVolumeAttributeAction]

@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any
+from typing import Any, List, Dict, Tuple
 from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
 )
@@ -75,14 +75,14 @@ class TestFileWebhookProcessor:
         mock_webhook_client = AsyncMock()
 
         # Mock the process_file_changes function
-        mock_updated_results: list[dict[str, Any]] = [
+        mock_updated_results: List[Dict[str, Any]] = [
             {"id": "file1", "content": "content1"}
         ]
-        mock_deleted_results: list[dict[str, Any]] = [{"id": "file2"}]
+        mock_deleted_results: List[Dict[str, Any]] = [{"id": "file2"}]
 
         async def mock_process_file_changes(
             *args: Any, **kwargs: Any
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             return mock_updated_results, mock_deleted_results
 
         with patch(
@@ -95,7 +95,7 @@ class TestFileWebhookProcessor:
             processor._webhook_client = mock_webhook_client
 
             # Test payload
-            test_payload: dict[str, Any] = {
+            test_payload: Dict[str, Any] = {
                 "repository": {"uuid": "repo-123", "name": "test-repo"},
                 "push": {"changes": [{"new": {"hash": "new-hash"}}]},
             }
@@ -139,8 +139,8 @@ class TestFileWebhookProcessor:
         """Test the handle_event function with deleted files."""
         mock_webhook_client = AsyncMock()
 
-        mock_updated_results: list[dict[str, Any]] = []
-        mock_deleted_results: list[dict[str, Any]] = [
+        mock_updated_results: List[Dict[str, Any]] = []
+        mock_deleted_results: List[Dict[str, Any]] = [
             {
                 "repo": {"uuid": "repo-123", "name": "test-repo"},
                 "branch": "main",
@@ -163,7 +163,7 @@ class TestFileWebhookProcessor:
 
         async def mock_process_file_changes(
             *args: Any, **kwargs: Any
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             return mock_updated_results, mock_deleted_results
 
         with patch(
@@ -174,7 +174,7 @@ class TestFileWebhookProcessor:
             processor = FileWebhookProcessor(event=test_event)
             processor._webhook_client = mock_webhook_client
 
-            test_payload: dict[str, Any] = {
+            test_payload: Dict[str, Any] = {
                 "repository": {"uuid": "repo-123", "name": "test-repo"},
                 "push": {
                     "changes": [
@@ -209,7 +209,7 @@ class TestFileWebhookProcessor:
         """Test the handle_event function with both updated and deleted files."""
         mock_webhook_client = AsyncMock()
 
-        mock_updated_results: list[dict[str, Any]] = [
+        mock_updated_results: List[Dict[str, Any]] = [
             {
                 "content": {"key": "value"},
                 "metadata": {"path": "updated-file.json"},
@@ -217,7 +217,7 @@ class TestFileWebhookProcessor:
                 "branch": "main",
             }
         ]
-        mock_deleted_results: list[dict[str, Any]] = [
+        mock_deleted_results: List[Dict[str, Any]] = [
             {
                 "repo": {"uuid": "repo-123", "name": "test-repo"},
                 "branch": "main",
@@ -231,7 +231,7 @@ class TestFileWebhookProcessor:
 
         async def mock_process_file_changes(
             *args: Any, **kwargs: Any
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             return mock_updated_results, mock_deleted_results
 
         with patch(
@@ -242,7 +242,7 @@ class TestFileWebhookProcessor:
             processor = FileWebhookProcessor(event=test_event)
             processor._webhook_client = mock_webhook_client
 
-            test_payload: dict[str, Any] = {
+            test_payload: Dict[str, Any] = {
                 "repository": {"uuid": "repo-123", "name": "test-repo"},
                 "push": {
                     "changes": [
@@ -271,12 +271,12 @@ class TestFileWebhookProcessor:
         """Test that deleted files are not processed when repo doesn't match."""
         mock_webhook_client = AsyncMock()
 
-        mock_updated_results: list[dict[str, Any]] = []
-        mock_deleted_results: list[dict[str, Any]] = []
+        mock_updated_results: List[Dict[str, Any]] = []
+        mock_deleted_results: List[Dict[str, Any]] = []
 
         async def mock_process_file_changes(
             *args: Any, **kwargs: Any
-        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             return mock_updated_results, mock_deleted_results
 
         with patch(
@@ -287,7 +287,7 @@ class TestFileWebhookProcessor:
             processor = FileWebhookProcessor(event=test_event)
             processor._webhook_client = mock_webhook_client
 
-            test_payload: dict[str, Any] = {
+            test_payload: Dict[str, Any] = {
                 "repository": {"uuid": "repo-123", "name": "non-matching-repo"},
                 "push": {
                     "changes": [

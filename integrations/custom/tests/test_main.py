@@ -1,8 +1,7 @@
 """Tests for main resync function"""
 
 from types import SimpleNamespace
-from typing import Any, cast
-from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any, AsyncGenerator, AsyncIterator, Dict, List, cast
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 
@@ -10,17 +9,17 @@ from http_server.overrides import HttpServerResourceConfig, HttpServerSelector
 
 
 async def mock_resolve_single_endpoint() -> (
-    AsyncGenerator[list[tuple[str, dict[str, str]]], None]
+    AsyncGenerator[List[tuple[str, Dict[str, str]]], None]
 ):
     """Helper mock generator that yields a single batch with one endpoint"""
     yield [("/api/v1/users", {})]
 
 
 async def mock_process_endpoints(
-    endpoints: list[tuple[str, dict[str, str]]],
+    endpoints: List[tuple[str, Dict[str, str]]],
     fetch_fn: Any,
     concurrency_limit: int = 10,
-) -> AsyncGenerator[list[dict[str, Any]], None]:
+) -> AsyncGenerator[List[Dict[str, Any]], None]:
     """Mock concurrent processing that just calls fetch_fn for each endpoint"""
     for endpoint, path_params in endpoints:
         async for batch in fetch_fn(endpoint, path_params):
@@ -85,7 +84,7 @@ class TestListResponseHandling:
 
                 assert main.resync_resources is not None
                 result = main.resync_resources("/api/v1/users")
-                result_iter = cast(AsyncIterator[list[dict[str, Any]]], result)
+                result_iter = cast(AsyncIterator[List[Dict[str, Any]]], result)
 
                 batch = await result_iter.__anext__()
 
@@ -143,7 +142,7 @@ class TestListResponseHandling:
 
                 assert main.resync_resources is not None
                 result = main.resync_resources("/api/v1/users")
-                result_iter = cast(AsyncIterator[list[dict[str, Any]]], result)
+                result_iter = cast(AsyncIterator[List[Dict[str, Any]]], result)
 
                 batch = await result_iter.__anext__()
 
@@ -207,7 +206,7 @@ class TestListResponseHandling:
 
                 assert main.resync_resources is not None
                 result = main.resync_resources("/api/v1/users")
-                result_iter = cast(AsyncIterator[list[dict[str, Any]]], result)
+                result_iter = cast(AsyncIterator[List[Dict[str, Any]]], result)
 
                 batch = await result_iter.__anext__()
 

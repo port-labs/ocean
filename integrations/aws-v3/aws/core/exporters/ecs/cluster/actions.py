@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Dict, Any, List, Type
 
 from aws.core.interfaces.action import Action, ActionMap
 
 
 class DescribeClustersAction(Action[list[str]]):
-    async def _execute(self, cluster_arns: list[str]) -> list[dict[str, Any]]:
+    async def _execute(self, cluster_arns: List[str]) -> List[Dict[str, Any]]:
         if not cluster_arns:
             return []
 
@@ -18,7 +18,7 @@ class DescribeClustersAction(Action[list[str]]):
 
 
 class EcsClusterActionsMap(ActionMap[list[str]]):
-    defaults: list[type[Action[list[str]]]] = [
+    defaults: List[Type[Action[list[str]]]] = [
         DescribeClustersAction,
     ]
-    options: list[type[Action[list[str]]]] = []
+    options: List[Type[Action[list[str]]]] = []

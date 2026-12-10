@@ -1,6 +1,5 @@
 from abc import ABC
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
-from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING, Any, AsyncGenerator, ClassVar, Generic, TypeVar
 
 import jinja2
 from loguru import logger

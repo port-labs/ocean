@@ -2,8 +2,7 @@ import asyncio
 from asyncio import ensure_future
 from functools import wraps
 from traceback import format_exception
-from typing import Any
-from collections.abc import Callable, Coroutine
+from typing import Callable, Coroutine, Any
 
 from loguru import logger
 from starlette.concurrency import run_in_threadpool

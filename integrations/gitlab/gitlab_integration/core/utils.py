@@ -1,8 +1,10 @@
+from typing import List, Union
+
 from braceexpand import braceexpand  # type: ignore
 from glob2 import fnmatch  # type: ignore
 
 
-def does_pattern_apply(patterns: str | list[str], string: str) -> bool:
+def does_pattern_apply(patterns: Union[str, List[str]], string: str) -> bool:
     """
     Returns True if `pathname` matches at least one of the patterns in `patterns`.
     We handle the special case where a pattern starts with '**/' by also
@@ -26,7 +28,7 @@ def does_pattern_apply(patterns: str | list[str], string: str) -> bool:
     return False
 
 
-def convert_glob_to_gitlab_patterns(pattern: str | list[str]) -> list[str]:
+def convert_glob_to_gitlab_patterns(pattern: Union[str, List[str]]) -> List[str]:
     """Converts glob patterns into GitLab-compatible patterns."""
     if isinstance(pattern, list):
         expanded_patterns: list[str] = []

@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import Callable, Coroutine
+from typing import Any, Callable, Coroutine, Optional, Union
 import typing
 
 import httpx
@@ -17,19 +16,19 @@ class ServiceNowRetryTransport(RetryTransport):
 
     def __init__(
         self,
-        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
+        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
         max_attempts: int = 10,
         max_backoff_wait: float = 60.0,
         base_delay: float = 0.1,
         jitter_ratio: float = 0.1,
         respect_retry_after_header: bool = True,
-        retryable_methods: typing.Iterable[str] | None = None,
-        retry_status_codes: typing.Iterable[int] | None = None,
-        retry_config: RetryConfig | None = None,
-        logger: Any | None = None,
-        auth_header_refresher: (
-            Callable[[], Coroutine[Any, Any, dict[str, str]]] | None
-        ) = None,
+        retryable_methods: Optional[typing.Iterable[str]] = None,
+        retry_status_codes: Optional[typing.Iterable[int]] = None,
+        retry_config: Optional[RetryConfig] = None,
+        logger: Optional[Any] = None,
+        auth_header_refresher: Optional[
+            Callable[[], Coroutine[Any, Any, dict[str, str]]]
+        ] = None,
     ) -> None:
         super().__init__(
             wrapped_transport=wrapped_transport,
@@ -48,10 +47,10 @@ class ServiceNowRetryTransport(RetryTransport):
     async def before_retry_after_sleep_async(
         self,
         request: httpx.Request,
-        response: httpx.Response | None,
+        response: Optional[httpx.Response],
         sleep_time: float,
         attempt: int,
-    ) -> httpx.Request | None:
+    ) -> Optional[httpx.Request]:
         if self._auth_header_refresher is None:
             return None
 

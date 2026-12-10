@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Any, Optional
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 
@@ -44,6 +44,6 @@ class SloExporter(AbstractCoralogixExporter[CoralogixClient]):
 
     async def get_single_resource(
         self, resource_id: str, options: Any = None
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         response = await self.client.send_api_request(f"{SLOS_ENDPOINT}/{resource_id}")
         return response.get("slo") or None

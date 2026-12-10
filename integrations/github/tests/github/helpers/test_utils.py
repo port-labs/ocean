@@ -1,6 +1,5 @@
 import pytest
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict
 from unittest.mock import AsyncMock, MagicMock
 
 from github.helpers.exceptions import GraphQLForbiddenFieldError
@@ -45,7 +44,7 @@ class TestEnrichWithRepository:
 
     def test_enrich_empty_response(self) -> None:
         """Test enriching empty response."""
-        response: dict[str, Any] = {}
+        response: Dict[str, Any] = {}
         repo_name = "test-repo"
 
         result = enrich_with_repository(response, repo_name)
@@ -154,7 +153,7 @@ class TestExtractRepoParams:
 
     def test_extract_empty_dict(self) -> None:
         """Test that empty dict raises KeyError."""
-        params: dict[str, Any] = {}
+        params: Dict[str, Any] = {}
 
         with pytest.raises(KeyError, match="organization"):
             parse_github_options(params)
@@ -200,7 +199,7 @@ async def test_enrich_user_with_primary_email_sets_email() -> None:
     ]
     client.make_request.return_value = resp
 
-    user: dict[str, Any] = {"login": "alice"}
+    user: Dict[str, Any] = {"login": "alice"}
     result = await enrich_user_with_primary_email(client, user)
 
     assert result["email"] == "primary@example.com"
@@ -214,7 +213,7 @@ async def test_enrich_user_with_primary_email_handles_empty_response() -> None:
     resp.json.return_value = []
     client.make_request.return_value = resp
 
-    user: dict[str, Any] = {"lxxogin": "alice"}
+    user: Dict[str, Any] = {"lxxogin": "alice"}
     result = await enrich_user_with_primary_email(client, user)
 
     # Should return user unchanged when no primary email is found

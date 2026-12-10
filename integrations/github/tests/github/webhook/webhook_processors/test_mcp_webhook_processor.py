@@ -1,5 +1,5 @@
 import json
-from typing import Any
+from typing import Any, Dict, Optional
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -62,7 +62,7 @@ def payload() -> EventPayload:
     }
 
 
-def _process_file_side_effect(**kwargs: Any) -> dict[str, Any]:
+def _process_file_side_effect(**kwargs: Any) -> Dict[str, Any]:
     """Stand-in for RestFileExporter.file_processor.process_file: mirrors the
     real JSON-parsing behavior for `.json`-suffixed content."""
     content = kwargs["content"]
@@ -70,17 +70,17 @@ def _process_file_side_effect(**kwargs: Any) -> dict[str, Any]:
     return {"content": parsed}
 
 
-def _by_ref(responses: dict[str | None, Any]) -> Any:
+def _by_ref(responses: Dict[Optional[str], Any]) -> Any:
     """get_resource side_effect keyed by the `branch` (ref) it was called
     with, so tests don't depend on call ordering inside handle_event."""
 
-    def _side_effect(options: dict[str, Any]) -> Any:
+    def _side_effect(options: Dict[str, Any]) -> Any:
         return responses.get(options["branch"])
 
     return _side_effect
 
 
-def _mcp_content(servers: dict[str, Any]) -> str:
+def _mcp_content(servers: Dict[str, Any]) -> str:
     return json.dumps({"mcpServers": servers})
 
 

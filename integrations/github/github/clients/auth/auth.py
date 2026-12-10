@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from typing import Sequence
 
 from port_ocean.context.ocean import ocean
 

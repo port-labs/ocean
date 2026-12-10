@@ -130,7 +130,7 @@ class FoundryHttpClient:
         if not response.content:
             return {}
         payload = response.json()
-        if isinstance(payload, list | dict):
+        if isinstance(payload, (list, dict)):
             return payload
         return {}
 

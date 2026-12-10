@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx

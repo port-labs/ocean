@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
-from collections.abc import Iterable
+from typing import Any, Iterable, Literal, NamedTuple
 
 from loguru import logger
 from wcmatch import glob

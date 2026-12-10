@@ -1,3 +1,4 @@
+from typing import Dict
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -126,7 +127,7 @@ class TestDependabotAlertWebhookProcessor:
     async def test_validate_payload(
         self,
         dependabot_webhook_processor: DependabotAlertWebhookProcessor,
-        payload: dict[str, str],
+        payload: Dict[str, str],
         expected: bool,
     ) -> None:
         result = await dependabot_webhook_processor._validate_payload(payload)

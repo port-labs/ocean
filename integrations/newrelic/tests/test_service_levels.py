@@ -1,8 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Dict, Any, List, Optional, AsyncGenerator
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
@@ -69,7 +68,7 @@ class TestServiceLevelsHandler:
     ) -> None:
         """Test successful response in get_service_level_indicator_value."""
         # Prepare a mock successful response
-        mock_successful_response: dict[str, Any] = {
+        mock_successful_response: Dict[str, Any] = {
             "data": {
                 "actor": {
                     "account": {
@@ -107,7 +106,7 @@ class TestServiceLevelsHandler:
     ) -> None:
         """Test enriching service level object with None or missing NRQL."""
         # Test cases with type hint
-        test_cases: list[dict[str, Any]] = [
+        test_cases: List[Dict[str, Any]] = [
             # Case 1: Missing indicators
             {"serviceLevel": {}},
             # Case 2: Empty indicators
@@ -144,7 +143,7 @@ class TestServiceLevelsHandler:
     ) -> None:
         """Test extracting service levels from a None or malformed response."""
         # Test cases with explicit type hint
-        test_cases: list[dict[str, Any] | None] = [
+        test_cases: List[Optional[Dict[str, Any]]] = [
             # None response
             None,
             # Empty dictionary
@@ -172,7 +171,7 @@ class TestServiceLevelsHandler:
     ) -> None:
         """Test extracting service levels from a successful response."""
         # Prepare a mock successful response
-        mock_successful_response: dict[str, Any] = {
+        mock_successful_response: Dict[str, Any] = {
             "data": {
                 "actor": {
                     "entitySearch": {

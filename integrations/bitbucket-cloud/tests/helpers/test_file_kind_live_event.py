@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Dict, Any, List, AsyncGenerator
 
 from bitbucket_cloud.helpers.file_kind_live_event import (
     extract_hash_from_payload,
@@ -13,12 +12,12 @@ from bitbucket_cloud.helpers.file_kind_live_event import (
 )
 
 # Test data
-SAMPLE_CHANGE: dict[str, dict[str, Any]] = {
+SAMPLE_CHANGE: Dict[str, Dict[str, Any]] = {
     "new": {"target": {"hash": "new_hash"}, "name": "main"},
     "old": {"target": {"hash": "old_hash"}},
 }
 
-SAMPLE_DIFF_STAT: dict[str, Any] = {
+SAMPLE_DIFF_STAT: Dict[str, Any] = {
     "new": {"path": "new/path/file.txt"},
     "old": {"path": "old/path/file.txt"},
     "status": "modified",
@@ -41,7 +40,7 @@ async def test_extract_hash_from_payload() -> None:
 async def test_determine_action() -> None:
     """Test the determine_action function with different scenarios."""
     # Test added file
-    diff_stat_added: dict[str, Any] = {
+    diff_stat_added: Dict[str, Any] = {
         "new": {"path": "new/path/file.txt"},
         "old": {},
     }
@@ -51,7 +50,7 @@ async def test_determine_action() -> None:
     assert is_deleted is False
 
     # Test deleted file
-    diff_stat_deleted: dict[str, Any] = {
+    diff_stat_deleted: Dict[str, Any] = {
         "new": {},
         "old": {"path": "old/path/file.txt"},
     }
@@ -106,7 +105,7 @@ async def test_check_and_load_file_prefix() -> None:
         mock_init.return_value = mock_client
 
         # Test with dictionary data
-        test_data: dict[str, str] = {"key": "value"}
+        test_data: Dict[str, str] = {"key": "value"}
         result = await check_and_load_file_prefix(
             test_data,
             "test/path",
@@ -122,7 +121,7 @@ async def test_check_and_load_file_prefix() -> None:
         assert result["branch"] == "main"
 
         # Test with list data
-        test_list: list[dict[str, str]] = [{"key": "value"}]
+        test_list: List[Dict[str, str]] = [{"key": "value"}]
         result = await check_and_load_file_prefix(
             test_list,
             "test/path",
@@ -141,7 +140,7 @@ async def test_check_and_load_file_prefix() -> None:
 @pytest.mark.asyncio
 async def test_process_file_changes_plain_text_content() -> None:
     """Plain-text files are returned as scalar content without prefix loading."""
-    plain_diff_stat: dict[str, Any] = {
+    plain_diff_stat: Dict[str, Any] = {
         "new": {"path": ".nvmrc"},
         "old": {"path": ".nvmrc"},
         "status": "modified",
@@ -150,7 +149,7 @@ async def test_process_file_changes_plain_text_content() -> None:
 
     async def mock_retrieve_diff_stat(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [plain_diff_stat]
 
     mock_webhook_client = AsyncMock()
@@ -211,7 +210,7 @@ async def test_a_nested_file_reference_resolves_to_its_content() -> None:
 @pytest.mark.asyncio
 async def test_process_file_changes_skips_a_file_whose_content_cannot_be_read() -> None:
     """A push must not overwrite a good entity with empty content."""
-    plain_diff_stat: dict[str, Any] = {
+    plain_diff_stat: Dict[str, Any] = {
         "new": {"path": ".nvmrc"},
         "old": {"path": ".nvmrc"},
         "status": "modified",
@@ -220,7 +219,7 @@ async def test_process_file_changes_skips_a_file_whose_content_cannot_be_read() 
 
     async def mock_retrieve_diff_stat(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [plain_diff_stat]
 
     mock_webhook_client = AsyncMock()
@@ -261,7 +260,7 @@ async def test_process_file_changes() -> None:
         # Create an async generator for retrieve_diff_stat
         async def mock_retrieve_diff_stat(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             # Return a list of diff stats, not a list of lists
             yield [SAMPLE_DIFF_STAT]
 
@@ -277,16 +276,16 @@ async def test_process_file_changes() -> None:
         mock_selector.files.path = "*"
 
         # Test payload
-        test_payload: dict[str, dict[str, str]] = {"repository": {"name": "test-repo"}}
+        test_payload: Dict[str, Dict[str, str]] = {"repository": {"name": "test-repo"}}
 
         # Test with YAML file
-        yaml_diff_stat: dict[str, Any] = SAMPLE_DIFF_STAT.copy()
+        yaml_diff_stat: Dict[str, Any] = SAMPLE_DIFF_STAT.copy()
         yaml_diff_stat["new"]["path"] = "test.yaml"
 
         # Update the mock to return the YAML diff stat
         async def mock_retrieve_diff_stat_yaml(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             # Return a list of diff stats, not a list of lists
             yield [yaml_diff_stat]
 

@@ -1,5 +1,4 @@
-from typing import Any, cast
-from collections.abc import AsyncGenerator, Sequence
+from typing import Any, AsyncGenerator, Sequence, cast
 import asyncio
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock

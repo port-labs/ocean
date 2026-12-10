@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Optional, List
 from pydantic.v1 import BaseModel, Field
 from loguru import logger
 import base64
@@ -33,7 +34,7 @@ class AbstractAuth(ABC):
         pass
 
     @abstractmethod
-    def get_token(self) -> BitbucketToken | None:
+    def get_token(self) -> Optional[BitbucketToken]:
         """Get the current token if applicable."""
         pass
 
@@ -54,7 +55,7 @@ class BasicAuth(AbstractAuth):
             Content_Type="application/json",
         )
 
-    def get_token(self) -> BitbucketToken | None:
+    def get_token(self) -> Optional[BitbucketToken]:
         return None
 
 
@@ -71,14 +72,14 @@ class SingleTokenAuth(AbstractAuth):
             Content_Type="application/json",
         )
 
-    def get_token(self) -> BitbucketToken | None:
+    def get_token(self) -> Optional[BitbucketToken]:
         return BitbucketToken(token=self.token)
 
 
 class MultiTokenAuth(AbstractAuth):
     """Multi-token authentication with rotation support."""
 
-    def __init__(self, tokens: list[str]):
+    def __init__(self, tokens: List[str]):
         self._token_manager = TokenManager(
             tokens,
             BitbucketRateLimiterConfig.LIMIT,
@@ -100,7 +101,7 @@ class MultiTokenAuth(AbstractAuth):
             Content_Type="application/json",
         )
 
-    def get_token(self) -> BitbucketToken | None:
+    def get_token(self) -> Optional[BitbucketToken]:
         return BitbucketToken(token=self._token_manager.current_token)
 
     @property
@@ -117,11 +118,11 @@ class BitbucketAuthFacade:
 
     @staticmethod
     def create(
-        username: str | None = None,
-        app_password: str | None = None,
-        user_email: str | None = None,
-        user_scoped_token: str | None = None,
-        workspace_token: str | None = None,
+        username: Optional[str] = None,
+        app_password: Optional[str] = None,
+        user_email: Optional[str] = None,
+        user_scoped_token: Optional[str] = None,
+        workspace_token: Optional[str] = None,
     ) -> AbstractAuth:
         """
         Create the appropriate authentication method based on provided credentials.

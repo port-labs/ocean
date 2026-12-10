@@ -1,5 +1,4 @@
-from typing import Any, Optional, TYPE_CHECKING
-from collections.abc import AsyncIterator, Iterable
+from typing import Any, AsyncIterator, Iterable, Optional, Union, TYPE_CHECKING
 
 import aioboto3
 from starlette.requests import Request
@@ -27,7 +26,7 @@ def describe_accessible_accounts() -> list[dict[str, Any]]:
 
 def get_default_region_from_credentials(
     credentials: AwsCredentials,
-) -> str | None:
+) -> Union[str, None]:
     return credentials.default_regions[0] if credentials.default_regions else None
 
 
@@ -41,8 +40,8 @@ async def get_accounts() -> AsyncIterator[AwsCredentials]:
 
 
 async def get_sessions(
-    custom_account_id: str | None = None,
-    custom_region: str | None = None,
+    custom_account_id: Optional[str] = None,
+    custom_region: Optional[str] = None,
     aws_resource_config: Optional["AWSResourceConfig"] = None,
 ) -> AsyncIterator[aioboto3.Session]:
     """

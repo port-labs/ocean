@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Type
 
 from loguru import logger
 
@@ -15,7 +15,7 @@ class BaseSetup(ABC):
         self,
         port_client: PortClient,
         integration_config: IntegrationConfiguration,
-        config_class: type[PortAppConfig],
+        config_class: Type[PortAppConfig],
     ):
         self.port_client = port_client
         self.integration_config = integration_config

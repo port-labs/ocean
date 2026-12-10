@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Any, Optional
 
 from port_ocean.context.ocean import ocean
 
 from gitlab.clients.gitlab_client import GitLabClient
 
-_gitlab_client: GitLabClient | None = None
+_gitlab_client: Optional[GitLabClient] = None
 
 
 def create_gitlab_client() -> GitLabClient:

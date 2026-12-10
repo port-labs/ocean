@@ -8,8 +8,7 @@ from aws.auth.providers.base import CredentialProvider
 from aiobotocore.session import AioSession
 from loguru import logger
 import asyncio
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator
 
 
 class MultiAccountHealthCheckMixin(AWSSessionStrategy, HealthCheckMixin):

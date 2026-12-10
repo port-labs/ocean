@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from typing import Callable
 from unittest.mock import MagicMock, patch
 
 from clients.claude_client import ClaudeClient

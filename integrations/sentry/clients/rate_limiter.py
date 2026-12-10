@@ -1,6 +1,6 @@
 import asyncio
 import time
-from typing import Any
+from typing import Optional, Type, Any
 
 import httpx
 from loguru import logger
@@ -56,9 +56,9 @@ class SentryRateLimiter:
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._lock = asyncio.Lock()
 
-        self._limit: int | None = None
-        self._remaining: int | None = None
-        self._reset_time: float | None = None
+        self._limit: Optional[int] = None
+        self._remaining: Optional[int] = None
+        self._reset_time: Optional[float] = None
 
     @property
     def seconds_until_reset(self) -> float:
@@ -86,9 +86,9 @@ class SentryRateLimiter:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> None:
         """
         Ensuring the semaphore is always released

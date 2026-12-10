@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 
 from httpx import HTTPStatusError
 from loguru import logger
@@ -12,7 +11,7 @@ from okta.utils import default_event_subscriptions
 class OktaWebhookClient(OktaClient):
     """Handles Okta Event Hooks operations."""
 
-    async def list_event_hooks(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+    async def list_event_hooks(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
         async for page in self.send_paginated_request("/eventHooks"):
             yield page
 
@@ -37,7 +36,7 @@ class OktaWebhookClient(OktaClient):
 
         subscribed_events = default_event_subscriptions()
 
-        config_dict: dict[str, Any] = {
+        config_dict: Dict[str, Any] = {
             "uri": webhook_url,
             "headers": [],
         }

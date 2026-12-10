@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
@@ -131,7 +130,7 @@ class TestEcrRepositoryExporter:
         mock_proxy.client = mock_client
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {
                     "repositoryName": "repo1",
@@ -150,7 +149,7 @@ class TestEcrRepositoryExporter:
             ]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         paginator_instance = MockPaginator()
@@ -203,11 +202,11 @@ class TestEcrRepositoryExporter:
         mock_proxy.client = mock_client
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield []
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         paginator_instance = MockPaginator()

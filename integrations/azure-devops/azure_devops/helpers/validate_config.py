@@ -1,9 +1,9 @@
-from typing import Any
+from typing import Any, Union
 
 from azure_devops.client.auth import ACCOUNT_MODE_MULTIPLE, ACCOUNT_MODE_SINGLE
 
 
-def parse_organization_urls(raw: list[str] | str | None) -> list[str]:
+def parse_organization_urls(raw: Union[list[str], str, None]) -> list[str]:
     """Normalise the organizationUrls config value.
 
     The spec declares this field as ``type: array``, so the Ocean framework

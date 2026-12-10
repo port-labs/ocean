@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, List, Optional
 from unittest.mock import MagicMock
 import pytest
 from gitlab_integration.gitlab_service import GitlabService
@@ -7,7 +7,7 @@ from gitlab_integration.gitlab_service import GitlabService
 # Mock function simulating repository tree retrieval with pagination and path filtering
 def mock_repository_tree(
     path: str, page: int, *args: Any, **kwargs: Any
-) -> list[dict] | None:
+) -> Optional[List[dict]]:
     if path == "src":
         if page == 1:
             return [

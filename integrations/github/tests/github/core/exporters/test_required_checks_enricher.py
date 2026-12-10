@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -33,7 +32,7 @@ def _gql_pr_node(
     *,
     required_contexts: list[str],
     sha: str = "gqlsha",
-    next_cursor: str | None = None,
+    next_cursor: Optional[str] = None,
     state: str = "OPEN",
 ) -> dict[str, Any]:
     return {
@@ -67,10 +66,10 @@ def _gql_pr_node(
 def _check_run(
     name: str,
     status: str,
-    conclusion: str | None,
-    required: bool | None,
-    started_at: str | None = EARLIER,
-    completed_at: str | None = None,
+    conclusion: Optional[str],
+    required: Optional[bool],
+    started_at: Optional[str] = EARLIER,
+    completed_at: Optional[str] = None,
 ) -> dict[str, Any]:
     return {
         "__typename": "CheckRun",
@@ -97,8 +96,8 @@ def _heavy_query_error() -> httpx.HTTPStatusError:
 async def _enrich_one(
     graphql_client: GithubGraphQLClient,
     send_api_request: Any,
-    excluded: list[str] | None = None,
-    pull_request: dict[str, Any] | None = None,
+    excluded: Optional[list[str]] = None,
+    pull_request: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     pull_request = pull_request or {"number": 7}
     enricher = GraphQLRequiredChecksEnricher(

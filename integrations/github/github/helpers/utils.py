@@ -1,13 +1,18 @@
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from wcmatch import glob
 from enum import StrEnum
 from typing import (
     Any,
+    AsyncGenerator,
+    Dict,
+    List,
     NamedTuple,
+    Optional,
+    Set,
+    Tuple,
     TYPE_CHECKING,
 )
-from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -66,8 +71,8 @@ class PackageType(StrEnum):
 
 
 def enrich_with_organization(
-    response: dict[str, Any], organization: str
-) -> dict[str, Any]:
+    response: Dict[str, Any], organization: str
+) -> Dict[str, Any]:
     """Helper function to enrich response with organization information.
     Args:
         response: The response to enrich
@@ -79,11 +84,11 @@ def enrich_with_organization(
 
 
 def enrich_with_repository(
-    response: dict[str, Any],
+    response: Dict[str, Any],
     repo_name: str,
     key: str = "__repository",
-    repo: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    repo: Optional[dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Helper function to enrich response with repository information.
     Args:
         response: The response to enrich
@@ -124,7 +129,7 @@ async def fetch_commit_diff(
     repo_name: str,
     before_sha: str,
     after_sha: str,
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     """
     Fetch the commit comparison data from GitHub API.
     """
@@ -143,7 +148,7 @@ async def fetch_commit_diff(
     return response
 
 
-def parse_timestamp(timestamp: str) -> datetime | None:
+def parse_timestamp(timestamp: str) -> Optional[datetime]:
     """Parse an ISO-8601 timestamp to an aware datetime, or None if it cannot be parsed."""
     try:
         return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
@@ -156,28 +161,28 @@ async def get_commit(
     organization: str,
     repo_name: str,
     sha: str,
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     """Fetch a single commit from the GitHub API."""
     resource = f"{client.base_url}/repos/{organization}/{repo_name}/commits/{sha}"
     return await client.send_api_request(resource)
 
 
 def build_first_commit(
-    commit: dict[str, Any], sha: str | None, timestamp: str
-) -> dict[str, Any]:
+    commit: Dict[str, Any], sha: Optional[str], timestamp: str
+) -> Dict[str, Any]:
     """Build the __firstCommit payload: the raw commit plus normalized __sha/__timestamp keys."""
     return {**commit, "__sha": sha, "__timestamp": timestamp}
 
 
-def created_at_sort_key(deployment: dict[str, Any]) -> datetime:
+def created_at_sort_key(deployment: Dict[str, Any]) -> datetime:
     """Sort key for deployments by created_at; unparseable dates sort earliest."""
     parsed = parse_timestamp(deployment.get("created_at", ""))
-    return parsed if parsed is not None else datetime.min.replace(tzinfo=UTC)
+    return parsed if parsed is not None else datetime.min.replace(tzinfo=timezone.utc)
 
 
-def earliest_commit(commits: list[dict[str, Any]]) -> dict[str, Any] | None:
+def earliest_commit(commits: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """Return the chronologically earliest commit, skipping unparseable dates."""
-    dated: list[tuple[datetime, dict[str, Any]]] = []
+    dated: list[tuple[datetime, Dict[str, Any]]] = []
     for commit in commits:
         parsed = parse_timestamp(commit["commit"]["committer"]["date"])
         if parsed is not None:
@@ -188,14 +193,14 @@ def earliest_commit(commits: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def extract_changed_files(
-    files: list[dict[str, Any]],
-) -> tuple[set[str], set[str]]:
+    files: List[Dict[str, Any]],
+) -> Tuple[Set[str], Set[str]]:
     """
     Extract files that were changed in the push event.
     Returns a set of file paths that were added, modified, or removed.
     """
-    deleted_files: set[str] = set()
-    updated_files: set[str] = set()
+    deleted_files: Set[str] = set()
+    updated_files: Set[str] = set()
 
     for file in files:
         (deleted_files if file.get("status") == "removed" else updated_files).add(
@@ -205,15 +210,15 @@ def extract_changed_files(
     return deleted_files, updated_files
 
 
-def enrich_with_tag_name(response: dict[str, Any], tag_name: str) -> dict[str, Any]:
+def enrich_with_tag_name(response: Dict[str, Any], tag_name: str) -> Dict[str, Any]:
     """Helper function to enrich response with tag name information."""
     response["name"] = tag_name
     return response
 
 
 def enrich_with_commit(
-    response: dict[str, Any], commit_object: dict[str, Any]
-) -> dict[str, Any]:
+    response: Dict[str, Any], commit_object: Dict[str, Any]
+) -> Dict[str, Any]:
     """Helper function to enrich response with commit information."""
     response["commit"] = commit_object
     return response
@@ -221,14 +226,14 @@ def enrich_with_commit(
 
 class IgnoredError(NamedTuple):
     status: int | str
-    message: str | None = None
-    type: str | None = None
-    body_contains: str | None = None
+    message: Optional[str] = None
+    type: Optional[str] = None
+    body_contains: Optional[str] = None
 
 
 async def fetch_repository_metadata(
     client: "AbstractGithubClient", organization: str, repo_name: str
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     url = f"{client.base_url}/repos/{organization}/{repo_name}"
     logger.info(f"Fetching metadata for repository: {repo_name} from {organization}")
     return await client.send_api_request(url)
@@ -237,14 +242,14 @@ async def fetch_repository_metadata(
 @cache.cache_coroutine_result()
 async def get_repository_metadata(
     client: "AbstractGithubClient", organization: str, repo_name: str
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     return await fetch_repository_metadata(client, organization, repo_name)
 
 
 @cache.cache_coroutine_result()
 async def enrich_user_with_primary_email(
-    client: "AbstractGithubClient", user: dict[str, Any]
-) -> dict[str, Any]:
+    client: "AbstractGithubClient", user: Dict[str, Any]
+) -> Dict[str, Any]:
     response = await client.make_request(f"{client.base_url}/user/emails")
     data: list[dict[str, Any]] = response.json()
     if not data:
@@ -258,7 +263,7 @@ async def enrich_user_with_primary_email(
 
 
 def issue_matches_labels(
-    issue_labels: list[dict[str, Any]], required_labels: list[str] | None
+    issue_labels: list[dict[str, Any]], required_labels: Optional[list[str]]
 ) -> bool:
     """
     Check if an issue's labels match the required labels filter.
@@ -478,7 +483,7 @@ async def enrich_members_with_saml_email(
 
 async def tag_batch_with_org(
     organization: str, iterator: ASYNC_GENERATOR_RESYNC_TYPE
-) -> AsyncGenerator[tuple[str, list[dict[str, Any]]], None]:
+) -> AsyncGenerator[Tuple[str, List[Dict[str, Any]]], None]:
     async for batch in iterator:
         yield (organization, batch)
 

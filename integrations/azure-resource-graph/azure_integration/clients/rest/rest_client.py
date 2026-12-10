@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional, Dict, List
 
 import httpx
 from loguru import logger
@@ -43,7 +43,7 @@ class AzureRestClient(AbstractAzureClient):
         """Azure Resource scope used for token acquisition (e.g., https://management.azure.com/.default)."""
         return self.base_url + "/.default"
 
-    async def get_headers(self) -> dict[str, str]:
+    async def get_headers(self) -> Dict[str, str]:
         token = (await self.credential.get_token(self.scope)).token
         return {
             "Authorization": f"Bearer {token}",
@@ -53,7 +53,7 @@ class AzureRestClient(AbstractAzureClient):
     async def make_request(
         self,
         request: AzureRequest,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """Make a request to Azure API with rate limiting and error handling."""
         url: str = f"{self.base_url}/{request.endpoint.lstrip('/')}"
 
@@ -95,7 +95,7 @@ class AzureRestClient(AbstractAzureClient):
         self,
         error: httpx.HTTPStatusError,
         url: str,
-        ignored_errors: list[dict[str, Any]] | None = None,
+        ignored_errors: Optional[List[Dict[str, Any]]] = None,
     ) -> bool:
         ignored = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
         for entry in ignored:

@@ -7,9 +7,15 @@ from functools import partial
 from http import HTTPStatus
 from typing import (
     Any,
+    Callable,
+    Coroutine,
+    Iterable,
+    Mapping,
+    Union,
     cast,
+    Optional,
+    List,
 )
-from collections.abc import Callable, Coroutine, Iterable, Mapping
 import httpx
 from dateutil.parser import isoparse
 import logging
@@ -61,13 +67,13 @@ class RetryConfig:
         base_delay: float = 0.1,
         jitter_ratio: float = 0.1,
         respect_retry_after_header: bool = True,
-        retryable_methods: Iterable[str] | None = None,
-        retry_status_codes: Iterable[int] | None = None,
-        retry_after_headers: list[str] | None = None,
-        additional_retry_status_codes: Iterable[int] | None = None,
-        ignore_retry_after_status_codes: Iterable[int] | None = None,
+        retryable_methods: Optional[Iterable[str]] = None,
+        retry_status_codes: Optional[Iterable[int]] = None,
+        retry_after_headers: Optional[List[str]] = None,
+        additional_retry_status_codes: Optional[Iterable[int]] = None,
+        ignore_retry_after_status_codes: Optional[Iterable[int]] = None,
         apply_sync_tier_jitter: bool = True,
-        rate_limiter: RateLimitWrapper | None = None,
+        rate_limiter: Optional[RateLimitWrapper] = None,
     ):
         """
         Initialize retry configuration.
@@ -183,7 +189,7 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
 
     def __init__(
         self,
-        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
+        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
         max_attempts: int = 10,
         max_backoff_wait: float = MAX_BACKOFF_WAIT_IN_SECONDS,
         base_delay: float = 0.1,
@@ -191,9 +197,9 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         respect_retry_after_header: bool = True,
         retryable_methods: Iterable[str] | None = None,
         retry_status_codes: Iterable[int] | None = None,
-        retry_config: RetryConfig | None = None,
+        retry_config: Optional[RetryConfig] = None,
         logger: Any | None = None,
-        retry_after_headers: list[str] | None = None,
+        retry_after_headers: Optional[List[str]] = None,
     ) -> None:
         """
         Initializes the instance of RetryTransport class with the given parameters.
@@ -628,8 +634,8 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
     def _calculate_sleep(
         self,
         attempts_made: int,
-        headers: httpx.Headers | Mapping[str, str],
-        status_code: int | None = None,
+        headers: Union[httpx.Headers, Mapping[str, str]],
+        status_code: Optional[int] = None,
     ) -> float:
 
         should_ignore_retry_after_headers = (
@@ -659,7 +665,7 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         scaled = sleep_time * self._retry_config.sync_tier_multiplier
         return min(scaled, self._retry_config.max_backoff_wait)
 
-    def _parse_retry_header(self, header_value: str) -> float | None:
+    def _parse_retry_header(self, header_value: str) -> Optional[float]:
         """Parse retry header value and return sleep time in seconds.
 
         Args:

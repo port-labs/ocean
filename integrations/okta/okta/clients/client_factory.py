@@ -1,5 +1,6 @@
 """Okta client factory for creating authenticated clients."""
 
+from typing import Optional
 from loguru import logger
 
 from port_ocean.context.ocean import ocean
@@ -10,7 +11,7 @@ from okta.helpers.exceptions import MissingIntegrationCredentialException
 class OktaClientFactory:
     """Factory for creating Okta API clients."""
 
-    _instance: OktaClient | None = None
+    _instance: Optional[OktaClient] = None
 
     @classmethod
     def get_client(cls) -> OktaClient:

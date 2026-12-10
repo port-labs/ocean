@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -61,10 +61,10 @@ class WikiWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
-        project: dict[str, Any] = repository["project"]
+        project: Dict[str, Any] = repository["project"]
         wiki["__project"] = project
 
-        pages: list[dict[str, Any]] = []
+        pages: list[Dict[str, Any]] = []
         async for page_batch in client.get_wiki_pages_batch(
             project_id, wiki["id"], wiki["name"]
         ):

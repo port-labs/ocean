@@ -1,7 +1,6 @@
 import asyncio
 from asyncio import Queue, Task
-from typing import Any, TypeVar
-from collections.abc import Callable, Coroutine
+from typing import Any, TypeVar, Callable, Coroutine
 
 from loguru import logger
 

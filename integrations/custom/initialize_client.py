@@ -7,7 +7,7 @@ Supports shared client singleton for parallel-safe operation.
 
 import os
 import re
-from typing import Any
+from typing import Dict, Any, Optional
 
 from pydantic.v1 import parse_raw_as
 
@@ -16,7 +16,7 @@ from http_server.exceptions import CustomAuthConfigError
 from port_ocean.context.ocean import ocean
 
 # Global client singleton
-_client: HttpServerClient | None = None
+_client: Optional[HttpServerClient] = None
 
 
 def _resolve_env_vars(value: str) -> str:
@@ -29,14 +29,14 @@ def _resolve_env_vars(value: str) -> str:
     return re.sub(r"\$\{([^}]+)\}", replace_env, value)
 
 
-def _parse_custom_headers(headers_config: str | None) -> dict[str, str]:
+def _parse_custom_headers(headers_config: Optional[str]) -> Dict[str, str]:
     """Parse custom headers JSON using Ocean's Pydantic utilities and resolve environment variable references"""
     if not headers_config:
         return {}
 
     try:
         # Use Ocean's Pydantic parse_raw_as (same as used in Ocean's config parsing)
-        headers_dict = parse_raw_as(dict[str, Any], headers_config)
+        headers_dict = parse_raw_as(Dict[str, Any], headers_config)
 
         # Resolve environment variable references in values
         resolved_headers = {}

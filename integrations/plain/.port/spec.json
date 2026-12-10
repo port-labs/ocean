@@ -16,7 +16,7 @@
           "kind": "company"
         },
         {
-          "kind": "account"
+          "kind": "tenant"
         },
         {
           "kind": "user"

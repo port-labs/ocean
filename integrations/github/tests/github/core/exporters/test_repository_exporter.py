@@ -1,6 +1,5 @@
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
+from typing import Any, AsyncGenerator
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
@@ -580,7 +579,7 @@ class TestRestRepositoryExporter:
     async def test_search_strategy_applies_incremental_cursor(
         self, rest_client: GithubRestClient, mock_port_app_config: GithubPortAppConfig
     ) -> None:
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         mixed_repos = [
             {"id": 1, "name": "fresh-repo", "updated_at": "2026-06-02T00:00:00Z"},
             {"id": 2, "name": "stale-repo", "updated_at": "2026-05-01T00:00:00Z"},
@@ -624,7 +623,7 @@ class TestRestRepositoryExporter:
     async def test_list_strategy_applies_pushed_since_cursor(
         self, rest_client: GithubRestClient, mock_port_app_config: GithubPortAppConfig
     ) -> None:
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         pages = [
             [
                 {"id": 1, "name": "pushed-repo", "pushed_at": "2026-06-02T00:00:00Z"},
@@ -674,7 +673,7 @@ class TestRestRepositoryExporter:
 
         The search index updates push times late, so ``pushed:`` is not used.
         """
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         pushed = [
             {"name": "matches", "pushed_at": "2026-06-02T00:00:00Z"},
             {"name": "no-match", "pushed_at": "2026-06-01T13:00:00Z"},
@@ -722,7 +721,7 @@ class TestRestRepositoryExporter:
     async def test_repo_search_with_pushed_since_splits_long_queries_into_chunks(
         self, rest_client: GithubRestClient
     ) -> None:
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         pushed = [
             {"name": f"repo-{i:03d}-{'x' * 20}", "pushed_at": "2026-06-02T00:00:00Z"}
             for i in range(30)

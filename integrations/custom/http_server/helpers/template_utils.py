@@ -7,7 +7,7 @@ JQ path syntax (e.g., {{.access_token}}) to extract values from auth responses.
 
 import re
 import asyncio
-from typing import Any
+from typing import Dict, Any
 
 from port_ocean.context.ocean import ocean
 from http_server.exceptions import (
@@ -53,7 +53,7 @@ def validate_template_syntax(template: str, context: str = "") -> None:
         )
 
 
-def validate_templates_in_dict(data: dict[str, Any], prefix: str = "") -> None:
+def validate_templates_in_dict(data: Dict[str, Any], prefix: str = "") -> None:
     """Recursively validate template syntax in a dictionary.
 
     Args:
@@ -75,7 +75,7 @@ def validate_templates_in_dict(data: dict[str, Any], prefix: str = "") -> None:
                     validate_template_syntax(item, f"{context}[{i}]")
 
 
-async def evaluate_template(template: str, auth_response: dict[str, Any]) -> str:
+async def evaluate_template(template: str, auth_response: Dict[str, Any]) -> str:
     """Evaluate template string by replacing {{.jq_path}} with values from auth_response.
 
     Example:
@@ -142,13 +142,13 @@ async def evaluate_template(template: str, auth_response: dict[str, Any]) -> str
 
 
 async def evaluate_templates_in_dict(
-    data: dict[str, Any], auth_response: dict[str, Any]
-) -> dict[str, Any]:
+    data: Dict[str, Any], auth_response: Dict[str, Any]
+) -> Dict[str, Any]:
     """Recursively evaluate templates in a dictionary (headers, queryParams, etc.)"""
     if not auth_response:
         return data
 
-    result: dict[str, Any] = {}
+    result: Dict[str, Any] = {}
     for key, value in data.items():
         if isinstance(value, str):
             result[key] = await evaluate_template(value, auth_response)

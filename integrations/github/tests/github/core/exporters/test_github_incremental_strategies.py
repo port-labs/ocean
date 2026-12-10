@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 
 import pytest
 
@@ -20,7 +20,7 @@ from github.core.exporters.workflow_runs_exporter import WORKFLOW_RUN_INCREMENTA
 
 @pytest.fixture
 def cursor() -> datetime:
-    return datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+    return datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
 
 
 @pytest.mark.parametrize(

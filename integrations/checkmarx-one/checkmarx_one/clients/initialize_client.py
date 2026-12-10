@@ -1,3 +1,4 @@
+from typing import Optional
 from loguru import logger
 from port_ocean.context.ocean import ocean
 
@@ -12,7 +13,7 @@ class CheckmarxOneClientSingleton:
     Ensures only one instance of the client is created and reused.
     """
 
-    _instance: CheckmarxOneClient | None = None
+    _instance: Optional[CheckmarxOneClient] = None
 
     @classmethod
     def get_instance(cls) -> CheckmarxOneClient:

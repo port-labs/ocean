@@ -9,6 +9,7 @@ caller reads every matching path in the repository instead.
 """
 
 from datetime import datetime
+from typing import Optional
 from urllib.parse import quote
 
 import httpx
@@ -32,8 +33,8 @@ async def changed_paths_since(
     organization: str,
     repo_name: str,
     branch: str,
-    since: datetime | None,
-) -> list[str] | None:
+    since: Optional[datetime],
+) -> Optional[list[str]]:
     """Paths added or modified on ``branch`` since ``since``.
 
     None when they are unknown: there is no ``since``, or the changes can't be
@@ -63,7 +64,7 @@ async def _branch_tip_at(
     repo_name: str,
     branch: str,
     since: datetime,
-) -> str | None:
+) -> Optional[str]:
     """The commit ``branch`` pointed to at ``since``, from its push activity.
 
     Activity is listed newest first, so the first entry at or before ``since`` set
@@ -91,7 +92,7 @@ async def _changed_paths_from(
     repo_name: str,
     branch: str,
     base_sha: str,
-) -> list[str] | None:
+) -> Optional[list[str]]:
     """Paths added or modified between ``base_sha`` and ``branch``'s tip; None when the compare is incomplete."""
     repo = f"{organization}/{repo_name}@{branch}"
     compare = await client.send_api_request(

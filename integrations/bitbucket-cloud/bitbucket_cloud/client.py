@@ -1,6 +1,5 @@
 from json import JSONDecodeError
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 from httpx import HTTPError, HTTPStatusError, Response
 from loguru import logger
 from port_ocean.utils import http_async_client
@@ -24,7 +23,7 @@ class BitbucketClient:
     """Client for interacting with Bitbucket Cloud API v2.0."""
 
     @staticmethod
-    def _error_message(error: HTTPStatusError) -> str | None:
+    def _error_message(error: HTTPStatusError) -> Optional[str]:
         """Bitbucket's own message for a failed request.
 
         httpx's own string carries the status and the url but never the body, and the
@@ -58,11 +57,11 @@ class BitbucketClient:
         self,
         workspace: str,
         host: str,
-        username: str | None = None,
-        app_password: str | None = None,
-        user_email: str | None = None,
-        user_scoped_token: str | None = None,
-        workspace_token: str | None = None,
+        username: Optional[str] = None,
+        app_password: Optional[str] = None,
+        user_email: Optional[str] = None,
+        user_scoped_token: Optional[str] = None,
+        workspace_token: Optional[str] = None,
     ) -> None:
         self.base_url = host
         self.workspace = workspace
@@ -82,7 +81,7 @@ class BitbucketClient:
         self.client.headers.update(self.headers)
 
     @property
-    def token_manager(self) -> TokenManager | None:
+    def token_manager(self) -> Optional[TokenManager]:
         """Get the token manager if using multi-token authentication."""
         if hasattr(self.auth, "token_manager"):
             return self.auth.token_manager
@@ -95,7 +94,7 @@ class BitbucketClient:
             self.auth._token_manager = value
 
     @property
-    def file_token_manager(self) -> TokenManager | None:
+    def file_token_manager(self) -> Optional[TokenManager]:
         """Get the file token manager if using multi-token authentication."""
         if hasattr(self.auth, "file_token_manager"):
             return self.auth.file_token_manager
@@ -123,8 +122,8 @@ class BitbucketClient:
     async def _send_api_request(
         self,
         url: str,
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
+        json_data: Optional[dict[str, Any]] = None,
         method: str = "GET",
         return_full_response: bool = False,
         raise_on_missing: bool = False,
@@ -154,7 +153,7 @@ class BitbucketClient:
     async def _fetch_paginated_api_with_rate_limiter(
         self,
         url: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
         method: str = "GET",
         data_key: str = "values",
         raise_on_missing: bool = False,
@@ -194,7 +193,7 @@ class BitbucketClient:
     async def _send_file_api_request_with_rate_limiter(
         self,
         url: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
         method: str = "GET",
         return_full_response: bool = False,
         raise_on_missing: bool = False,
@@ -225,7 +224,7 @@ class BitbucketClient:
     async def _send_paginated_api_request(
         self,
         url: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
         method: str = "GET",
         data_key: str = "values",
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -260,7 +259,7 @@ class BitbucketClient:
 
     @cache_iterator_result()
     async def get_repositories(
-        self, params: dict[str, Any] | None = None
+        self, params: Optional[dict[str, Any]] = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Get all repositories in the workspace."""
         async for repos in self._fetch_paginated_api_with_rate_limiter(
@@ -277,7 +276,7 @@ class BitbucketClient:
         branch: str,
         path: str,
         max_depth: int,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
         raise_on_missing: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Get contents of a directory.
@@ -347,7 +346,7 @@ class BitbucketClient:
 
     async def get_repository_files(
         self, repo: str, branch: str, path: str
-    ) -> str | None:
+    ) -> Optional[str]:
         """Get the content of a file, or None if Bitbucket cannot return it."""
         url = (
             f"{self.base_url}/repositories/{self.workspace}/{repo}/src/{branch}/{path}"

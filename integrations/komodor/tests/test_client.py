@@ -1,5 +1,5 @@
 import pytest
-from typing import Any
+from typing import Any, Optional
 from unittest.mock import AsyncMock, call, patch, MagicMock
 
 from client import KomodorClient, SERVICES_PAGE_SIZE
@@ -127,7 +127,7 @@ async def collect_services(client: KomodorClient) -> list[dict[str, Any]]:
     return services
 
 
-def service_page(service_id: str, next_token: str | None = None) -> dict[str, Any]:
+def service_page(service_id: str, next_token: Optional[str] = None) -> dict[str, Any]:
     """The API sends an explicit null token on the last page, rather than dropping the key."""
     return {
         "data": {"services": [{"id": service_id, "type": "deployment"}]},

@@ -1,10 +1,12 @@
+from typing import Optional
+
 from pydantic.v1 import BaseModel, validator
 
 
 class AuditTrailAsset(BaseModel):
     type: str
     id: str
-    name: str | None = None
+    name: Optional[str] = None
 
     @validator("type", pre=True)
     @classmethod
@@ -38,7 +40,7 @@ class AuditTrailAttributes(BaseModel):
     action: str
     asset: AuditTrailAsset
     org: AuditTrailOrg
-    http: AuditTrailHttp | None = None
+    http: Optional[AuditTrailHttp] = None
 
     @validator("action", pre=True)
     @classmethod
@@ -48,4 +50,4 @@ class AuditTrailAttributes(BaseModel):
 
 class AuditTrailEvent(BaseModel):
     attributes: AuditTrailAttributes
-    message: str | None = None
+    message: Optional[str] = None

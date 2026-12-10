@@ -6,7 +6,7 @@ They require SMOKE_TEST_SUFFIX environment variable to be set (usually from CI).
 
 import os
 import pytest
-from typing import Any
+from typing import Dict, Any
 
 from port_ocean.clients.port.client import PortClient
 from port_ocean.tests.helpers.smoke_test import SmokeTestDetails
@@ -72,7 +72,7 @@ async def test_smoke_test_infrastructure_works(
 
 
 @pytest.fixture
-def mock_auth_server() -> dict[str, Any]:
+def mock_auth_server() -> Dict[str, Any]:
     """Mock authentication server configuration for testing"""
     return {
         "auth_endpoint": "/oauth/token",
@@ -97,7 +97,7 @@ def mock_auth_server() -> dict[str, Any]:
 )
 async def test_custom_auth_with_mock_server(
     port_client_for_fake_integration: tuple[SmokeTestDetails, PortClient],
-    mock_auth_server: dict[str, Any],
+    mock_auth_server: Dict[str, Any],
 ) -> None:
     """Test that custom authentication works with a mock HTTP server
 

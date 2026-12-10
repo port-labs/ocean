@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 
 from gitlab.clients.options import IssueOptions
 from gitlab.helpers.incremental import (
@@ -11,8 +11,8 @@ from gitlab.helpers.incremental import (
     resolve_effective_datetime,
 )
 
-CURSOR = datetime(2026, 10, 18, 9, 0, tzinfo=UTC)
-SELECTOR_UPDATED_AFTER = datetime(2026, 9, 18, 9, 0, tzinfo=UTC)
+CURSOR = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+SELECTOR_UPDATED_AFTER = datetime(2026, 9, 18, 9, 0, tzinfo=timezone.utc)
 
 
 def _options() -> IssueOptions:

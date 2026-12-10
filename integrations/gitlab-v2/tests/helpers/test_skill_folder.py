@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, Optional
 
 import pytest
 
@@ -29,7 +28,7 @@ class FakeRest:
 
     async def get_file_content(
         self, project_id: str, file_path: str, ref: str
-    ) -> str | None:
+    ) -> Optional[str]:
         self.file_calls.append((file_path, ref))
         value = self.contents.get(file_path)
         if isinstance(value, BaseException):
@@ -43,7 +42,7 @@ class FakeFolderClient:
     def __init__(self, tree: list[dict[str, Any]], contents: dict[str, Any]) -> None:
         self.tree = tree
         self.rest = FakeRest(contents)
-        self.tree_calls: list[tuple[str, str, bool | None]] = []
+        self.tree_calls: list[tuple[str, str, Optional[bool]]] = []
 
     async def get_repository_tree(
         self,
@@ -51,7 +50,7 @@ class FakeFolderClient:
         path: str,
         ref: str = "main",
         *,
-        recursive: bool | None = None,
+        recursive: Optional[bool] = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         self.tree_calls.append((path, ref, recursive))
         prefix = f"{path}/" if path else ""

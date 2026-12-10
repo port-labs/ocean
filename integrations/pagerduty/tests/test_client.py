@@ -1,5 +1,5 @@
 import pytest
-from typing import Any
+from typing import Any, Optional
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from port_ocean.context.ocean import initialize_port_ocean_context
@@ -361,7 +361,7 @@ class TestPagerDutyClient:
             pass
 
         # Mock get_cached_user to return emails
-        def mock_get_cached_user(user_id: str) -> str | None:
+        def mock_get_cached_user(user_id: str) -> Optional[str]:
             user_map = {"PU123": "user1@example.com", "PU456": "user2@example.com"}
             return user_map.get(user_id)
 

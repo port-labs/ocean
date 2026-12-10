@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic.v1 import Field, validator
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -102,14 +102,14 @@ class CaseSelector(Selector):
         title="Days back",
         description="Sync cases created in the last N days.",
     )
-    statuses: list[str] | None = Field(
+    statuses: Optional[list[str]] = Field(
         default=None,
         title="Statuses",
         description=f"Only sync cases in these statuses. Default: all. Allowed: {', '.join(CASE_STATUSES)}.",
     )
 
     @validator("statuses")
-    def _check_statuses(cls, value: list[str] | None) -> list[str] | None:
+    def _check_statuses(cls, value: Optional[list[str]]) -> Optional[list[str]]:
         invalid = [s for s in value or [] if s not in CASE_STATUSES]
         if invalid:
             raise ValueError(f"Unknown case statuses: {invalid}")

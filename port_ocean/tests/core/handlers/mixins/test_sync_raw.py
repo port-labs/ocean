@@ -1,8 +1,7 @@
 import asyncio
 from contextlib import contextmanager, ExitStack
 from graphlib import CycleError
-from typing import Any, cast
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator
+from typing import Any, AsyncGenerator, Awaitable, Callable, Generator, Iterator, cast
 from concurrent.futures import ThreadPoolExecutor
 
 from loguru import logger
@@ -38,7 +37,8 @@ from port_ocean.clients.port.types import UserAgentType
 from port_ocean.clients.dsp.lifecycle import GranularityType
 from port_ocean.helpers.metric.metric import MetricResourceKind, SyncState
 from dataclasses import dataclass
-from datetime import datetime, UTC
+from datetime import datetime, timezone
+from typing import List, Optional
 from port_ocean.tests.core.conftest import create_entity, no_op_event_context
 
 
@@ -171,7 +171,7 @@ async def test_sync_raw_mixin_self_dependency(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         app_config = (
             await mock_sync_raw_mixin.port_app_config_handler.get_port_app_config(
@@ -296,7 +296,7 @@ async def test_sync_raw_mixin_circular_dependency(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         app_config = (
             await mock_sync_raw_mixin.port_app_config_handler.get_port_app_config(
@@ -445,7 +445,7 @@ async def test_sync_raw_mixin_dependency(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         app_config = (
             await mock_sync_raw_mixin.port_app_config_handler.get_port_app_config(
@@ -1352,8 +1352,8 @@ async def test_map_entities_compared_with_port_with_multiple_batches_all_batches
 
 @dataclass
 class EntitySelectorDiff:
-    passed: list[Entity]
-    failed: list[Entity]
+    passed: List[Entity]
+    failed: List[Entity]
 
     def _replace(self, **kwargs: Any) -> "EntitySelectorDiff":
         return EntitySelectorDiff(
@@ -1367,9 +1367,9 @@ class EntitySelectorDiff:
 @dataclass
 class CalculationResult:
     entity_selector_diff: EntitySelectorDiff
-    errors: list[Any]
-    misconfigurations: list[Any]
-    misconfigured_entity_keys: list[Any] | None = None
+    errors: List[Any]
+    misconfigurations: List[Any]
+    misconfigured_entity_keys: Optional[List[Any]] = None
 
 
 @pytest.mark.asyncio
@@ -1385,7 +1385,7 @@ async def test_register_resource_raw_no_changes_upsert_not_called_entitiy_is_ret
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
 
@@ -1416,7 +1416,7 @@ async def test_register_resource_raw_with_changes_upsert_called_and_entities_are
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
 
@@ -1447,7 +1447,7 @@ async def test_register_resource_raw_with_errors(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
 
@@ -1527,7 +1527,7 @@ async def test_on_resync_start_hooks_are_called(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         await mock_sync_raw_mixin.sync_raw_all(
@@ -1555,7 +1555,7 @@ async def test_sync_raw_all_clears_blueprint_cache_on_start_and_finish(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         await mock_sync_raw_mixin.sync_raw_all(
@@ -1668,7 +1668,7 @@ async def test_on_resync_complete_hooks_are_called_on_success(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         await mock_sync_raw_mixin.sync_raw_all(
@@ -1699,7 +1699,7 @@ async def test_on_resync_complete_hooks_not_called_on_error(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         result = await mock_sync_raw_mixin.sync_raw_all(
@@ -1749,7 +1749,7 @@ async def test_multiple_on_resync_start_on_resync_complete_hooks_called_in_order
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         await mock_sync_raw_mixin.sync_raw_all(
@@ -1824,7 +1824,7 @@ async def test_kind_examples_sent_before_transformation_even_when_mapping_fails(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = broken_app_config
 
@@ -1903,7 +1903,7 @@ async def test_on_resync_start_hook_error_prevents_resync(
     async with event_context(
         EventType.RESYNC,
         trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
+        attributes={"resync_start_time": datetime.now(timezone.utc)},
     ) as event:
         event.port_app_config = mock_port_app_config
         with pytest.raises(Exception, match="Before resync error"):
@@ -1938,7 +1938,7 @@ async def test_reconciliation_search_entities_uses_resync_start_time_filter(
         def now(cls, tz: Any = None) -> "FixedDatetime":
             return cls(2026, 3, 3, 12, 0, 0, tzinfo=tz)
 
-    resync_start_time = FixedDatetime(2026, 3, 3, 12, 0, 0, tzinfo=UTC)
+    resync_start_time = FixedDatetime(2026, 3, 3, 12, 0, 0, tzinfo=timezone.utc)
     mock_ocean.port_client.search_entities = AsyncMock(return_value=[])  # type: ignore
     mock_sync_raw_mixin.sort_and_upsert_failed_entities = AsyncMock()  # type: ignore
 
@@ -2354,7 +2354,7 @@ async def test_process_resource_unexpected_exception_marks_kind_failed(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ) as event:
             event.port_app_config = mock_port_app_config
             await mock_sync_raw_mixin.sync_raw_all(
@@ -2392,7 +2392,7 @@ async def test_process_resource_unexpected_exception_returns_error_in_results(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ) as event:
             event.port_app_config = mock_port_app_config
             entities, errors = await mock_sync_raw_mixin._process_resource(
@@ -2435,7 +2435,7 @@ async def test_process_resource_dsp_notifies_lifecycle_kind_boundaries(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ):
             entities, errors = await mock_sync_raw_mixin._process_resource(
                 mock_resource_config,
@@ -2535,7 +2535,7 @@ async def test_process_resource_dsp_notifies_kind_failed(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ):
             entities, errors = await mock_sync_raw_mixin._process_resource(
                 mock_resource_config,
@@ -2713,7 +2713,7 @@ async def test_poll_for_lifecycle_abort_aborts_event(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ) as current_event:
             assert not current_event.aborted
             await mock_sync_raw_mixin._poll_for_lifecycle_abort("resync-1")
@@ -2754,7 +2754,7 @@ async def test_sync_raw_all_ignores_poll_task_failure_and_completes_cleanup(
         async with event_context(
             EventType.RESYNC,
             trigger_type="machine",
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ) as event:
             event.port_app_config = mock_port_app_config
             result = await mock_sync_raw_mixin.sync_raw_all(

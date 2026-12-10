@@ -7,8 +7,7 @@ from aws.auth.strategies.single_account_strategy import SingleAccountStrategy
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from aiobotocore.session import AioSession
-from typing import Any, TypedDict
-from collections.abc import AsyncIterator
+from typing import Any, TypedDict, AsyncIterator, Dict
 from aws.auth.providers.assume_role_with_web_identity_provider import (
     AssumeRoleWithWebIdentityProvider,
 )
@@ -24,7 +23,7 @@ class AccountStrategyFactory:
 
     _cached_strategy: StrategyType | None = None
 
-    _provider_factories: dict[str, type[CredentialProvider]] = {
+    _provider_factories: Dict[str, type[CredentialProvider]] = {
         "AssumeRoleWithWebIdentity": AssumeRoleWithWebIdentityProvider,
         "StaticCredential": StaticCredentialProvider,
         "AssumeRole": AssumeRoleProvider,

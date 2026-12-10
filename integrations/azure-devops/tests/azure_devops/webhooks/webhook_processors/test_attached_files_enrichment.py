@@ -1,7 +1,7 @@
 """Tests for the includedFiles enrichment feature in the Azure DevOps integration."""
 
 import pytest
-from typing import Any
+from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
 
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -21,7 +21,7 @@ def mock_client() -> MagicMock:
 
 
 @pytest.fixture
-def sample_repo() -> dict[str, Any]:
+def sample_repo() -> Dict[str, Any]:
     return {
         "id": "repo-123",
         "name": "test-repo",
@@ -31,7 +31,7 @@ def sample_repo() -> dict[str, Any]:
 
 
 @pytest.fixture
-def sample_repo_no_branch() -> dict[str, Any]:
+def sample_repo_no_branch() -> Dict[str, Any]:
     return {
         "id": "repo-456",
         "name": "another-repo",
@@ -46,7 +46,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_handle_event_with_included_files(
         self,
         mock_client: MagicMock,
-        sample_repo: dict[str, Any],
+        sample_repo: Dict[str, Any],
         event: WebhookEvent,
         mock_event_context: None,
         monkeypatch: pytest.MonkeyPatch,
@@ -99,7 +99,7 @@ class TestAzureDevopsIncludedFilesEnrichment:
     async def test_handle_event_without_included_files(
         self,
         mock_client: MagicMock,
-        sample_repo: dict[str, Any],
+        sample_repo: Dict[str, Any],
         event: WebhookEvent,
         mock_event_context: None,
         monkeypatch: pytest.MonkeyPatch,

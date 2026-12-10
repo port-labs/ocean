@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError
@@ -144,7 +143,7 @@ class TestSqsQueueExporter:
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
         # Mock paginator properly
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {
                     "QueueUrl": "https://sqs.us-east-1.amazonaws.com/123456789012/test-queue-1"
@@ -155,7 +154,7 @@ class TestSqsQueueExporter:
             ]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         paginator_instance = MockPaginator()
@@ -223,11 +222,11 @@ class TestSqsQueueExporter:
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
         # Mock paginator to return empty list
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield []
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         paginator_instance = MockPaginator()

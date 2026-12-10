@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict
 from unittest.mock import AsyncMock, patch
 from port_ocean.context.event import event_context
 import pytest
@@ -85,7 +85,7 @@ class TestBaseRepositoryWebhookProcessor:
     async def test_validate_payload(
         self,
         base_repository_processor: MockBaseRepositoryProcessor,
-        payload: dict[str, Any],
+        payload: Dict[str, Any],
         visibility_filter: str,
         expected: bool,
         mock_port_app_config: GithubPortAppConfig,
@@ -134,7 +134,7 @@ class TestBaseRepositoryWebhookProcessor:
         archived: bool,
         expected: bool,
     ) -> None:
-        payload: dict[str, Any] = {
+        payload: Dict[str, Any] = {
             "repository": {"name": "test-repo", "archived": archived},
             "organization": {"login": "test-org"},
         }
@@ -153,7 +153,7 @@ class TestBaseRepositoryWebhookProcessor:
     ) -> None:
         """When exclude_archived already blocks the event, the (costlier)
         search-API based repo_search check should not run at all."""
-        payload: dict[str, Any] = {
+        payload: Dict[str, Any] = {
             "repository": {"name": "test-repo", "archived": True},
             "organization": {"login": "test-org"},
         }
@@ -181,7 +181,7 @@ class TestBaseRepositoryWebhookProcessor:
     ) -> None:
         """exclude_archived only short-circuits for archived repos - the
         existing repo_search matching still runs normally otherwise."""
-        payload: dict[str, Any] = {
+        payload: Dict[str, Any] = {
             "repository": {"name": "test-repo", "archived": False},
             "organization": {"login": "test-org"},
         }

@@ -1,16 +1,16 @@
 """Manages caching of evaluated templates to avoid re-evaluation on every request."""
 
-from typing import Any
+from typing import Dict, Any, Optional
 
 
 class TemplateCache:
     """Manages caching of evaluated templates to avoid re-evaluation on every request."""
 
     def __init__(self) -> None:
-        self._auth_response_hash: str | None = None
-        self._evaluated_headers: dict[str, str] | None = None
-        self._evaluated_query_params: dict[str, Any] | None = None
-        self._evaluated_body: dict[str, Any] | None = None
+        self._auth_response_hash: Optional[str] = None
+        self._evaluated_headers: Optional[Dict[str, str]] = None
+        self._evaluated_query_params: Optional[Dict[str, Any]] = None
+        self._evaluated_body: Optional[Dict[str, Any]] = None
 
     def invalidate(self) -> None:
         """Invalidate the cache when auth_response changes."""
@@ -19,7 +19,7 @@ class TemplateCache:
         self._evaluated_query_params = None
         self._evaluated_body = None
 
-    def is_valid(self, current_hash: str | None) -> bool:
+    def is_valid(self, current_hash: Optional[str]) -> bool:
         """Check if cache is valid for the given hash."""
         return (
             current_hash is not None
@@ -29,7 +29,7 @@ class TemplateCache:
             and self._evaluated_body is not None
         )
 
-    def get_cached(self) -> tuple[dict[str, str], dict[str, Any], dict[str, Any]]:
+    def get_cached(self) -> tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
         """Get cached evaluated templates."""
         return (
             self._evaluated_headers or {},
@@ -40,9 +40,9 @@ class TemplateCache:
     def update(
         self,
         hash_value: str,
-        headers: dict[str, str],
-        query_params: dict[str, Any],
-        body: dict[str, Any],
+        headers: Dict[str, str],
+        query_params: Dict[str, Any],
+        body: Dict[str, Any],
     ) -> None:
         """Update cache with new evaluated templates."""
         self._auth_response_hash = hash_value

@@ -1,6 +1,5 @@
 import asyncio
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Generator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

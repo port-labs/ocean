@@ -20,8 +20,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEventRawResults,
 )
 from github.core.options import SingleTeamOptions
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 from port_ocean.context.event import event_context
 
 VALID_MEMBERSHIP_COLLABORATOR_PAYLOADS: dict[str, Any] = {

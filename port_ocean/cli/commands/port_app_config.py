@@ -1,9 +1,10 @@
+# -*- coding: utf-8 -*-
 """CLI commands for port-app-config"""
 
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Type
 
 import click
 from jsonref import replace_refs  # type: ignore[import-untyped]
@@ -19,14 +20,14 @@ from port_ocean.utils.misc import get_integration_class
 
 
 def _get_config_class(
-    integration_class: type[BaseIntegration],
-) -> type[PortAppConfig]:
+    integration_class: Type[BaseIntegration],
+) -> Type[PortAppConfig]:
     """Extract CONFIG_CLASS from the integration's AppConfigHandlerClass."""
-    handler_class: type[BasePortAppConfig] = integration_class.AppConfigHandlerClass
+    handler_class: Type[BasePortAppConfig] = integration_class.AppConfigHandlerClass
     return handler_class.CONFIG_CLASS
 
 
-def _load_integration_class(path: str) -> type[BaseIntegration]:
+def _load_integration_class(path: str) -> Type[BaseIntegration]:
     """Load the integration class from *path*, handling errors."""
     should_cleanup_sys_path = False
     if path not in sys.path:
@@ -55,7 +56,7 @@ def _flatten_single_allof(obj: Any) -> Any:
     if not isinstance(obj, dict):
         return obj
     out = {
-        k: _flatten_single_allof(v) if isinstance(v, dict | list) else v
+        k: _flatten_single_allof(v) if isinstance(v, (dict, list)) else v
         for k, v in obj.items()
         if k != "allOf"
     }

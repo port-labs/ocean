@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -16,7 +16,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     EntityMapping,
     MappingsConfig,
 )
-from collections.abc import Generator
+from typing import Generator
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def project_processor(
 
 
 @pytest.fixture
-def valid_project_payload() -> dict[str, Any]:
+def valid_project_payload() -> Dict[str, Any]:
     return {
         "kind": ObjectKind.PROJECT,
         "_links": {"canonical": {"href": "/api/v2/projects/project-1"}},
@@ -44,7 +44,7 @@ def valid_project_payload() -> dict[str, Any]:
 
 
 @pytest.fixture
-def invalid_project_payload() -> dict[str, Any]:
+def invalid_project_payload() -> Dict[str, Any]:
     return {
         "kind": ObjectKind.FEATURE_FLAG,
         "_links": {"canonical": {"href": "/api/v2/projects/project-1"}},
@@ -86,7 +86,7 @@ class TestProjectWebhookProcessor:
 
     async def test_should_process_event(
         self,
-        valid_project_payload: dict[str, Any],
+        valid_project_payload: Dict[str, Any],
         project_processor: ProjectWebhookProcessor,
         mock_client: AsyncMock,
     ) -> None:
@@ -114,7 +114,7 @@ class TestProjectWebhookProcessor:
         self,
         project_processor: ProjectWebhookProcessor,
         mock_client: AsyncMock,
-        valid_project_payload: dict[str, Any],
+        valid_project_payload: Dict[str, Any],
         is_deletion: bool,
         expected_updated_count: int,
         expected_deleted_count: int,

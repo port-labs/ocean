@@ -1,6 +1,5 @@
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
+from typing import Any, AsyncGenerator
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
@@ -93,7 +92,7 @@ class TestRestReleaseExporter:
     async def test_get_paginated_resources_with_incremental_cursor_stops_at_old_items(
         self, rest_client: GithubRestClient, mock_port_app_config: GithubPortAppConfig
     ) -> None:
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         mixed_releases = [
             {
                 "id": 1,

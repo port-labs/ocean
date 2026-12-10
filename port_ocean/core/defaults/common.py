@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Type, Any, TypedDict, Optional
 
 import httpx
 from loguru import logger
@@ -52,8 +52,8 @@ def is_valid_dir(path: Path) -> bool:
 
 
 def get_port_integration_defaults(
-    port_app_config_class: type[PortAppConfig],
-    custom_defaults_dir: str | None = None,
+    port_app_config_class: Type[PortAppConfig],
+    custom_defaults_dir: Optional[str] = None,
     base_path: Path = Path("."),
 ) -> Defaults | None:
     fallback_dir = base_path / ".port/resources"

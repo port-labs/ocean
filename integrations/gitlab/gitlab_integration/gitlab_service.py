@@ -2,8 +2,7 @@ import asyncio
 import json
 import typing
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
-from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any, AsyncIterator, List, Optional, Tuple, Union, Set
 
 import aiolimiter
 import anyio.to_thread
@@ -69,7 +68,7 @@ class GitlabService:
         self,
         gitlab_client: Gitlab,
         app_host: str,
-        group_mapping: list[str],
+        group_mapping: List[str],
     ):
         self.gitlab_client = gitlab_client
         self.app_host = app_host
@@ -78,9 +77,9 @@ class GitlabService:
             GITLAB_SEARCH_RATE_LIMIT * 0.95, 60
         )
 
-    async def get_group_hooks(self, group: RESTObject) -> AsyncIterator[list[Hook]]:
+    async def get_group_hooks(self, group: RESTObject) -> AsyncIterator[List[Hook]]:
         async for hooks_batch in AsyncFetcher.fetch_batch(group.hooks.list):
-            hooks = typing.cast(list[Hook], hooks_batch)
+            hooks = typing.cast(List[Hook], hooks_batch)
             yield hooks
 
     async def _get_webhook_for_group(self, group: RESTObject) -> RESTObject | None:
@@ -134,14 +133,14 @@ class GitlabService:
 
     def _get_changed_files_between_commits(
         self, project_id: int, head: str
-    ) -> GitlabList | list[dict[str, Any]]:
+    ) -> Union[GitlabList, list[dict[str, Any]]]:
         project = self.gitlab_client.projects.get(project_id)
         return project.commits.get(head).diff()
 
     async def get_all_file_paths(
         self,
         project: Project,
-        path: str | list[str],
+        path: str | List[str],
         commit_sha: str,
         return_files_only: bool = False,
     ) -> list[str]:
@@ -174,7 +173,7 @@ class GitlabService:
         ]
 
     async def search_files_in_project(
-        self, project: Project, path: str | list[str]
+        self, project: Project, path: str | List[str]
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for files in a GitLab project matching the given path pattern(s)."""
         logger.info(
@@ -195,7 +194,7 @@ class GitlabService:
             )
 
     async def _process_search_patterns(
-        self, project: Project, gitlab_patterns: list[str]
+        self, project: Project, gitlab_patterns: List[str]
     ) -> AsyncIterator[list[dict]]:
         for pattern in gitlab_patterns:
             async with self._search_rate_limiter:
@@ -209,7 +208,7 @@ class GitlabService:
                     if not search_results:
                         continue
 
-                    files_list = typing.cast(list[dict[str, Any]], search_results)
+                    files_list = typing.cast(List[dict[str, Any]], search_results)
                     matching_files = [
                         f for f in files_list if does_pattern_apply(pattern, f["path"])
                     ]
@@ -238,8 +237,8 @@ class GitlabService:
                         yield files_with_content
 
     async def _get_entities_from_git(
-        self, project: Project, file_path: str | list[str], sha: str, ref: str
-    ) -> list[Entity]:
+        self, project: Project, file_path: str | List[str], sha: str, ref: str
+    ) -> List[Entity]:
         try:
             file_content = await AsyncFetcher.fetch_single(
                 project.files.get, file_path, sha
@@ -270,8 +269,8 @@ class GitlabService:
         return []
 
     async def _get_entities_by_commit(
-        self, project: Project, spec: str | list["str"], commit: str, ref: str
-    ) -> list[Entity]:
+        self, project: Project, spec: str | List["str"], commit: str, ref: str
+    ) -> List[Entity]:
         logger.info(
             f"Getting entities for project {project.path_with_namespace} in path {spec} at commit {commit} and ref {ref}"
         )
@@ -291,7 +290,7 @@ class GitlabService:
 
     def should_run_for_merge_request(
         self,
-        merge_request: MergeRequest | GroupMergeRequest,
+        merge_request: typing.Union[MergeRequest, GroupMergeRequest],
     ) -> bool:
         project_path = merge_request.references.get("full").rstrip(
             merge_request.references.get("short")
@@ -307,35 +306,37 @@ class GitlabService:
         )
         return self.should_run_for_path(project_path)
 
-    def should_process_project(self, project: Project, repos: list[str] | None) -> bool:
+    def should_process_project(
+        self, project: Project, repos: Optional[List[str]]
+    ) -> bool:
         # If `repos` selector is None or empty, we process all projects
         if not repos:
             return True
         return project.name in repos
 
-    async def get_root_groups(self) -> list[Group]:
+    async def get_root_groups(self) -> List[Group]:
         groups: list[RESTObject] = []
         async for groups_batch in AsyncFetcher.fetch_batch(
             self.gitlab_client.groups.list, retry_transient_errors=True
         ):
-            groups_batch = typing.cast(list[RESTObject], groups_batch)
+            groups_batch = typing.cast(List[RESTObject], groups_batch)
             groups.extend(groups_batch)
 
         return typing.cast(
-            list[Group], [group for group in groups if group.parent_id is None]
+            List[Group], [group for group in groups if group.parent_id is None]
         )
 
-    async def filter_groups_by_paths(self, groups_full_paths: list[str]) -> list[Group]:
+    async def filter_groups_by_paths(self, groups_full_paths: list[str]) -> List[Group]:
         groups: list[RESTObject] = []
 
         async for groups_batch in AsyncFetcher.fetch_batch(
             self.gitlab_client.groups.list, retry_transient_errors=True
         ):
-            groups_batch = typing.cast(list[RESTObject], groups_batch)
+            groups_batch = typing.cast(List[RESTObject], groups_batch)
             groups.extend(groups_batch)
 
         return typing.cast(
-            list[Group],
+            List[Group],
             [
                 group
                 for group in groups
@@ -346,7 +347,7 @@ class GitlabService:
     async def get_filtered_groups_for_webhooks(
         self,
         groups_hooks_override_list: list[str] | None,
-    ) -> list[Group]:
+    ) -> List[Group]:
         groups_for_webhooks = []
         if groups_hooks_override_list is not None:
             if groups_hooks_override_list:
@@ -471,7 +472,7 @@ class GitlabService:
         else:
             return None
 
-    async def get_group(self, group_id: int) -> Group | None:
+    async def get_group(self, group_id: int) -> Optional[Group]:
         try:
             logger.info(f"Fetching group with ID: {group_id}")
             group = await AsyncFetcher.fetch_single(
@@ -491,7 +492,7 @@ class GitlabService:
 
     async def get_all_groups(
         self, skip_validation: bool = False
-    ) -> typing.AsyncIterator[list[Group]]:
+    ) -> typing.AsyncIterator[List[Group]]:
         logger.info("fetching all groups for the token")
 
         async for groups_batch in AsyncFetcher.fetch_batch(
@@ -503,13 +504,13 @@ class GitlabService:
             order_by="id",
             sort="asc",
         ):
-            groups: list[Group] = typing.cast(list[Group], groups_batch)
+            groups: List[Group] = typing.cast(List[Group], groups_batch)
             logger.info(
                 f"Queried {len(groups)} groups {[group.path for group in groups]}"
             )
             yield groups
 
-    async def get_all_root_groups(self) -> typing.AsyncIterator[list[Group]]:
+    async def get_all_root_groups(self) -> typing.AsyncIterator[List[Group]]:
         logger.info("fetching all root groups for the token")
 
         def is_root_group(group: Group) -> bool:
@@ -522,13 +523,13 @@ class GitlabService:
             order_by="id",
             sort="asc",
         ):
-            groups: list[Group] = typing.cast(list[Group], groups_batch)
+            groups: List[Group] = typing.cast(List[Group], groups_batch)
             logger.info(
                 f"Queried {len(groups)} root groups {[group.path for group in groups]}"
             )
             yield groups
 
-    async def get_all_projects(self) -> typing.AsyncIterator[list[Project]]:
+    async def get_all_projects(self) -> typing.AsyncIterator[List[Project]]:
         logger.info("fetching all projects for the token")
         port_app_config: GitlabPortAppConfig = typing.cast(
             "GitlabPortAppConfig", event.port_app_config
@@ -553,7 +554,7 @@ class GitlabService:
             sort="asc",
         ):
             if projects_batch:
-                projects: list[Project] = typing.cast(list[Project], projects_batch)
+                projects: List[Project] = typing.cast(List[Project], projects_batch)
                 logger.info(
                     f"Queried {len(projects)} projects {[project.path_with_namespace for project in projects]}"
                 )
@@ -573,7 +574,7 @@ class GitlabService:
                 async for labels_batch in AsyncFetcher.fetch_batch(
                     fetch_func=project.labels.list
                 )
-                for label in typing.cast(list[ProjectLabel], labels_batch)
+                for label in typing.cast(List[ProjectLabel], labels_batch)
             ]
 
             return {"__labels": all_labels}
@@ -613,7 +614,7 @@ class GitlabService:
 
     @staticmethod
     def validate_file_is_directory(
-        file: RESTObject | dict[str, Any] | Project,
+        file: Union[RESTObject, dict[str, Any], Project],
     ) -> bool:
         if isinstance(file, dict):
             return file["type"] == "tree"
@@ -621,7 +622,7 @@ class GitlabService:
 
     async def get_all_folders_in_project_path(
         self, project: Project, folder_selector
-    ) -> typing.AsyncIterator[list[dict[str, Any]]]:
+    ) -> typing.AsyncIterator[List[dict[str, Any]]]:
         branch = folder_selector.branch or project.default_branch
         try:
             async for repository_tree_batch in AsyncFetcher.fetch_batch(
@@ -630,8 +631,8 @@ class GitlabService:
                 path=folder_selector.path,
                 ref=branch,
             ):
-                repository_tree_files: list[dict[str, Any]] = typing.cast(
-                    list[dict[str, Any]], repository_tree_batch
+                repository_tree_files: List[dict[str, Any]] = typing.cast(
+                    List[dict[str, Any]], repository_tree_batch
                 )
                 logger.info(
                     f"Found {len(repository_tree_files)} folders {[folder['path'] for folder in repository_tree_files]}"
@@ -654,8 +655,8 @@ class GitlabService:
 
     async def get_all_jobs(
         self, project: Project
-    ) -> typing.AsyncIterator[list[ProjectPipelineJob]]:
-        def should_run_for_job(_: RESTObject | dict[str, Any] | Project) -> bool:
+    ) -> typing.AsyncIterator[List[ProjectPipelineJob]]:
+        def should_run_for_job(_: Union[RESTObject, dict[str, Any], Project]) -> bool:
             return True
 
         logger.info(f"fetching jobs for project {project.path_with_namespace}")
@@ -666,7 +667,7 @@ class GitlabService:
             order_by="id",
             sort="asc",
         ):
-            pipeline_jobs = typing.cast(list[ProjectPipelineJob], pipeline_jobs_batch)
+            pipeline_jobs = typing.cast(List[ProjectPipelineJob], pipeline_jobs_batch)
 
             logger.info(
                 f"Queried {len(pipeline_jobs)} jobs {[job.name for job in pipeline_jobs]}"
@@ -675,12 +676,12 @@ class GitlabService:
 
     async def get_all_pipelines(
         self, project: Project
-    ) -> typing.AsyncIterator[list[ProjectPipeline]]:
+    ) -> typing.AsyncIterator[List[ProjectPipeline]]:
         from_time = datetime.now() - timedelta(days=14)
         created_after = from_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
         def should_run_for_pipeline(
-            _: RESTObject | dict[str, Any] | Project,
+            _: Union[RESTObject, dict[str, Any], Project],
         ) -> bool:
             return True
 
@@ -695,7 +696,7 @@ class GitlabService:
             sort="asc",
             created_after=created_after,
         ):
-            pipelines = typing.cast(list[ProjectPipeline], pipelines_batch)
+            pipelines = typing.cast(List[ProjectPipeline], pipelines_batch)
             logger.info(
                 f"Queried {len(pipelines)} pipelines {[pipeline.id for pipeline in pipelines]}"
             )
@@ -703,7 +704,7 @@ class GitlabService:
 
     async def get_opened_merge_requests(
         self, group: Group
-    ) -> typing.AsyncIterator[list[MergeRequest]]:
+    ) -> typing.AsyncIterator[List[MergeRequest]]:
         async for merge_request_batch in AsyncFetcher.fetch_batch(
             fetch_func=group.mergerequests.list,
             validation_func=self.should_run_for_merge_request,
@@ -712,14 +713,14 @@ class GitlabService:
             sort="desc",
             state="opened",
         ):
-            merge_requests: list[MergeRequest] = typing.cast(
-                list[MergeRequest], merge_request_batch
+            merge_requests: List[MergeRequest] = typing.cast(
+                List[MergeRequest], merge_request_batch
             )
             yield merge_requests
 
     async def get_closed_merge_requests(
         self, group: Group, updated_after: datetime
-    ) -> typing.AsyncIterator[list[MergeRequest]]:
+    ) -> typing.AsyncIterator[List[MergeRequest]]:
         async for merge_request_batch in AsyncFetcher.fetch_batch(
             fetch_func=group.mergerequests.list,
             validation_func=self.should_run_for_merge_request,
@@ -729,12 +730,12 @@ class GitlabService:
             state=["closed", "locked", "merged"],
             updated_after=updated_after.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         ):
-            merge_requests: list[MergeRequest] = typing.cast(
-                list[MergeRequest], merge_request_batch
+            merge_requests: List[MergeRequest] = typing.cast(
+                List[MergeRequest], merge_request_batch
             )
             yield merge_requests
 
-    async def get_all_issues(self, group: Group) -> typing.AsyncIterator[list[Issue]]:
+    async def get_all_issues(self, group: Group) -> typing.AsyncIterator[List[Issue]]:
         async for issues_batch in AsyncFetcher.fetch_batch(
             fetch_func=group.issues.list,
             validation_func=self.should_run_for_issue,
@@ -742,7 +743,7 @@ class GitlabService:
             order_by="created_at",
             sort="desc",
         ):
-            issues: list[Issue] = typing.cast(list[Issue], issues_batch)
+            issues: List[Issue] = typing.cast(List[Issue], issues_batch)
             yield issues
 
     def should_run_for_members(self, include_bot_members: bool, member: RESTObject):
@@ -764,7 +765,7 @@ class GitlabService:
         setattr(obj, "__members", [])
         members_list = getattr(obj, "__members")
 
-        processed_member_ids: set[int] = set()
+        processed_member_ids: Set[int] = set()
         total_members_processed = 0
 
         try:
@@ -807,7 +808,7 @@ class GitlabService:
         include_inherited_members: bool = False,
         include_bot_members: bool = True,
         page_size: int = 50,
-    ) -> AsyncIterator[list[RESTObject]]:
+    ) -> AsyncIterator[List[RESTObject]]:
         """
         Fetches all members of an object (e.g., Project or Group) generically.
         """
@@ -834,7 +835,7 @@ class GitlabService:
                 order_by="id",
                 sort="asc",
             ):
-                members: list[RESTObject] = typing.cast(list[RESTObject], members_batch)
+                members: List[RESTObject] = typing.cast(List[RESTObject], members_batch)
                 logger.info(f"Fetched page with {len(members)} members for {obj_name}")
                 yield members
 
@@ -845,11 +846,11 @@ class GitlabService:
     async def get_entities_diff(
         self,
         project: Project,
-        spec_path: str | list[str],
+        spec_path: str | List[str],
         before: str,
         after: str,
         ref: str,
-    ) -> tuple[list[Entity], list[Entity]]:
+    ) -> Tuple[List[Entity], List[Entity]]:
         logger.info(
             f'Getting entities diff for project {project.path_with_namespace}, in path "{spec_path}", before {before},'
             f" after {after}, ref {ref}"
@@ -870,7 +871,7 @@ class GitlabService:
 
     async def _parse_file_content(
         self, project: Project, file: ProjectFile
-    ) -> str | dict[str, Any] | list[Any] | None:
+    ) -> Union[str, dict[str, Any], list[Any]] | None:
         """
         Process a file from a project. If the file is a JSON or YAML, it will be parsed, otherwise the raw content will be returned
         :param file: file object

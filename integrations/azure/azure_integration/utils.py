@@ -38,7 +38,7 @@ class ResourceKindsWithSpecialHandling(enum.StrEnum):
 
 
 def get_current_resource_config() -> (
-    AzureCustomKindResourceConfig | AzureCloudResourceConfig
+    typing.Union[AzureCustomKindResourceConfig, AzureCloudResourceConfig]
 ):
     """
     Returns the current resource config, accessible only inside an event context
@@ -123,7 +123,9 @@ def is_sub_resource(resource_type: str) -> bool:
     return len(resource_type.split("/")) > 2
 
 
-def get_resource_kind_by_level(resource_kind: str, level: int = 0) -> tuple[str, bool]:
+def get_resource_kind_by_level(
+    resource_kind: str, level: int = 0
+) -> typing.Tuple[str, bool]:
     """
     Returns the resource kind by level and a boolean indicating if the resource kind is the last level
 
@@ -143,7 +145,7 @@ def get_resource_kind_by_level(resource_kind: str, level: int = 0) -> tuple[str,
 async def batch_resources_iterator(
     async_list_method: typing.Callable[..., typing.AsyncIterable[typing.Any]],
     **kwargs: typing.Any,
-) -> typing.AsyncIterable[list[typing.Any]]:
+) -> typing.AsyncIterable[typing.List[typing.Any]]:
     """
     Iterates over the list method of the resources client and yields a list of resources.
 

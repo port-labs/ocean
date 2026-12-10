@@ -94,7 +94,7 @@ def parse_foundry_timestamp(value: object) -> datetime | None:
         return None
     if isinstance(value, datetime):
         return value.astimezone(UTC)
-    if isinstance(value, int | float):
+    if isinstance(value, (int, float)):
         return datetime.fromtimestamp(value, tz=UTC)
     if isinstance(value, str):
         stripped = value.strip()

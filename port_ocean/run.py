@@ -1,6 +1,6 @@
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Dict, Any
 
 import uvicorn
 
@@ -17,7 +17,7 @@ from port_ocean.utils.signal import init_signal_handler
 # listener, and force should_resync=False before main.py is imported so @ocean.on_resync*
 # skips registration (ONCE alone still defaults should_resync to True).
 # should_run_actions is already False on ONCE, which skips action executor registration.
-_PROBE_CONFIG_OVERRIDE: dict[str, Any] = {
+_PROBE_CONFIG_OVERRIDE: Dict[str, Any] = {
     "event_listener": {
         "type": EventListenerType.ONCE,
         "should_resync": False,
@@ -30,7 +30,7 @@ def run(
     log_level: LogLevelType = "INFO",
     port: int = 8000,
     initialize_port_resources: bool | None = None,
-    config_override: dict[str, Any] | None = None,
+    config_override: Dict[str, Any] | None = None,
 ) -> None:
     application_settings = ApplicationSettings(log_level=log_level, port=port)
 

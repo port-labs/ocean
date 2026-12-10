@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict
 from loguru import logger
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -9,8 +9,8 @@ from checkmarx_one.core.options import ListDastScanOptions
 class CheckmarxDastScanExporter(AbstractCheckmarxExporter):
     """Exporter for Checkmarx One DAST scans."""
 
-    def _build_params(self, options: ListDastScanOptions) -> dict[str, Any]:
-        params: dict[str, Any] = {
+    def _build_params(self, options: ListDastScanOptions) -> Dict[str, Any]:
+        params: Dict[str, Any] = {
             "environmentId": options["environment_id"],
             "sort": "updatetime:desc",
         }
@@ -21,7 +21,7 @@ class CheckmarxDastScanExporter(AbstractCheckmarxExporter):
         return params
 
     def _enrich_dast_scan_with_environment_id(
-        self, dast_scan: dict[str, Any], environment_id: str
+        self, dast_scan: Dict[str, Any], environment_id: str
     ) -> dict[str, Any]:
         """Enrich DAST scan with environment ID."""
         dast_scan["__environment_id"] = environment_id

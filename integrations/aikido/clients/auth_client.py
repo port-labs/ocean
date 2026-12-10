@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import time
+from typing import Optional
 from httpx import AsyncClient
 from loguru import logger
 from helpers.exceptions import MissingIntegrationCredentialException
@@ -25,7 +26,7 @@ class AikidoAuth:
         self.base_url = base_url.rstrip("/")
         self.client_id = client_id
         self.client_secret = client_secret
-        self._access_token: str | None = None
+        self._access_token: Optional[str] = None
         self._token_expiry: float = 0
         self.http_client = http_client
         self._lock = asyncio.Lock()

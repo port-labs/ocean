@@ -4,7 +4,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import lru_cache
-from collections.abc import AsyncIterator
+from typing import AsyncIterator
 
 import httpx
 from loguru import logger

@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.s3.bucket.actions import S3BucketActionsMap
@@ -15,8 +14,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class S3BucketExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "s3"
-    _model_cls: type[Bucket] = Bucket
-    _actions_map: type[S3BucketActionsMap] = S3BucketActionsMap
+    _model_cls: Type[Bucket] = Bucket
+    _actions_map: Type[S3BucketActionsMap] = S3BucketActionsMap
 
     async def get_resource(self, options: SingleBucketRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single S3 bucket."""

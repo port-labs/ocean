@@ -3,9 +3,15 @@ import time
 from loguru import logger
 from collections import deque
 from typing import (
+    Optional,
+    Dict,
     Any,
+    Callable,
+    Coroutine,
+    Deque,
+    Tuple,
+    Type,
 )
-from collections.abc import Callable, Coroutine
 from contextlib import AbstractAsyncContextManager
 
 
@@ -70,8 +76,8 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
         limit: int,
         window: float,
         purge_interval: float = 1.0,
-        request_timeout: float | None = None,
-        task_timeout: float | None = None,
+        request_timeout: Optional[float] = None,
+        task_timeout: Optional[float] = None,
     ):
         """
         Initialize a new rolling window rate limiter.
@@ -93,12 +99,12 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
 
         self.limit = limit
         self.window = window
-        self._timestamps: deque[float] = deque()
+        self._timestamps: Deque[float] = deque()
         self._lock = asyncio.Lock()
         self._condition = asyncio.Condition(self._lock)
-        self._queue: asyncio.Queue[tuple[asyncio.Future[None], float]] = asyncio.Queue()
+        self._queue: asyncio.Queue[Tuple[asyncio.Future[None], float]] = asyncio.Queue()
         self._processing = False
-        self._next_wake_task: asyncio.Task[None] | None = None
+        self._next_wake_task: Optional[asyncio.Task[None]] = None
         self._timestamp_last_purged = time.monotonic()
         self._purge_interval = purge_interval
         self._request_timeout = request_timeout
@@ -121,7 +127,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
             f"purge_interval={purge_interval}s, request_timeout={request_timeout}s"
         )
 
-    async def _safe_cancel_task(self, task: asyncio.Task[None] | None) -> None:
+    async def _safe_cancel_task(self, task: Optional[asyncio.Task[None]]) -> None:
         """
         Safely cancel a task handling potential exceptions.
 
@@ -134,7 +140,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
                 # Wait for the task to be cancelled, with a short timeout
                 try:
                     await asyncio.wait_for(task, timeout=0.1)
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     self._logger.warning("Task cancellation timed out")
                 except asyncio.CancelledError:
                     pass  # This is expected
@@ -296,7 +302,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
             # Check if there's capacity without consuming a slot
             return len(self._timestamps) < self.limit
 
-    async def acquire(self, timeout: float | None = None) -> bool:
+    async def acquire(self, timeout: Optional[float] = None) -> bool:
         """
         Acquire a slot for an operation, waiting if necessary.
 
@@ -359,7 +365,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
             else:
                 await future
             return True
-        except TimeoutError:
+        except asyncio.TimeoutError:
             self._metrics["timeouts"] += 1
             self._metrics["rejected_requests"] += 1
             self._logger.warning(
@@ -394,9 +400,9 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> bool:
         """
         Exit the async context manager. No explicit release is needed.
@@ -439,7 +445,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
 
         return wrapper
 
-    def get_metrics(self) -> dict[str, Any]:
+    def get_metrics(self) -> Dict[str, Any]:
         """
         Get current metrics for this rate limiter.
 
@@ -490,7 +496,7 @@ class RollingWindowLimiter(AbstractAsyncContextManager[None]):
         try:
             await asyncio.wait_for(self._queue.join(), timeout=timeout)
             self._logger.info("Rate limiter shutdown completed")
-        except TimeoutError:
+        except asyncio.TimeoutError:
             self._logger.warning(
                 f"Rate limiter shutdown timed out after {timeout}s "
                 f"with {self._queue.qsize()} pending requests"

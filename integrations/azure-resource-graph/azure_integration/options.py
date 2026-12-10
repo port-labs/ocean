@@ -1,9 +1,9 @@
-from typing import Any
+from typing import Any, List
 from pydantic.v1 import BaseModel
 
 
 class SubscriptionIds(BaseModel):
-    subscription_ids: list[str]
+    subscription_ids: List[str]
 
 
 class AzureAPIOptions(BaseModel):
@@ -12,7 +12,7 @@ class AzureAPIOptions(BaseModel):
 
 class ResourceGraphExporterOptions(AzureAPIOptions):
     query: str
-    subscriptions: list[dict[str, Any]]
+    subscriptions: List[dict[str, Any]]
 
 
 class SubscriptionExporterOptions(AzureAPIOptions): ...

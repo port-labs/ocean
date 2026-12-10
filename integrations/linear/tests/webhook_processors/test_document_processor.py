@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Dict, Generator
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,7 +20,7 @@ def document_processor(mock_webhook_event: WebhookEvent) -> DocumentWebhookProce
 
 
 @pytest.fixture
-def valid_document_payload() -> dict[str, Any]:
+def valid_document_payload() -> Dict[str, Any]:
     return {
         "action": "create",
         "type": "Document",
@@ -34,7 +33,7 @@ def valid_document_payload() -> dict[str, Any]:
 
 
 @pytest.fixture
-def invalid_document_payload() -> dict[str, Any]:
+def invalid_document_payload() -> Dict[str, Any]:
     return {
         "type": "Document",
         "data": {"title": "payment-service-prd"},  # Missing id
@@ -42,7 +41,7 @@ def invalid_document_payload() -> dict[str, Any]:
 
 
 @pytest.fixture
-def non_document_payload() -> dict[str, Any]:
+def non_document_payload() -> Dict[str, Any]:
     return {
         "action": "create",
         "type": "Issue",
@@ -152,10 +151,10 @@ class TestDocumentWebhookProcessor:
         self,
         mock_exporter: AsyncMock,
         document_processor: DocumentWebhookProcessor,
-        valid_document_payload: dict[str, Any],
+        valid_document_payload: Dict[str, Any],
         mock_resource_config: ResourceConfig,
         action: str,
-        expected_results: dict[str, Any],
+        expected_results: Dict[str, Any],
     ) -> None:
         mock_document_data = {
             "id": "50e3e770-03ef-4c12-9f5a-e3122a768bc4",

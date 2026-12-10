@@ -3,8 +3,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from http import HTTPStatus
 from itertools import batched
-from typing import TYPE_CHECKING, TypeVar, Generic, Any
-from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING, TypeVar, Generic, Any, AsyncGenerator
 
 from abc import ABC, abstractmethod
 

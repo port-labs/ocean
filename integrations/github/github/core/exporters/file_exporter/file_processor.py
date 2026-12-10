@@ -1,4 +1,4 @@
-from typing import Any, TYPE_CHECKING
+from typing import Dict, List, Any, Optional, TYPE_CHECKING
 from pathlib import Path
 import asyncio
 from loguru import logger
@@ -21,12 +21,12 @@ class FileProcessor:
     async def process_file(
         self,
         organization: str,
-        repository: dict[str, Any],
+        repository: Dict[str, Any],
         file_path: str,
         skip_parsing: bool,
         branch: str,
         content: str,
-        metadata: dict[str, Any] | None = None,
+        metadata: Optional[Dict[str, Any]] = None,
         should_resolve_references: bool = True,
     ) -> FileObject:
         """
@@ -85,8 +85,8 @@ class FileProcessor:
         file_path: str,
         file_name: str,
         branch: str,
-        file_metadata: dict[str, Any],
-        repo_metadata: dict[str, Any],
+        file_metadata: Dict[str, Any],
+        repo_metadata: Dict[str, Any],
     ) -> FileObject:
         """
         Process parsed content and resolve file references.
@@ -142,13 +142,13 @@ class FileProcessor:
     async def _process_dict_content(
         self,
         organization: str,
-        data: dict[str, Any],
+        data: Dict[str, Any],
         parent_directory: str,
         file_path: str,
         file_name: str,
         branch: str,
-        file_info: dict[str, Any],
-        repo_info: dict[str, Any],
+        file_info: Dict[str, Any],
+        repo_info: Dict[str, Any],
     ) -> FileObject:
         """Process dictionary items and resolve file references."""
         tasks = [
@@ -175,13 +175,13 @@ class FileProcessor:
     async def _process_list_content(
         self,
         organization: str,
-        data: list[Any],
+        data: List[Any],
         parent_directory: str,
         file_path: str,
         file_name: str,
         branch: str,
-        file_info: dict[str, Any],
-        repo_info: dict[str, Any],
+        file_info: Dict[str, Any],
+        repo_info: Dict[str, Any],
     ) -> FileObject:
         """Process list content, resolving file references in dict items only."""
 

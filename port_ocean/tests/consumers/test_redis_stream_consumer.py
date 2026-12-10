@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 import os
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
@@ -954,14 +954,14 @@ class TestRedisStreamConsumer:
 
         assert RedisStreamConsumer._parse_queued_at(
             queued_at
-        ) == datetime.fromtimestamp(1700000000, tz=UTC)
+        ) == datetime.fromtimestamp(1700000000, tz=timezone.utc)
 
     def test_parse_queued_at_from_unix_nanoseconds_with_fraction(self) -> None:
         queued_at = "1700000000500000000"
 
         assert RedisStreamConsumer._parse_queued_at(
             queued_at
-        ) == datetime.fromtimestamp(1700000000.5, tz=UTC)
+        ) == datetime.fromtimestamp(1700000000.5, tz=timezone.utc)
 
     def test_parse_queued_at_returns_none_when_missing(self) -> None:
         assert RedisStreamConsumer._parse_queued_at(None) is None
@@ -971,8 +971,8 @@ class TestRedisStreamConsumer:
         assert RedisStreamConsumer._parse_queued_at("not-a-timestamp") is None
 
     def test_time_since_queued_ms(self) -> None:
-        queued_time = datetime.fromtimestamp(1700000000, tz=UTC)
-        consumed_at = datetime.fromtimestamp(1700000001.5, tz=UTC)
+        queued_time = datetime.fromtimestamp(1700000000, tz=timezone.utc)
+        consumed_at = datetime.fromtimestamp(1700000001.5, tz=timezone.utc)
 
         assert (
             RedisStreamConsumer._time_since_queued_ms(queued_time, now=consumed_at)
@@ -980,8 +980,8 @@ class TestRedisStreamConsumer:
         )
 
     def test_time_since_queued_ms_clamps_negative_delta_to_zero(self) -> None:
-        queued_time = datetime.fromtimestamp(1700000001.5, tz=UTC)
-        consumed_at = datetime.fromtimestamp(1700000000, tz=UTC)
+        queued_time = datetime.fromtimestamp(1700000001.5, tz=timezone.utc)
+        consumed_at = datetime.fromtimestamp(1700000000, tz=timezone.utc)
 
         with patch(
             "port_ocean.consumers.redis_stream_consumer.logger.warning"
@@ -1030,7 +1030,7 @@ class TestRedisStreamConsumer:
                 patch.object(
                     RedisStreamConsumer,
                     "_parse_queued_at",
-                    return_value=datetime.fromtimestamp(1700000000, tz=UTC),
+                    return_value=datetime.fromtimestamp(1700000000, tz=timezone.utc),
                 ),
                 patch.object(
                     RedisStreamConsumer,

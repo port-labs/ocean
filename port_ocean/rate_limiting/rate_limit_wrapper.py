@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from types import TracebackType
-from typing import Self
+from typing import Optional, Self
 
 import httpx
 
@@ -90,9 +90,9 @@ class RateLimitWrapper(ABC):
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
     ) -> None:
         if self._redis_admission_enabled():
             await self._local_release_concurrency(exc_type, exc_val, exc_tb)
@@ -145,17 +145,17 @@ class RateLimitWrapper(ABC):
     @abstractmethod
     async def _local_release(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
     ) -> None:
         """Release after full local admission."""
 
     async def _local_release_concurrency(
         self,
-        _exc_type: type[BaseException] | None,
-        _exc_val: BaseException | None,
-        _exc_tb: TracebackType | None,
+        _exc_type: Optional[type[BaseException]],
+        _exc_val: Optional[BaseException],
+        _exc_tb: Optional[TracebackType],
     ) -> None:
         """Release the in-flight slot. Override alongside acquire.
 
@@ -171,7 +171,7 @@ class RateLimitWrapper(ABC):
     @abstractmethod
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> CentralizedRateLimitState | None:
+    ) -> Optional[CentralizedRateLimitState]:
         """Read vendor quota headers. None when this response has none."""
 
     @abstractmethod

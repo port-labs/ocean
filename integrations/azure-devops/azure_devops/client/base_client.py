@@ -1,6 +1,5 @@
 import time
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 
 import httpx
 from httpx import ConnectTimeout, ReadError, ReadTimeout, Response
@@ -125,9 +124,9 @@ class HTTPBaseClient:
         self,
         method: str,
         url: str,
-        data: Any | None = None,
-        params: dict[str, Any] | None = None,
-        headers: dict[str, Any] | None = None,
+        data: Optional[Any] = None,
+        params: Optional[dict[str, Any]] = None,
+        headers: Optional[dict[str, Any]] = None,
         raise_on_404: bool = False,
     ) -> Response | None:
         auth_headers = await self._auth_provider.get_auth_headers()
@@ -161,7 +160,7 @@ class HTTPBaseClient:
                 )
                 raise e
         except httpx.HTTPError as e:
-            if isinstance(e, ReadTimeout | ConnectTimeout | ReadError):
+            if isinstance(e, (ReadTimeout, ConnectTimeout, ReadError)):
                 await self._rate_limiter.signal_throttle(
                     ADO_RATE_LIMIT_WINDOW_SECONDS,
                     reason=type(e).__name__,
@@ -185,7 +184,7 @@ class HTTPBaseClient:
         self,
         url: str,
         data_key: str = "value",
-        additional_params: dict[str, Any] | None = None,
+        additional_params: Optional[dict[str, Any]] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         continuation_token = None
         timeout_retries = 0
@@ -239,10 +238,10 @@ class HTTPBaseClient:
     async def _get_paginated_by_top_and_skip(
         self,
         url: str,
-        params: dict[str, Any] | None = None,
-        max_results: int | None = None,
-        top_param: str | None = None,
-        skip_param: str | None = None,
+        params: Optional[dict[str, Any]] = None,
+        max_results: Optional[int] = None,
+        top_param: Optional[str] = None,
+        skip_param: Optional[str] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if not top_param:
             top_param = "$top"

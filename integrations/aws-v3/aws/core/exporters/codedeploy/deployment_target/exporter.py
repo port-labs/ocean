@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from botocore.exceptions import ClientError
 from loguru import logger
@@ -24,8 +23,8 @@ class CodeDeployDeploymentTargetExporter(
 ):
     _max_batch_size: int = 25
     _service_name: SupportedServices = "codedeploy"
-    _model_cls: type[CodeDeployDeploymentTarget] = CodeDeployDeploymentTarget
-    _actions_map: type[CodeDeployDeploymentTargetActionsMap] = (
+    _model_cls: Type[CodeDeployDeploymentTarget] = CodeDeployDeploymentTarget
+    _actions_map: Type[CodeDeployDeploymentTargetActionsMap] = (
         CodeDeployDeploymentTargetActionsMap
     )
 

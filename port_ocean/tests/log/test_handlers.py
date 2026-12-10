@@ -11,8 +11,7 @@ from loguru import logger
 from logging import LogRecord
 from queue import Queue
 from logging.handlers import QueueHandler
-from typing import Any
-from collections.abc import Callable
+from typing import Callable, Any
 
 # Matches the shape of loguru's internal RecordException namedtuple
 _RecordException = namedtuple("_RecordException", ["type", "value", "traceback"])

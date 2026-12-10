@@ -3,9 +3,14 @@ from http import HTTPStatus
 from json import JSONDecodeError
 from typing import (
     Any,
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
     NamedTuple,
+    Optional,
 )
-from collections.abc import AsyncGenerator, Awaitable, Callable
 from urllib.parse import urlparse, urlunparse
 
 import httpx
@@ -44,9 +49,9 @@ class GraphQLFallback(NamedTuple):
     """
 
     query: str
-    enrich: Callable[[list[dict[str, Any]]], Awaitable[list[dict[str, Any]]]] | None = (
-        None
-    )
+    enrich: Optional[
+        Callable[[List[Dict[str, Any]]], Awaitable[List[Dict[str, Any]]]]
+    ] = None
 
 
 class GithubGraphQLClient(AbstractGithubClient):
@@ -60,7 +65,7 @@ class GithubGraphQLClient(AbstractGithubClient):
     ) -> None:
         super().__init__(github_host=github_host, authenticator=authenticator, **kwargs)
         self._graphql_url = self._compute_graphql_base_url(self.github_host)
-        self._graphql_client: httpx.AsyncClient | None = None
+        self._graphql_client: Optional[httpx.AsyncClient] = None
 
     def _compute_graphql_base_url(self, github_host: str) -> str:
         parsed = urlparse(github_host.rstrip("/"))
@@ -93,10 +98,10 @@ class GithubGraphQLClient(AbstractGithubClient):
     def _handle_graphql_errors(
         self,
         response: httpx.Response,
-        ignored_errors: list[IgnoredError] | None = None,
-        query_path: str | None = None,
-        query_params: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        ignored_errors: Optional[List[IgnoredError]] = None,
+        query_path: Optional[str] = None,
+        query_params: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         rate_limit_info = extract_graphql_rate_limit_info(response)
         if rate_limit_info is not None:
             raise RateLimitException(rate_limit_info)
@@ -154,7 +159,7 @@ class GithubGraphQLClient(AbstractGithubClient):
         return body if body.get("data") else {}
 
     @staticmethod
-    def _sent_variables(response: httpx.Response) -> dict[str, Any] | None:
+    def _sent_variables(response: httpx.Response) -> Optional[Dict[str, Any]]:
         """Variables from the request that actually produced this response.
 
         The retry transport can rewrite a GraphQL request body between attempts
@@ -166,7 +171,7 @@ class GithubGraphQLClient(AbstractGithubClient):
         return response.extensions.get(GRAPHQL_SENT_VARIABLES_EXTENSION)
 
     @staticmethod
-    def _extract_field_from_error_path(error_path: Any) -> str | None:
+    def _extract_field_from_error_path(error_path: Any) -> Optional[str]:
         """Extract field name from GraphQL error path.
 
         GraphQL error paths look like: ["repository", "pullRequests", "nodes", 0, "statusCheckRollup"]
@@ -180,14 +185,14 @@ class GithubGraphQLClient(AbstractGithubClient):
     async def send_api_request(
         self,
         resource: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         method: str = "POST",
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
-        query_path: str | None = None,
-        query_params: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        query_path: Optional[str] = None,
+        query_params: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         max_retries = 5
         retry_count = 0
 
@@ -229,10 +234,10 @@ class GithubGraphQLClient(AbstractGithubClient):
     def build_graphql_payload(
         self,
         query: str,
-        variables: dict[str, Any],
+        variables: Dict[str, Any],
         page_size: int = PAGE_SIZE,
-        cursor: str | None = None,
-    ) -> dict[str, Any]:
+        cursor: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """Build a GraphQL payload with query and variables."""
 
         variables["first"] = page_size
@@ -274,12 +279,12 @@ class GithubGraphQLClient(AbstractGithubClient):
     async def send_paginated_request(
         self,
         resource: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         method: str = "POST",
-        ignored_errors: list[IgnoredError] | None = None,
-        fallbacks: list[GraphQLFallback] | None = None,
-        regenerate_query: Callable[[set[str]], Awaitable[str]] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ignored_errors: Optional[List[IgnoredError]] = None,
+        fallbacks: Optional[List[GraphQLFallback]] = None,
+        regenerate_query: Optional[Callable[[set[str]], Awaitable[str]]] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         params = params or {}
         path = params.pop("__path", None)
         node_key = params.pop("__node_key", "nodes")
@@ -360,15 +365,15 @@ class GithubGraphQLClient(AbstractGithubClient):
     async def _fetch_page(
         self,
         query: str,
-        params: dict[str, Any],
+        params: Dict[str, Any],
         *,
         path: str,
         method: str,
-        ignored_errors: list[IgnoredError] | None,
-        cursor: str | None,
-        fallbacks: list[GraphQLFallback],
+        ignored_errors: Optional[List[IgnoredError]],
+        cursor: Optional[str],
+        fallbacks: List[GraphQLFallback],
         page_size: int = PAGE_SIZE,
-    ) -> tuple[dict[str, Any], GraphQLFallback | None]:
+    ) -> tuple[Dict[str, Any], Optional[GraphQLFallback]]:
         """Fetch one page, stripping to a lighter query only when it proves too heavy.
 
         Page size is shrunk first (by the transport on a gateway 5xx, or the
@@ -379,7 +384,7 @@ class GithubGraphQLClient(AbstractGithubClient):
         Returns the response and the fallback that produced it, or ``None`` when
         the primary query won — so the caller can run that fallback's enrichment.
         """
-        attempts: list[tuple[str, int, GraphQLFallback | None]] = [
+        attempts: List[tuple[str, int, Optional[GraphQLFallback]]] = [
             (query, page_size, None)
         ] + [(f.query, MIN_GRAPHQL_PAGE_SIZE, f) for f in fallbacks]
         for index, (attempt_query, attempt_page_size, fallback) in enumerate(attempts):
@@ -410,15 +415,15 @@ class GithubGraphQLClient(AbstractGithubClient):
         raise AssertionError("unreachable: attempts always includes the primary query")
 
     def _extract_nodes(
-        self, data: dict[str, Any], path: str, node_key: str = "nodes"
-    ) -> list[dict[str, Any]]:
+        self, data: Dict[str, Any], path: str, node_key: str = "nodes"
+    ) -> List[Dict[str, Any]]:
         keys = path.split(".")
         current: dict[str, Any] = data
         for key in keys:
             current = current[key]
         return current[node_key]
 
-    def _extract_page_info(self, data: dict[str, Any], path: str) -> dict[str, Any]:
+    def _extract_page_info(self, data: Dict[str, Any], path: str) -> Dict[str, Any]:
         keys = path.split(".")
         current = data
         for key in keys:

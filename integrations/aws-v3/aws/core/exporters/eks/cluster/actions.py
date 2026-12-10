@@ -1,19 +1,19 @@
 import asyncio
-from typing import Any, cast
+from typing import Dict, Any, List, Type, cast
 from loguru import logger
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import is_recoverable_aws_exception
 
 
 class DescribeClusterAction(Action[list[str]]):
-    async def _execute(self, cluster_names: list[str]) -> list[dict[str, Any]]:
+    async def _execute(self, cluster_names: List[str]) -> List[Dict[str, Any]]:
 
         cluster_results = await asyncio.gather(
             *(self._fetch_cluster(name) for name in cluster_names),
             return_exceptions=True,
         )
 
-        results: list[dict[str, Any]] = []
+        results: List[Dict[str, Any]] = []
         for idx, result in enumerate(cluster_results):
             if isinstance(result, Exception):
                 cluster_name = (
@@ -27,11 +27,11 @@ class DescribeClusterAction(Action[list[str]]):
                 else:
                     logger.error(f"Error fetching EKS cluster '{cluster_name}'")
                     raise result
-            results.append(cast(dict[str, Any], result))
+            results.append(cast(Dict[str, Any], result))
 
         return results
 
-    async def _fetch_cluster(self, cluster_name: str) -> dict[str, Any]:
+    async def _fetch_cluster(self, cluster_name: str) -> Dict[str, Any]:
         """Fetch a single cluster by name."""
         response = await self.client.describe_cluster(name=cluster_name)
         logger.info(f"Successfully fetched EKS cluster '{cluster_name}'")
@@ -39,7 +39,7 @@ class DescribeClusterAction(Action[list[str]]):
 
 
 class EksClusterActionsMap(ActionMap[list[str]]):
-    defaults: list[type[Action[list[str]]]] = [
+    defaults: List[Type[Action[list[str]]]] = [
         DescribeClusterAction,
     ]
-    options: list[type[Action[list[str]]]] = []
+    options: List[Type[Action[list[str]]]] = []

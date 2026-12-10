@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Optional
 
 from port_ocean.core.models import CachingStorageMode
 
@@ -10,7 +10,7 @@ class CacheProvider(ABC):
     STORAGE_TYPE: CachingStorageMode
 
     @abstractmethod
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str) -> Optional[Any]:
         """Get a value from the cache."""
         pass
 

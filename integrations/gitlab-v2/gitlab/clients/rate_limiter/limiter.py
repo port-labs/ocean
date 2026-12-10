@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Optional, Any, Type
 import httpx
 from loguru import logger
 from gitlab.clients.rate_limiter.utils import (
@@ -13,7 +13,7 @@ class GitLabRateLimiter:
     def __init__(self, config: GitLabRateLimiterConfig) -> None:
         self._semaphore = asyncio.Semaphore(config.max_concurrent)
         self._max_concurrent = config.max_concurrent
-        self.rate_limit_info: RateLimitInfo | None = None
+        self.rate_limit_info: Optional[RateLimitInfo] = None
         self._block_lock = asyncio.Lock()
 
     async def __aenter__(self) -> "GitLabRateLimiter":
@@ -37,15 +37,15 @@ class GitLabRateLimiter:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> None:
         self._semaphore.release()
 
     def _parse_rate_limit_headers(
         self, headers: RateLimiterRequiredHeaders
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         if not (
             headers.ratelimit_limit
             and headers.ratelimit_remaining
@@ -61,7 +61,7 @@ class GitLabRateLimiter:
 
     def update_rate_limits(
         self, headers: httpx.Headers, resource: str
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         rate_limit_headers = RateLimiterRequiredHeaders(**dict(headers))
 
         info = self._parse_rate_limit_headers(rate_limit_headers)

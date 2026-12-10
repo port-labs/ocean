@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Dict, List, Generator
 from snyk.client import SnykClient
 from snyk.overrides import (
     SnykPolicyAPIQueryParams,
@@ -103,7 +102,7 @@ async def test_get_paginated_resources(
 ) -> None:
     """Test getting paginated resources with mocked response."""
 
-    async def mock_send_api_request(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    async def mock_send_api_request(*args: Any, **kwargs: Any) -> Dict[str, Any]:
         url = kwargs.get("url")
         if url and url.endswith("/page1"):
             return {
@@ -121,7 +120,7 @@ async def test_get_paginated_resources(
     ):
         url_path = "/page1"
 
-        resources: list[dict[str, Any]] = []
+        resources: List[Dict[str, Any]] = []
         async for resource_batch in snyk_client._get_paginated_resources(
             url_path=url_path
         ):

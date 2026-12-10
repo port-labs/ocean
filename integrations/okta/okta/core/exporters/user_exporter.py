@@ -1,6 +1,6 @@
 import asyncio
 from itertools import batched
-from typing import Any, cast
+from typing import Any, Dict, cast
 
 from loguru import logger
 
@@ -86,7 +86,7 @@ class OktaUserExporter(AbstractOktaExporter[OktaClient]):
         Yields:
             List of users from each page
         """
-        params: dict[str, Any] = {"fields": options["fields"]}
+        params: Dict[str, Any] = {"fields": options["fields"]}
 
         async for users in self.client.send_paginated_request("users", params):
             for batched_users in batched(users, self.SUB_BATCH_SIZE):

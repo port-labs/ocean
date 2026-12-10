@@ -1,5 +1,5 @@
 import os
-from typing import Any
+from typing import Any, Dict
 
 INTEGRATION_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../"))
 
@@ -11,7 +11,7 @@ def generate_mock_component(
     lifecycle: str = "production",
     owner: str = "user:default/testuser",
     system: str = "test-system",
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     return {
         "kind": "Component",
         "metadata": {

@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncIterable
+from typing import Any, Optional, AsyncIterable
 
 import azure.mgmt.resource.resources.v2022_09_01.aio.operations._operations
 from azure.mgmt.resource.resources.v2022_09_01.aio import ResourceManagementClient
@@ -14,9 +13,9 @@ from loguru import logger
 def build_full_resources_list_request_patch(
     subscription_id: str,
     *,
-    filter: str | None = None,
-    expand: str | None = None,
-    top: int | None = None,
+    filter: Optional[str] = None,
+    expand: Optional[str] = None,
+    top: Optional[int] = None,
     **kwargs: Any,
 ) -> HttpRequest:
     """

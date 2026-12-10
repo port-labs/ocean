@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncio
@@ -125,7 +124,7 @@ async def testget_wiki_pages_batch_single_page() -> None:
             json={"value": MOCK_PAGES, "count": 4},
         )
 
-        batches: list[list[dict[str, Any]]] = []
+        batches: List[List[Dict[str, Any]]] = []
         async for batch in client.get_wiki_pages_batch(
             "proj-1", "wiki-uuid-1", "MyProject.wiki"
         ):
@@ -155,7 +154,7 @@ async def testget_wiki_pages_batch_pagination() -> None:
     ]
 
     with patch.object(client, "send_request", side_effect=responses):
-        all_pages: list[dict[str, Any]] = []
+        all_pages: List[Dict[str, Any]] = []
         async for batch in client.get_wiki_pages_batch(
             "proj-1", "wiki-uuid-1", "MyProject.wiki"
         ):
@@ -175,7 +174,7 @@ async def testget_wiki_pages_batch_empty_wiki() -> None:
             json={"value": [], "count": 0},
         )
 
-        batches: list[list[dict[str, Any]]] = []
+        batches: List[List[Dict[str, Any]]] = []
         async for batch in client.get_wiki_pages_batch(
             "proj-1", "wiki-uuid-1", "MyProject.wiki"
         ):
@@ -189,7 +188,7 @@ async def testget_wiki_pages_batch_no_response() -> None:
     client = _make_client()
 
     with patch.object(client, "send_request", return_value=None):
-        batches: list[list[dict[str, Any]]] = []
+        batches: List[List[Dict[str, Any]]] = []
         async for batch in client.get_wiki_pages_batch(
             "proj-1", "wiki-uuid-1", "MyProject.wiki"
         ):
@@ -272,7 +271,7 @@ async def test_generate_wiki_pages_filters_by_type(
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [MOCK_PROJECT]
 
     with (
@@ -291,12 +290,12 @@ async def test_generate_wiki_pages_filters_by_type(
 
         async def mock_pages(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [{"id": 1, "path": "/Home"}]
 
         mock_batch.side_effect = mock_pages
 
-        all_pages: list[dict[str, Any]] = []
+        all_pages: List[Dict[str, Any]] = []
         async for batch in client.generate_wiki_pages(wiki_type="projectWiki"):
             all_pages.extend(batch)
 
@@ -317,14 +316,14 @@ async def test_generate_wiki_pages_no_filter(
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [MOCK_PROJECT]
 
     call_count = 0
 
     async def mock_pages(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         nonlocal call_count
         call_count += 1
         yield [{"id": call_count, "path": f"/Page{call_count}"}]
@@ -346,7 +345,7 @@ async def test_generate_wiki_pages_no_filter(
             side_effect=mock_pages,
         ),
     ):
-        all_pages: list[dict[str, Any]] = []
+        all_pages: List[Dict[str, Any]] = []
         async for batch in client.generate_wiki_pages(wiki_type=None):
             all_pages.extend(batch)
 
@@ -364,12 +363,12 @@ async def test_generate_wiki_pages_with_content_enrichment(
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [MOCK_PROJECT]
 
     async def mock_pages(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [{"id": 1, "path": "/Home"}]
 
     with (
@@ -394,7 +393,7 @@ async def test_generate_wiki_pages_with_content_enrichment(
             return_value=MOCK_FULL_PAGE,
         ),
     ):
-        all_pages: list[dict[str, Any]] = []
+        all_pages: List[Dict[str, Any]] = []
         async for batch in client.generate_wiki_pages(include_content=True):
             all_pages.extend(batch)
 
@@ -414,12 +413,12 @@ async def test_generate_wiki_pages_without_content_skips_enrichment(
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [MOCK_PROJECT]
 
     async def mock_pages(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield MOCK_PAGES
 
     with (
@@ -440,7 +439,7 @@ async def test_generate_wiki_pages_without_content_skips_enrichment(
         ),
         patch.object(client, "_get_wiki_page_by_id") as mock_get_page,
     ):
-        all_pages: list[dict[str, Any]] = []
+        all_pages: List[Dict[str, Any]] = []
         async for batch in client.generate_wiki_pages(include_content=False):
             all_pages.extend(batch)
 
@@ -468,7 +467,7 @@ async def test_enrich_pages_handles_partial_failure() -> None:
         page_id: int,
         include_content: bool = False,
         api_version: str = "7.1",
-    ) -> dict[str, Any] | None:
+    ) -> Dict[str, Any] | None:
         if page_id == 2:
             raise ConnectionError("network failure")
         return {"id": 1, "path": "/Good", "content": "good"}

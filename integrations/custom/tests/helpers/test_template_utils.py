@@ -10,7 +10,7 @@ from http_server.exceptions import (
     TemplateSyntaxError,
     TemplateVariableNotFoundError,
 )
-from typing import Any
+from typing import Dict, Any
 from unittest.mock import AsyncMock, patch, MagicMock
 
 
@@ -19,7 +19,7 @@ class TestTemplateEvaluation:
     """Test template evaluation functions"""
 
     @pytest.fixture
-    def mock_auth_response(self) -> dict[str, Any]:
+    def mock_auth_response(self) -> Dict[str, Any]:
         return {
             "access_token": "abc123",
             "expires_in": 3600,
@@ -32,7 +32,7 @@ class TestTemplateEvaluation:
         """Mock Ocean's entity processor for JQ evaluation"""
         mock_processor = AsyncMock()
 
-        async def mock_search(data: dict[str, Any], jq_path: str) -> Any:
+        async def mock_search(data: Dict[str, Any], jq_path: str) -> Any:
             """Simple mock JQ processor - handles paths with or without leading dot"""
             # Normalize path (ensure leading dot)
             normalized_path = jq_path if jq_path.startswith(".") else f".{jq_path}"
@@ -51,7 +51,7 @@ class TestTemplateEvaluation:
         return mock_processor
 
     async def test_evaluate_template_simple(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test simple template evaluation"""
         with patch(
@@ -63,7 +63,7 @@ class TestTemplateEvaluation:
             assert result == "Bearer abc123"
 
     async def test_evaluate_template_multiple_variables(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test template with multiple variables"""
         with patch(
@@ -75,7 +75,7 @@ class TestTemplateEvaluation:
             assert result == "Bearer abc123 expires in 3600"
 
     async def test_evaluate_template_nested_path(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test nested JQ path"""
         with patch(
@@ -87,7 +87,7 @@ class TestTemplateEvaluation:
             assert result == "Value: nested_value"
 
     async def test_evaluate_template_without_dot(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test that templates without dot are not processed (regex requires {{.path}} format)"""
         # The regex pattern requires {{.path}} format, so {{path}} without dot won't match
@@ -102,7 +102,7 @@ class TestTemplateEvaluation:
             assert result == "Token: {{access_token}}"
 
     async def test_evaluate_template_missing_field_raises_exception(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test missing field raises TemplateVariableNotFoundError"""
         with patch(
@@ -123,7 +123,7 @@ class TestTemplateEvaluation:
         assert "auth_response is empty" in str(exc_info.value)
 
     async def test_evaluate_templates_in_dict_headers(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test template evaluation in headers dict"""
         with patch(
@@ -139,7 +139,7 @@ class TestTemplateEvaluation:
             assert result["X-TTL"] == "3600"
 
     async def test_evaluate_templates_in_dict_query_params(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test template evaluation in query params"""
         with patch(
@@ -152,7 +152,7 @@ class TestTemplateEvaluation:
             assert result["ttl"] == "3600"
 
     async def test_evaluate_templates_in_dict_body(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test template evaluation in body"""
         with patch(
@@ -165,7 +165,7 @@ class TestTemplateEvaluation:
             assert result["expires"] == "3600"
 
     async def test_evaluate_templates_nested_dict(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test nested dictionary evaluation"""
         with patch(
@@ -183,7 +183,7 @@ class TestTemplateEvaluation:
             assert result["auth"]["type"] == "Bearer"
 
     async def test_evaluate_templates_list(
-        self, mock_auth_response: dict[str, Any], mock_entity_processor: MagicMock
+        self, mock_auth_response: Dict[str, Any], mock_entity_processor: MagicMock
     ) -> None:
         """Test list evaluation"""
         with patch(

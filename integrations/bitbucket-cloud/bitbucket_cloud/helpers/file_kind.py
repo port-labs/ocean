@@ -3,8 +3,7 @@ from asyncio import BoundedSemaphore
 from functools import partial
 from httpx import HTTPError, HTTPStatusError
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Set, TYPE_CHECKING
 from loguru import logger
 from integration import BitbucketFilePattern
 from bitbucket_cloud.helpers.exceptions import (
@@ -55,7 +54,7 @@ def escape_bbql_string(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def build_source_filter(filenames: list[str]) -> str:
+def build_source_filter(filenames: List[str]) -> str:
     """One Source API query covering every configured filename.
 
     ``type="commit_file"`` does more than exclude directories: only file entries carry
@@ -75,7 +74,7 @@ def build_listing_root(path: str) -> str:
     return "/".join(get_parts_before_wildcard(normalize_directory_path(path)))
 
 
-def repository_matches(repo: dict[str, Any], configured_repositories: set[str]) -> bool:
+def repository_matches(repo: Dict[str, Any], configured_repositories: Set[str]) -> bool:
     """Whether a repository is one of the configured ones.
 
     A configured value may be the slug, the display name, or the display name with
@@ -89,10 +88,10 @@ def repository_matches(repo: dict[str, Any], configured_repositories: set[str]) 
 
 
 def select_matching_files(
-    entries: list[dict[str, Any]],
+    entries: List[Dict[str, Any]],
     file_pattern: BitbucketFilePattern,
     repo_slug: str,
-) -> list[dict[str, Any]]:
+) -> List[Dict[str, Any]]:
     """The entries on one listing page whose content should be fetched.
 
     The server filter is a case-insensitive substring match that crosses directory
@@ -121,7 +120,7 @@ def select_matching_files(
     return selected
 
 
-def _record_or_stop(error: Exception, failures: list[Exception], context: str) -> None:
+def _record_or_stop(error: Exception, failures: List[Exception], context: str) -> None:
     """Record a failed read, or end the walk when the cause is not about this read.
 
     A dead credential and an exhausted quota apply to every repository still to be
@@ -144,13 +143,13 @@ def _record_or_stop(error: Exception, failures: list[Exception], context: str) -
 
 async def _walk_repository(
     client: "BitbucketClient",
-    repo: dict[str, Any],
+    repo: Dict[str, Any],
     file_pattern: BitbucketFilePattern,
     listing_root: str,
     source_filter: str,
-    failures: list[Exception],
+    failures: List[Exception],
     fetch_semaphore: BoundedSemaphore,
-) -> AsyncGenerator[list[dict[str, Any]], None]:
+) -> AsyncGenerator[List[Dict[str, Any]], None]:
     """List one repository's matching files and yield the content of each.
 
     ``listing_root`` and ``source_filter`` are derived from ``file_pattern`` and are
@@ -191,7 +190,7 @@ async def _walk_repository(
 
 async def process_file_patterns(
     file_pattern: BitbucketFilePattern,
-) -> AsyncGenerator[list[dict[str, Any]], None]:
+) -> AsyncGenerator[List[Dict[str, Any]], None]:
     """Discover files by listing each repository through Bitbucket's Source API."""
     if not file_pattern.filenames:
         logger.info("No filenames provided, skipping file discovery")
@@ -209,7 +208,7 @@ async def process_file_patterns(
     configured_repositories = {name.lower() for name in file_pattern.repos}
     if not configured_repositories:
         logger.warning("No repositories configured, listing the entire workspace")
-    failures: list[Exception] = []
+    failures: List[Exception] = []
 
     fetch_semaphore = BoundedSemaphore(MAX_CONCURRENT_FILE_FETCHES)
 
@@ -255,11 +254,11 @@ async def process_file_patterns(
 
 
 async def retrieve_file_content(
-    repo_info: dict[str, Any],
-    entry: dict[str, Any],
+    repo_info: Dict[str, Any],
+    entry: Dict[str, Any],
     skip_parsing: bool,
-    failures: list[Exception],
-) -> AsyncGenerator[dict[str, Any], None]:
+    failures: List[Exception],
+) -> AsyncGenerator[Dict[str, Any], None]:
     """Retrieve the content of a single listed file.
 
     The repository is passed rather than read back out of the entry: the listing carries
@@ -293,7 +292,7 @@ async def retrieve_file_content(
         if not skip_parsing:
             file_content = parse_file(file_content, file_path)
 
-        if skip_parsing or not isinstance(file_content, dict | list):
+        if skip_parsing or not isinstance(file_content, (dict, list)):
             result = {
                 "content": file_content,
                 "repo": repo_info,

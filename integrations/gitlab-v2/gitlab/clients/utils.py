@@ -1,6 +1,6 @@
 from port_ocean.context.event import event
 from integration import BranchSelector, GitlabPortAppConfig
-from typing import cast, Any
+from typing import cast, Any, Optional
 
 
 def get_visibility_config() -> tuple[bool, int]:
@@ -28,7 +28,7 @@ def build_visibility_params() -> dict[str, Any]:
 
 
 def build_group_params(
-    include_only_active_groups: bool | None = None,
+    include_only_active_groups: Optional[bool] = None,
 ) -> dict[str, Any]:
     """Helper function to build params dictionary to filter groups.
 
@@ -44,7 +44,7 @@ def build_group_params(
 
 
 def build_project_params(
-    include_only_active_projects: bool | None = None,
+    include_only_active_projects: Optional[bool] = None,
 ) -> dict[str, Any]:
     """Helper function to build params dictionary to filter projects.
 

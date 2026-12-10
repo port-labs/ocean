@@ -15,7 +15,7 @@ async def resource_group_iterator(
     credential: AsyncTokenCredential,
     subscription_id: str,
     api_version: str,
-) -> typing.AsyncIterable[list[typing.Any]]:
+) -> typing.AsyncIterable[typing.List[typing.Any]]:
     """
     Iterates over all the resources in a resource group
     """
@@ -41,7 +41,7 @@ async def resource_base_kind_iterator(
     subscription_id: str,
     resource_kind: str,
     api_version: str,
-) -> typing.AsyncIterable[list[typing.Any]]:
+) -> typing.AsyncIterable[typing.List[typing.Any]]:
     """
     Iterates over all the resources in a resource base kind
     """
@@ -69,7 +69,7 @@ async def resource_extention_kind_iterator(
     subscription_id: str,
     resource_kind: str,
     api_version: str,
-) -> typing.AsyncIterable[list[typing.Any]]:
+) -> typing.AsyncIterable[typing.List[typing.Any]]:
     """
     Iterates over all the resources in a resource extention kind
     """
@@ -105,7 +105,7 @@ async def _loop_over_extension_resource_kind(
     kind_level: int,
     resource_id: str,
     api_version: str,
-) -> typing.AsyncGenerator[list[dict[str, typing.Any]], None]:
+) -> typing.AsyncGenerator[typing.List[dict[str, typing.Any]], None]:
     """
     Loops over a extension resource kind and yields a batch of resources
 

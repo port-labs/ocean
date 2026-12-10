@@ -1,6 +1,6 @@
 """Incremental sync constants and helpers for Datadog."""
 
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from typing import Any
 
 from datadog.utils import parse_restriction_policy_asset
@@ -73,7 +73,7 @@ def audit_events_search_body(query: str, cursor: datetime) -> dict[str, Any]:
     return {
         "filter": {
             "query": query,
-            "from": cursor.astimezone(UTC).isoformat(),
+            "from": cursor.astimezone(timezone.utc).isoformat(),
             "to": "now",
         },
         "sort": "-timestamp",

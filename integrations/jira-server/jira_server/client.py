@@ -1,6 +1,5 @@
 from enum import StrEnum
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 import httpx
 from loguru import logger
 from port_ocean.utils import http_async_client

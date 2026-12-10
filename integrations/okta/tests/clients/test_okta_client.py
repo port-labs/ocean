@@ -1,8 +1,7 @@
 """Tests for Okta client."""
 
 import pytest
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 from unittest.mock import Mock, patch, AsyncMock
 
 from okta.clients.http.client import OktaClient, build_okta_base_url
@@ -135,19 +134,19 @@ class TestOktaClient:
     @pytest.mark.asyncio
     async def test_send_paginated_request_users(self, client: OktaClient) -> None:
         """Test pagination helper yields pages for users resource."""
-        mock_users_page1: list[dict[str, Any]] = [{"id": "user1"}, {"id": "user2"}]
-        mock_users_page2: list[dict[str, Any]] = [{"id": "user3"}]
+        mock_users_page1: List[Dict[str, Any]] = [{"id": "user1"}, {"id": "user2"}]
+        mock_users_page2: List[Dict[str, Any]] = [{"id": "user3"}]
 
         async def mock_paginated_request(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield mock_users_page1
             yield mock_users_page2
 
         with patch.object(
             client, "send_paginated_request", side_effect=mock_paginated_request
         ):
-            users: list[dict[str, Any]] = []
+            users: List[Dict[str, Any]] = []
             async for user_batch in client.send_paginated_request("users"):
                 users.extend(user_batch)
 

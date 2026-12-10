@@ -1,6 +1,5 @@
 import pytest
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Generator
 from unittest.mock import PropertyMock, patch
 
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Dict, List, Optional
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -31,8 +31,8 @@ class MendProjectExporter(AbstractMendExporter):
     async def get_changed_projects(
         self,
         options: ListProjectOptions,
-        since: datetime | None = None,
-    ) -> list[dict[str, Any]]:
+        since: Optional[datetime] = None,
+    ) -> List[Dict[str, Any]]:
         """
         Returns all project summaries whose lastScanned or creationDate is newer than `since`.
         When `since` is None every project is returned (full sync path).
@@ -40,7 +40,7 @@ class MendProjectExporter(AbstractMendExporter):
         Reuses the cached output of get_paginated_resources within the same resync
         event, so the project list is fetched from Mend at most once per sync.
         """
-        changed: list[dict[str, Any]] = []
+        changed: List[Dict[str, Any]] = []
 
         async for batch in self.get_paginated_resources(options):
             for project in batch:
@@ -52,7 +52,7 @@ class MendProjectExporter(AbstractMendExporter):
         return changed
 
     @staticmethod
-    def _is_changed(project: dict[str, Any], since: datetime) -> bool:
+    def _is_changed(project: Dict[str, Any], since: datetime) -> bool:
         since_ts = since.timestamp()
 
         # lastScanTime lives under statistics and is a Unix ms timestamp

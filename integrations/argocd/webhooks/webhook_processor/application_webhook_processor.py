@@ -11,7 +11,7 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEventRawResult
 from loguru import logger
 from integration import ApplicationResourceConfig
 from misc import ResourceKindsWithSpecialHandling, init_client
-from typing import cast, Any
+from typing import cast, Dict, Any
 
 
 class ArgocdApplicationWebhookProcessor(AbstractWebhookProcessor):
@@ -66,7 +66,7 @@ class ArgocdApplicationWebhookProcessor(AbstractWebhookProcessor):
 
     def _resolve_query_params(
         self, resource_config: ResourceConfig, namespace: str | None
-    ) -> dict[str, Any] | None:
+    ) -> Dict[str, Any] | None:
         """
         If a namespace is explicitly provided in the webhook payload ("application_namespace"),
         respect it for downstream queries. However, it's possible that the user's

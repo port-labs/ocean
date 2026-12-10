@@ -1,4 +1,4 @@
-from typing import NotRequired, TypedDict
+from typing import NotRequired, Optional, TypedDict
 
 from coralogix.helpers.utils import MetricsSource
 
@@ -16,4 +16,4 @@ class SloOptions(TypedDict):
 
 class CaseOptions(TypedDict):
     days_back: int
-    statuses: NotRequired[list[str] | None]
+    statuses: NotRequired[Optional[list[str]]]

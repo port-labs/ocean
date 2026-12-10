@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.helpers.utils import require_aws_resource
@@ -18,8 +17,8 @@ class EbsVolumeExporter(IResourceExporter[list[dict[str, Any]]]):
     """Exports AWS EBS volumes using the ec2:DescribeVolumes API."""
 
     _service_name: SupportedServices = "ec2"
-    _model_cls: type[EbsVolume] = EbsVolume
-    _actions_map: type[EbsVolumeActionsMap] = EbsVolumeActionsMap
+    _model_cls: Type[EbsVolume] = EbsVolume
+    _actions_map: Type[EbsVolumeActionsMap] = EbsVolumeActionsMap
 
     async def get_resource(self, options: SingleEbsVolumeRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single EBS volume."""

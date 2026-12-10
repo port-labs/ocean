@@ -1,4 +1,4 @@
-from typing import Any, NotRequired, TypedDict
+from typing import Any, NotRequired, Type, TypedDict
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 
@@ -55,8 +55,8 @@ class ListEmailIdentitiesAction(Action[list[EmailIdentityRecord]]):
 class SesEmailIdentityActionsMap(ActionMap[list[EmailIdentityRecord]]):
     """Groups all actions for SES email identities."""
 
-    defaults: list[type[Action[list[EmailIdentityRecord]]]] = [
+    defaults: list[Type[Action[list[EmailIdentityRecord]]]] = [
         ListEmailIdentitiesAction,
         GetEmailIdentityAction,
     ]
-    options: list[type[Action[list[EmailIdentityRecord]]]] = []
+    options: list[Type[Action[list[EmailIdentityRecord]]]] = []

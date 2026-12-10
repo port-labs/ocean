@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from collections.abc import Sequence
+from typing import Sequence
 
 import uvicorn
 

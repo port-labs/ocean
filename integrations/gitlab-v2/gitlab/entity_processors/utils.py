@@ -1,7 +1,8 @@
 from loguru import logger
+from typing import Tuple
 
 
-def parse_search_string(search_str: str) -> tuple[str, str]:
+def parse_search_string(search_str: str) -> Tuple[str, str]:
 
     if (
         "&&" not in search_str

@@ -1,6 +1,5 @@
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
+from typing import Any, AsyncGenerator
 import pytest
 from unittest.mock import patch, AsyncMock
 from github.core.exporters.issue_exporter import RestIssueExporter
@@ -126,7 +125,7 @@ class TestIssueExporter:
         self, rest_client: GithubRestClient
     ) -> None:
         exporter = RestIssueExporter(rest_client)
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
 
         async def mock_issues_generator(
             *args: Any, **kwargs: Any

@@ -1,8 +1,7 @@
 import asyncio
 from asyncio import get_event_loop
 from concurrent.futures import ThreadPoolExecutor
-from typing import TypeVar, Any
-from collections.abc import Callable, AsyncIterator
+from typing import List, Union, Callable, AsyncIterator, TypeVar, Any, Dict
 
 import gitlab.exceptions
 from gitlab import GitlabList
@@ -33,26 +32,28 @@ class AsyncFetcher:
     async def fetch_single(
         fetch_func: Callable[
             ...,
-            RESTObject
-            | ProjectPipelineJob
-            | ProjectPipeline
-            | Issue
-            | Project
-            | Group
-            | User
-            | GroupMember,
+            Union[
+                RESTObject,
+                ProjectPipelineJob,
+                ProjectPipeline,
+                Issue,
+                Project,
+                Group,
+                User,
+                GroupMember,
+            ],
         ],
         *args,
-    ) -> (
-        RESTObject
-        | ProjectPipelineJob
-        | ProjectPipeline
-        | Issue
-        | Project
-        | Group
-        | ProjectFile
-        | ProjectLabel
-    ):
+    ) -> Union[
+        RESTObject,
+        ProjectPipelineJob,
+        ProjectPipeline,
+        Issue,
+        Project,
+        Group,
+        ProjectFile,
+        ProjectLabel,
+    ]:
         with ThreadPoolExecutor() as executor:
             return await get_event_loop().run_in_executor(executor, fetch_func, *args)
 
@@ -60,15 +61,17 @@ class AsyncFetcher:
     async def fetch_batch(
         fetch_func: Callable[
             ...,
-            RESTObjectList
-            | list[RESTObject]
-            | list[ProjectPipelineJob]
-            | list[ProjectPipeline]
-            | list[Issue]
-            | list[dict[str, Any]]
-            | GitlabList
-            | list[Project]
-            | list[RESTObject | dict[str, Any]],
+            Union[
+                RESTObjectList,
+                List[RESTObject],
+                List[ProjectPipelineJob],
+                List[ProjectPipeline],
+                List[Issue],
+                List[Dict[str, Any]],
+                GitlabList,
+                List[Project],
+                List[Union[RESTObject, Dict[str, Any]]],
+            ],
         ],
         validation_func: (
             Callable[
@@ -80,30 +83,32 @@ class AsyncFetcher:
         page_size: int = DEFAULT_PAGINATION_PAGE_SIZE,
         **kwargs,
     ) -> AsyncIterator[
-        list[RESTObject | dict[str, Any]]
-        | RESTObjectList
-        | list[ProjectPipelineJob]
-        | list[ProjectPipeline]
-        | list[Issue]
-        | list[Project]
-        | list[RESTObject]
-        | list[dict[str, Any]]
-        | GitlabList
-        | list[ProjectLabel]
+        Union[
+            List[Union[RESTObject, Dict[str, Any]]],
+            RESTObjectList,
+            List[ProjectPipelineJob],
+            List[ProjectPipeline],
+            List[Issue],
+            List[Project],
+            List[RESTObject],
+            List[Dict[str, Any]],
+            GitlabList,
+            List[ProjectLabel],
+        ]
     ]:
         def fetch_page(
             page_idx: int,
-        ) -> (
-            list[RESTObject | dict[str, Any]]
-            | RESTObjectList
-            | list[ProjectPipelineJob]
-            | list[ProjectPipeline]
-            | list[Issue]
-            | list[Project]
-            | list[RESTObject]
-            | list[dict[str, Any]]
-            | GitlabList
-        ):
+        ) -> Union[
+            List[Union[RESTObject, Dict[str, Any]]],
+            RESTObjectList,
+            List[ProjectPipelineJob],
+            List[ProjectPipeline],
+            List[Issue],
+            List[Project],
+            List[RESTObject],
+            List[Dict[str, Any]],
+            GitlabList,
+        ]:
             logger.info(f"Fetching page {page_idx}. Page size: {page_size}")
             return fetch_func(
                 page=page_idx, per_page=page_size, get_all=False, **kwargs
@@ -136,7 +141,7 @@ class AsyncFetcher:
     async def fetch_entities_diff(
         gitlab_service,
         project: Project,
-        spec_path: str | list[str],
+        spec_path: str | List[str],
         before: str,
         after: str,
         ref: str,
@@ -160,10 +165,10 @@ class AsyncFetcher:
         recursive: bool = False,
         get_all: bool = False,
         **kwargs: Any,
-    ) -> GitlabList | list[dict[str, Any]]:
+    ) -> GitlabList | List[Dict[str, Any]]:
         with ThreadPoolExecutor() as executor:
 
-            def fetch_func() -> GitlabList | list[dict[str, Any]]:
+            def fetch_func() -> GitlabList | List[Dict[str, Any]]:
                 return project.repository_tree(
                     path=path,
                     ref=ref,

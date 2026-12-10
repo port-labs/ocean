@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, List, Optional
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -22,7 +22,7 @@ class RestFolderExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleFolderOptions](
         self, options: ExporterOptionsT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         raise NotImplementedError
 
     @cache_coroutine_result()
@@ -34,7 +34,7 @@ class RestFolderExporter(AbstractGithubExporter[GithubRestClient]):
         )
         return tree.get("tree", [])
 
-    async def get_paginated_resources[ExporterOptionsT: list[ListFolderOptions]](
+    async def get_paginated_resources[ExporterOptionsT: List[ListFolderOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Search for folders across repositories and fetch their trees.
@@ -82,7 +82,7 @@ class RestFolderExporter(AbstractGithubExporter[GithubRestClient]):
         path: str,
         repo: dict[str, Any],
         branch: str,
-        changed_paths: list[str] | None = None,
+        changed_paths: Optional[list[str]] = None,
     ) -> list[dict[str, Any]]:
         """Folders matching ``path``; with known ``changed_paths``, only those containing one."""
         folders = self._filter_folder_contents(tree, path)

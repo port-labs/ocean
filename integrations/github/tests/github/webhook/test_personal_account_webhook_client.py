@@ -1,6 +1,5 @@
 import pytest
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 from unittest.mock import AsyncMock, patch
 
 from github.clients.auth.abstract_authenticator import AbstractGitHubAuthenticator
@@ -67,7 +66,7 @@ class TestGithubPersonalAccountWebhookClient:
         ]
 
         async def mock_paginated_generator() -> (
-            AsyncGenerator[list[dict[str, Any]], None]
+            AsyncGenerator[List[Dict[str, Any]], None]
         ):
             yield webhooks
 
@@ -112,7 +111,7 @@ class TestGithubPersonalAccountWebhookClient:
         ]
 
         async def mock_paginated_generator() -> (
-            AsyncGenerator[list[dict[str, Any]], None]
+            AsyncGenerator[List[Dict[str, Any]], None]
         ):
             yield webhooks
 
@@ -197,7 +196,7 @@ class TestGithubPersonalAccountWebhookClient:
 
         async def mock_paginated_request(
             url: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[dict[str, Any], None]:
+        ) -> AsyncGenerator[Dict[str, Any], None]:
             yield {"total_count": 1, "repositories": [{"id": 1, "name": "repo1"}]}
 
         with patch.object(

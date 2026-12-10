@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
-from collections.abc import Iterator
+from typing import Any, Iterator, Optional
 
 from pydantic import BaseModel, Field
 
@@ -58,14 +57,14 @@ class McpServer(BaseModel):
 
     name: str
     transport: str
-    url: str | None = None
-    command: str | None = None
+    url: Optional[str] = None
+    command: Optional[str] = None
     args: list[str] = Field(default_factory=list)
     headers: dict[str, Any] = Field(default_factory=dict)
     env: dict[str, Any] = Field(default_factory=dict)
     config: dict[str, Any] = Field(default_factory=dict)
     path: str
-    blob_sha: str | None = None
+    blob_sha: Optional[str] = None
 
 
 class McpRawItem(BaseModel):
@@ -74,7 +73,9 @@ class McpRawItem(BaseModel):
     mcp: McpServer
     repository: dict[str, Any] = Field(serialization_alias="__repository")
     branch: str = Field(serialization_alias="__branch")
-    organization: str | None = Field(default=None, serialization_alias="__organization")
+    organization: Optional[str] = Field(
+        default=None, serialization_alias="__organization"
+    )
 
 
 def iter_mcp_servers(content: Any) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -94,7 +95,7 @@ def _build_mcp_server(
     file_path: str,
     server_name: str,
     server_config: dict[str, Any],
-    blob_sha: str | None = None,
+    blob_sha: Optional[str] = None,
 ) -> McpServer:
     ## Build a normalized MCP server entry from the raw config.
     raw_url = server_config.get("url")
@@ -129,8 +130,8 @@ def build_mcp_raw_item(
     server_config: dict[str, Any],
     repository: dict[str, Any],
     branch: str,
-    organization: str | None = None,
-    blob_sha: str | None = None,
+    organization: Optional[str] = None,
+    blob_sha: Optional[str] = None,
 ) -> dict[str, Any]:
     """Single entry point for building an mcp raw item.
 

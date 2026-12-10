@@ -1,7 +1,6 @@
 """Tests for AzureDevopsClient file discovery behaviour."""
 
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 import pytest
 

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Dict, Any, List, Type
 from aws.core.interfaces.action import Action, ActionMap
 from loguru import logger
 import asyncio
@@ -7,20 +7,20 @@ import asyncio
 class ListDeploymentsAction(Action[list[str]]):
     """Processes the initial list of deployments from AWS."""
 
-    async def _execute(self, deployments: list[str]) -> list[dict[str, Any]]:
+    async def _execute(self, deployments: list[str]) -> list[Dict[str, Any]]:
         return [{"deploymentId": deployment} for deployment in deployments]
 
 
 class GetDeploymentAction(Action[list[str]]):
     """Fetches detailed information about CodeDeploy deployments."""
 
-    async def _execute(self, deployments: list[str]) -> list[dict[str, Any]]:
+    async def _execute(self, deployments: list[str]) -> List[Dict[str, Any]]:
         deployment_details = await asyncio.gather(
             *(self._fetch_deployment_details(deployment) for deployment in deployments),
             return_exceptions=True,
         )
 
-        results: list[dict[str, Any]] = []
+        results: List[Dict[str, Any]] = []
         for idx, detail_result in enumerate(deployment_details):
             if isinstance(detail_result, dict):
                 results.append(detail_result)
@@ -41,8 +41,8 @@ class GetDeploymentAction(Action[list[str]]):
 class CodeDeployDeploymentActionsMap(ActionMap[list[str]]):
     """Groups all actions for CodeDeploy Deployment resource type."""
 
-    defaults: list[type[Action[list[str]]]] = [
+    defaults: List[Type[Action[list[str]]]] = [
         GetDeploymentAction,
         ListDeploymentsAction,
     ]
-    options: list[type[Action[list[str]]]] = []
+    options: List[Type[Action[list[str]]]] = []

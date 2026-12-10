@@ -1,11 +1,11 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from typing import Any
 
 from clients.models import SessionResponse
 
 
 def iso_from_epoch(epoch_seconds: int) -> str:
-    return datetime.fromtimestamp(epoch_seconds, tz=UTC).isoformat()
+    return datetime.fromtimestamp(epoch_seconds, tz=timezone.utc).isoformat()
 
 
 def started_output(session: SessionResponse, sent_at: int) -> dict[str, Any]:

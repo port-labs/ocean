@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 import pytest
 from github.helpers.utils import ObjectKind

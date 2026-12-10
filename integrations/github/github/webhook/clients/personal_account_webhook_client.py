@@ -1,5 +1,4 @@
-from typing import Any, cast
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, cast
 
 from github.webhook.clients.base_webhook_client import (
     BaseGithubWebhookClient,

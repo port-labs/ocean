@@ -6,8 +6,7 @@ __organizationUrl / __organizationName.
 """
 
 from datetime import datetime
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 
 from azure_devops.client.azure_devops_client import AzureDevopsClient
 from azure_devops.client.user_sources import UserSource
@@ -73,7 +72,7 @@ async def iter_pipelines() -> AsyncGenerator[list[dict[str, Any]], None]:
 
 async def iter_pull_requests(
     search_criteria: dict[str, Any],
-    max_results: int | None = None,
+    max_results: Optional[int] = None,
     enrich_with_commits: bool = False,
     enrich_with_review_discussion: bool = False,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -147,7 +146,7 @@ async def iter_releases(
 
 
 async def iter_release_definitions(
-    additional_params: dict[str, Any] | None = None,
+    additional_params: Optional[dict[str, Any]] = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     async for batch in iterate_per_organization(
         lambda client: client.generate_release_definitions(
@@ -219,7 +218,7 @@ async def iter_pipeline_runs() -> AsyncGenerator[list[dict[str, Any]], None]:
 
 
 async def iter_pipeline_runs_incremental(
-    incremental_cursor: datetime | None = None,
+    incremental_cursor: Optional[datetime] = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     async for batch in iterate_per_organization(
         lambda client: client.generate_pipeline_runs_incremental(
@@ -251,7 +250,7 @@ async def iter_iterations() -> AsyncGenerator[list[dict[str, Any]], None]:
 
 
 async def iter_area_paths(
-    depth: int | None,
+    depth: Optional[int],
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     async for batch in iterate_per_organization(
         lambda client: client.generate_area_paths(depth=depth)
@@ -283,9 +282,9 @@ async def iter_advanced_security_alerts(
 
 
 async def iter_wiki_pages(
-    wiki_type: str | None,
+    wiki_type: Optional[str],
     include_content: bool,
-    api_version: str | None = None,
+    api_version: Optional[str] = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     kwargs: dict[str, Any] = {
         "wiki_type": wiki_type,

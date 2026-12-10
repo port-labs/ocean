@@ -1,8 +1,7 @@
 import json
 import time
 from http import HTTPStatus
-from typing import Any
-from collections.abc import Callable, Coroutine
+from typing import Any, Callable, Coroutine, List, Optional, Tuple
 from unittest.mock import Mock, patch, AsyncMock
 
 import httpx
@@ -20,8 +19,8 @@ from github.clients.graphql_page_reduction import (
 
 
 def _make_transport(
-    notifier: AsyncMock | None = None,
-    token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+    notifier: Optional[AsyncMock] = None,
+    token_refresher: Optional[Callable[[], Coroutine[Any, Any, dict[str, str]]]] = None,
 ) -> GitHubRetryTransport:
     """Build a GitHubRetryTransport with a no-op sync wrapped transport."""
     wrapped = httpx.MockTransport(handler=lambda r: httpx.Response(200))
@@ -33,8 +32,8 @@ def _make_transport(
 
 
 def _make_backoff_transport(
-    handler: Callable[[httpx.Request], httpx.Response] | None = None,
-    token_refresher: Callable[[], Coroutine[Any, Any, dict[str, str]]] | None = None,
+    handler: Optional[Callable[[httpx.Request], httpx.Response]] = None,
+    token_refresher: Optional[Callable[[], Coroutine[Any, Any, dict[str, str]]]] = None,
 ) -> GitHubRetryTransport:
     """Transport configured like production: 500 is retryable, no backoff sleeps."""
     wrapped = httpx.MockTransport(handler or (lambda r: httpx.Response(200)))
@@ -367,7 +366,7 @@ class TestGitHubRetryTransportBeforeRetryAsync:
 
 
 class TestGitHubRetryTransportPageSizeBackoff:
-    def _params(self, url: httpx.URL) -> tuple[int, int]:
+    def _params(self, url: httpx.URL) -> Tuple[int, int]:
         return int(url.params["page"]), int(url.params["per_page"])
 
     @pytest.mark.asyncio
@@ -569,7 +568,7 @@ class TestGitHubRetryTransportPageSizeBackoff:
     @pytest.mark.asyncio
     async def test_full_retry_loop_walks_page_size_down(self) -> None:
         """End-to-end: the loop tries 100 -> 50 -> 25 then succeeds, no replays."""
-        seen: list[tuple[int, int]] = []
+        seen: List[Tuple[int, int]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
             page = int(request.url.params["page"])

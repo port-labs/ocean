@@ -9,8 +9,7 @@ from pathlib import Path
 import sys
 from time import time
 from types import ModuleType
-from typing import Any, TYPE_CHECKING, TypeVar
-from collections.abc import Callable, Mapping
+from typing import Any, Callable, Mapping, Type, TYPE_CHECKING, TypeVar
 from uuid import uuid4
 
 import tomli
@@ -135,8 +134,8 @@ GenericClass = TypeVar("GenericClass", bound=Any)
 
 def get_subclass_class_from_module(
     module: ModuleType,
-    base_class: type[GenericClass],
-) -> type[GenericClass] | None:
+    base_class: Type[GenericClass],
+) -> Type[GenericClass] | None:
 
     for name, obj in inspect.getmembers(module):
         if (
@@ -155,12 +154,12 @@ def get_subclass_class_from_module(
 # raises a "duplicate validator" error. Production calls this once per process,
 # so the cache is a safe no-op there; it matters for the integration test
 # harness, which boots integrations repeatedly in one process.
-_integration_class_cache: dict[str, type[BaseIntegration] | None] = {}
+_integration_class_cache: dict[str, Type["BaseIntegration"] | None] = {}
 
 
 def get_integration_class(
     path: str,
-) -> type[BaseIntegration] | None:
+) -> Type["BaseIntegration"] | None:
     from port_ocean.core.integrations.base import BaseIntegration
 
     sys.path.append(".")
@@ -177,7 +176,7 @@ def get_integration_class(
 
 def get_cgroup_cpu_limit() -> int:
     try:
-        with open("/sys/fs/cgroup/cpu.max") as f:
+        with open("/sys/fs/cgroup/cpu.max", "r") as f:
             content = f.read().strip().split()
             # content will be like ['200000', '100000'] (quota, period) or ['max', '100000']
             if content[0] == "max":

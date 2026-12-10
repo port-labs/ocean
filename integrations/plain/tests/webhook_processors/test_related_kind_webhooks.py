@@ -18,6 +18,7 @@ from webhook_processors.discussion_message_webhook_processor import (
     DiscussionMessageWebhookProcessor,
 )
 from webhook_processors.discussion_webhook_processor import DiscussionWebhookProcessor
+from webhook_processors.tenant_webhook_processor import TenantWebhookProcessor
 from webhook_processors.thread_message_webhook_processor import (
     ThreadMessageWebhookProcessor,
 )
@@ -79,6 +80,26 @@ async def test_company_from_customer_event() -> None:
         )
 
     assert result.updated_raw_results[0]["id"] == "co_1"
+
+
+@pytest.mark.asyncio
+async def test_tenant_from_thread_tenant_updated() -> None:
+    processor = TenantWebhookProcessor(
+        event=_event(
+            {
+                "type": "thread.thread_tenant_updated",
+                "payload": {"tenant": {"id": "te_1"}, "thread": {"id": "th_1"}},
+            }
+        )
+    )
+    with patch("webhook_processors.tenant_webhook_processor.PlainClient") as client_cls:
+        client = client_cls.return_value
+        client.get_tenant = AsyncMock(return_value={"id": "te_1", "name": "Tenant"})
+        result = await processor.handle_event(
+            processor.event.payload, _resource_config(ObjectKind.TENANT)
+        )
+
+    assert result.updated_raw_results == [{"id": "te_1", "name": "Tenant"}]
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, List
 
 # Mock port_ocean imports before importing the module under test
 with patch.dict(
@@ -29,7 +28,7 @@ class TestCheckmarxProjectExporter:
         # Create an async generator for _get_paginated_resources
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[list[dict[str, Any]]]:
+        ) -> AsyncIterator[List[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -56,7 +55,7 @@ class TestCheckmarxProjectExporter:
     @pytest.fixture
     def sample_projects_batch(
         self, sample_project: dict[str, Any]
-    ) -> list[dict[str, Any]]:
+    ) -> List[dict[str, Any]]:
         """Sample batch of projects for testing."""
         return [
             sample_project,
@@ -92,13 +91,13 @@ class TestCheckmarxProjectExporter:
         self,
         project_exporter: CheckmarxProjectExporter,
         mock_client: AsyncMock,
-        sample_projects_batch: list[dict[str, Any]],
+        sample_projects_batch: List[dict[str, Any]],
     ) -> None:
         """Test getting projects without any parameters."""
 
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[list[dict[str, Any]]]:
+        ) -> AsyncIterator[List[dict[str, Any]]]:
             yield sample_projects_batch
 
         mock_client.send_paginated_request = mock_paginated_resources

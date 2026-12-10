@@ -2,10 +2,14 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import (
     Any,
+    AsyncIterator,
+    Dict,
+    List,
+    Optional,
+    Tuple,
     TYPE_CHECKING,
     Protocol,
 )
-from collections.abc import AsyncIterator
 
 from loguru import logger
 
@@ -22,7 +26,7 @@ if TYPE_CHECKING:
 class RepoListSelector(Protocol):
     """Minimal selector interface exposing optional repos list."""
 
-    repos: list["RepositoryBranchMapping"] | None
+    repos: Optional[List["RepositoryBranchMapping"]]
     exclude_archived: bool
 
 
@@ -40,8 +44,8 @@ class RepositorySelectorStrategy(ABC):
         repo_exporter: AbstractGithubExporter[Any],
         org_login: str,
         org_type: str,
-        pushed_since: datetime | None = None,
-    ) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+        pushed_since: Optional[datetime] = None,
+    ) -> AsyncIterator[Tuple[str, str, Dict[str, Any]]]:
         """Yield (repo_name, branch, repo_obj), optionally only repos pushed since *pushed_since*."""
         ...
 
@@ -58,8 +62,8 @@ class AllRepositorySelector(RepositorySelectorStrategy):
         repo_exporter: AbstractGithubExporter[Any],
         org_login: str,
         org_type: str,
-        pushed_since: datetime | None = None,
-    ) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+        pushed_since: Optional[datetime] = None,
+    ) -> AsyncIterator[Tuple[str, str, Dict[str, Any]]]:
         logger.info(
             f"Fetching all '{self.repo_type}' repositories from '{org_login}' of type '{org_type}'."
         )
@@ -97,8 +101,8 @@ class ExactRepositorySelector(RepositorySelectorStrategy):
         repo_exporter: AbstractGithubExporter[Any],
         org_login: str,
         org_type: str,
-        pushed_since: datetime | None = None,
-    ) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+        pushed_since: Optional[datetime] = None,
+    ) -> AsyncIterator[Tuple[str, str, Dict[str, Any]]]:
         if not selector.repos:
             return
 
@@ -126,10 +130,10 @@ class CompositeRepositorySelector(RepositorySelectorStrategy):
     """
 
     def __init__(self, repo_type: str):
-        self.implicit_strategies: list[RepositorySelectorStrategy] = [
+        self.implicit_strategies: List[RepositorySelectorStrategy] = [
             AllRepositorySelector(repo_type)
         ]
-        self.explicit_strategies: list[RepositorySelectorStrategy] = [
+        self.explicit_strategies: List[RepositorySelectorStrategy] = [
             ExactRepositorySelector()
         ]
 
@@ -139,8 +143,8 @@ class CompositeRepositorySelector(RepositorySelectorStrategy):
         repo_exporter: AbstractGithubExporter[Any],
         org_login: str,
         org_type: str,
-        pushed_since: datetime | None = None,
-    ) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+        pushed_since: Optional[datetime] = None,
+    ) -> AsyncIterator[Tuple[str, str, Dict[str, Any]]]:
         active_strategies = (
             self.explicit_strategies if selector.repos else self.implicit_strategies
         )

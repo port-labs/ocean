@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.rds.db_instance.actions import RdsDbInstanceActionsMap
@@ -15,8 +14,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class RdsDbInstanceExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "rds"
-    _model_cls: type[DbInstance] = DbInstance
-    _actions_map: type[RdsDbInstanceActionsMap] = RdsDbInstanceActionsMap
+    _model_cls: Type[DbInstance] = DbInstance
+    _actions_map: Type[RdsDbInstanceActionsMap] = RdsDbInstanceActionsMap
 
     async def get_resource(self, options: SingleDbInstanceRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single RDS DB instance."""

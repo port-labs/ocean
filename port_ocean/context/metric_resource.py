@@ -1,7 +1,6 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-from collections.abc import AsyncIterator
+from typing import AsyncIterator, TYPE_CHECKING
 
 from loguru import logger
 from werkzeug.local import LocalStack, LocalProxy

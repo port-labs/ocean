@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, TypedDict, cast
+from typing import Any, Dict, List, Type, TypedDict, cast
 from loguru import logger
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import is_recoverable_aws_exception
@@ -11,7 +11,7 @@ class NodegroupRecord(TypedDict):
 
 
 class DescribeNodegroupAction(Action[list[NodegroupRecord]]):
-    async def _execute(self, nodegroups: list[NodegroupRecord]) -> list[dict[str, Any]]:
+    async def _execute(self, nodegroups: List[NodegroupRecord]) -> List[Dict[str, Any]]:
         """Fetch detailed information for each EKS nodegroup."""
 
         nodegroup_results = await asyncio.gather(
@@ -19,7 +19,7 @@ class DescribeNodegroupAction(Action[list[NodegroupRecord]]):
             return_exceptions=True,
         )
 
-        results: list[dict[str, Any]] = []
+        results: List[Dict[str, Any]] = []
         for idx, result in enumerate(nodegroup_results):
             if isinstance(result, Exception):
                 record = nodegroups[idx]
@@ -34,11 +34,11 @@ class DescribeNodegroupAction(Action[list[NodegroupRecord]]):
                         f"Error fetching EKS nodegroup '{nodegroup_id}': {result}"
                     )
                     raise result
-            results.append(cast(dict[str, Any], result))
+            results.append(cast(Dict[str, Any], result))
 
         return results
 
-    async def _fetch_nodegroup(self, record: NodegroupRecord) -> dict[str, Any]:
+    async def _fetch_nodegroup(self, record: NodegroupRecord) -> Dict[str, Any]:
         """Fetch a single nodegroup by cluster name and nodegroup name."""
         response = await self.client.describe_nodegroup(
             clusterName=record["clusterName"],
@@ -52,7 +52,7 @@ class DescribeNodegroupAction(Action[list[NodegroupRecord]]):
 
 
 class EksNodegroupActionsMap(ActionMap[list[NodegroupRecord]]):
-    defaults: list[type[Action[list[NodegroupRecord]]]] = [
+    defaults: List[Type[Action[list[NodegroupRecord]]]] = [
         DescribeNodegroupAction,
     ]
-    options: list[type[Action[list[NodegroupRecord]]]] = []
+    options: List[Type[Action[list[NodegroupRecord]]]] = []

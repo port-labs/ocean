@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.msk.cluster.actions import MskClusterActionsMap
@@ -17,8 +16,8 @@ class MskClusterExporter(IResourceExporter[list[dict[str, Any]]]):
     """Exporter for MSK cluster resources."""
 
     _service_name: SupportedServices = "kafka"
-    _model_cls: type[MskCluster] = MskCluster
-    _actions_map: type[MskClusterActionsMap] = MskClusterActionsMap
+    _model_cls: Type[MskCluster] = MskCluster
+    _actions_map: Type[MskClusterActionsMap] = MskClusterActionsMap
 
     async def get_resource(self, options: SingleMskClusterRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single MSK cluster."""

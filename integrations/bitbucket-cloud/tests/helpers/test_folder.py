@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Optional, Set
 
 from bitbucket_cloud.helpers.folder import (
     extract_repo_names_from_patterns,
@@ -17,7 +16,7 @@ from bitbucket_cloud.client import BitbucketClient
 
 
 @pytest.fixture
-def sample_folder_patterns() -> list[FolderPattern]:
+def sample_folder_patterns() -> List[FolderPattern]:
     return [
         FolderPattern(
             path="src/main",
@@ -42,10 +41,10 @@ def sample_folder_patterns() -> list[FolderPattern]:
 
 @pytest.mark.asyncio
 async def test_extract_repo_names_from_patterns(
-    sample_folder_patterns: list[FolderPattern],
+    sample_folder_patterns: List[FolderPattern],
 ) -> None:
     result = extract_repo_names_from_patterns(sample_folder_patterns)
-    expected: set[str] = {"repo1", "repo2", "repo3"}
+    expected: Set[str] = {"repo1", "repo2", "repo3"}
     assert result == expected
 
 
@@ -64,10 +63,10 @@ async def test_extract_repo_names_from_patterns_no_repos() -> None:
 
 @pytest.mark.asyncio
 async def test_create_pattern_mapping(
-    sample_folder_patterns: list[FolderPattern],
+    sample_folder_patterns: List[FolderPattern],
 ) -> None:
     repo_mapping, global_patterns = create_pattern_mapping(sample_folder_patterns)
-    expected: dict[str, dict[str, list[str]]] = {
+    expected: Dict[str, Dict[str, List[str]]] = {
         "repo1": {"main": ["src/main", "tests/unit"]},
         "repo2": {"main": ["src/main", "docs/*"]},
         "repo3": {"main": ["docs/*"]},
@@ -79,13 +78,13 @@ async def test_create_pattern_mapping(
 @pytest.mark.asyncio
 async def test_find_matching_folders() -> None:
     # Test exact match
-    contents: list[dict[str, Any]] = [
+    contents: List[Dict[str, Any]] = [
         {"path": "src/main", "type": "commit_directory"},
         {"path": "src/test", "type": "commit_directory"},
         {"path": "src/main/file.txt", "type": "commit_file"},
     ]
-    patterns: list[str] = ["src/main"]
-    repo: dict[str, Any] = {"name": "test_repo"}
+    patterns: List[str] = ["src/main"]
+    repo: Dict[str, Any] = {"name": "test_repo"}
 
     result = find_matching_folders(contents, patterns, repo, "main")
     assert len(result) == 1
@@ -109,16 +108,16 @@ async def test_find_matching_folders() -> None:
 
 @pytest.mark.asyncio
 async def test_process_folder_patterns(
-    sample_folder_patterns: list[FolderPattern],
+    sample_folder_patterns: List[FolderPattern],
 ) -> None:
     # Create mock client with simple async generators
     mock_client = AsyncMock(spec=BitbucketClient)
 
     # Mock repositories generator
     async def mock_get_repositories(
-        params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        repos_data: list[dict[str, Any]] = [
+        params: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        repos_data: List[Dict[str, Any]] = [
             {"name": "repo1", "slug": "repo1", "mainbranch": {"name": "main"}},
             {"name": "repo2", "slug": "repo2", "mainbranch": {"name": "master"}},
         ]
@@ -126,8 +125,8 @@ async def test_process_folder_patterns(
 
     # Mock directory contents generator
     async def mock_get_directory_contents(
-        repo_slug: str, branch: str, path: str, max_depth: int | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        repo_slug: str, branch: str, path: str, max_depth: Optional[int] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         if repo_slug == "repo1":
             yield [
                 {"path": "src/main", "type": "commit_directory"},
@@ -144,36 +143,36 @@ async def test_process_folder_patterns(
     mock_client.get_directory_contents = mock_get_directory_contents
 
     # Call the function and collect results
-    results: list[dict[str, Any]] = []
+    results: List[Dict[str, Any]] = []
     async for folders in process_folder_patterns(sample_folder_patterns, mock_client):
         results.extend(folders)
 
     # Verify results
     assert len(results) >= 1  # At least one result should be present
-    paths: set[str] = {item["folder"]["path"] for item in results}
+    paths: Set[str] = {item["folder"]["path"] for item in results}
     assert any(path in paths for path in ["src/main", "tests/unit", "docs/api"])
 
 
 @pytest.mark.asyncio
 async def test_process_repo_folders() -> None:
     # Setup
-    repo: dict[str, Any] = {
+    repo: Dict[str, Any] = {
         "name": "repo1",
         "slug": "repo1",
         "mainbranch": {"name": "main"},
     }
-    pattern_by_repo: dict[str, dict[str, list[str]]] = {
+    pattern_by_repo: Dict[str, Dict[str, List[str]]] = {
         "repo1": {"main": ["src/main", "tests/unit"]}
     }
-    global_patterns: list[str] = []
+    global_patterns: List[str] = []
 
     # Create mock client with simple async generator
     mock_client = AsyncMock(spec=BitbucketClient)
 
     # Mock directory contents generator
     async def mock_get_directory_contents(
-        repo_slug: str, branch: str, path: str, max_depth: int | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        repo_slug: str, branch: str, path: str, max_depth: Optional[int] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [
             {"path": "src/main", "type": "commit_directory"},
             {"path": "tests/unit", "type": "commit_directory"},
@@ -181,7 +180,7 @@ async def test_process_repo_folders() -> None:
         ]
 
     mock_client.get_directory_contents = mock_get_directory_contents
-    results: list[dict[str, Any]] = []
+    results: List[Dict[str, Any]] = []
     async for folders in process_repo_folders(
         repo, pattern_by_repo, global_patterns, mock_client
     ):
@@ -195,7 +194,7 @@ async def test_process_repo_folders() -> None:
 @pytest.mark.asyncio
 async def test_find_matching_folders_three_level_wildcard() -> None:
     """Test that */*/* pattern matches exactly 3-level deep folders."""
-    contents: list[dict[str, Any]] = [
+    contents: List[Dict[str, Any]] = [
         {"path": "src", "type": "commit_directory"},
         {"path": "src/main", "type": "commit_directory"},
         {"path": "src/main/java", "type": "commit_directory"},
@@ -203,8 +202,8 @@ async def test_find_matching_folders_three_level_wildcard() -> None:
         {"path": "docs/api/v1", "type": "commit_directory"},
         {"path": "tests/unit/helpers", "type": "commit_directory"},
     ]
-    patterns: list[str] = ["*/*/*"]
-    repo: dict[str, Any] = {"name": "test_repo"}
+    patterns: List[str] = ["*/*/*"]
+    repo: Dict[str, Any] = {"name": "test_repo"}
 
     result = find_matching_folders(contents, patterns, repo, "main")
 
@@ -217,7 +216,7 @@ async def test_find_matching_folders_three_level_wildcard() -> None:
 @pytest.mark.asyncio
 async def test_process_repo_folders_global() -> None:
     """Test global folder processing without specific repos configured."""
-    repo: dict[str, Any] = {
+    repo: Dict[str, Any] = {
         "name": "repo1",
         "slug": "repo1",
         "mainbranch": {"name": "main"},
@@ -228,8 +227,8 @@ async def test_process_repo_folders_global() -> None:
     mock_client = AsyncMock(spec=BitbucketClient)
 
     async def mock_get_directory_contents(
-        repo_slug: str, branch: str, path: str, max_depth: int | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        repo_slug: str, branch: str, path: str, max_depth: Optional[int] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield [
             {"path": "src", "type": "commit_directory"},
             {"path": "src/main", "type": "commit_directory"},
@@ -240,7 +239,7 @@ async def test_process_repo_folders_global() -> None:
 
     mock_client.get_directory_contents = mock_get_directory_contents
 
-    results: list[dict[str, Any]] = []
+    results: List[Dict[str, Any]] = []
     async for folders in process_repo_folders_global(
         repo, global_patterns, mock_client
     ):

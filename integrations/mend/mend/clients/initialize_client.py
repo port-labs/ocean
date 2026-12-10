@@ -1,3 +1,5 @@
+from typing import Optional
+
 from loguru import logger
 from port_ocean.context.ocean import ocean
 
@@ -8,7 +10,7 @@ from mend.exceptions import MendAuthenticationError
 
 
 class MendClientSingleton:
-    _instance: MendClient | None = None
+    _instance: Optional[MendClient] = None
 
     @classmethod
     def get_instance(cls) -> MendClient:

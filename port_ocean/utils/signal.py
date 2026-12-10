@@ -1,6 +1,5 @@
 from asyncio import iscoroutinefunction
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable
 
 from werkzeug.local import LocalProxy, LocalStack
 

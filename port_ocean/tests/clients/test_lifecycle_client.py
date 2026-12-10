@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Generator
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -134,7 +134,7 @@ class TestNotifyResyncStarted:
     async def test_sends_to_resync_url(
         self, lifecycle_client: LifecycleClient, mock_post: AsyncMock
     ) -> None:
-        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=UTC)
+        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=timezone.utc)
         await lifecycle_client.notify_resync_started(
             resync_id="r1",
             integration_id="i1",
@@ -149,7 +149,7 @@ class TestNotifyResyncStarted:
     async def test_body_has_integration_id_and_versions(
         self, lifecycle_client: LifecycleClient, mock_post: AsyncMock
     ) -> None:
-        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=UTC)
+        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=timezone.utc)
         await lifecycle_client.notify_resync_started(
             resync_id="r1",
             integration_id="i1",
@@ -211,14 +211,14 @@ class TestNotifyResyncStarted:
     async def test_defaults_started_at(
         self, lifecycle_client: LifecycleClient, mock_post: AsyncMock
     ) -> None:
-        before = datetime.now(tz=UTC)
+        before = datetime.now(tz=timezone.utc)
         await lifecycle_client.notify_resync_started(
             resync_id="r1",
             integration_id="i1",
             integration_type="github",
             sync_type=SyncType.FULL_SYNC.value,
         )
-        after = datetime.now(tz=UTC)
+        after = datetime.now(tz=timezone.utc)
 
         body = mock_post.call_args[1]["json"]
         started_at = datetime.fromisoformat(body["started_at"])
@@ -376,7 +376,7 @@ class TestNotifyGranularStarted:
     async def test_sends_to_granular_url(
         self, lifecycle_client: LifecycleClient, mock_post: AsyncMock
     ) -> None:
-        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=UTC)
+        started_at = datetime(2026, 4, 14, 12, 0, 0, tzinfo=timezone.utc)
         await lifecycle_client.notify_started(
             event_id="r1",
             integration_id="i1",
@@ -425,14 +425,14 @@ class TestLifecycleClientIntegration:
     async def test_granular_started_at_defaults(
         self, lifecycle_client: LifecycleClient, mock_post: AsyncMock
     ) -> None:
-        before = datetime.now(tz=UTC)
+        before = datetime.now(tz=timezone.utc)
         await lifecycle_client.notify_started(
             event_id="e1",
             integration_id="i1",
             integration_type="github",
             granularity=GranularityType.BATCH,
         )
-        after = datetime.now(tz=UTC)
+        after = datetime.now(tz=timezone.utc)
 
         body = mock_post.call_args[1]["json"]
         started_at = datetime.fromisoformat(body["started_at"])

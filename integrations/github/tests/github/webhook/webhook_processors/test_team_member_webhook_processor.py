@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Dict, Any
 from port_ocean.core.handlers.port_app_config.models import (
     EntityMapping,
     MappingsConfig,
@@ -53,7 +53,7 @@ class TestTeamMemberWebhookProcessor:
         result: bool,
     ) -> None:
         mock_request = AsyncMock()
-        payload_dict: dict[str, Any] = {"action": action} if action is not None else {}
+        payload_dict: Dict[str, Any] = {"action": action} if action is not None else {}
         event = WebhookEvent(
             trace_id="test-trace-id",
             payload=payload_dict,
@@ -253,7 +253,7 @@ class TestTeamMemberWebhookProcessor:
     async def test_validate_payload(
         self,
         team_member_webhook_processor: TeamMemberWebhookProcessor,
-        payload: dict[str, Any],
+        payload: Dict[str, Any],
         expected: bool,
     ) -> None:
         result = await team_member_webhook_processor.validate_payload(payload)

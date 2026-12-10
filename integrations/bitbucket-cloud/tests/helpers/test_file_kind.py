@@ -3,8 +3,7 @@ import pytest
 from loguru import logger
 from unittest.mock import patch
 from httpx import HTTPStatusError, Request, Response
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from bitbucket_cloud.helpers import file_kind
 from bitbucket_cloud.helpers.exceptions import BitbucketFileWalkError
@@ -24,8 +23,8 @@ from integration import BitbucketFilePattern
 
 
 def repo(
-    slug: str, name: str | None = None, size: int = 2048, branch: str = "main"
-) -> dict[str, Any]:
+    slug: str, name: Optional[str] = None, size: int = 2048, branch: str = "main"
+) -> Dict[str, Any]:
     return {
         "slug": slug,
         "name": name if name is not None else slug,
@@ -34,7 +33,7 @@ def repo(
     }
 
 
-def entry(path: str, size: int = 24) -> dict[str, Any]:
+def entry(path: str, size: int = 24) -> Dict[str, Any]:
     return {
         "path": path,
         "type": "commit_file",
@@ -55,20 +54,20 @@ class FakeClient:
 
     def __init__(
         self,
-        repositories: list[dict[str, Any]],
-        listings: dict[str, Any],
-        contents: dict[str, Any] | None = None,
+        repositories: List[Dict[str, Any]],
+        listings: Dict[str, Any],
+        contents: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.repositories = repositories
         self.listings = listings
         self.contents = contents or {}
         self.repository_params: Any = "not called"
-        self.listing_calls: list[dict[str, Any]] = []
-        self.content_calls: list[tuple[str, str, str]] = []
+        self.listing_calls: List[Dict[str, Any]] = []
+        self.content_calls: List[tuple[str, str, str]] = []
 
     async def get_repositories(
-        self, params: dict[str, Any] | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        self, params: Optional[Dict[str, Any]] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         self.repository_params = params
         yield self.repositories
 
@@ -78,9 +77,9 @@ class FakeClient:
         branch: str,
         path: str,
         max_depth: int,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         raise_on_missing: bool = False,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         self.listing_calls.append(
             {
                 "repo": repo_slug,
@@ -98,7 +97,7 @@ class FakeClient:
 
     async def get_repository_files(
         self, repo_slug: str, branch: str, path: str
-    ) -> str | None:
+    ) -> Optional[str]:
         self.content_calls.append((repo_slug, branch, path))
         content = self.contents.get(path, f"content of {path}")
         if isinstance(content, Exception):
@@ -108,12 +107,12 @@ class FakeClient:
 
 async def walk(
     client: FakeClient, **pattern: Any
-) -> tuple[list[dict[str, Any]], BaseException | None]:
+) -> tuple[List[Dict[str, Any]], Optional[BaseException]]:
     """Run the walk to completion, returning what it emitted and what it raised."""
     pattern.setdefault("path", "/")
     pattern.setdefault("skipParsing", True)
-    emitted: list[dict[str, Any]] = []
-    raised: BaseException | None = None
+    emitted: List[Dict[str, Any]] = []
+    raised: Optional[BaseException] = None
     with patch("bitbucket_cloud.helpers.file_kind.init_client", return_value=client):
         try:
             async for batch in process_file_patterns(BitbucketFilePattern(**pattern)):
@@ -319,8 +318,8 @@ async def test_the_emitted_object_carries_the_listing_repository_and_the_entry()
 async def test_one_unreadable_file_costs_only_itself() -> None:
     """Three files on one page, the first unreadable: the other two still reach Port.
 
-    stream_async_iterators_tasks cancels an iterator's siblings when one raises, so a
-    file that raised would take the rest of its own page with it, unfetched.
+    aiostream cancels an iterator's siblings when one raises, so a file that raised
+    would take the rest of its own page with it, unfetched.
     """
     client = FakeClient(
         [repo("repo-one")],
@@ -401,7 +400,7 @@ async def test_the_content_fetches_are_bounded_at_the_observed_maximum() -> None
     class CountingClient(FakeClient):
         async def get_directory_contents(  # type: ignore[override]
             self, repo_slug: str, branch: str, path: str, max_depth: int, **kw: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             nonlocal in_listings, peak_listings
             in_listings += 1
             peak_listings = max(peak_listings, in_listings)
@@ -416,7 +415,7 @@ async def test_the_content_fetches_are_bounded_at_the_observed_maximum() -> None
 
         async def get_repository_files(
             self, repo_slug: str, branch: str, path: str
-        ) -> str | None:
+        ) -> Optional[str]:
             nonlocal in_fetches, peak_fetches
             in_fetches += 1
             peak_fetches = max(peak_fetches, in_fetches)
@@ -468,7 +467,7 @@ async def test_a_failed_nested_reference_costs_only_its_own_file() -> None:
 @pytest.mark.asyncio
 async def test_a_walk_that_matches_nothing_says_so() -> None:
     """Completing with no files and no error is what lets reconciliation delete them all."""
-    warnings: list[str] = []
+    warnings: List[str] = []
     sink = logger.add(warnings.append, level="WARNING")
     try:
         client = FakeClient([repo("repo-one"), repo("repo-two")], {})

@@ -5,8 +5,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 from newrelic_integration.core.errors import NewRelicNotFoundError
 from newrelic_integration.core.entities import EntitiesHandler
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any
 
 
 # Fixture to mock the Ocean context initialization
@@ -65,7 +64,7 @@ class TestEntitiesHandler:
         mock_render_query: AsyncMock,
     ) -> None:
         """Test successful retrieval of an entity."""
-        mock_response: dict[str, Any] = {
+        mock_response: Dict[str, Any] = {
             "data": {
                 "actor": {
                     "entity": {
@@ -96,7 +95,7 @@ class TestEntitiesHandler:
         mock_render_query: AsyncMock,
     ) -> None:
         """Test when an entity is not found."""
-        mock_response: dict[str, Any] = {"data": {"actor": {"entity": {}}}}
+        mock_response: Dict[str, Any] = {"data": {"actor": {"entity": {}}}}
 
         # Setup mocks
         mock_send_request.return_value = mock_response
@@ -116,8 +115,8 @@ class TestEntitiesHandler:
 
         async def mock_async_generator(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[dict[str, Any], None]:
-            test_entity: dict[str, Any] = {
+        ) -> AsyncGenerator[Dict[str, Any], None]:
+            test_entity: Dict[str, Any] = {
                 "guid": "entity1",
                 "name": "Entity 1",
                 "tags": [{"key": "key1", "values": ["value1"]}],
@@ -139,7 +138,7 @@ class TestEntitiesHandler:
                 "newrelic_integration.core.entities.send_paginated_graph_api_request",
                 new=mock_async_generator,
             ):
-                entities: list[dict[str, Any]] = [
+                entities: List[Dict[str, Any]] = [
                     entity
                     async for entity in entities_handler.list_entities_by_resource_kind(
                         "test-resource"
@@ -158,7 +157,7 @@ class TestEntitiesHandler:
         mock_render_query: AsyncMock,
     ) -> None:
         """Test listing entities by their GUIDs."""
-        mock_response: dict[str, Any] = {
+        mock_response: Dict[str, Any] = {
             "data": {
                 "actor": {
                     "entities": [
@@ -177,7 +176,7 @@ class TestEntitiesHandler:
         mock_render_query.return_value = "test-query"
 
         # Call the method under test
-        entities: list[dict[str, Any]] = await entities_handler.list_entities_by_guids(
+        entities: List[Dict[str, Any]] = await entities_handler.list_entities_by_guids(
             ["entity1"]
         )
         # Assertions
@@ -199,7 +198,7 @@ class TestEntitiesHandler:
 
         async def mock_async_generator(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[dict[str, Any], None]:
+        ) -> AsyncGenerator[Dict[str, Any], None]:
             yield {}
 
         # Mock resource configuration
@@ -217,7 +216,7 @@ class TestEntitiesHandler:
                 "newrelic_integration.core.entities.send_paginated_graph_api_request",
                 new=mock_async_generator,
             ):
-                entities: list[dict[str, Any]] = [
+                entities: List[Dict[str, Any]] = [
                     entity
                     async for entity in entities_handler.list_entities_by_resource_kind(
                         "test-resource"
@@ -237,7 +236,7 @@ class TestEntitiesHandler:
 
         async def mock_async_generator(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[dict[str, Any], None]:
+        ) -> AsyncGenerator[Dict[str, Any], None]:
             yield {}
 
         # Mock resource configuration
@@ -255,7 +254,7 @@ class TestEntitiesHandler:
                 "newrelic_integration.core.entities.send_paginated_graph_api_request",
                 new=mock_async_generator,
             ):
-                entities: list[dict[str, Any]] = [
+                entities: List[Dict[str, Any]] = [
                     entity
                     async for entity in entities_handler.list_entities_by_resource_kind(
                         "test-resource"
@@ -272,7 +271,7 @@ class TestEntitiesHandler:
         mock_render_query: AsyncMock,
     ) -> None:
         """Test when no entity is found (None or empty response)."""
-        mock_response: dict[str, Any] = {
+        mock_response: Dict[str, Any] = {
             "data": {"actor": {"entity": None}}  # Represents no entity
         }
 
@@ -289,11 +288,11 @@ class TestEntitiesHandler:
         entities_handler: EntitiesHandler,
     ) -> None:
         """Missing extra properties are passed as an empty string, not None."""
-        captured: dict[str, Any] = {}
+        captured: Dict[str, Any] = {}
 
         async def mock_async_generator(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[dict[str, Any], None]:
+        ) -> AsyncGenerator[Dict[str, Any], None]:
             captured.update(kwargs)
             if False:
                 yield {}

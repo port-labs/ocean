@@ -1,6 +1,5 @@
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
+from typing import AsyncGenerator, List, Dict, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -127,14 +126,14 @@ class TestBedrockAgentCoreRuntimeExporter:
         mock_proxy.client = AsyncMock()
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {"agentRuntimeId": "runtime-1", "agentRuntimeArn": "arn:1"},
                 {"agentRuntimeId": "runtime-2", "agentRuntimeArn": "arn:2"},
             ]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())
@@ -175,11 +174,11 @@ class TestBedrockAgentCoreRuntimeExporter:
         mock_proxy.client = AsyncMock()
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield []
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())
@@ -288,20 +287,20 @@ class TestBedrockAgentCoreRuntimeExporter:
             "agentRuntimeArn": RUNTIME_ARN,
             "agentRuntimeName": "my-runtime",
             "status": "READY",
-            "lastUpdatedAt": datetime(2026, 6, 1, 12, 0, tzinfo=UTC),
+            "lastUpdatedAt": datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc),
         }
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [list_item]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())
         mock_proxy.client.get_agent_runtime.return_value = {
             **list_item,
-            "createdAt": datetime(2026, 5, 15, 9, 30, tzinfo=UTC),
+            "createdAt": datetime(2026, 5, 15, 9, 30, tzinfo=timezone.utc),
             "protocolConfiguration": {"serverProtocol": "MCP"},
             "environmentVariables": {"OPENAI_API_KEY": "sk-SECRET"},
             "metadataConfiguration": {"requireMMDSV2": True},

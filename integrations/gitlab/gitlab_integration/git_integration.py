@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Dict, Any, Literal, Tuple, List, Type
 
 from gitlab.v4.objects import Project
 from loguru import logger
@@ -23,7 +23,7 @@ class FileEntityProcessor(JQEntityProcessor):
     prefix = FILE_PROPERTY_PREFIX
 
     async def _search(
-        self, data: dict[str, Any], pattern: str, field: str | None = None
+        self, data: Dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
         project_id, ref, base_path = _validate_project_scope(data)
         project = _get_project_from_cache(project_id)
@@ -45,7 +45,7 @@ class SearchEntityProcessor(JQEntityProcessor):
     separation_symbol = "&&"
 
     async def _search(
-        self, data: dict[str, Any], pattern: str, field: str | None = None
+        self, data: Dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
         """
         Handles entity mapping for search:// pattern
@@ -81,7 +81,7 @@ class SearchEntityProcessor(JQEntityProcessor):
                 match = bool(results)
         return match
 
-    def _parse_search_pattern(self, pattern: str) -> tuple[str, str]:
+    def _parse_search_pattern(self, pattern: str) -> Tuple[str, str]:
         """
         :param pattern: e.g. search://scope=blobs&&query=filename:port.yml
         :return: scope, search_pattern
@@ -101,9 +101,9 @@ class SearchEntityProcessor(JQEntityProcessor):
 
 class GitManipulationHandler(JQEntityProcessor):
     async def _search(
-        self, data: dict[str, Any], pattern: str, field: str | None = None
+        self, data: Dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
-        entity_processor: type[JQEntityProcessor]
+        entity_processor: Type[JQEntityProcessor]
         if pattern.startswith(FILE_PROPERTY_PREFIX):
             logger.warning(
                 f"DEPRECATION: Using 'file://' prefix in mappings is deprecated and will be removed in a future version. "
@@ -132,7 +132,7 @@ class FoldersSelector(BaseModel):
         title="Path",
         description="Relative folder path to export under the repository.",
     )
-    repos: list[str] = Field(
+    repos: List[str] = Field(
         default_factory=list,
         title="Repositories",
         description="Optional list of repository names to limit folder export to.",
@@ -145,7 +145,7 @@ class FoldersSelector(BaseModel):
 
 
 class GitlabSelector(Selector):
-    folders: list[FoldersSelector] = Field(
+    folders: List[FoldersSelector] = Field(
         default_factory=list,
         title="Folders",
         description="Folders to export as monorepo-style resources.",
@@ -245,7 +245,7 @@ class FilesSelector(BaseModel):
         title="Path",
         description="The path to get the files from",
     )
-    repos: list[str] = Field(
+    repos: List[str] = Field(
         default_factory=list,
         title="Repositories",
         description="A list of repositories to search files in",
@@ -285,7 +285,7 @@ class GitLabProjectResourceConfig(ResourceConfig):
 
 
 class GitlabPortAppConfig(PortAppConfig):
-    spec_path: str | list[str] = Field(
+    spec_path: str | List[str] = Field(
         alias="specPath",
         default="**/port.yml",
         title="Spec Path",
@@ -355,7 +355,7 @@ def _get_project_from_cache(project_id: int) -> Project | None:
     return None
 
 
-def _validate_project_scope(data: dict[str, Any]) -> tuple[int, str, str]:
+def _validate_project_scope(data: Dict[str, Any]) -> Tuple[int, str, str]:
     # repo.id can be set when exporting folders as monorepo from a repo
     project_id = data.get("repo", {}).get("id") or data.get("id")
     # __branch is enriched when exporting folders as monorepo from a repo, or when exporting a single repo

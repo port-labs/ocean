@@ -11,7 +11,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from typing import Any
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, timezone
 
 
 @pytest.mark.asyncio
@@ -317,13 +317,13 @@ class TestIssueWebhookProcessor:
         resource_config: MagicMock,
     ) -> None:
         """Test handling a recently updated issue with updated_after selector"""
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timezone
 
         resource_config.selector.updated_after = 7  # 7 days
         # Create a date within the last 7 days
-        recent_date = datetime.now(UTC) - timedelta(days=3)
+        recent_date = datetime.now(timezone.utc) - timedelta(days=3)
         resource_config.selector.updated_after_datetime = (
-            datetime.now(UTC) - timedelta(days=7)
+            datetime.now(timezone.utc) - timedelta(days=7)
         ).isoformat()
         issue_payload["object_attributes"]["updated_at"] = recent_date.strftime(
             "%Y-%m-%d %H:%M:%S UTC"
@@ -355,10 +355,10 @@ class TestIssueWebhookProcessor:
         resource_config.selector.labels = "urgent, backend"
         resource_config.selector.updated_after = 7
         resource_config.selector.updated_after_datetime = (
-            datetime.now(UTC) - timedelta(days=7)
+            datetime.now(timezone.utc) - timedelta(days=7)
         ).isoformat()
 
-        recent_date = datetime.now(UTC) - timedelta(days=2)
+        recent_date = datetime.now(timezone.utc) - timedelta(days=2)
         issue_payload["object_attributes"]["state"] = "opened"
         issue_payload["object_attributes"]["type"] = "bug"
         issue_payload["object_attributes"]["labels"] = [

@@ -3,7 +3,7 @@ import json
 import socket
 import time
 from collections.abc import Awaitable, Callable
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from typing import Any
 
 from loguru import logger
@@ -312,7 +312,9 @@ class RedisStreamConsumer(AbstractLiveEventsConsumer):
             return None
 
         try:
-            return datetime.fromtimestamp(float(queued_at) / 1_000_000_000, tz=UTC)
+            return datetime.fromtimestamp(
+                float(queued_at) / 1_000_000_000, tz=timezone.utc
+            )
         except (ValueError, OSError, OverflowError):
             logger.warning(
                 "Invalid queuedAt in Redis stream message",
@@ -330,7 +332,7 @@ class RedisStreamConsumer(AbstractLiveEventsConsumer):
         if queued_time is None:
             return None
 
-        reference_time = now or datetime.now(UTC)
+        reference_time = now or datetime.now(timezone.utc)
         delta_ms = (reference_time - queued_time).total_seconds() * 1000
         if delta_ms < 0:
             logger.warning(

@@ -1,8 +1,7 @@
 from gcp_core.helpers.retry.async_retry import async_generator_retry
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Optional, Callable
 from loguru import logger
 
 DEFAULT_REQUEST_TIMEOUT: float = 120
@@ -15,7 +14,7 @@ async def paginated_query(
     method: str,
     request: dict[str, Any],
     parse_fn: Callable[..., Any],
-    rate_limiter: FixedWindowLimiter | None = None,
+    rate_limiter: Optional[FixedWindowLimiter] = None,
     timeout: float = DEFAULT_REQUEST_TIMEOUT,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """

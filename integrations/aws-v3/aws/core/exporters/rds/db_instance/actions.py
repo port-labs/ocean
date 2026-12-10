@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, Type, cast
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import is_recoverable_aws_exception
 from loguru import logger
@@ -57,9 +57,9 @@ class ListTagsForResourceAction(Action[list[dict[str, Any]]]):
 
 
 class RdsDbInstanceActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: list[type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[Type[Action[list[dict[str, Any]]]]] = [
         DescribeDBInstancesAction,
     ]
-    options: list[type[Action[list[dict[str, Any]]]]] = [
+    options: list[Type[Action[list[dict[str, Any]]]]] = [
         ListTagsForResourceAction,
     ]

@@ -1,11 +1,11 @@
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from loguru import logger
 
 
 class IgnoredError(NamedTuple):
     status: int | str
-    message: str | None = None
+    message: Optional[str] = None
 
 
 class ResourceNotFoundError(Exception):

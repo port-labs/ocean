@@ -1,7 +1,6 @@
 """Tests for endpoint resolver utilities"""
 
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -67,14 +66,14 @@ class TestValidateEndpointParameters:
     def test_missing_all_parameters(self) -> None:
         """Test validation with all parameters missing"""
         param_names = ["team_id", "org_id"]
-        path_parameters: dict[str, Any] = {}
+        path_parameters: Dict[str, Any] = {}
         result = validate_endpoint_parameters(param_names, path_parameters)
         assert result == ["team_id", "org_id"]
 
     def test_empty_parameter_list(self) -> None:
         """Test validation with no parameters needed"""
-        param_names: list[str] = []
-        path_parameters: dict[str, Any] = {}
+        param_names: List[str] = []
+        path_parameters: Dict[str, Any] = {}
         result = validate_endpoint_parameters(param_names, path_parameters)
         assert result == []
 
@@ -117,7 +116,7 @@ class TestGenerateResolvedEndpoints:
         """Test generating with empty values list"""
         template = "/api/v1/teams/{team_id}/members"
         param_name = "team_id"
-        values: list[str] = []
+        values: List[str] = []
         result = generate_resolved_endpoints(template, param_name, values)
         assert result == []
 
@@ -137,7 +136,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {"id": "team-1", "name": "Team 1"},
                 {"id": "team-2", "name": "Team 2"},
@@ -181,7 +180,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {"id": "team-1", "active": True},
                 {"id": "team-2", "active": False},
@@ -225,7 +224,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield []
 
         mock_client.fetch_paginated_data = mock_fetch
@@ -290,7 +289,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields batches of values
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[list[str], None]:
+        ) -> AsyncGenerator[List[str], None]:
             yield ["team-1", "team-2"]
 
         mock_query.side_effect = mock_query_gen
@@ -328,7 +327,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields no batches
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[list[str], None]:
+        ) -> AsyncGenerator[List[str], None]:
             return
             yield  # Make this a generator
 
@@ -363,7 +362,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields batch
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[list[str], None]:
+        ) -> AsyncGenerator[List[str], None]:
             yield ["org-1"]
 
         mock_query.side_effect = mock_query_gen

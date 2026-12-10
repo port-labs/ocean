@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, patch
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
     WebhookEventRawResults,

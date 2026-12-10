@@ -1,5 +1,5 @@
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
-from typing import Any, cast
+from typing import Any, Dict, Optional, cast
 from github.helpers.utils import (
     enrich_with_repository,
     enrich_with_tag_name,
@@ -17,7 +17,7 @@ class RestTagExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleTagOptions](
         self, options: ExporterOptionsT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
 
         repo_name, organization, params = parse_github_options(dict(options))
         tag_name = params["tag_name"]
@@ -62,18 +62,18 @@ class RestTagExporter(AbstractGithubExporter[GithubRestClient]):
 
     def _enrich_tag(
         self,
-        response: dict[str, Any],
+        response: Dict[str, Any],
         repo_name: str,
         organization: str,
         repo: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         return enrich_with_organization(
             enrich_with_repository(response, repo_name, repo=repo), organization
         )
 
     def _enrich_tag_with_name_and_commit(
-        self, response: dict[str, Any], tag_name: str
-    ) -> dict[str, Any]:
+        self, response: Dict[str, Any], tag_name: str
+    ) -> Dict[str, Any]:
 
         response = enrich_with_tag_name(response, tag_name)
         return enrich_with_commit(response, response["object"])

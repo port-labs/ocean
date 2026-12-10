@@ -1,8 +1,7 @@
 from aws.auth.strategies.base import AWSSessionStrategy, HealthCheckMixin
 from aiobotocore.session import AioSession
 from loguru import logger
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator
 from aws.auth.utils import AWSSessionError
 from aws.auth.providers.base import CredentialProvider
 from aws.utils import RegionHelper

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from loguru import logger
 
@@ -26,7 +26,7 @@ class RestTeamExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionT: SingleTeamOptions](
         self, options: ExporterOptionT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         slug = options["slug"]
         organization = options["organization"]
 

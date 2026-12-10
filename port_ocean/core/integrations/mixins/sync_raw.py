@@ -1,11 +1,10 @@
 import asyncio
 import time
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, timezone
 from graphlib import CycleError
 import inspect
 import typing
-from typing import Any, cast
-from collections.abc import AsyncGenerator, Callable, Awaitable
+from typing import AsyncGenerator, Callable, Awaitable, Any, cast
 import httpx
 import json
 from loguru import logger
@@ -1333,7 +1332,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
                 cursor_store = CursorStore(ocean.port_client)
-                run_started_at = datetime.now(UTC)
+                run_started_at = datetime.now(timezone.utc)
                 kinds_total = len(incremental_units)
 
                 if dsp_enabled:
@@ -1341,7 +1340,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         resync_id=event.id,
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(UTC),
+                        started_at=datetime.now(timezone.utc),
                         mapping=app_config.to_dsp_lifecycle_mapping(),
                         sync_type=SyncType.INCREMENTAL_RESYNC.value,
                         kind_identifiers=[
@@ -1498,7 +1497,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         async with event_context(
             EventType.RESYNC,
             trigger_type=trigger_type,
-            attributes={"resync_start_time": datetime.now(UTC)},
+            attributes={"resync_start_time": datetime.now(timezone.utc)},
         ):
             ocean.metrics.event_id = event.id
 
@@ -1518,7 +1517,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         resync_id=event.id,
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(UTC),
+                        started_at=datetime.now(timezone.utc),
                         mapping=app_config.to_dsp_lifecycle_mapping(),
                         sync_type=SyncType.FULL_SYNC.value,
                     )
@@ -1590,7 +1589,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     resync_id=event.id,
                     integration_id=ocean.config.integration.identifier,
                     integration_type=ocean.config.integration.type,
-                    started_at=datetime.now(UTC),
+                    started_at=datetime.now(timezone.utc),
                     mapping=app_config.to_dsp_lifecycle_mapping(),
                     sync_type=SyncType.FULL_SYNC.value,
                 )

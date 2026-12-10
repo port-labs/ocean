@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
 
@@ -43,21 +43,21 @@ class PatternMappingBuilder[SearchOptionsT, ListOptionsT](ABC):
         self,
         org: str,
         repo: str,
-        items: list[SearchOptionsT],
-        changed_since: datetime | None,
+        items: List[SearchOptionsT],
+        changed_since: Optional[datetime],
     ) -> ListOptionsT: ...
 
     async def build(
         self,
-        selectors: list[Any],
-        changed_since: datetime | None = None,
-    ) -> list[ListOptionsT]:
+        selectors: List[Any],
+        changed_since: Optional[datetime] = None,
+    ) -> List[ListOptionsT]:
         """Group selectors per repository.
 
         With ``changed_since``, only repositories pushed since then are kept, and
         each is limited to what changed since then.
         """
-        repo_map: dict[tuple[str, str], list[SearchOptionsT]] = defaultdict(list)
+        repo_map: Dict[Tuple[str, str], List[SearchOptionsT]] = defaultdict(list)
 
         logger.info(
             f"Building path mapping for {len(selectors)} {self.selector_kind} selectors..."

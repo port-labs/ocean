@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from typing import Any, AsyncGenerator, AsyncIterator, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 from tests.conftest import TEAM_IDENTITY

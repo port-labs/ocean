@@ -3,6 +3,7 @@
 import time
 from http import HTTPStatus
 from types import TracebackType
+from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -41,7 +42,7 @@ class GitLabRateLimitWrapper(RateLimitWrapper):
         self._limiter = limiter
 
     @property
-    def rate_limit_info(self) -> RateLimitInfo | None:
+    def rate_limit_info(self) -> Optional[RateLimitInfo]:
         return self._limiter.rate_limit_info
 
     async def _local_acquire(self) -> None:
@@ -49,9 +50,9 @@ class GitLabRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
@@ -80,7 +81,7 @@ class GitLabRateLimitWrapper(RateLimitWrapper):
 
     def _info_from_response(
         self, response: httpx.Response, context: str
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         try:
             headers = RateLimiterRequiredHeaders(**dict(response.headers))
             return self._limiter._parse_rate_limit_headers(headers)
@@ -94,7 +95,7 @@ class GitLabRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> CentralizedRateLimitState | None:
+    ) -> Optional[CentralizedRateLimitState]:
         info = self._info_from_response(response, context)
         if info is None:
             return None

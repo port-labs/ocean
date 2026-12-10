@@ -8,7 +8,7 @@ from auth.oauth_authenticator import (
     ServiceNowToken,
 )
 from .conftest import TEST_INTEGRATION_CONFIG
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timezone, timedelta
 
 
 class TestBasicAuthenticator:
@@ -55,7 +55,7 @@ class TestOAuthClientCredentialsAuthenticator:
         oauth_authenticator.cached_token = mock_token
 
         with patch("auth.oauth_authenticator.datetime") as mock_datetime:
-            mock_now = datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC)
+            mock_now = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
             mock_datetime.now.return_value = mock_now
             mock_datetime.side_effect = lambda *args, **kw: datetime(*args, **kw)
 
@@ -118,7 +118,7 @@ class TestOAuthClientCredentialsAuthenticator:
         self, oauth_authenticator: OAuthClientCredentialsAuthenticator
     ) -> None:
         """Test that expired tokens are refreshed."""
-        expired_time = datetime.now(UTC) - timedelta(hours=1)
+        expired_time = datetime.now(timezone.utc) - timedelta(hours=1)
         expired_token = ServiceNowToken(
             access_token="expired_token",
             expires_in=1800,
@@ -166,7 +166,7 @@ class TestOAuthClientCredentialsAuthenticator:
     def test_token_is_expired(self) -> None:
         """Test token expiration check."""
 
-        expired_time = datetime.now(UTC) - timedelta(hours=1)
+        expired_time = datetime.now(timezone.utc) - timedelta(hours=1)
         expired_token = ServiceNowToken(
             access_token="token",
             expires_in=1800,

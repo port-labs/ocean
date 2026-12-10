@@ -5,8 +5,7 @@ Main entry point for the HTTP server integration with resync handlers.
 """
 
 import functools
-from typing import cast, Any
-from collections.abc import AsyncGenerator
+from typing import cast, AsyncGenerator, Dict, List, Any, Optional
 
 from loguru import logger
 
@@ -48,10 +47,10 @@ def _raw_fetch(
     http_client: HttpServerClient,
     endpoint: str,
     method: str,
-    query_params: dict[str, Any],
-    headers: dict[str, str],
-    body: dict[str, Any] | None,
-) -> AsyncGenerator[list[dict[str, Any]], None]:
+    query_params: Dict[str, Any],
+    headers: Dict[str, str],
+    body: Optional[Dict[str, Any]],
+) -> AsyncGenerator[List[Dict[str, Any]], None]:
     """Return an async generator over raw paginated API pages."""
     return http_client.fetch_paginated_data(
         endpoint=endpoint,
@@ -64,14 +63,14 @@ def _raw_fetch(
 
 async def fetch_endpoint_data(
     endpoint: str,
-    path_params: dict[str, str],
+    path_params: Dict[str, str],
     http_client: HttpServerClient,
     method: str,
-    query_params: dict[str, Any],
-    headers: dict[str, str],
-    body: dict[str, Any] | None,
+    query_params: Dict[str, Any],
+    headers: Dict[str, str],
+    body: Optional[Dict[str, Any]],
     data_path: str,
-) -> AsyncGenerator[list[dict[str, Any]], None]:
+) -> AsyncGenerator[List[Dict[str, Any]], None]:
     """Fetch and process data from a single endpoint
 
     Args:
@@ -90,7 +89,7 @@ async def fetch_endpoint_data(
     logger.info(f"Fetching data from: {method} {endpoint}")
 
     cache = get_endpoint_cache()
-    raw_source: AsyncGenerator[list[dict[str, Any]], None]
+    raw_source: AsyncGenerator[List[Dict[str, Any]], None]
     if cache is not None:
         raw_source = cache.get_or_fetch(
             endpoint=endpoint,

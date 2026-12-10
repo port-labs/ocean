@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator, Generator
+from typing import Any, AsyncGenerator, Generator
 import pytest
 from unittest.mock import patch, AsyncMock
 from datetime import datetime, UTC, timedelta

@@ -1,7 +1,6 @@
 from functools import wraps
 import time
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable
 
 from port_ocean.context.metric_resource import metric_resource_context
 from port_ocean.context.ocean import ocean

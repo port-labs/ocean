@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, Type, cast
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import is_recoverable_aws_exception
 from loguru import logger
@@ -96,8 +96,8 @@ class ListQueuesAction(Action[list[str]]):
 class SqsQueueActionsMap(ActionMap[list[str]]):
     """Groups all actions for SQS queues."""
 
-    defaults: list[type[Action[list[str]]]] = [
+    defaults: list[Type[Action[list[str]]]] = [
         ListQueuesAction,
         GetQueueAttributesAction,
     ]
-    options: list[type[Action[list[str]]]] = [ListQueueTagsAction]
+    options: list[Type[Action[list[str]]]] = [ListQueueTagsAction]

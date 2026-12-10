@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.helpers.utils import require_aws_resource
@@ -16,8 +15,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class ElastiCacheClusterExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "elasticache"
-    _model_cls: type[CacheCluster] = CacheCluster
-    _actions_map: type[ElastiCacheClusterActionsMap] = ElastiCacheClusterActionsMap
+    _model_cls: Type[CacheCluster] = CacheCluster
+    _actions_map: Type[ElastiCacheClusterActionsMap] = ElastiCacheClusterActionsMap
 
     async def get_resource(self, options: SingleCacheClusterRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single ElastiCache cluster."""

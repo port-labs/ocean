@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from functools import partial
-from typing import Any, cast, TYPE_CHECKING
-from collections.abc import Callable, AsyncIterator
+from typing import Any, Callable, List, Type, AsyncIterator, cast, TYPE_CHECKING, Dict
 
 from loguru import logger
 from port_ocean.context.event import event
@@ -29,12 +28,12 @@ _MAX_CONCURRENT_REGIONS = 10
 
 
 def filter_regions_for_exporter(
-    regions: list[str],
+    regions: List[str],
     supported_regions: frozenset[str] | None,
     *,
     account_id: str,
     kind: str,
-) -> list[str] | None:
+) -> List[str] | None:
     """Restrict regions to those supported by the exporter.
 
     Returns None when the account has no overlapping supported regions and
@@ -90,7 +89,7 @@ class ResyncStrategy(ABC):
         self.account_id = account_id
 
     @abstractmethod
-    def run(self, regions: list[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    def run(self, regions: List[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
         pass
 
 
@@ -108,7 +107,7 @@ class RegionalResyncStrategy(ResyncStrategy):
         super().__init__(exporter, options_factory, kind, account_id)
         self.max_concurrent = max_concurrent
 
-    async def run(self, regions: list[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def run(self, regions: List[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
         semaphore = asyncio.Semaphore(self.max_concurrent)
 
         tasks = [
@@ -134,7 +133,7 @@ class RegionalResyncStrategy(ResyncStrategy):
 class GlobalResyncStrategy(ResyncStrategy):
     """Strategy for global resource resync (attempts regions until success)."""
 
-    async def run(self, regions: list[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async def run(self, regions: List[str]) -> ASYNC_GENERATOR_RESYNC_TYPE:
         for region in regions:
             try:
                 options = self.options_factory(region)
@@ -159,8 +158,8 @@ class ResyncAWSService:
     def __init__(
         self,
         kind: str,
-        exporter_cls: type[IResourceExporter[Any]],
-        request_cls: type[ResourceRequestModel],
+        exporter_cls: Type[IResourceExporter[Any]],
+        request_cls: Type[ResourceRequestModel],
         regional: bool,
         request_extras: dict[str, Any] | None = None,
     ):
@@ -190,8 +189,8 @@ class ResyncAWSService:
         return options_factory
 
     async def _account_resync_generator(
-        self, account: AccountInfo, session: AioSession, regions: list[str]
-    ) -> AsyncIterator[list[dict[Any, Any]]]:
+        self, account: AccountInfo, session: AioSession, regions: List[str]
+    ) -> AsyncIterator[List[dict[Any, Any]]]:
         logger.info(
             f"Resyncing {self.kind} for account {account['Id']} across {len(regions)} regions"
         )
@@ -231,7 +230,7 @@ class ResyncAWSService:
 
     async def __aiter__(self) -> ASYNC_GENERATOR_RESYNC_TYPE:
         semaphore = asyncio.Semaphore(self.max_concurrent_accounts)
-        tasks: list[AsyncIterator[list[dict[Any, Any]]]] = []
+        tasks: List[AsyncIterator[List[Dict[Any, Any]]]] = []
 
         logger.info(f"Starting resync for {self.kind}")
 

@@ -1,5 +1,4 @@
-from typing import Any, cast
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, cast
 
 from loguru import logger
 from port_ocean.context.ocean import ocean

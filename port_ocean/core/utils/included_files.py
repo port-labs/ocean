@@ -1,23 +1,22 @@
 """Utilities for resolving included-files paths and repo/branch matching."""
 
 import posixpath
-from typing import Protocol
-from collections.abc import Sequence
+from typing import Optional, Protocol, Sequence
 
 
 class RepoBranchMappingLike(Protocol):
     """Protocol for repo/branch mapping (e.g. selector.repos items)."""
 
     name: str
-    branch: str | None
+    branch: Optional[str]
 
 
 def repo_branch_matches(
     *,
-    repos: Sequence[RepoBranchMappingLike] | None,
+    repos: Optional[Sequence[RepoBranchMappingLike]],
     repo_name: str,
-    branch: str | None,
-    default_branch: str | None,
+    branch: Optional[str],
+    default_branch: Optional[str],
 ) -> bool:
     """
     Return True if the given repo/branch is allowed by the repos mapping.

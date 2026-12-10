@@ -1,9 +1,9 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Union
 from aiobotocore.session import AioSession
 from aiobotocore.credentials import AioRefreshableCredentials, AioCredentials
 
-AioCredentialsType = AioCredentials | AioRefreshableCredentials | None
+AioCredentialsType = Union[AioCredentials, AioRefreshableCredentials, None]
 
 
 class CredentialProvider(ABC):

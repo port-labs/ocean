@@ -2,7 +2,7 @@ import time
 import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any
+from typing import Any, Dict
 
 from checkmarx_one.auths.base_auth import BaseCheckmarxAuthenticator, TokenResponse
 from checkmarx_one.exceptions import CheckmarxAuthenticationError
@@ -39,7 +39,7 @@ class TestBaseCheckmarxAuthenticator:
             )
 
     @pytest.fixture
-    def token_response(self) -> dict[str, Any]:
+    def token_response(self) -> Dict[str, Any]:
         """Sample token response for testing."""
         return {
             "access_token": "test_access_token_123",
@@ -101,7 +101,7 @@ class TestBaseCheckmarxAuthenticator:
 
     @pytest.mark.asyncio
     async def test_refresh_access_token_success(
-        self, authenticator: MockAuthenticator, token_response: dict[str, Any]
+        self, authenticator: MockAuthenticator, token_response: Dict[str, Any]
     ) -> None:
         """Test successful token refresh."""
         with patch.object(authenticator, "_authenticate", return_value=token_response):
@@ -161,7 +161,7 @@ class TestBaseCheckmarxAuthenticator:
 
     @pytest.mark.asyncio
     async def test_get_access_token_no_token(
-        self, authenticator: MockAuthenticator, token_response: dict[str, Any]
+        self, authenticator: MockAuthenticator, token_response: Dict[str, Any]
     ) -> None:
         """Test getting access token when no token exists."""
         with patch.object(authenticator, "_authenticate", return_value=token_response):
@@ -171,7 +171,7 @@ class TestBaseCheckmarxAuthenticator:
 
     @pytest.mark.asyncio
     async def test_get_access_token_expired_token(
-        self, authenticator: MockAuthenticator, token_response: dict[str, Any]
+        self, authenticator: MockAuthenticator, token_response: Dict[str, Any]
     ) -> None:
         """Test getting access token when token is expired."""
         authenticator._access_token = "old_token"
@@ -198,7 +198,7 @@ class TestBaseCheckmarxAuthenticator:
 
     @pytest.mark.asyncio
     async def test_get_auth_headers_success(
-        self, authenticator: MockAuthenticator, token_response: dict[str, Any]
+        self, authenticator: MockAuthenticator, token_response: Dict[str, Any]
     ) -> None:
         """Test getting authentication headers successfully."""
         with patch.object(authenticator, "_authenticate", return_value=token_response):

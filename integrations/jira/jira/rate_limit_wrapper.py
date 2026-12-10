@@ -3,6 +3,7 @@
 import time
 from datetime import datetime
 from types import TracebackType
+from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -36,9 +37,9 @@ class JiraRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        exc_type: Optional[type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[TracebackType],
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
@@ -70,7 +71,7 @@ class JiraRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> CentralizedRateLimitState | None:
+    ) -> Optional[CentralizedRateLimitState]:
         headers = response.headers
         is_limited = self._centralized_is_rate_limited(response)
         quota = self._read_quota(headers, is_limited)

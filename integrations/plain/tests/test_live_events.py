@@ -10,7 +10,7 @@ from main import on_start
 
 ALL_KINDS = (
     "company",
-    "account",
+    "tenant",
     "user",
     "customer",
     "thread",

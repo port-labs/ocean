@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import httpx
 from loguru import logger
@@ -39,7 +38,7 @@ class MendClient:
         self,
         error: httpx.HTTPStatusError,
         resource: str,
-        ignored_errors: list[IgnoredError] | None = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
     ) -> bool:
         all_errors = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
         status_code = error.response.status_code
@@ -53,10 +52,10 @@ class MendClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
-    ) -> dict[str, Any]:
+        params: Optional[Dict[str, Any]] = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
+    ) -> Dict[str, Any]:
         url = f"{self.base_url}{endpoint}"
         try:
             logger.debug(f"Making {method} request to {url}")
@@ -84,12 +83,12 @@ class MendClient:
         self,
         endpoint: str,
         method: str = "GET",
-        json_data: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        cursor: int | None = None
+        json_data: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        cursor: Optional[int] = None
 
         while True:
-            params: dict[str, Any] = {"limit": PAGE_SIZE}
+            params: Dict[str, Any] = {"limit": PAGE_SIZE}
             if cursor is not None:
                 params["cursor"] = cursor
 
@@ -107,7 +106,7 @@ class MendClient:
             if not response:
                 break
 
-            items: list[dict[str, Any]] = response.get("response", [])
+            items: List[Dict[str, Any]] = response.get("response", [])
             if not items:
                 break
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from loguru import logger
 from pydantic import BaseModel, Field
@@ -41,8 +41,8 @@ class Skill(BaseModel):
     path: str
     skill_md_path: str = Field(serialization_alias="skillMdPath")
     root: str
-    blob_sha: str | None = None
-    files: list[SkillFile] | None = None
+    blob_sha: Optional[str] = None
+    files: Optional[list[SkillFile]] = None
 
 
 class SkillRawItem(BaseModel):
@@ -51,7 +51,9 @@ class SkillRawItem(BaseModel):
     skill: Skill
     repository: dict[str, Any] = Field(serialization_alias="__repository")
     branch: str = Field(serialization_alias="__branch")
-    organization: str | None = Field(default=None, serialization_alias="__organization")
+    organization: Optional[str] = Field(
+        default=None, serialization_alias="__organization"
+    )
 
 
 def _glob_root(pattern: str) -> str:
@@ -114,8 +116,8 @@ def _build_skill(
     skill_md_path: str,
     content: str,
     path_globs: list[str],
-    blob_sha: str | None = None,
-    files: list[SkillFile] | None = None,
+    blob_sha: Optional[str] = None,
+    files: Optional[list[SkillFile]] = None,
 ) -> Skill:
     frontmatter, body = _parse_skill_markdown(content)
     path_obj = Path(skill_md_path)
@@ -149,9 +151,9 @@ def build_skill_raw_item(
     repository: dict[str, Any],
     branch: str,
     path_globs: list[str],
-    organization: str | None = None,
-    blob_sha: str | None = None,
-    files: list[SkillFile] | None = None,
+    organization: Optional[str] = None,
+    blob_sha: Optional[str] = None,
+    files: Optional[list[SkillFile]] = None,
 ) -> dict[str, Any]:
     """Single entry point for building a skill raw item.
 

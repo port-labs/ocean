@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 from urllib.parse import quote
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock

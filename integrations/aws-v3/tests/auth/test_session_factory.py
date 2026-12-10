@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import MagicMock, patch
 from unittest.mock import AsyncMock
-from collections.abc import Generator
+from typing import Generator
 
 from aws.auth.session_factory import (
     AccountStrategyFactory,

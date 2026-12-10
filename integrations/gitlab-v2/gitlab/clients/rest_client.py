@@ -1,6 +1,5 @@
 import base64
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote
 from loguru import logger
 
@@ -12,7 +11,7 @@ class RestClient(HTTPBaseClient):
     VALID_GROUP_RESOURCES = ["issues", "merge_requests", "labels", "search"]
 
     async def get_paginated_resource(
-        self, resource_type: str, params: dict[str, Any] | None = None
+        self, resource_type: str, params: Optional[dict[str, Any]] = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch a paginated resource (e.g., projects, groups)."""
         async for batch in self._make_paginated_request(resource_type, params=params):
@@ -22,7 +21,7 @@ class RestClient(HTTPBaseClient):
         self,
         project_path: str,
         resource_type: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch a paginated project resource (e.g., labels)."""
         encoded_project_path = quote(project_path, safe="")
@@ -39,7 +38,7 @@ class RestClient(HTTPBaseClient):
         self,
         group_id: str,
         resource_type: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch a paginated group resource (e.g., issues)."""
         path = f"groups/{group_id}/{resource_type}"
@@ -51,7 +50,7 @@ class RestClient(HTTPBaseClient):
                 yield batch
 
     async def get_project_languages(
-        self, project_path: str, params: dict[str, Any] | None = None
+        self, project_path: str, params: Optional[dict[str, Any]] = None
     ) -> dict[str, Any]:
         encoded_project_path = quote(project_path, safe="")
         path = f"projects/{encoded_project_path}/languages"
@@ -72,7 +71,7 @@ class RestClient(HTTPBaseClient):
 
     async def get_file_content(
         self, project_id: str, file_path: str, ref: str
-    ) -> str | None:
+    ) -> Optional[str]:
         encoded_project_id = quote(project_id, safe="")
         encoded_file_path = quote(file_path, safe="")
         path = f"projects/{encoded_project_id}/repository/files/{encoded_file_path}"
@@ -86,7 +85,7 @@ class RestClient(HTTPBaseClient):
     async def _make_paginated_request(
         self,
         path: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
         page_size: int = DEFAULT_PAGE_SIZE,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         page = 1

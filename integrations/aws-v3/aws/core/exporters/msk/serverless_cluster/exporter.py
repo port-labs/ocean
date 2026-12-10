@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.msk.serverless_cluster.actions import (
@@ -17,8 +16,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class MskServerlessClusterExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "kafka"
-    _model_cls: type[MskServerlessCluster] = MskServerlessCluster
-    _actions_map: type[MskServerlessClusterActionsMap] = MskServerlessClusterActionsMap
+    _model_cls: Type[MskServerlessCluster] = MskServerlessCluster
+    _actions_map: Type[MskServerlessClusterActionsMap] = MskServerlessClusterActionsMap
 
     async def get_resource(
         self, options: SingleMskServerlessClusterRequest

@@ -1,5 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -9,11 +9,11 @@ _MODULE = "gcp_core.cloud_function.client"
 
 
 def _make_client(
-    token: str | None = "test-token",
+    token: Optional[str] = "test-token",
     function_url: str = "https://example.run.app/sync",
     secrets: dict[str, Any] | None = None,
 ) -> CloudFunctionClient:
-    async def token_supplier() -> str | None:
+    async def token_supplier() -> Optional[str]:
         return token
 
     return CloudFunctionClient(

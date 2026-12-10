@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from typing import AsyncIterator
 
 from github.webhook.clients.base_webhook_client import (
     BaseGithubWebhookClient,

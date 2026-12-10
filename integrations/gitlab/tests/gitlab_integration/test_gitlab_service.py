@@ -311,20 +311,21 @@ async def test_get_all_object_members(
     obj = MockGroup(123, "test_project")
 
     # Act
+    from typing import List
 
-    results_without_inherited_members: list[RESTObject] = []
+    results_without_inherited_members: List[RESTObject] = []
     async for members in mocked_gitlab_service.get_all_object_members(
         obj, include_inherited_members=False, include_bot_members=True
     ):
         results_without_inherited_members.extend(members)
 
-    results_with_inherited_members: list[RESTObject] = []
+    results_with_inherited_members: List[RESTObject] = []
     async for members in mocked_gitlab_service.get_all_object_members(
         obj, include_inherited_members=True, include_bot_members=True
     ):
         results_with_inherited_members.extend(members)
 
-    results_without_bot_members: list[RESTObject] = []
+    results_without_bot_members: List[RESTObject] = []
     async for members in mocked_gitlab_service.get_all_object_members(
         obj, include_inherited_members=True, include_bot_members=False
     ):

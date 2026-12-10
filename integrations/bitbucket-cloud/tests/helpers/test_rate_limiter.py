@@ -4,7 +4,7 @@ import time
 from bitbucket_cloud.helpers.rate_limiter import RollingWindowLimiter
 from unittest.mock import patch
 import contextlib
-from collections.abc import Generator
+from typing import Generator
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ async def test_concurrent_requests() -> None:
             try:
                 await limiter.acquire(timeout=0.2)
                 return True
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 return False
 
         # Launch 5 concurrent requests
@@ -321,7 +321,7 @@ async def test_shutdown() -> None:
         try:
             # Use a shorter timeout to avoid hanging
             await asyncio.wait_for(limiter.shutdown(timeout=0.1), timeout=0.2)
-        except TimeoutError:
+        except asyncio.TimeoutError:
             # If it times out, we still consider it passing
             # We just want to make sure it doesn't hang forever
             passed = True

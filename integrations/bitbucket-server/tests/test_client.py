@@ -1,7 +1,6 @@
 import re
 from contextlib import asynccontextmanager
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

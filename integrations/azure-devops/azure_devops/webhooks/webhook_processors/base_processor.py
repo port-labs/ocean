@@ -1,6 +1,6 @@
 import base64
 from abc import abstractmethod
-from typing import Any
+from typing import Any, Dict, Optional
 
 from loguru import logger
 from port_ocean.context.ocean import ocean
@@ -48,14 +48,14 @@ def _enrich_items(
 
 
 class AzureDevOpsBaseWebhookProcessor(AbstractWebhookProcessor):
-    _resolved_client: AzureDevopsClient | None = None
+    _resolved_client: Optional[AzureDevopsClient] = None
 
     # -------------------------------------------------------------------------
     # Authentication
     # -------------------------------------------------------------------------
 
     async def authenticate(
-        self, payload: EventPayload, headers: dict[str, str]
+        self, payload: EventPayload, headers: Dict[str, str]
     ) -> bool:
         authorization = headers.get(AUTHORIZATION_HEADER)
         if not authorization:
@@ -80,7 +80,7 @@ class AzureDevOpsBaseWebhookProcessor(AbstractWebhookProcessor):
     # Client resolution via subscription registry
     # -------------------------------------------------------------------------
 
-    def _resolve_client(self, payload: EventPayload) -> AzureDevopsClient | None:
+    def _resolve_client(self, payload: EventPayload) -> Optional[AzureDevopsClient]:
         """Look up the client for this event using the subscription registry.
 
         Resolution order:

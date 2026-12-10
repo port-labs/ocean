@@ -1,11 +1,16 @@
 import enum
 from utils.overrides import AWSResourceConfig
 from typing import (
+    List,
     Protocol,
+    Dict,
     Any,
+    Optional,
     TYPE_CHECKING,
+    AsyncGenerator,
+    AsyncIterator,
+    Iterator,
 )
-from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from collections import deque
 from loguru import logger
@@ -17,19 +22,19 @@ if TYPE_CHECKING:
 class CloudControlClientProtocol(Protocol):
     async def get_resource(
         self, *, TypeName: str, Identifier: str
-    ) -> dict[str, Any]: ...
+    ) -> Dict[str, Any]: ...
 
     async def list_resources(
         self, *, TypeName: str, NextToken: str | None = None
-    ) -> dict[str, Any]: ...
+    ) -> Dict[str, Any]: ...
 
 
 class ResourceGroupsClientProtocol(Protocol):
-    async def list_groups(self, *, NextToken: str | None = None) -> dict[str, Any]: ...
+    async def list_groups(self, *, NextToken: str | None = None) -> Dict[str, Any]: ...
 
     async def list_group_resources(
         self, *, Group: str, NextToken: str | None = None
-    ) -> dict[str, Any]: ...
+    ) -> Dict[str, Any]: ...
 
 
 class CloudControlThrottlingConfig(enum.Enum):
@@ -78,7 +83,7 @@ class ResourceKindsWithSpecialHandling(enum.StrEnum):
     S3_BUCKET = "AWS::S3::Bucket"
 
 
-def _check_general_service_exception(e: Exception, patterns: list[str]) -> bool:
+def _check_general_service_exception(e: Exception, patterns: List[str]) -> bool:
     """Check if GeneralServiceException message contains any of the given patterns."""
     if hasattr(e, "response") and e.response is not None:
         error_code = e.response.get("Error", {}).get("Code")
@@ -204,7 +209,7 @@ def is_region_not_supported_exception(e: Exception, region: str) -> bool:
 
 
 def get_matching_kinds_and_blueprints_from_config(
-    kind: str, region: str, resource_configs: list[AWSResourceConfig]
+    kind: str, region: str, resource_configs: List[AWSResourceConfig]
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     allowed_kinds: dict[str, list[str]] = {}
     disallowed_kinds: dict[str, list[str]] = {}
@@ -225,7 +230,7 @@ def get_matching_kinds_and_blueprints_from_config(
     return allowed_kinds, disallowed_kinds
 
 
-def process_list_in_chunks(_list: list[Any], batch_size: int) -> Iterator[list[Any]]:
+def process_list_in_chunks(_list: List[Any], batch_size: int) -> Iterator[List[Any]]:
     """Yield successive batch-sized chunks from list."""
     for i in range(0, len(_list), batch_size):
         yield _list[i : i + batch_size]
@@ -303,7 +308,7 @@ class AsyncPaginator:
 
     async def _paginate_aws_resource(
         self, **kwargs: Any
-    ) -> AsyncGenerator[list[Any], None]:
+    ) -> AsyncGenerator[List[Any], None]:
         """
         Asynchronously iterates over API pages.
 
@@ -335,8 +340,8 @@ class AsyncPaginator:
             page_count += 1
 
     async def paginate(
-        self, *, batch_size: int | None = None, **kwargs: Any
-    ) -> AsyncGenerator[list[Any], None]:
+        self, *, batch_size: Optional[int] = None, **kwargs: Any
+    ) -> AsyncGenerator[List[Any], None]:
         """
         Guarantees that resources are paginated with consistent batch sizes.
 

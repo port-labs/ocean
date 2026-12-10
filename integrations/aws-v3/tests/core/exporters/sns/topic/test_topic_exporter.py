@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError
@@ -152,14 +151,14 @@ class TestSNSTopicExporter:
         mock_proxy.client = AsyncMock()
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 {"TopicArn": "arn:aws:sns:us-east-1:123456789012:topic-1"},
                 {"TopicArn": "arn:aws:sns:us-east-1:123456789012:topic-2.fifo"},
             ]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())
@@ -208,11 +207,11 @@ class TestSNSTopicExporter:
         mock_proxy.client = AsyncMock()
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield []
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())

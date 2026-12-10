@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.codepipeline.action.actions import (
     CodePipelineActionActionsMap,
@@ -17,8 +16,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class CodePipelineActionExporter(IResourceExporter[CodePipelinePipelineActionInput]):
     _service_name: SupportedServices = "codepipeline"
-    _model_cls: type[CodePipelineAction] = CodePipelineAction
-    _actions_map: type[CodePipelineActionActionsMap] = CodePipelineActionActionsMap
+    _model_cls: Type[CodePipelineAction] = CodePipelineAction
+    _actions_map: Type[CodePipelineActionActionsMap] = CodePipelineActionActionsMap
 
     async def get_resource(
         self, options: SingleCodePipelineActionRequest

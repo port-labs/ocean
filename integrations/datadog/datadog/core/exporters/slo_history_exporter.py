@@ -1,6 +1,6 @@
 import datetime
 import http
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:
     from datadog.overrides import SLOHistoryResourceConfig
@@ -24,14 +24,14 @@ class ListSloHistoryOptions(ListOptions["SLOHistoryResourceConfig"]):
     timeframe: int
     concurrency: int
     period_of_time_in_months: int
-    period_of_time_in_days: int | None = None
-    incremental_cursor: datetime.datetime | None = None
+    period_of_time_in_days: Optional[int] = None
+    incremental_cursor: Optional[datetime.datetime] = None
 
     @classmethod
     def from_resource_config(
         cls,
         resource_config: "SLOHistoryResourceConfig",
-        incremental_cursor: datetime.datetime | None = None,
+        incremental_cursor: Optional[datetime.datetime] = None,
     ) -> "ListSloHistoryOptions":
         selector = resource_config.selector
         return cls(

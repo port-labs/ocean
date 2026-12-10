@@ -1,8 +1,7 @@
 """Tests for OktaUserExporter."""
 
 import pytest
-from typing import Any, cast
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, cast
 from unittest.mock import AsyncMock, Mock
 
 from okta.core.exporters.user_exporter import OktaUserExporter
@@ -31,15 +30,15 @@ class TestOktaUserExporter:
         self, exporter: OktaUserExporter, mock_client: Any
     ) -> None:
         """Test getting paginated user resources."""
-        mock_users: list[dict[str, Any]] = [
+        mock_users: List[Dict[str, Any]] = [
             {"id": "user1", "profile": {"email": "user1@test.com"}},
             {"id": "user2", "profile": {"email": "user2@test.com"}},
         ]
-        mock_groups: list[dict[str, Any]] = [{"id": "group1", "name": "Group 1"}]
+        mock_groups: List[Dict[str, Any]] = [{"id": "group1", "name": "Group 1"}]
 
         async def mock_get_users(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             if endpoint == "users":
                 yield mock_users
             elif "groups" in endpoint:
@@ -48,7 +47,7 @@ class TestOktaUserExporter:
         object.__setattr__(mock_client, "send_paginated_request", mock_get_users)
 
         options: ListUserOptions = {"include_groups": True, "fields": "id,profile"}
-        users: list[dict[str, Any]] = []
+        users: List[Dict[str, Any]] = []
         async for user_batch in exporter.get_paginated_resources(options):
             users.extend(user_batch)
 
@@ -61,18 +60,18 @@ class TestOktaUserExporter:
         self, exporter: OktaUserExporter, mock_client: Any
     ) -> None:
         """Test handling errors when enriching user data."""
-        mock_users: list[dict[str, Any]] = [
+        mock_users: List[Dict[str, Any]] = [
             {"id": "user1", "profile": {"email": "user1@test.com"}}
         ]
 
         async def mock_get_users(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield mock_users
 
         async def mock_get_enrichment(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             if endpoint == "users":
                 yield mock_users
             else:
@@ -81,7 +80,7 @@ class TestOktaUserExporter:
         object.__setattr__(mock_client, "send_paginated_request", mock_get_enrichment)
 
         options: ListUserOptions = {"include_groups": True, "fields": "id,profile"}
-        users: list[dict[str, Any]] = []
+        users: List[Dict[str, Any]] = []
         async for user_batch in exporter.get_paginated_resources(options):
             users.extend(user_batch)
 
@@ -102,7 +101,7 @@ class TestOktaUserExporter:
 
         async def mock_paginated(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             if "groups" in endpoint:
                 yield mock_groups
 
@@ -110,7 +109,7 @@ class TestOktaUserExporter:
 
         options: GetUserOptions = {"user_id": "user1", "include_groups": True}
 
-        user: dict[str, Any] = await exporter.get_resource(options)
+        user: Dict[str, Any] = await exporter.get_resource(options)
 
         assert user["id"] == "user1"
         assert user["groups"] == mock_groups
@@ -126,7 +125,7 @@ class TestOktaUserExporter:
 
         async def mock_paginated(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield page1
             yield page2
 
@@ -151,7 +150,7 @@ class TestOktaUserExporter:
 
         async def mock_paginated(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield page1
             yield page2
 
@@ -173,14 +172,14 @@ class TestOktaUserExporter:
 
         async def mock_paginated(
             endpoint: str, *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             if endpoint == "users":
                 yield mock_users
 
         object.__setattr__(mock_client, "send_paginated_request", mock_paginated)
 
         options: ListUserOptions = {"fields": "id,profile"}
-        batches: list[list[dict[str, Any]]] = []
+        batches: List[List[Dict[str, Any]]] = []
         async for batch in exporter.get_paginated_resources(options):
             batches.append(batch)
 

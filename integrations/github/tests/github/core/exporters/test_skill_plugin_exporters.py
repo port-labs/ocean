@@ -1,6 +1,5 @@
 import json
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,7 +29,7 @@ description: A minimal example
 """
 
 
-def _skill_search_options(*paths: str) -> list[ListFileSearchOptions]:
+def _skill_search_options(*paths: str) -> List[ListFileSearchOptions]:
     return [
         ListFileSearchOptions(
             organization="test-org",
@@ -44,8 +43,8 @@ def _skill_search_options(*paths: str) -> list[ListFileSearchOptions]:
 
 
 def _file_object(
-    path: str, content: str, metadata: dict[str, Any] | None = None
-) -> dict[str, Any]:
+    path: str, content: str, metadata: Dict[str, Any] | None = None
+) -> Dict[str, Any]:
     return {
         "organization": "test-org",
         "content": content,
@@ -63,7 +62,7 @@ class TestSkillExporter:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [_file_object(".cursor/skills/hello/SKILL.md", SKILL_MD)]
 
         exporter = SkillExporter(rest_client)
@@ -90,7 +89,7 @@ class TestSkillExporter:
 
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 _file_object(
                     "skills/hello/SKILL.md",
@@ -116,7 +115,7 @@ class TestSkillExporter:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [_file_object("skills/hello/SKILL.md", SKILL_MD)]
 
         exporter = SkillExporter(rest_client)
@@ -135,7 +134,7 @@ class TestSkillExporter:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [_file_object("skills/hello/SKILL.md", None)]  # type: ignore[arg-type]
 
         exporter = SkillExporter(rest_client)
@@ -150,7 +149,7 @@ class TestSkillExporter:
         assert batches == []
 
 
-def _sized_blob(path: str, size: int = 10) -> dict[str, Any]:
+def _sized_blob(path: str, size: int = 10) -> Dict[str, Any]:
     return {"type": "blob", "path": path, "size": size, "mode": "100644"}
 
 
@@ -158,32 +157,32 @@ class _FakeContentFetcher:
     """Stands in for the batched GraphQL/REST fetchers and records requested paths and refs."""
 
     def __init__(self) -> None:
-        self.graphql_paths: list[str] = []
-        self.rest_paths: list[str] = []
+        self.graphql_paths: List[str] = []
+        self.rest_paths: List[str] = []
         self.refs: set[str] = set()
 
     async def graphql(
-        self, files: list[dict[str, Any]]
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        self, files: List[Dict[str, Any]]
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         self.graphql_paths.extend(file["file_path"] for file in files)
         self.refs.update(file["branch"] for file in files)
         if files:
             yield [self._file(file) for file in files]
 
     async def rest(
-        self, files: list[dict[str, Any]]
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        self, files: List[Dict[str, Any]]
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         self.rest_paths.extend(file["file_path"] for file in files)
         self.refs.update(file["branch"] for file in files)
         yield [self._file(file) for file in files]
 
     @staticmethod
-    def _file(file: dict[str, Any]) -> dict[str, Any]:
+    def _file(file: Dict[str, Any]) -> Dict[str, Any]:
         return {"path": file["file_path"], "content": f"content of {file['file_path']}"}
 
 
 def _exporter_with_skill_folder(
-    rest_client: GithubRestClient, tree: list[dict[str, Any]]
+    rest_client: GithubRestClient, tree: List[Dict[str, Any]]
 ) -> tuple[SkillExporter, _FakeContentFetcher]:
     exporter = SkillExporter(rest_client, include_skill_folder=True)
     fetcher = _FakeContentFetcher()
@@ -199,7 +198,7 @@ class TestSkillExporterSkillFolder:
     ) -> None:
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [_file_object("skills/hello/SKILL.md", SKILL_MD)]
 
         exporter = SkillExporter(rest_client)
@@ -229,7 +228,7 @@ class TestSkillExporterSkillFolder:
 
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [_file_object("skills/hello/SKILL.md", SKILL_MD)]
 
         with patch.object(RestFileExporter, "get_paginated_resources", fake_files):
@@ -274,7 +273,7 @@ class TestSkillExporterSkillFolder:
 
         async def fake_files(
             _self: RestFileExporter, _options: Any
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [
                 _file_object("skills/fits/SKILL.md", SKILL_MD),
                 _file_object("skills/big/SKILL.md", SKILL_MD),
@@ -402,7 +401,7 @@ class TestSkillExporterSkillFolder:
         assert [file.path for file in files or []] == ["notes.md"]
 
 
-def _tree(*paths: str) -> list[dict[str, Any]]:
+def _tree(*paths: str) -> List[Dict[str, Any]]:
     return [{"type": "blob", "path": path} for path in paths]
 
 
@@ -418,15 +417,15 @@ def _plugin_options() -> PluginRepositoryOptions:
 
 
 async def _plugins(
-    exporter: PluginExporter, files: dict[str, Any]
-) -> dict[str, dict[str, Any]]:
+    exporter: PluginExporter, files: Dict[str, Any]
+) -> Dict[str, Dict[str, Any]]:
     """Run get_resource on a mocked repo; `files` maps blob path -> manifest.
 
     A dict is served as JSON, a str as raw content, anything else is a blob that
     is never fetched (for example a directory-marker file).
     """
 
-    async def fetch(options: Any) -> dict[str, Any]:
+    async def fetch(options: Any) -> Dict[str, Any]:
         content = files[options["file_path"]]
         return {"content": content if isinstance(content, str) else json.dumps(content)}
 
@@ -552,7 +551,7 @@ class TestPluginExporter:
     async def test_max_depth(
         self,
         rest_client: GithubRestClient,
-        max_depth: int | None,
+        max_depth: Optional[int],
         expected: set[str],
     ) -> None:
         exporter = PluginExporter(rest_client, ["claude"], max_depth=max_depth)
@@ -592,7 +591,7 @@ class TestPluginExporter:
             "infrastructure-toolkit",
             "port-ops-toolkit",
         ]
-        files: dict[str, Any] = {
+        files: Dict[str, Any] = {
             ".claude-plugin/marketplace.json": {
                 "name": "registry",
                 "plugins": [{"name": "cursor-productivity-toolkit"}],
@@ -615,7 +614,7 @@ class TestPluginExporter:
     ) -> None:
         async def tree_side_effect(
             _org: str, repo: str, _branch: str
-        ) -> tuple[list[dict[str, Any]], bool]:
+        ) -> tuple[List[Dict[str, Any]], bool]:
             if repo == "broken":
                 raise RuntimeError("boom")
             return _tree(".opencode/plugins/hook.ts"), False
@@ -691,11 +690,11 @@ class TestPluginExporter:
 
         async def tree(
             _org: str, repo: str, _branch: str
-        ) -> tuple[list[dict[str, Any]], bool]:
+        ) -> tuple[List[Dict[str, Any]], bool]:
             return _tree(".opencode/plugins/hook.ts"), repo == "huge"
 
         plugin_exporter._file_exporter.get_tree_recursive = AsyncMock(side_effect=tree)  # type: ignore[method-assign]
-        items: list[dict[str, Any]] = []
+        items: List[Dict[str, Any]] = []
 
         with pytest.raises(OceanAbortException, match="huge"):
             async for batch in plugin_exporter.get_paginated_resources(

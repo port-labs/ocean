@@ -1,6 +1,5 @@
 from enum import StrEnum
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 from loguru import logger
 from port_ocean.utils import http_async_client
 
@@ -25,7 +24,7 @@ class StatusPageClient:
         self,
         statuspage_host: str,
         statuspage_api_key: str,
-        statuspage_ids: list[str] | None = None,
+        statuspage_ids: Optional[list[str]] = None,
     ) -> None:
         logger.info(f"Initializing StatusPageClient with host: {statuspage_host}")
         self.statuspage_host = statuspage_host

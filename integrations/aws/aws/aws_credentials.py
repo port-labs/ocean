@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncIterator, Iterable, Callable, Awaitable
+from typing import AsyncIterator, Optional, Iterable, Dict, Any, Callable, Awaitable
 import aioboto3
 from aiobotocore.credentials import (
     AioRefreshableCredentials,
@@ -7,18 +6,18 @@ from aiobotocore.credentials import (
 from aiobotocore.session import get_session
 from loguru import logger
 
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timezone, timedelta
 
 
 class AwsCredentials:
     def __init__(
         self,
         account_id: str,
-        access_key_id: str | None = None,
-        secret_access_key: str | None = None,
-        role_arn: str | None = None,
-        session_name: str | None = None,
-        duration: float | None = None,
+        access_key_id: Optional[str] = None,
+        secret_access_key: Optional[str] = None,
+        role_arn: Optional[str] = None,
+        session_name: Optional[str] = None,
+        duration: Optional[float] = None,
     ):
         self.account_id = account_id
         self.access_key_id = access_key_id
@@ -28,7 +27,7 @@ class AwsCredentials:
         self.role_arn = role_arn
         self.session_name = session_name
         self.duration = duration or 3600
-        self.default_credentials: dict[str, Any] = {
+        self.default_credentials: Dict[str, Any] = {
             "aws_access_key_id": access_key_id,
             "aws_secret_access_key": secret_access_key,
         }  # non-dynamic default credentials
@@ -37,7 +36,7 @@ class AwsCredentials:
         return bool(self.role_arn)
 
     def expiry_time(self) -> str:
-        expiry = datetime.now(UTC) + timedelta(seconds=self.duration)
+        expiry = datetime.now(timezone.utc) + timedelta(seconds=self.duration)
         return expiry.isoformat()
 
     async def update_enabled_regions(self) -> None:
@@ -54,12 +53,12 @@ class AwsCredentials:
                 if region["RegionOptStatus"] == "ENABLED_BY_DEFAULT"
             ]
 
-    def _create_refresh_function(self) -> Callable[[], Awaitable[dict[str, Any]]]:
+    def _create_refresh_function(self) -> Callable[[], Awaitable[Dict[str, Any]]]:
         """
         Returns a callable that fetches new credentials when the current credentials are close to expiry.
         """
 
-        async def refresh() -> dict[str, Any]:
+        async def refresh() -> Dict[str, Any]:
             """
             Refreshes AWS credentials by re-assuming the role to get new credentials.
             :return: A dictionary containing the new credentials and their expiration time.
@@ -107,7 +106,7 @@ class AwsCredentials:
 
         return refresh
 
-    async def create_session(self, region: str | None = None) -> aioboto3.Session:
+    async def create_session(self, region: Optional[str] = None) -> aioboto3.Session:
         """
         Create a session possibly using AioRefreshableCredentials for auto refresh if these are role-based credentials.
         """
@@ -132,7 +131,7 @@ class AwsCredentials:
         return autorefresh_session
 
     async def create_session_for_each_region(
-        self, allowed_regions: Iterable[str] | None = None
+        self, allowed_regions: Optional[Iterable[str]] = None
     ) -> AsyncIterator[aioboto3.Session]:
         regions = allowed_regions or self.enabled_regions
         for region in regions:

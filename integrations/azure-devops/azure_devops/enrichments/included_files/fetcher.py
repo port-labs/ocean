@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass
+from typing import Optional
 
 from loguru import logger
 
@@ -11,7 +12,7 @@ class IncludedFileFetchKey:
     project_id: str
     repo_id: str
     repo_name: str
-    branch: str | None
+    branch: Optional[str]
     file_path: str
 
 
@@ -26,10 +27,10 @@ class IncludedFilesFetcher:
 
     def __init__(self, *, client: AzureDevopsClient) -> None:
         self._client = client
-        self._results: dict[IncludedFileFetchKey, str | None] = {}
-        self._inflight: dict[IncludedFileFetchKey, asyncio.Task[str | None]] = {}
+        self._results: dict[IncludedFileFetchKey, Optional[str]] = {}
+        self._inflight: dict[IncludedFileFetchKey, asyncio.Task[Optional[str]]] = {}
 
-    async def get(self, key: IncludedFileFetchKey) -> str | None:
+    async def get(self, key: IncludedFileFetchKey) -> Optional[str]:
         if key in self._results:
             return self._results[key]
 
@@ -45,7 +46,7 @@ class IncludedFilesFetcher:
         finally:
             self._inflight.pop(key, None)
 
-    async def _fetch(self, key: IncludedFileFetchKey) -> str | None:
+    async def _fetch(self, key: IncludedFileFetchKey) -> Optional[str]:
         if not key.repo_id or not key.file_path:
             return None
 

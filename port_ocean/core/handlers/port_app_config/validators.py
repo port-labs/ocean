@@ -4,7 +4,7 @@ import importlib
 import json
 import types
 from collections.abc import Iterable, Iterator
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Any, Literal, Type, Union, get_args, get_origin
 
 from pydantic.v1 import BaseModel
 
@@ -18,7 +18,7 @@ from port_ocean.utils.misc import get_subclass_class_from_module
 
 
 def validate_and_get_config_schema(
-    config_class: type[PortAppConfig],
+    config_class: Type[PortAppConfig],
 ) -> dict[str, Any]:
     """Validate config definitions and return UI schema (kinds + advancedConfig)."""
     _enforce_field_metadata(config_class)
@@ -31,7 +31,7 @@ def validate_and_get_config_schema(
     }
 
 
-def get_port_app_config_kinds(config_class: type[PortAppConfig]) -> list[str]:
+def get_port_app_config_kinds(config_class: Type[PortAppConfig]) -> list[str]:
     """Return resource kind values declared on a PortAppConfig class.
 
     The custom kind slot is included as ``CUSTOM_KIND`` only when its model
@@ -48,7 +48,7 @@ def get_port_app_config_kinds(config_class: type[PortAppConfig]) -> list[str]:
 
 
 def get_kind_probe_permissions(
-    config_class: type[PortAppConfig],
+    config_class: Type[PortAppConfig],
     *,
     permission_key: str | None = None,
 ) -> dict[str, tuple[str, ...]]:
@@ -128,7 +128,7 @@ def _nested_types(annotation: Any) -> list[type]:
     return [t for t in _unwrap_union(annotation) if isinstance(t, type)]
 
 
-def _enforce_field_metadata(config_class: type[PortAppConfig]) -> None:
+def _enforce_field_metadata(config_class: Type[PortAppConfig]) -> None:
     """Require title/description on every field in the PortAppConfig tree.
 
     ``Selector`` and ``list[ResourceConfig]`` may omit Field metadata so
@@ -202,7 +202,7 @@ def _validate_kind_discriminator(models: list[type]) -> None:
         seen_literal_kinds[kind_value] = model.__name__
 
 
-def _get_resource_config_models(config_class: type[PortAppConfig]) -> list[type]:
+def _get_resource_config_models(config_class: Type[PortAppConfig]) -> list[type]:
     """Return ``ResourceConfig`` types from the ``resources`` field annotation.
 
     Handles both ``list[SingleModel]`` and ``list[Union[A | B | …]]``.
@@ -248,7 +248,7 @@ def _unwrap_union(annotation: Any) -> list[type]:
     return [annotation]
 
 
-def _get_advanced_config(config_class: type[PortAppConfig]) -> dict[str, Any]:
+def _get_advanced_config(config_class: Type[PortAppConfig]) -> dict[str, Any]:
     """Root PortAppConfig field metadata (everything except ``resources``)."""
     schema = config_class.schema()
     return {k: v for k, v in schema.get("properties", {}).items() if k != "resources"}

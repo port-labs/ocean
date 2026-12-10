@@ -7,7 +7,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
     WebhookEventRawResults,
 )
-from typing import cast
+from typing import cast, Union
 from integration import (
     ObjectKind,
     SonarQubeProjectResourceConfig,
@@ -25,7 +25,7 @@ class ProjectWebhookProcessor(BaseSonarQubeWebhookProcessor):
         sonar_client = init_sonar_client()
 
         selector = cast(
-            SonarQubeProjectResourceConfig | SonarQubeGAProjectResourceConfig,
+            Union[SonarQubeProjectResourceConfig, SonarQubeGAProjectResourceConfig],
             resource_config,
         ).selector
         sonar_client.metrics = selector.metrics

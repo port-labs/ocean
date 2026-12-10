@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Any, Literal
+from typing import Any, Literal, Union
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -36,11 +36,11 @@ class SonarQubeComponentSearchFilter(BaseModel):
         title="Quality Gate Status",
         description="Filter by Quality Gate status (e.g. OK, WARN, ERROR)",
     )
-    languages: str | list[str] | None = Field(
+    languages: Union[str, list[str]] | None = Field(
         title="Languages",
         description="Include only components whose primary language matches one of the specified values (e.g. 'java', ['python', 'js'])",
     )
-    tags: str | list[str] | None = Field(
+    tags: Union[str, list[str]] | None = Field(
         title="Tags",
         description="Include only components that have at least one of the specified tags (e.g. 'security', ['security', 'finance'])",
     )

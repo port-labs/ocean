@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic.v1 import Field
 
@@ -76,7 +76,7 @@ class HealthAssessmentResourceConfig(ResourceConfig):
 
 
 class TeamSelector(Selector):
-    search: str | None = Field(
+    search: Optional[str] = Field(
         default=None,
         title="Search",
         description="Fetch only teams whose name contains this string. Case-insensitive.",
@@ -98,18 +98,18 @@ class TeamResourceConfig(ResourceConfig):
 
 
 class OrganizationMembershipSelector(Selector):
-    status: Literal["active", "invited"] | None = Field(
+    status: Optional[Literal["active", "invited"]] = Field(
         default=None,
         title="Status",
         description="Fetch only memberships with this status. Fetches both active members and pending invites when unset.",
     )
 
-    search: str | None = Field(
+    search: Optional[str] = Field(
         default=None,
         title="Search",
         description="Fetch only memberships whose username or email contains this string. Case-insensitive.",
     )
-    emails: list[str] | None = Field(
+    emails: Optional[list[str]] = Field(
         default=None,
         title="Emails",
         description="Fetch only the memberships with these exact email addresses. Case-sensitive.",

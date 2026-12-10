@@ -1,8 +1,7 @@
 import asyncio
 import time
 import functools
-from typing import Any
-from collections.abc import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 from loguru import logger
 from google.api_core.exceptions import (

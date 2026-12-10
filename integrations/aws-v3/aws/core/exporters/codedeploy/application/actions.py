@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Dict, Any, List, Type, cast
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from loguru import logger
 import asyncio
@@ -18,7 +18,7 @@ class GetCodeDeployApplicationDetailsAction(Action[CodeDeployApplicationActionIn
 
     async def _execute(
         self, resources: CodeDeployApplicationActionInput
-    ) -> list[dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
         response = (
             await self.client.batch_get_applications(
                 applicationNames=resources.items,
@@ -36,7 +36,7 @@ class GetCodeDeployApplicationTagsAction(Action[CodeDeployApplicationActionInput
 
     async def _execute(
         self, resources: CodeDeployApplicationActionInput
-    ) -> list[dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
         tags = await asyncio.gather(
             *(
                 self._fetch_application_tags(
@@ -47,7 +47,7 @@ class GetCodeDeployApplicationTagsAction(Action[CodeDeployApplicationActionInput
             return_exceptions=True,
         )
 
-        results: list[dict[str, Any]] = []
+        results: List[Dict[str, Any]] = []
         for idx, tag_result in enumerate(tags):
             if isinstance(tag_result, Exception):
                 logger.error(
@@ -55,12 +55,12 @@ class GetCodeDeployApplicationTagsAction(Action[CodeDeployApplicationActionInput
                 )
                 results.append({})
                 continue
-            results.append(cast(dict[str, Any], tag_result))
+            results.append(cast(Dict[str, Any], tag_result))
         return results
 
     async def _fetch_application_tags(
         self, app_name: str, region: str, account_id: str
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         app_arn = f"arn:{RegionHelper.get_partition()}:codedeploy:{region}:{account_id}:application:{app_name}"
         return await self.client.list_tags_for_resource(ResourceArn=app_arn)
 
@@ -68,8 +68,8 @@ class GetCodeDeployApplicationTagsAction(Action[CodeDeployApplicationActionInput
 class CodeDeployApplicationActionsMap(ActionMap[CodeDeployApplicationActionInput]):
     """Groups all actions for CodeDeploy applications."""
 
-    defaults: list[type[Action[CodeDeployApplicationActionInput]]] = [
+    defaults: List[Type[Action[CodeDeployApplicationActionInput]]] = [
         GetCodeDeployApplicationDetailsAction,
         GetCodeDeployApplicationTagsAction,
     ]
-    options: list[type[Action[CodeDeployApplicationActionInput]]] = []
+    options: List[Type[Action[CodeDeployApplicationActionInput]]] = []

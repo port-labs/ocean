@@ -1,16 +1,16 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict
 from azure.core.credentials_async import AsyncTokenCredential
 from pydantic.v1 import BaseModel, Field
+from typing import List, Optional
 from abc import ABC, abstractmethod
 
 
 class AzureRequest(BaseModel):
     method: str = "GET"
-    params: dict[str, Any] = Field(default_factory=dict, alias="params")
+    params: Dict[str, Any] = Field(default_factory=dict, alias="params")
     endpoint: str = Field(..., alias="endpoint")
-    json_body: dict[str, Any] = Field(default_factory=dict, alias="json_body")
-    ignored_errors: list[dict[str, Any]] | None = None
+    json_body: Dict[str, Any] = Field(default_factory=dict, alias="json_body")
+    ignored_errors: Optional[List[Dict[str, Any]]] = None
     api_version: str = "2024-04-01"
     page_size: int = 100
     data_key: str = "data"
@@ -33,7 +33,7 @@ class AbstractAzureClient(ABC):
     async def make_request(
         self,
         request: AzureRequest,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """
         Perform a single Azure API request.
 
@@ -48,7 +48,7 @@ class AbstractAzureClient(ABC):
     def make_paginated_request(
         self,
         request: AzureRequest,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """
         Perform a paginated request, yielding batches of results.
 

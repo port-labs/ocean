@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Type
 from aws.core.interfaces.action import Action, ActionMap
 
 
@@ -10,7 +10,7 @@ class ListMskServerlessClustersAction(Action[list[dict[str, Any]]]):
 
 
 class MskServerlessClusterActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: list[type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[Type[Action[list[dict[str, Any]]]]] = [
         ListMskServerlessClustersAction
     ]
-    options: list[type[Action[list[dict[str, Any]]]]] = []
+    options: list[Type[Action[list[dict[str, Any]]]]] = []

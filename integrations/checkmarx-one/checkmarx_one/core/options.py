@@ -1,4 +1,4 @@
-from typing import Literal, NotRequired, Required, TypedDict
+from typing import List, Literal, NotRequired, Optional, Required, TypedDict
 
 
 class ListProjectOptions(TypedDict):
@@ -16,13 +16,18 @@ class SingleProjectOptions(TypedDict):
 class ListScanOptions(TypedDict):
     """Options for listing scans."""
 
-    project_names: NotRequired[list[str] | None]
-    branches: NotRequired[list[str] | None]
+    project_names: NotRequired[Optional[List[str]]]
+    branches: NotRequired[Optional[List[str]]]
     statuses: NotRequired[
-        list[Literal["Queued", "Running", "Completed", "Failed", "Partial", "Canceled"]]
-        | None
+        Optional[
+            List[
+                Literal[
+                    "Queued", "Running", "Completed", "Failed", "Partial", "Canceled"
+                ]
+            ]
+        ]
     ]
-    from_date: NotRequired[str | None]
+    from_date: NotRequired[Optional[str]]
 
 
 class SingleScanOptions(TypedDict):
@@ -44,23 +49,24 @@ class ListScanResultOptions(TypedDict):
     scan_id: Required[str]
     project_id: Required[str]
     severity: NotRequired[
-        list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None
+        Optional[List[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]]]
     ]
     state: NotRequired[
-        list[
-            Literal[
-                "TO_VERIFY",
-                "CONFIRMED",
-                "URGENT",
-                "NOT_EXPLOITABLE",
-                "PROPOSED_NOT_EXPLOITABLE",
-                "FALSE_POSITIVE",
+        Optional[
+            List[
+                Literal[
+                    "TO_VERIFY",
+                    "CONFIRMED",
+                    "URGENT",
+                    "NOT_EXPLOITABLE",
+                    "PROPOSED_NOT_EXPLOITABLE",
+                    "FALSE_POSITIVE",
+                ]
             ]
         ]
-        | None
     ]
-    status: NotRequired[list[Literal["NEW", "RECURRENT", "FIXED"]] | None]
-    exclude_result_types: NotRequired[Literal["DEV_AND_TEST", "NONE"] | None]
+    status: NotRequired[Optional[List[Literal["NEW", "RECURRENT", "FIXED"]]]]
+    exclude_result_types: NotRequired[Optional[Literal["DEV_AND_TEST", "NONE"]]]
 
 
 class ListKicsOptions(TypedDict):
@@ -69,9 +75,9 @@ class ListKicsOptions(TypedDict):
     scan_id: Required[str]
     project_id: Required[str]
     severity: NotRequired[
-        list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None
+        Optional[List[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]]]
     ]
-    status: NotRequired[list[Literal["NEW", "RECURRENT", "FIXED"]] | None]
+    status: NotRequired[Optional[List[Literal["NEW", "RECURRENT", "FIXED"]]]]
 
 
 class ListSastOptions(TypedDict, total=False):
@@ -79,42 +85,43 @@ class ListSastOptions(TypedDict, total=False):
 
     scan_id: Required[str]
     project_id: Required[str]
-    compliance: NotRequired[str | None]
-    group: NotRequired[str | None]
+    compliance: NotRequired[Optional[str]]
+    group: NotRequired[Optional[str]]
     include_nodes: NotRequired[bool]
-    language: NotRequired[list[str] | None]
-    result_id: NotRequired[str | None]
+    language: NotRequired[Optional[List[str]]]
+    result_id: NotRequired[Optional[str]]
     severity: NotRequired[
-        list[Literal["critical", "high", "medium", "low", "info"]] | None
+        Optional[List[Literal["critical", "high", "medium", "low", "info"]]]
     ]
-    status: NotRequired[list[Literal["new", "recurrent", "fixed"]] | None]
-    category: NotRequired[str | None]
+    status: NotRequired[Optional[List[Literal["new", "recurrent", "fixed"]]]]
+    category: NotRequired[Optional[str]]
     state: NotRequired[
-        list[
-            Literal[
-                "to_verify",
-                "not_exploitable",
-                "proposed_not_exploitable",
-                "confirmed",
-                "urgent",
+        Optional[
+            List[
+                Literal[
+                    "to_verify",
+                    "not_exploitable",
+                    "proposed_not_exploitable",
+                    "confirmed",
+                    "urgent",
+                ]
             ]
         ]
-        | None
     ]
-    visible_columns: NotRequired[list[str] | None]
+    visible_columns: NotRequired[Optional[List[str]]]
 
 
 class ListDastScanEnvironmentOptions(TypedDict):
     """Options for listing DAST scan environments."""
 
-    search: NotRequired[str | None]
+    search: NotRequired[Optional[str]]
 
 
 class ListDastScanOptions(TypedDict):
     """Options for listing DAST scans."""
 
     environment_id: Required[str]
-    scan_type: NotRequired[Literal["DAST", "DASTAPI"] | None]
+    scan_type: NotRequired[Optional[Literal["DAST", "DASTAPI"]]]
     updated_from_date: Required[str]
     max_results: Required[int]
 
@@ -125,28 +132,29 @@ class ListDastScanResultOptions(TypedDict):
     dast_scan_id: Required[str]
     dast_project_id: Required[str]
     severity: NotRequired[
-        list[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]] | None
+        Optional[List[Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]]]
     ]
-    status: NotRequired[list[Literal["NEW", "RECURRENT"]] | None]
+    status: NotRequired[Optional[List[Literal["NEW", "RECURRENT"]]]]
     state: NotRequired[
-        list[
-            Literal[
-                "TO_VERIFY",
-                "NOT_EXPLOITABLE",
-                "PROPOSED_NOT_EXPLOITABLE",
-                "CONFIRMED",
-                "URGENT",
+        Optional[
+            List[
+                Literal[
+                    "TO_VERIFY",
+                    "NOT_EXPLOITABLE",
+                    "PROPOSED_NOT_EXPLOITABLE",
+                    "CONFIRMED",
+                    "URGENT",
+                ]
             ]
         ]
-        | None
     ]
 
 
 class ListApplicationOptions(TypedDict):
     """Options for listing applications."""
 
-    tag_keys: NotRequired[list[str] | None]
-    tag_values: NotRequired[list[str] | None]
+    tag_keys: NotRequired[Optional[List[str]]]
+    tag_values: NotRequired[Optional[List[str]]]
 
 
 class SingleApplicationOptions(TypedDict):

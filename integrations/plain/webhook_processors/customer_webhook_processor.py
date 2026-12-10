@@ -9,11 +9,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from plain.client import PlainClient
-from plain.constants import (
-    CUSTOMER_DELETE_EVENTS,
-    CUSTOMER_EVENTS,
-    CUSTOMER_MEMBERSHIP_EVENTS,
-)
+from plain.constants import CUSTOMER_DELETE_EVENTS, CUSTOMER_EVENTS
 from plain.utils import ObjectKind
 from webhook_processors.plain_abstract_webhook_processor import (
     PlainAbstractWebhookProcessor,
@@ -27,7 +23,7 @@ from webhook_processors.utils import (
 
 class CustomerWebhookProcessor(PlainAbstractWebhookProcessor):
     async def _should_process_event(self, event: WebhookEvent) -> bool:
-        return event_type(event.payload) in CUSTOMER_EVENTS | CUSTOMER_MEMBERSHIP_EVENTS
+        return event_type(event.payload) in CUSTOMER_EVENTS
 
     async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
         return [ObjectKind.CUSTOMER]

@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock
-from collections.abc import Generator
+from typing import Generator
 import hashlib
 import hmac
 import json

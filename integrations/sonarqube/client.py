@@ -2,8 +2,7 @@ import asyncio
 import base64
 import httpx
 from loguru import logger
-from typing import Any, cast
-from collections.abc import AsyncGenerator, Generator
+from typing import Any, AsyncGenerator, Generator, Optional, cast
 from port_ocean.context.ocean import ocean
 from port_ocean.utils import http_async_client
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
@@ -114,8 +113,8 @@ class SonarQubeClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
+        query_params: Optional[dict[str, Any]] = None,
+        json_data: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         logger.debug(
             f"Sending API request to {method} {endpoint} with query params: {query_params}"
@@ -144,8 +143,8 @@ class SonarQubeClient:
         endpoint: str,
         data_key: str,
         method: str = "GET",
-        query_params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
+        query_params: Optional[dict[str, Any]] = None,
+        json_data: Optional[dict[str, Any]] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         params = {**query_params} if query_params else {}
         params["ps"] = PAGE_SIZE
@@ -214,7 +213,7 @@ class SonarQubeClient:
     @cache_iterator_result()
     async def get_components(
         self,
-        query_params: dict[str, Any] | None = None,
+        query_params: Optional[dict[str, Any]] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Retrieve all components from SonarQube organization.
@@ -378,7 +377,7 @@ class SonarQubeClient:
     async def get_issues_by_component(
         self,
         component: dict[str, Any],
-        query_params: dict[str, Any] | None = None,
+        query_params: Optional[dict[str, Any]] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Retrieve issues data across a single component (in this case, project) from SonarQube API.

@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.aws_lambda.function.actions import LambdaFunctionActionsMap
@@ -15,8 +14,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class LambdaFunctionExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "lambda"
-    _model_cls: type[LambdaFunction] = LambdaFunction
-    _actions_map: type[LambdaFunctionActionsMap] = LambdaFunctionActionsMap
+    _model_cls: Type[LambdaFunction] = LambdaFunction
+    _actions_map: Type[LambdaFunctionActionsMap] = LambdaFunctionActionsMap
 
     async def get_resource(
         self, options: SingleLambdaFunctionRequest

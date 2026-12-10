@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal, NamedTuple
-from collections.abc import Iterable
+from typing import Any, Iterable, Literal, NamedTuple, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -86,7 +85,7 @@ class Plugin(BaseModel):
     name: str
     display_name: str = Field(serialization_alias="displayName")
     description: str = ""
-    version: str | None = None
+    version: Optional[str] = None
     path: str = ""
     supports: dict[str, bool]
 
@@ -111,7 +110,7 @@ class _ResolvedProvider(NamedTuple):
 
 def match_marker(
     path: str, providers: list[PluginProvider]
-) -> tuple[PluginProvider, str] | None:
+) -> Optional[tuple[PluginProvider, str]]:
     """Provider and plugin root for a blob path that is a plugin marker, else None."""
     if not IGNORED_PATH_SEGMENTS.isdisjoint(path.split("/")):
         return None
@@ -131,7 +130,7 @@ def match_marker(
 def find_plugin_roots(
     blob_paths: Iterable[str],
     providers: list[PluginProvider],
-    max_depth: int | None = None,
+    max_depth: Optional[int] = None,
 ) -> dict[str, dict[PluginProvider, set[str]]]:
     """Group marker paths by plugin root, then provider.
 
@@ -171,8 +170,8 @@ def normalize_plugin(
     manifests: dict[str, Any],
     providers: list[PluginProvider],
     path: str = "",
-    directory_supports: set[PluginProvider] | None = None,
-) -> Plugin | None:
+    directory_supports: Optional[set[PluginProvider]] = None,
+) -> Optional[Plugin]:
     """
     Merge the provider manifests of one plugin root into a normalized plugin.
 
@@ -243,7 +242,7 @@ def _resolve_provider(
     provider: PluginProvider,
     manifests: dict[str, Any],
     has_directory_marker: bool,
-) -> _ResolvedProvider | None:
+) -> Optional[_ResolvedProvider]:
     marketplace_path = PLUGIN_MARKETPLACE_PATHS.get(provider)
     primary_path = next(
         (
@@ -293,7 +292,7 @@ def _provider_document(
     }
 
 
-def _display_name(provider_manifests: _ResolvedProvider) -> str | None:
+def _display_name(provider_manifests: _ResolvedProvider) -> Optional[str]:
     return _str_field(
         provider_manifests.primary, "displayName", "display_name"
     ) or _str_field(
@@ -307,7 +306,7 @@ def _as_dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _str_field(data: dict[str, Any], *keys: str) -> str | None:
+def _str_field(data: dict[str, Any], *keys: str) -> Optional[str]:
     for key in keys:
         val = data.get(key)
         if isinstance(val, str) and val.strip():
@@ -315,5 +314,5 @@ def _str_field(data: dict[str, Any], *keys: str) -> str | None:
     return None
 
 
-def _first(values: Iterable[str | None]) -> str | None:
+def _first(values: Iterable[Optional[str]]) -> Optional[str]:
     return next((value for value in values if value), None)

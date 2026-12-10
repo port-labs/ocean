@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.ses.configuration_set.actions import (
     ConfigurationSetRecord,
@@ -18,8 +17,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class SesConfigurationSetExporter(IResourceExporter[list[ConfigurationSetRecord]]):
     _service_name: SupportedServices = "sesv2"
-    _model_cls: type[ConfigurationSet] = ConfigurationSet
-    _actions_map: type[SesConfigurationSetActionsMap] = SesConfigurationSetActionsMap
+    _model_cls: Type[ConfigurationSet] = ConfigurationSet
+    _actions_map: Type[SesConfigurationSetActionsMap] = SesConfigurationSetActionsMap
     _supported_regions: frozenset[str] = SES_SUPPORTED_REGIONS
 
     async def get_resource(

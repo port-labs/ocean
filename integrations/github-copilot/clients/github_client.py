@@ -1,5 +1,4 @@
-from typing import Any, cast
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional, cast
 from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
 
@@ -19,7 +18,7 @@ class GitHubClient:
         self,
         base_url: str,
         token: str,
-        enterprise_name: str | None = None,
+        enterprise_name: Optional[str] = None,
     ):
         self._token = token
         self._client = http_async_client
@@ -375,7 +374,7 @@ class GitHubClient:
     async def _get_paginated_data(
         self,
         url: str,
-        ignore_status_code: list[int] | None = None,
+        ignore_status_code: Optional[list[int]] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         while True:
             params = self._build_params(url)
@@ -404,9 +403,9 @@ class GitHubClient:
         self,
         method: str,
         path: str,
-        params: dict[str, Any] | None = None,
-        data: dict[str, Any] | None = None,
-        ignore_status_code: list[int] | None = None,
+        params: Optional[dict[str, Any]] = None,
+        data: Optional[dict[str, Any]] = None,
+        ignore_status_code: Optional[list[int]] = None,
     ) -> list[dict[str, Any]]:
         response = await self._send_api_request(
             method, path, params, data, ignore_status_code
@@ -417,9 +416,9 @@ class GitHubClient:
         self,
         method: str,
         path: str,
-        params: dict[str, Any] | None = None,
-        data: dict[str, Any] | None = None,
-        ignore_status_code: list[int] | None = None,
+        params: Optional[dict[str, Any]] = None,
+        data: Optional[dict[str, Any]] = None,
+        ignore_status_code: Optional[list[int]] = None,
     ) -> httpx.Response | None:
         url = self._build_url(path)
         logger.debug(f"Sending {method} request to {url}")

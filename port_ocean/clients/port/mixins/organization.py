@@ -1,5 +1,5 @@
 import time
-from typing import Any
+from typing import Any, List
 
 import httpx
 from loguru import logger
@@ -50,7 +50,7 @@ class OrganizationClientMixin:
 
     async def get_organization_feature_flags(
         self, should_raise: bool = True, should_log: bool = True
-    ) -> list[str]:
+    ) -> List[str]:
         organization = await self._get_organization(should_raise, should_log)
         return organization.get("featureFlags", [])
 

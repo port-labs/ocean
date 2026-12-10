@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 
 from github.clients.client_factory import create_github_client_for_org
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
@@ -19,17 +19,14 @@ async def fetch_single_pull_request(
     pr_number: int,
     resource_config: GithubPullRequestConfig,
     repo: dict[str, Any] | None = None,
-) -> RAW_ITEM | None:
+) -> Optional[RAW_ITEM]:
     """Fetch one PR with the mapping's API (GraphQL or REST)."""
     is_graphql = resource_config.selector.api == GithubClientType.GRAPHQL
     exporter: AbstractGithubExporter[Any]
-    selector = resource_config.selector
-    comment_types = selector.enabled_comment_types()
     if is_graphql:
-        graphql_client = await create_github_client_for_org(
-            organization, GithubClientType.GRAPHQL
+        exporter = GraphQLPullRequestExporter(
+            await create_github_client_for_org(organization, GithubClientType.GRAPHQL)
         )
-        exporter = GraphQLPullRequestExporter(graphql_client)
         repo_option = repo if repo is not None else {"name": repo_name}
     else:
         exporter = RestPullRequestExporter(
@@ -49,12 +46,5 @@ async def fetch_single_pull_request(
                 resource_config.selector.include_required_checks_status
             ),
             excluded_required_checks=resource_config.selector.excluded_required_checks,
-            include_comments=selector.include_comments_enabled,
-            comment_types=comment_types if selector.include_comments_enabled else (),
-            max_comments=(
-                selector.max_comments_per_kind()
-                if selector.include_comments_enabled
-                else 50
-            ),
         )
     )

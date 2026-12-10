@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import dataclass
-from typing import Any, TypedDict, cast
+from typing import Any, Dict, List, Optional, TypedDict, cast
 
 import httpx
 from loguru import logger
@@ -13,7 +13,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import Entity
 from port_ocean.core.handlers.entity_processor import JQEntityProcessor
 from port_ocean.core.integrations.mixins.utils import handle_items_to_parse
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from github.clients.client_factory import create_github_client_for_org
 from github.helpers.exceptions import CheckRunsException
 
@@ -24,20 +24,20 @@ MAX_REPORTED_ITEM_ERRORS = 10
 
 class ValidationResult(TypedDict):
     success: bool
-    errors: list[str]
-    response: Any | None
+    errors: List[str]
+    response: Optional[Any]
 
 
 @dataclass
 class ResourceConfigToPatternMapping:
     resource_config: GithubFileResourceConfig
-    patterns: list[GithubFilePattern]
+    patterns: List[GithubFilePattern]
 
 
 @dataclass
 class MatchedFile:
     resource_config: GithubFileResourceConfig
-    file_info: dict[str, Any]
+    file_info: Dict[str, Any]
 
 
 def _format_port_http_error(error: httpx.HTTPStatusError) -> str:
@@ -112,7 +112,7 @@ class CheckRuns:
         payload = {
             "status": status,
             "conclusion": conclusion,
-            "completed_at": datetime.now(UTC).isoformat(),
+            "completed_at": datetime.now(timezone.utc).isoformat(),
             "output": {"title": title, "summary": summary, "text": details},
         }
 
@@ -211,7 +211,7 @@ class FileValidationService:
         resource_config: GithubFileResourceConfig,
         items_to_parse: str,
         jq_processor: JQEntityProcessor,
-    ) -> tuple[list[dict[str, Any]], str | None]:
+    ) -> tuple[List[Dict[str, Any]], Optional[str]]:
         """Raw items sync would map. An empty list is valid; a non-list is an error."""
         raw_items = [
             item
@@ -237,10 +237,10 @@ class FileValidationService:
 
     async def _validate_items(
         self,
-        raw_items: list[dict[str, Any]],
+        raw_items: List[Dict[str, Any]],
         resource_config: GithubFileResourceConfig,
-    ) -> list[ValidationResult]:
-        async def validate_item(raw_item: dict[str, Any]) -> ValidationResult:
+    ) -> List[ValidationResult]:
+        async def validate_item(raw_item: Dict[str, Any]) -> ValidationResult:
             async with self._validation_semaphore:
                 return await self._validate_entity_against_port(
                     cast(FileObject, raw_item), resource_config
@@ -388,7 +388,7 @@ class FileValidationService:
 
 def get_file_validation_mappings(
     port_app_config: GithubPortAppConfig,
-) -> list[ResourceConfigToPatternMapping]:
+) -> List[ResourceConfigToPatternMapping]:
     """
     Get file resource configurations with validation enabled for the specific repository.
 

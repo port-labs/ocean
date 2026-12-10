@@ -5,7 +5,7 @@ import json
 import pytest
 import httpx
 import time
-from typing import Any
+from typing import Dict, Any
 from unittest.mock import AsyncMock, patch, MagicMock
 
 from http_server.auth.custom_helpers.auth_flow import AuthFlowManager
@@ -26,7 +26,7 @@ class TestAuthFlowManager:
     @pytest.fixture
     def custom_auth(
         self,
-        auth_config: dict[str, Any],
+        auth_config: Dict[str, Any],
         custom_auth_request: CustomAuthRequestConfig,
         custom_auth_request_template: CustomAuthRequestTemplateConfig,
     ) -> AuthFlowManager:
@@ -331,7 +331,7 @@ class TestRequestOverride:
     @pytest.fixture
     def custom_auth(
         self,
-        auth_config: dict[str, Any],
+        auth_config: Dict[str, Any],
         custom_auth_request_minimal: CustomAuthRequestConfig,
         custom_auth_request_template: CustomAuthRequestTemplateConfig,
     ) -> AuthFlowManager:

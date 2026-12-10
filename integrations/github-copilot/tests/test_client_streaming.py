@@ -2,8 +2,7 @@ import pytest
 import httpx
 import asyncio
 import json
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 from unittest.mock import AsyncMock, patch, MagicMock
 
 from clients.github_client import GitHubClient

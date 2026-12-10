@@ -2,8 +2,7 @@ import asyncio
 from asyncio import BoundedSemaphore
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable
 
 from google.api_core.exceptions import GoogleAPICallError, PermissionDenied
 from google.auth.exceptions import GoogleAuthError

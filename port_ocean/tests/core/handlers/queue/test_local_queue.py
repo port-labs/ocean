@@ -71,7 +71,7 @@ class TestLocalQueue:
                     await asyncio.sleep(0.1)
                     processed_count += 1
                     await queue.commit()
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     break
 
         # Add messages

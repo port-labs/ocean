@@ -1,6 +1,5 @@
-from typing import Any
-from collections.abc import AsyncGenerator
-from datetime import datetime, UTC
+from typing import Any, AsyncGenerator
+from datetime import datetime, timezone
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
@@ -183,7 +182,7 @@ class TestRestDeploymentExporter:
     async def test_enrich_first_commit_respects_incremental_cursor(
         self, rest_client: GithubRestClient
     ) -> None:
-        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+        cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
         deployments = [
             {
                 "id": 1,

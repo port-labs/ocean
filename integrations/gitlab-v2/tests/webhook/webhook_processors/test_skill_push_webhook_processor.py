@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

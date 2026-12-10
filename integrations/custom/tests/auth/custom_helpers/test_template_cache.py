@@ -1,6 +1,6 @@
 """Tests for TemplateCache class"""
 
-from typing import Any
+from typing import Dict, Any
 
 from http_server.auth.custom_helpers.template_cache import TemplateCache
 
@@ -45,9 +45,9 @@ class TestTemplateCache:
     def test_update_stores_values(self) -> None:
         """Test that update stores the provided values"""
         cache = TemplateCache()
-        headers: dict[str, str] = {"Authorization": "Bearer token"}
-        query_params: dict[str, Any] = {"api_key": "key"}
-        body: dict[str, Any] = {"token": "value"}
+        headers: Dict[str, str] = {"Authorization": "Bearer token"}
+        query_params: Dict[str, Any] = {"api_key": "key"}
+        body: Dict[str, Any] = {"token": "value"}
 
         cache.update("hash123", headers, query_params, body)
 
@@ -59,9 +59,9 @@ class TestTemplateCache:
     def test_get_cached_returns_stored_values(self) -> None:
         """Test that get_cached returns the stored values"""
         cache = TemplateCache()
-        headers: dict[str, str] = {"Authorization": "Bearer token"}
-        query_params: dict[str, Any] = {"api_key": "key"}
-        body: dict[str, Any] = {"token": "value"}
+        headers: Dict[str, str] = {"Authorization": "Bearer token"}
+        query_params: Dict[str, Any] = {"api_key": "key"}
+        body: Dict[str, Any] = {"token": "value"}
 
         cache.update("hash123", headers, query_params, body)
 

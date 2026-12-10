@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator, Iterable
+from typing import Any, AsyncGenerator, Iterable
 
 
 # Utility for mocking async generators

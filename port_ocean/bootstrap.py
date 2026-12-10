@@ -1,6 +1,6 @@
 from inspect import getmembers
 from pathlib import Path
-from typing import Any
+from typing import Type, Any, Dict
 
 from pydantic import BaseModel
 
@@ -11,8 +11,8 @@ from port_ocean.utils.misc import get_integration_class, get_spec_file, load_mod
 
 def create_default_app(
     path: str,
-    config_factory: type[BaseModel] | None = None,
-    config_override: dict[str, Any] | None = None,
+    config_factory: Type[BaseModel] | None = None,
+    config_override: Dict[str, Any] | None = None,
 ) -> Ocean:
 
     try:
@@ -29,7 +29,7 @@ def create_default_app(
 
 def load_ocean_app(
     path: str = ".",
-    config_override: dict[str, Any] | None = None,
+    config_override: Dict[str, Any] | None = None,
 ) -> Ocean:
     """Load an integration's configured Ocean app without starting its runtime."""
     spec = get_spec_file(Path(path))

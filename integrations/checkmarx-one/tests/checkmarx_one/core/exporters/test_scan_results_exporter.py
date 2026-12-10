@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, Dict, List
 
 from checkmarx_one.core.exporters.scan_result_exporter import (
     CheckmarxScanResultExporter,
@@ -27,8 +26,8 @@ def exporter(mock_client: MagicMock) -> CheckmarxScanResultExporter:
 
 
 def test_enrich_scan_result(exporter: CheckmarxScanResultExporter) -> None:
-    scan_result: dict[str, Any] = {"foo": "bar"}
-    enriched: dict[str, Any] = exporter._enrich_scan_result(
+    scan_result: Dict[str, Any] = {"foo": "bar"}
+    enriched: Dict[str, Any] = exporter._enrich_scan_result(
         scan_result, "scan-123", "proj_456"
     )
 
@@ -43,8 +42,8 @@ def test_enrich_scan_result(exporter: CheckmarxScanResultExporter) -> None:
 def test_enrich_scan_result_and_project_id(
     exporter: CheckmarxScanResultExporter,
 ) -> None:
-    scan_result: dict[str, Any] = {"foo": "bar"}
-    enriched: dict[str, Any] = exporter._enrich_scan_result(
+    scan_result: Dict[str, Any] = {"foo": "bar"}
+    enriched: Dict[str, Any] = exporter._enrich_scan_result(
         scan_result, "scan-123", project_id="project-456"
     )
 
@@ -63,8 +62,8 @@ async def test__get_paginated_scan_results(
         [[{"id": "1"}], [{"id": "2"}]]
     )
 
-    params: dict[str, Any] = {"scan-id": "scan-123"}
-    results: list[dict[str, Any]] = []
+    params: Dict[str, Any] = {"scan-id": "scan-123"}
+    results: List[Dict[str, Any]] = []
     async for batch in exporter._get_paginated_scan_results(params):
         results.extend(batch)
 
@@ -90,7 +89,7 @@ async def test_get_paginated_resources_filters_and_enriches(
         "type": "sast",
         "project_id": "proj_456",
     }
-    batches: list[dict[str, Any]] = []
+    batches: List[Dict[str, Any]] = []
     async for batch in exporter.get_paginated_resources(options):
         batches.extend(batch)
 
@@ -125,7 +124,7 @@ async def test_get_paginated_resources_enriches_with_project_id(
         "project_id": "project-456",
         "type": "sca",
     }
-    batches: list[dict[str, Any]] = []
+    batches: List[Dict[str, Any]] = []
     async for batch in exporter.get_paginated_resources(options):
         batches.extend(batch)
 
@@ -149,7 +148,7 @@ def test_get_params_with_all_options(exporter: CheckmarxScanResultExporter) -> N
         "status": ["NEW"],
         "exclude_result_types": "DEV_AND_TEST",
     }
-    params: dict[str, Any] = exporter._get_params(options)
+    params: Dict[str, Any] = exporter._get_params(options)
 
     assert params == {
         "scan-id": "scan-123",
@@ -161,8 +160,8 @@ def test_get_params_with_all_options(exporter: CheckmarxScanResultExporter) -> N
 
 
 async def _async_gen(
-    batches: list[list[dict[str, Any]]],
-) -> AsyncIterator[list[dict[str, Any]]]:
+    batches: List[List[Dict[str, Any]]],
+) -> AsyncIterator[List[Dict[str, Any]]]:
     """Helper to convert list of lists into async generator."""
     for batch in batches:
         yield batch

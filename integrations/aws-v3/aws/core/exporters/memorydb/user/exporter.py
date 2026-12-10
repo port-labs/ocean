@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.memorydb.user.actions import MemoryDbUserActionsMap
@@ -17,8 +16,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class MemoryDbUserExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "memorydb"
-    _model_cls: type[MemoryDbUser] = MemoryDbUser
-    _actions_map: type[MemoryDbUserActionsMap] = MemoryDbUserActionsMap
+    _model_cls: Type[MemoryDbUser] = MemoryDbUser
+    _actions_map: Type[MemoryDbUserActionsMap] = MemoryDbUserActionsMap
     _supported_regions: frozenset[str] = MEMORYDB_SUPPORTED_REGIONS
 
     async def get_resource(self, options: SingleMemoryDbUserRequest) -> dict[str, Any]:

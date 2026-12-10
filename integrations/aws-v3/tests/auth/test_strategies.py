@@ -10,8 +10,7 @@ from aws.auth.strategies.organizations_strategy import (
 from aws.auth.providers.static_provider import StaticCredentialProvider
 from aws.auth.providers.assume_role_provider import AssumeRoleProvider
 from aws.auth.utils import AWSSessionError
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, List, Dict
 
 
 class TestAWSSessionStrategyBase:
@@ -943,8 +942,8 @@ class TestOUScopedAccountDiscovery:
 
     def _make_ou_org_client(
         self,
-        accounts_by_parent: dict[str, list[dict[str, str]]],
-        child_ous_by_parent: dict[str, list[dict[str, str]]],
+        accounts_by_parent: dict[str, List[Dict[str, str]]],
+        child_ous_by_parent: dict[str, List[Dict[str, str]]],
     ) -> MagicMock:
         """Build a mock org client whose paginators route results by ParentId."""
         accounts_paginator = MagicMock()

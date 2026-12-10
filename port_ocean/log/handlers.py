@@ -95,7 +95,7 @@ class HTTPMemoryHandler(MemoryHandler):
         Extending shouldFlush to include size and time validation as part of the decision whether to flush
         """
         if bool(self.buffer) and (
-            super().shouldFlush(record)
+            super(HTTPMemoryHandler, self).shouldFlush(record)
             or sys.getsizeof(self.buffer) >= self.flush_size
             or time.time() - self.last_flush_time >= self.flush_interval
         ):

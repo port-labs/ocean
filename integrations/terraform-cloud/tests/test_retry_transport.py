@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from collections.abc import AsyncIterator
+from typing import AsyncIterator
 
 import httpx
 import pytest

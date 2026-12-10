@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Set
 
 from loguru import logger
 
@@ -100,7 +100,7 @@ class PortAppConfigWebhookProcessor(
         files_to_process = diff_data.get("files", [])
         deleted_files, updated_files = group_files_by_status(files_to_process)
 
-        changed_paths: set[str] = {f["filename"] for f in deleted_files + updated_files}
+        changed_paths: Set[str] = {f["filename"] for f in deleted_files + updated_files}
 
         if ORG_CONFIG_FILE not in changed_paths:
             return WebhookEventRawResults(

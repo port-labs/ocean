@@ -1,5 +1,5 @@
 import os
-from typing import Any
+from typing import Any, Optional
 from loguru import logger
 from port_ocean.core.handlers import JQEntityProcessor
 from github.clients.client_factory import create_github_client_for_org
@@ -17,8 +17,8 @@ class FileEntityProcessor(JQEntityProcessor):
         organization: str,
         repo_name: str,
         file_path: str,
-        branch: str | None = None,
-    ) -> Any | None:
+        branch: Optional[str] = None,
+    ) -> Optional[Any]:
         """Helper method to fetch and process file content."""
 
         rest_client = await create_github_client_for_org(organization)

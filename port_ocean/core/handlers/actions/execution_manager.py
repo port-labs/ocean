@@ -1,4 +1,5 @@
 import time
+from typing import Dict, Set
 from loguru import logger
 from port_ocean.core.models import IntegrationRun, RunKind
 import asyncio
@@ -95,16 +96,16 @@ class ExecutionManager:
         self._webhook_manager = webhook_manager
         self._polling_task: asyncio.Task[None] | None = None
         self._workers_pool: set[asyncio.Task[None]] = set[asyncio.Task[None]]()
-        self._actions_executors: dict[str, AbstractExecutor] = {}
+        self._actions_executors: Dict[str, AbstractExecutor] = {}
         self._is_shutting_down = asyncio.Event()
         self._global_queue: LocalQueue[IntegrationRun] = LocalQueue()
-        self._partition_queues: dict[str, AbstractQueue[IntegrationRun]] = {}
-        self._deduplication_set: set[str] = set[str]()
+        self._partition_queues: Dict[str, AbstractQueue[IntegrationRun]] = {}
+        self._deduplication_set: Set[str] = set[str]()
         self._buffer_queue_counts: dict[RunKind, dict[str, int]] = {
             RunKind.ACTION: {},
             RunKind.WORKFLOW_NODE: {},
         }
-        self._queues_locks: dict[str, asyncio.Lock] = {GLOBAL_SOURCE: asyncio.Lock()}
+        self._queues_locks: Dict[str, asyncio.Lock] = {GLOBAL_SOURCE: asyncio.Lock()}
         self._active_sources: AbstractQueue[str] = LocalQueue[str]()
         self._workers_count: int = workers_count
         self._high_watermark: int = runs_buffer_high_watermark
@@ -434,7 +435,7 @@ class ExecutionManager:
                             f"Processing run from {source} queue",
                             queue_size=await self._get_queues_size(),
                         )
-                    except TimeoutError:
+                    except asyncio.TimeoutError:
                         continue
 
                     if source == GLOBAL_SOURCE:
@@ -459,7 +460,7 @@ class ExecutionManager:
                         self._global_queue.get(), timeout=QUEUE_GET_TIMEOUT_SECONDS
                     )
                     got_run = True
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     logger.debug("Global queue is empty, skipping")
                     return
 
@@ -486,7 +487,7 @@ class ExecutionManager:
                     )
                     got_run = True
                     self._track_buffer_dequeue(run)
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     logger.debug(f"Partition queue {partition_name} is empty, skipping")
                     return
 
@@ -648,5 +649,5 @@ class ExecutionManager:
                 timeout=self._max_wait_seconds_before_shutdown,
             )
             logger.info("All workers completed gracefully")
-        except TimeoutError:
+        except asyncio.TimeoutError:
             logger.warning("Shutdown timed out waiting for workers to complete")

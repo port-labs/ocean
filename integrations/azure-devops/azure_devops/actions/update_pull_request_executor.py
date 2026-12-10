@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import Sequence
+from typing import Any, Sequence
 
 import httpx
 from loguru import logger

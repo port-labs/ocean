@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 
 from aws.core.exporters.bedrock_agent_core.runtime.models import (
     BedrockAgentCoreRuntime,
@@ -24,7 +24,7 @@ def test_properties_accept_aws_datetimes_and_dump_pascal_case() -> None:
     properties = BedrockAgentCoreRuntimeProperties(
         agentRuntimeId="rt-1",
         agentRuntimeName="my-runtime",
-        createdAt=datetime(2026, 5, 15, 9, 30, tzinfo=UTC),
+        createdAt=datetime(2026, 5, 15, 9, 30, tzinfo=timezone.utc),
     )
 
     dumped = properties.model_dump(mode="json", by_alias=True, exclude_unset=True)

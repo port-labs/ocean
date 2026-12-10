@@ -1,5 +1,4 @@
-from typing import Any, TypedDict
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx

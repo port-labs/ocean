@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from httpx import HTTPError
 from loguru import logger
 from port_ocean.core.handlers import JQEntityProcessor
@@ -12,7 +12,7 @@ class FileEntityProcessor(JQEntityProcessor):
 
     async def _get_file_content(
         self, repo_slug: str, ref: str, file_path: str
-    ) -> Any | None:
+    ) -> Optional[Any]:
         """Helper method to fetch and process file content."""
         try:
             bitbucket_client = init_client()

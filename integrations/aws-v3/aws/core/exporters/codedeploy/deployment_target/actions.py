@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Dict, List, Type
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from loguru import logger
 
@@ -14,7 +14,7 @@ class GetDeploymentTargetDetailsAction(Action[DeploymentTargetActionInput]):
 
     async def _execute(
         self, targets_data: DeploymentTargetActionInput
-    ) -> list[dict[str, Any]]:
+    ) -> List[Dict[str, Any]]:
         results = (
             await self.client.batch_get_deployment_targets(
                 deploymentId=targets_data.deployment_id,
@@ -32,7 +32,7 @@ class GetDeploymentTargetDetailsAction(Action[DeploymentTargetActionInput]):
 class CodeDeployDeploymentTargetActionsMap(ActionMap[DeploymentTargetActionInput]):
     """Groups all actions for CodeDeploy deployment targets."""
 
-    defaults: list[type[Action[DeploymentTargetActionInput]]] = [
+    defaults: List[Type[Action[DeploymentTargetActionInput]]] = [
         GetDeploymentTargetDetailsAction,
     ]
-    options: list[type[Action[DeploymentTargetActionInput]]] = []
+    options: List[Type[Action[DeploymentTargetActionInput]]] = []

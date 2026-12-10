@@ -1,5 +1,7 @@
 """Factory for creating appropriate initialization setup based on configuration."""
 
+from typing import Type
+
 from port_ocean.config.settings import IntegrationConfiguration
 from port_ocean.context.ocean import ocean
 from port_ocean.core.defaults.initialization.base_setup import BaseSetup
@@ -15,7 +17,7 @@ from port_ocean.core.models import CreatePortResourcesOrigin
 class InitializationFactory:
     """Factory for creating appropriate initialization strategy."""
 
-    _SETUP_CLASSES: dict[CreatePortResourcesOrigin, type[BaseSetup]] = {
+    _SETUP_CLASSES: dict[CreatePortResourcesOrigin, Type[BaseSetup]] = {
         CreatePortResourcesOrigin.Empty: EmptySetup,
         CreatePortResourcesOrigin.Port: PortOriginSetup,
         CreatePortResourcesOrigin.Ocean: DefaultOriginSetup,
@@ -26,7 +28,7 @@ class InitializationFactory:
     async def create_setup(
         origin: CreatePortResourcesOrigin,
         integration_config: IntegrationConfiguration,
-        config_class: type[PortAppConfig],
+        config_class: Type[PortAppConfig],
     ) -> BaseSetup:
         """Create appropriate setup based on configuration and feature flags.
 

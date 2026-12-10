@@ -1,7 +1,7 @@
 import time
 import calendar
 from datetime import datetime
-from typing import Literal
+from typing import Optional, Dict, Literal
 from dataclasses import dataclass
 from pydantic.v1 import BaseModel, Field
 import httpx
@@ -67,18 +67,18 @@ class RateLimiterRequiredHeaders(BaseModel):
     Headers required for the GitHubRateLimiter.
     """
 
-    x_ratelimit_limit: str | None = Field(alias="x-ratelimit-limit")
-    x_ratelimit_remaining: str | None = Field(alias="x-ratelimit-remaining")
-    x_ratelimit_reset: str | None = Field(alias="x-ratelimit-reset")
-    retry_after: str | None = Field(alias="retry-after")
+    x_ratelimit_limit: Optional[str] = Field(alias="x-ratelimit-limit")
+    x_ratelimit_remaining: Optional[str] = Field(alias="x-ratelimit-remaining")
+    x_ratelimit_reset: Optional[str] = Field(alias="x-ratelimit-reset")
+    retry_after: Optional[str] = Field(alias="retry-after")
 
-    def as_dict(self) -> dict[str, str]:
+    def as_dict(self) -> Dict[str, str]:
         return self.dict(by_alias=True)
 
 
 def extract_graphql_rate_limit_info(
     response: httpx.Response,
-) -> RateLimitInfo | None:
+) -> Optional[RateLimitInfo]:
     """
     Extract GraphQL rate-limit info from response headers.
 

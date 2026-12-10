@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.helpers.utils import require_aws_resource
@@ -16,8 +15,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class EcsClusterExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "ecs"
-    _model_cls: type[Cluster] = Cluster
-    _actions_map: type[EcsClusterActionsMap] = EcsClusterActionsMap
+    _model_cls: Type[Cluster] = Cluster
+    _actions_map: Type[EcsClusterActionsMap] = EcsClusterActionsMap
 
     async def get_resource(self, options: SingleClusterRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single ECS cluster."""

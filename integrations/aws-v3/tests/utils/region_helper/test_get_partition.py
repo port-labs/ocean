@@ -1,5 +1,5 @@
 import pytest
-from collections.abc import Generator
+from typing import Generator
 from unittest.mock import MagicMock, patch, call
 
 from aws.utils.region_helper import RegionHelper

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, List
 from webhook.processors._base_processor import (
     ServicenowAbstractWebhookProcessor,
 )
@@ -26,8 +26,8 @@ class IncidentWebhookProcessor(ServicenowAbstractWebhookProcessor):
     ) -> WebhookEventRawResults:
         sys_id = payload["sys_id"]
 
-        updated_raw_results: list[dict[str, Any]] = []
-        deleted_raw_results: list[dict[str, Any]] = []
+        updated_raw_results: List[dict[str, Any]] = []
+        deleted_raw_results: List[dict[str, Any]] = []
 
         client = initialize_webhook_client()
         incident = await client.get_record_by_sys_id(ObjectKind.INCIDENT, sys_id)

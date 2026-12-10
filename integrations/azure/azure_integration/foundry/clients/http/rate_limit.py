@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 
 import httpx
 
@@ -26,7 +26,7 @@ def _parse_duration_seconds(raw: str | None) -> float | None:
         if value.replace(".", "", 1).isdigit():
             return max(0.0, float(value))
         reset_at = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return max(0.0, (reset_at - datetime.now(UTC)).total_seconds())
+        return max(0.0, (reset_at - datetime.now(timezone.utc)).total_seconds())
     except ValueError:
         return None
 

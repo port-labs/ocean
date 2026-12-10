@@ -4,7 +4,7 @@ import hmac
 import hashlib
 from unittest.mock import MagicMock
 from fastapi import Request
-from typing import Any
+from typing import Any, Dict, List
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from github.webhook.webhook_processors.github_abstract_webhook_processor import (
     _GithubAbstractWebhookProcessor,
@@ -18,21 +18,21 @@ class MockGithubAbstractProcessor(_GithubAbstractWebhookProcessor):
     async def _should_process_event(self, event: WebhookEvent) -> bool:
         return event.headers.get("x-gh-test") == "process"
 
-    async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
+    async def get_matching_kinds(self, event: WebhookEvent) -> List[str]:
         return ["gh_test_kind"]
 
     async def handle_event(
-        self, payload: dict[str, str], resource_config: ResourceConfig
+        self, payload: Dict[str, str], resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
         return WebhookEventRawResults(
             updated_raw_results=[{"gh_test": "result"}], deleted_raw_results=[]
         )
 
-    async def validate_payload(self, payload: dict[str, Any]) -> bool:
+    async def validate_payload(self, payload: Dict[str, Any]) -> bool:
         return True
 
 
-def create_gh_mock_request(body: bytes, headers: dict[str, str]) -> Request:
+def create_gh_mock_request(body: bytes, headers: Dict[str, str]) -> Request:
     mock_request = MagicMock(spec=Request)
     mock_request.headers = headers
 
@@ -85,12 +85,12 @@ class TestGitHubAbstractWebhookProcessor:
     async def test_verify_webhook_signature_valid(
         self, gh_processor: MockGithubAbstractProcessor, mock_ocean_context: Any
     ) -> None:
-        payload: dict[str, Any] = {"test": "data"}
+        payload: Dict[str, Any] = {"test": "data"}
         payload_bytes: bytes = json.dumps(payload).encode("utf-8")
         valid_signature: str = generate_gh_signature(
             ocean.integration_config["webhook_secret"], payload_bytes
         )
-        headers: dict[str, str] = {"x-hub-signature-256": valid_signature}
+        headers: Dict[str, str] = {"x-hub-signature-256": valid_signature}
         mock_request: Request = create_gh_mock_request(payload_bytes, headers)
         result: bool = await gh_processor._verify_webhook_signature(
             identifier="test-org", request=mock_request
@@ -100,10 +100,10 @@ class TestGitHubAbstractWebhookProcessor:
     async def test_verify_webhook_signature_invalid(
         self, gh_processor: MockGithubAbstractProcessor, mock_ocean_context: Any
     ) -> None:
-        payload: dict[str, Any] = {"test": "data"}
+        payload: Dict[str, Any] = {"test": "data"}
         payload_bytes: bytes = json.dumps(payload).encode("utf-8")
         invalid_signature: str = "sha256=invalidsignature"
-        headers: dict[str, str] = {"x-hub-signature-256": invalid_signature}
+        headers: Dict[str, str] = {"x-hub-signature-256": invalid_signature}
         mock_request: Request = create_gh_mock_request(payload_bytes, headers)
         result: bool = await gh_processor._verify_webhook_signature(
             identifier="test-org", request=mock_request
@@ -125,9 +125,9 @@ class TestGitHubAbstractWebhookProcessor:
     async def test_should_process_event_implementation_returns_false(
         self, gh_processor: MockGithubAbstractProcessor
     ) -> None:
-        payload: dict[str, Any] = {"test": "data"}
+        payload: Dict[str, Any] = {"test": "data"}
         payload_bytes: bytes = json.dumps(payload).encode("utf-8")
-        headers: dict[str, str] = {"x-hub-signature-256": "do-not-process"}
+        headers: Dict[str, str] = {"x-hub-signature-256": "do-not-process"}
         mock_request: Request = create_gh_mock_request(payload_bytes, headers)
         event: WebhookEvent = WebhookEvent(
             trace_id="gh-test-trace",

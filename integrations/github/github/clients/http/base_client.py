@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
-from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Dict, List, Optional
 
 import httpx
 from httpx import Response
@@ -76,7 +75,7 @@ class AbstractGithubClient(ABC):
     def client(self) -> httpx.AsyncClient:
         """The HTTP client that admits and records this API's pool."""
 
-    async def headers(self) -> dict[str, str]:
+    async def headers(self) -> Dict[str, str]:
         """Build and return headers for GitHub API requests."""
         return (await self.authenticator.get_headers()).as_dict()
 
@@ -93,7 +92,7 @@ class AbstractGithubClient(ABC):
         error: httpx.HTTPStatusError,
         resource: str,
         method: str,
-        ignored_errors: list[IgnoredError] | None = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
     ) -> bool:
         all_ignored_errors = (ignored_errors or []) + (
@@ -117,10 +116,10 @@ class AbstractGithubClient(ABC):
     async def make_request(
         self,
         resource: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         method: str = "GET",
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
     ) -> Response:
         """Make a request to the GitHub API with GitHub rate limiting and error handling."""
@@ -181,12 +180,12 @@ class AbstractGithubClient(ABC):
     async def send_api_request(
         self,
         resource: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         method: str = "GET",
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """Send request to GitHub API with error handling and rate limiting."""
 
         response = await self.make_request(
@@ -199,7 +198,7 @@ class AbstractGithubClient(ABC):
         )
         return response.json()
 
-    def get_rate_limit_status(self) -> RateLimitInfo | None:
+    def get_rate_limit_status(self) -> Optional[RateLimitInfo]:
         """Get current rate limit status for monitoring."""
         return self.rate_limiter.rate_limit_info
 
@@ -207,10 +206,10 @@ class AbstractGithubClient(ABC):
     def send_paginated_request(
         self,
         resource: str,
-        params: dict[str, Any] | None = None,
+        params: Optional[Dict[str, Any]] = None,
         method: str = "GET",
-        ignored_errors: list[IgnoredError] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        ignored_errors: Optional[List[IgnoredError]] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Send a paginated request to GitHub API and yield results.
 
         Args:

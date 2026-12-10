@@ -77,7 +77,7 @@ Phase 1 should page forward only: pass `first` (capped at 100) and `after` = pre
 | `ThreadConnection` | yes | yes |
 | `CustomerConnection` | yes | yes |
 | `CompanyConnection` | yes | no |
-| `AccountConnection` | yes | no |
+| `TenantConnection` | yes | no |
 | `UserConnection` | yes | no |
 
 There is no `nodes` shortcut. Read `edges { cursor node }`.
@@ -89,11 +89,11 @@ All five are root `Query` fields. Connection path for the paginator is `data.<fi
 | Kind | Field | Permission | Connection path |
 |------|--------|------------|-----------------|
 | company | `companies` | `company:read` | `data.companies` |
-| account | `accounts` | `account:read`, `accountField:read`, `tier:read` | `data.accounts` |
+| tenant | `tenants` | `tenant:read` | `data.tenants` |
 | user | `users` | `user:read`, `roles:read` | `data.users` |
 | machine-user | `machineUsers` | `machineUser:read` | `data.machineUsers` |
-| customer | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` | `data.customers` |
-| thread | `threads` | `thread:read`, `tier:read`, `account:read` | `data.threads` |
+| customer | `customers` | `customer:read`, `customerTenantMembership:read` | `data.customers` |
+| thread | `threads` | `thread:read`, `tier:read` | `data.threads` |
 | thread-message | `thread.timelineEntries` | `thread:read`, `timeline:read` | lists threads, then timeline entries |
 | discussion | `discussions` | `thread:read`, `threadDiscussion:read` | lists threads, then per-thread discussions |
 | discussion-message | `discussion.messages` | `thread:read`, `threadDiscussion:read`, `threadDiscussionMessage:read` | lists threads and discussions, then messages |
@@ -102,7 +102,7 @@ Argument shapes from the schema (2026-09-24):
 
 ```graphql
 companies(first: Int, after: String, last: Int, before: String, filters: CompaniesFilter): CompanyConnection!
-accounts(first: Int, after: String, last: Int, before: String, filters: AccountsFilter, sortBy: AccountsSort): AccountConnection!
+tenants(first: Int, after: String, last: Int, before: String, filters: TenantsFilter): TenantConnection!
 users(filters: UsersFilter, first: Int, after: String, last: Int, before: String): UserConnection!
 machineUsers(filters: MachineUsersFilter, first: Int, after: String, last: Int, before: String): MachineUserConnection!
 machineUser(machineUserId: ID!): MachineUser
@@ -122,41 +122,39 @@ These matter when writing queries. Several plan field names do not exist on the 
 
 - **Timestamps** are objects, not scalars: `DateTime { unixTimestamp iso8601 }`. Select `createdAt { iso8601 }` (and the same for `updatedAt`).
 - **Company** has `id`, `name`, `domainName` (not `domain`). There is **no** `externalId`.
-- **Account** (Plain's new name for **Tenant**; `tenants`, `tenant`, `Thread.tenant` and `Customer.tenantMemberships` are deprecated) has `id`, `name`, `externalId: String!`, `url`, `source` (`API`, `SALESFORCE`, `HUBSPOT`, `ATTIO`, `EMAIL_DOMAIN`), `primaryDomain`, `alternateDomains`, `isDomainAutoJoinEnabled`, `tier`, `accountFields`, `logoUrl`, timestamps. `accounts` takes `filters: AccountsFilter` (`sources`, `domains`, `updatedAt`, `accountFields`, ...); passing `filters: null` is rejected, so omit the variable, and `isDeleted` made no difference when tried.
-- **Account.accountFields** is a list of `{ id source externalFieldId value }`. `value` is the union `AccountFieldValue`: `AccountFieldStringValue { stringValue }`, `...NumberValue { numberValue }`, `...BooleanValue { booleanValue }`, `...StringArrayValue { arrayValue }`, `...DateTimeValue { dateValue { iso8601 } }`, `...UserReferenceValue { userReferenceValues }`, `...AccountReferenceValue { accountReferenceValues }`. The integration flattens them into a `fields` object keyed by `externalFieldId`. `account(accountId:)` returns `null` for a well-formed id that does not exist.
-- **Account webhooks** (webhook target version `2026-10-06` or later): `account.account_created` / `_updated` / `_deleted`, `account.account_membership_changed`, `account.account_field_created` / `_updated` / `_deleted`. The `account` payload has only core fields (no tier, no field values); a field event carries `accountField.accountId`.
+- **Tenant** has `id`, `name`, `externalId: String!`, `url`, `createdAt`, `updatedAt`.
 - **User** has `id`, `fullName`, `publicName`, `email: String!`, `status: UserStatus!` (`ONLINE`, `OFFLINE`, `AWAY`; `BREAK` is deprecated), `role { id name key }`. No `externalId`.
 - **MachineUser** has `id`, `fullName`, `publicName`, `description`, `type` (`API_USER` / `AI_AGENT`), `isCustomAgent`, `isAssignableToThreads`, `isDeleted`, timestamps. No `email` / `status` / `role`. Do not sync `apiKeys`.
 - **Customer.email** is `EmailAddress { email isVerified verifiedAt }`, not a string.
 - **Customer → company** is `company { id }`.
-- **Customer → accounts** is not `accounts[]`. It is the nested connection `accountMemberships { edges { node { account { id } } } }`.
+- **Customer → tenants** is not `tenants[]`. It is the nested connection `tenantMemberships { edges { node { tenant { id } } } }`.
 - **Thread.assignedTo** is the union `ThreadAssignee = User | MachineUser | System`. Use an inline fragment and treat assignee as a user only when `__typename` is `User`.
 - **Thread.priority** is `Int` (0 urgent, 1 high, 2 normal, 3 low), not an enum.
-- **Thread.account** is a nullable `Account`. **Thread.customer** is a required `Customer`.
+- **Thread.tenant** is a nullable `Tenant`. **Thread.customer** is a required `Customer`.
 - **Thread.tier** is a nullable `Tier { id name }`. Mapped as a string property (`.tier.name`), not a separate kind. Nested selection may need `tier:read` in addition to `thread:read`.
 
 Minimal list selections to use in T5–T9 (pagination args omitted):
 
 ```graphql
 companies { edges { node { id name domainName createdAt { iso8601 } updatedAt { iso8601 } } } }
-accounts { edges { node { id externalId name source tier { name } accountFields { externalFieldId value { __typename } } createdAt { iso8601 } updatedAt { iso8601 } } } }
+tenants { edges { node { id externalId name createdAt { iso8601 } updatedAt { iso8601 } } } }
 users { edges { node { id fullName email status role { id name key } } } }
 customers { edges { node {
   id externalId fullName
   email { email }
   company { id }
-  accountMemberships(first: 100) { edges { node { account { id } } } }
+  tenantMemberships(first: 100) { edges { node { tenant { id } } } }
 } } }
 threads { edges { node {
   id ref externalId title status priority
   customer { id }
-  account { id }
+  tenant { id }
   tier { id name }
   assignedTo { __typename ... on User { id } }
 } } }
 ```
 
-`accountMemberships` and any other nested connection are themselves capped at 100. Phase 1 can take the first page; do not assume a customer has at most 100 accounts without a follow-up if that matters.
+`tenantMemberships` and any other nested connection are themselves capped at 100. Phase 1 can take the first page; do not assume a customer has at most 100 tenants without a follow-up if that matters.
 
 ## Single-entity queries (Phase 2 stubs)
 
@@ -167,18 +165,18 @@ thread(threadId: ID!): Thread          # permission thread:read; null if missing
 customer(customerId: ID!): Customer    # permission customer:read; null if missing
 ```
 
-Also present, if later stubs want them: `company(companyId: ID!)`, `account(accountId: ID!)`, `user(userId: ID!)`.
+Also present, if later stubs want them: `company(companyId: ID!)`, `tenant(tenantId: ID!)`, `user(userId: ID!)`.
 
 ## API key permissions
 
 Confirmed via `myPermissions` (2026-10-26). Required for sync/probe kinds:
 
 - `company:read`
-- `account:read`, `accountField:read`, `tier:read`
+- `tenant:read`
 - `user:read`, `roles:read`
 - `machineUser:read`
-- `customer:read`, `customerAccountMembership:read`, `account:read`
-- `thread:read`, `tier:read`, `account:read`
+- `customer:read`, `customerTenantMembership:read`
+- `thread:read`, `tier:read`
 - `thread:read` + `timeline:read` for thread messages (`get_thread_ids` then `timelineEntries`)
 - `thread:read` + `threadDiscussion:read` for discussions
 - `thread:read` + `threadDiscussion:read` + `threadDiscussionMessage:read` for discussion messages
@@ -209,7 +207,7 @@ Captured 2026-09-24 with `curl` against the UK endpoint, `first: 1`, Bearer toke
             "priority": 3,
             "externalId": null,
             "customer": { "id": "<id>" },
-            "account": null,
+            "tenant": null,
             "assignedTo": null
           }
         }

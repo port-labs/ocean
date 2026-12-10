@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 
 import pytest
 from unittest.mock import MagicMock, AsyncMock
@@ -191,7 +190,7 @@ async def test_handle_event_fetches_wiki_pages(
 
     async def mock_pages_batch(
         project_id: str, wiki_id: str, wiki_name: str, **kwargs: Any
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         yield pages
 
     mock_client.get_wiki_pages_batch = mock_pages_batch

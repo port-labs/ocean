@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
@@ -314,7 +315,7 @@ class TestIsRedisConnectionError:
         [
             RedisConnectionError("connection refused"),
             RedisTimeoutError("timed out"),
-            TimeoutError(),
+            asyncio.TimeoutError(),
             ConnectionError("broken pipe"),
             OSError("network unreachable"),
         ],

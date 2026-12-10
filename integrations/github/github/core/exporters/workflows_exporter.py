@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, cast, Optional
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from loguru import logger
 
@@ -13,7 +13,7 @@ from github.helpers.utils import enrich_with_repository, enrich_with_organizatio
 class RestWorkflowExporter(AbstractGithubExporter[GithubRestClient]):
     async def get_resource[ExporterOptionsT: SingleWorkflowOptions](
         self, options: ExporterOptionsT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         organization = options["organization"]
         endpoint = f"{self.client.base_url}/repos/{organization}/{options['repo_name']}/actions/workflows/{options['workflow_id']}"
 

@@ -5,8 +5,7 @@ from port_ocean.core.utils.utils import (
     resolve_entities_diff,
     are_entities_fields_equal,
 )
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 
 def create_test_entity(

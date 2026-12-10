@@ -3,8 +3,7 @@ import json
 from loguru import logger
 from collections import Counter
 from pathlib import Path
-from typing import Any
-from collections.abc import AsyncGenerator, Callable
+from typing import Any, AsyncGenerator, Callable, Dict, List, Optional
 
 import aiofiles  # type: ignore[import-untyped]
 
@@ -13,7 +12,7 @@ from http_server.overrides import HttpServerResourceConfig, HttpServerSelector
 CACHE_DIR = "/tmp/ocean/.endpoint_response_cache"
 
 
-def _normalize_dict(value: dict[str, Any] | None) -> dict[str, Any] | None:
+def _normalize_dict(value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not value:
         return None
     return value
@@ -22,9 +21,9 @@ def _normalize_dict(value: dict[str, Any] | None) -> dict[str, Any] | None:
 def make_cache_key(
     endpoint: str,
     method: str,
-    query_params: dict[str, Any] | None = None,
-    headers: dict[str, str] | None = None,
-    body: dict[str, Any] | None = None,
+    query_params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    body: Optional[Dict[str, Any]] = None,
 ) -> str:
     normalized = json.dumps(
         {
@@ -42,14 +41,14 @@ def make_cache_key(
 
 
 def analyze_cacheable_endpoints(
-    resources: list[HttpServerResourceConfig],
+    resources: List[HttpServerResourceConfig],
 ) -> set[str]:
     """Scan all resource configs and return cache keys that appear 2+ times.
 
     Counts both direct kind endpoints and path_parameter discovery endpoints.
     """
     key_counts: Counter[str] = Counter()
-    key_to_endpoint: dict[str, str] = {}
+    key_to_endpoint: Dict[str, str] = {}
 
     for resource in resources:
         selector: HttpServerSelector = resource.selector
@@ -129,8 +128,8 @@ class EndpointCache:
     async def write_through(
         self,
         key: str,
-        source: AsyncGenerator[list[dict[str, Any]], None],
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        source: AsyncGenerator[List[Dict[str, Any]], None],
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Iterate *source*, persist each batch to an NDJSON file, and yield it."""
         path = self._cache_path(key)
         async with aiofiles.open(str(path), mode="w") as fh:
@@ -142,10 +141,10 @@ class EndpointCache:
     async def read_stream(
         self,
         key: str,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Stream batches back from a previously written NDJSON cache file."""
         path = self._cache_path(key)
-        async with aiofiles.open(str(path)) as fh:
+        async with aiofiles.open(str(path), mode="r") as fh:
             async for line in fh:
                 stripped = line.strip()
                 if stripped:
@@ -155,11 +154,11 @@ class EndpointCache:
         self,
         endpoint: str,
         method: str,
-        query_params: dict[str, Any] | None,
-        headers: dict[str, str] | None,
-        body: dict[str, Any] | None,
-        fetch_fn: Callable[[], AsyncGenerator[list[dict[str, Any]], None]],
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        query_params: Optional[Dict[str, Any]],
+        headers: Optional[Dict[str, str]],
+        body: Optional[Dict[str, Any]],
+        fetch_fn: Callable[[], AsyncGenerator[List[Dict[str, Any]], None]],
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Main API -- returns cached data when available, otherwise fetches and caches."""
         key = make_cache_key(endpoint, method, query_params, headers, body)
 
@@ -195,11 +194,11 @@ class EndpointCache:
             logger.info(f"Removed {removed} cached response file(s)")
 
 
-_cache: EndpointCache | None = None
+_cache: Optional[EndpointCache] = None
 
 
 def initialize_endpoint_cache(
-    resources: list[HttpServerResourceConfig],
+    resources: List[HttpServerResourceConfig],
 ) -> EndpointCache:
     global _cache
     cacheable = analyze_cacheable_endpoints(resources)
@@ -210,7 +209,7 @@ def initialize_endpoint_cache(
     return _cache
 
 
-def get_endpoint_cache() -> EndpointCache | None:
+def get_endpoint_cache() -> Optional[EndpointCache]:
     return _cache
 
 

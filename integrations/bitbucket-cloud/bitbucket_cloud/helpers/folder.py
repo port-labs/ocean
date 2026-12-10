@@ -1,6 +1,5 @@
 from collections import defaultdict
-from typing import Any, TYPE_CHECKING
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List, Set, Tuple, TYPE_CHECKING
 
 from loguru import logger
 from wcmatch import glob
@@ -11,8 +10,8 @@ if TYPE_CHECKING:
 
 
 def extract_repo_names_from_patterns(
-    folder_patterns: list[FolderPattern],
-) -> set[str] | None:
+    folder_patterns: List[FolderPattern],
+) -> Set[str] | None:
     """Extract repository names from folder patterns."""
     if not folder_patterns:
         logger.info("No folder patterns found in config, skipping folder sync")
@@ -28,7 +27,7 @@ def extract_repo_names_from_patterns(
     return repo_names
 
 
-def extract_global_patterns(folder_patterns: list[FolderPattern]) -> list[str]:
+def extract_global_patterns(folder_patterns: List[FolderPattern]) -> List[str]:
     return [
         pattern.path
         for pattern in folder_patterns
@@ -37,10 +36,10 @@ def extract_global_patterns(folder_patterns: list[FolderPattern]) -> list[str]:
 
 
 def create_pattern_mapping(
-    folder_patterns: list[FolderPattern],
-) -> tuple[dict[str, dict[str, list[str]]] | None, list[str]]:
+    folder_patterns: List[FolderPattern],
+) -> Tuple[Dict[str, Dict[str, List[str]]] | None, List[str]]:
     """Create a mapping of repository names to branch names to folder patterns."""
-    pattern_by_repo_branch: dict[str, dict[str, list[str]]] = defaultdict(
+    pattern_by_repo_branch: Dict[str, Dict[str, List[str]]] = defaultdict(
         lambda: defaultdict(list)
     )
 
@@ -64,11 +63,11 @@ def create_pattern_mapping(
 
 
 def find_matching_folders(
-    contents: list[dict[str, Any]],
-    patterns: list[str],
-    repo: dict[str, Any],
+    contents: List[Dict[str, Any]],
+    patterns: List[str],
+    repo: Dict[str, Any],
     branch: str,
-) -> list[dict[str, Any]]:
+) -> List[Dict[str, Any]]:
     """Find folders that match the given patterns."""
     matching_folders = []
     for pattern_str in patterns:
@@ -84,7 +83,7 @@ def find_matching_folders(
     return matching_folders
 
 
-def get_parts_before_wildcard(path: str) -> list[str]:
+def get_parts_before_wildcard(path: str) -> List[str]:
     parts = path.split("/")
     result = []
     for part in parts:
@@ -94,7 +93,7 @@ def get_parts_before_wildcard(path: str) -> list[str]:
     return result
 
 
-def find_common_base_path_and_max_depth(paths: list[str]) -> tuple[str, int]:
+def find_common_base_path_and_max_depth(paths: List[str]) -> Tuple[str, int]:
     """
     Find the common base path and max depth for a list of path patterns.
     """

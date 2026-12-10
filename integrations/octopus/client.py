@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Optional
 from loguru import logger
 from port_ocean.utils.cache import cache_iterator_result
 from port_ocean.utils import http_async_client
@@ -33,8 +32,8 @@ class OctopusClient:
     async def _send_api_request(
         self,
         endpoint: str,
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
+        params: Optional[dict[str, Any]] = None,
+        json_data: Optional[dict[str, Any]] = None,
         method: str = "GET",
     ) -> Any:
         """Send a request to the Octopus Deploy API."""
@@ -58,8 +57,8 @@ class OctopusClient:
     async def get_paginated_resources(
         self,
         kind: str,
-        params: dict[str, Any] | None = None,
-        path_parameter: str | None = None,
+        params: Optional[dict[str, Any]] = None,
+        path_parameter: Optional[str] = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Fetch paginated data from the Octopus Deploy API."""
         endpoint = f"{path_parameter}/{kind}s" if path_parameter else f"{kind}s"

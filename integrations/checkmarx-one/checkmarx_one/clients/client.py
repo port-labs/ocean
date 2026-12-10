@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, Optional, AsyncGenerator, List, Dict
 
 import httpx
 from loguru import logger
@@ -70,7 +69,7 @@ class CheckmarxOneClient:
         self,
         error: httpx.HTTPStatusError,
         resource: str,
-        ignored_errors: list[IgnoredError] | None = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
     ) -> bool:
         all_ignored_errors = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
         status_code = error.response.status_code
@@ -87,10 +86,10 @@ class CheckmarxOneClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
-    ) -> dict[str, Any]:
+        params: Optional[dict[str, Any]] = None,
+        json_data: Optional[dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
+    ) -> Dict[str, Any]:
         """
         Send a request to the Checkmarx One API with proper error handling.
 
@@ -143,8 +142,8 @@ class CheckmarxOneClient:
         self,
         endpoint: str,
         object_key: str,
-        params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        params: Optional[dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[dict[str, Any]], None]:
         """
         Get paginated resources from Checkmarx One API.
 
@@ -170,7 +169,7 @@ class CheckmarxOneClient:
 
             try:
                 response = await self.send_api_request(endpoint, params=page_params)
-                items: list[dict[str, Any]] = []
+                items: List[dict[str, Any]] = []
                 if isinstance(response, list):
                     items = response
                 elif isinstance(response, dict):
@@ -194,8 +193,8 @@ class CheckmarxOneClient:
         self,
         endpoint: str,
         object_key: str,
-        params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        params: Optional[dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[dict[str, Any]], None]:
         """
         Get paginated resources from Checkmarx One API Security.
 
@@ -225,7 +224,7 @@ class CheckmarxOneClient:
                 response = await self.send_api_request(endpoint, params=page_params)
                 has_next_page = response.get("has_next", False)
                 next_page_number = response["next_page_number"]
-                items: list[dict[str, Any]] = response.get(
+                items: List[dict[str, Any]] = response.get(
                     "entries", []
                 ) or response.get(object_key, [])
 
@@ -245,8 +244,8 @@ class CheckmarxOneClient:
         self,
         endpoint: str,
         object_key: str,
-        params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        params: Optional[dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[dict[str, Any]], None]:
         """
         Get paginated resources from Checkmarx One API (using `from` and `to` pagination).
 
@@ -284,8 +283,8 @@ class CheckmarxOneClient:
         self,
         endpoint: str,
         object_key: str,
-        params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        params: Optional[dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[dict[str, Any]], None]:
         """
         Get paginated resources from Checkmarx One API (using `page` and `per_page` pagination).
 

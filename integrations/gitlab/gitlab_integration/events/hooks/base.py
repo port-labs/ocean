@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import List, Any, Dict, Optional
 import typing
 from loguru import logger
 from gitlab.v4.objects import Project, Group
@@ -14,8 +14,8 @@ from gitlab_integration.git_integration import (
 
 
 class HookHandler(ABC):
-    events: list[str] = []
-    system_events: list[str] = []
+    events: List[str] = []
+    system_events: List[str] = []
 
     def __init__(
         self,
@@ -107,8 +107,10 @@ class GroupHandler(HookHandler):
         logger.info(f"Finished handling {event} for group {group_path}")
 
     @abstractmethod
-    async def _on_hook(self, body: dict[str, Any], gitlab_group: Group | None) -> None:
+    async def _on_hook(
+        self, body: dict[str, Any], gitlab_group: Optional[Group]
+    ) -> None:
         pass
 
-    async def _register_group(self, kind: str, gitlab_group: dict[str, Any]) -> None:
+    async def _register_group(self, kind: str, gitlab_group: Dict[str, Any]) -> None:
         await ocean.register_raw(kind, [gitlab_group])

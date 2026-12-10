@@ -1,4 +1,4 @@
-from typing import Literal, TypedDict
+from typing import Literal, Optional, TypedDict
 
 from pydantic import BaseModel
 
@@ -14,6 +14,6 @@ class ListContainersOptions(TypedDict):
 
 
 class IssuesOptions(BaseModel):
-    filter_status: IssueStatusLiteral | None = None
-    filter_severities: str | None = None  # comma-joined list e.g. "critical,high"
-    filter_issue_type: IssueTypeLiteral | None = None
+    filter_status: Optional[IssueStatusLiteral] = None
+    filter_severities: Optional[str] = None  # comma-joined list e.g. "critical,high"
+    filter_issue_type: Optional[IssueTypeLiteral] = None

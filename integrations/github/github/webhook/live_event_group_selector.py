@@ -1,8 +1,7 @@
-from typing import Any
-from collections.abc import Callable
+from typing import Any, Callable, Dict
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
-Json = dict[str, Any]
+Json = Dict[str, Any]
 
 GITHUB_EVENT_TYPE_HEADER = "x-github-event"
 

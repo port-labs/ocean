@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Any, Optional
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from loguru import logger
@@ -23,7 +23,7 @@ class GraphQLTeamWithMembersExporter(AbstractGithubExporter[GithubGraphQLClient]
 
     async def get_resource[ExporterOptionT: SingleTeamOptions](
         self, options: ExporterOptionT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         include_saml_email = bool(options["include_saml_email"])
         organization = options["organization"]
         slug = options["slug"]
@@ -167,7 +167,7 @@ class GraphQLTeamWithMembersExporter(AbstractGithubExporter[GithubGraphQLClient]
 
     async def _get_resource_with_retry(
         self, options: SingleTeamOptions
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         for attempt in range(self.MAX_GRAPHQL_RETRIES):
             try:
                 return await self.get_resource(options)

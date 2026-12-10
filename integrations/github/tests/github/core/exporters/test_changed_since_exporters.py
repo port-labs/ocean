@@ -1,8 +1,7 @@
 """File, folder, skill and mcp exporters limited to paths changed since a time."""
 
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncIterator
+from datetime import datetime, timezone
+from typing import Any, AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,7 +14,7 @@ from github.core.exporters.folder_exporter.utils import FolderPatternMappingBuil
 from github.core.exporters.skill_exporter.core import SkillExporter
 from github.core.options import FileSearchOptions, ListFolderOptions
 
-SINCE = datetime(2026, 6, 1, tzinfo=UTC)
+SINCE = datetime(2026, 6, 1, tzinfo=timezone.utc)
 REPO = {"name": "repo", "default_branch": "main"}
 TREE = [
     {"path": "a/port.yml", "type": "blob", "size": 10, "sha": "1"},

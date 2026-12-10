@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Generator
+from typing import Generator
 from unittest.mock import Mock, patch
 
 import httpx

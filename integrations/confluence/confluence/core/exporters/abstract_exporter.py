@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Generic, TypeVar
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Generic, TypeVar
 
 from port_ocean.core.ocean_types import RAW_ITEM
 

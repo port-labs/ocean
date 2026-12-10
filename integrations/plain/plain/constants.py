@@ -1,24 +1,10 @@
 WEBHOOK_PATH_SUFFIX = "/integration/webhook"
 WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
-WEBHOOK_TARGET_VERSION = "2026-10-26"
+WEBHOOK_TARGET_VERSION = "2026-09-11"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
-# Redis pool for Plain's GraphQL API quota (one quota per API key).
-RATE_LIMIT_POOL = "graphql"
-# Longest a live event waits before retrying after a 429 (one rate-limit window).
-MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
-# Plain rejects rate-limited requests before running them (standard gateway
-# rate limiting), so a mutation that gets a 429 is resent after waiting, up to
-# this many times. Other failures are never resent: the mutation
-# may have run.
-MUTATION_RATE_LIMIT_MAX_RETRIES = 3
-# Longest single wait before resending a mutation (one rate-limit window).
-MAX_MUTATION_RETRY_WAIT_SECONDS = 60.0
-# Wait before resending when Plain gave neither retry-after nor usable quota
-# headers; doubled on every retry.
-MUTATION_RETRY_FALLBACK_WAIT_SECONDS = 2.0
 
-# Canonical event types from Plain webhook schema 2026-10-26.
+# Canonical event types from Plain webhook schema 2026-09-11.
 THREAD_UPSERT_EVENTS = frozenset(
     {
         "thread.thread_created",
@@ -75,19 +61,7 @@ DISCUSSION_EVENTS = frozenset(
 DISCUSSION_MESSAGE_EVENTS = frozenset({"discussion.message_created"})
 
 COMPANY_EVENTS = CUSTOMER_UPSERT_EVENTS
-ACCOUNT_DELETE_EVENTS = frozenset({"account.account_deleted"})
-ACCOUNT_UPSERT_EVENTS = frozenset(
-    {
-        "account.account_created",
-        "account.account_updated",
-        "account.account_field_created",
-        "account.account_field_updated",
-        "account.account_field_deleted",
-    }
-)
-ACCOUNT_EVENTS = ACCOUNT_UPSERT_EVENTS | ACCOUNT_DELETE_EVENTS
-# A customer joining or leaving an account changes the customer's account relation.
-CUSTOMER_MEMBERSHIP_EVENTS = frozenset({"account.account_membership_changed"})
+TENANT_EVENTS = frozenset({"thread.thread_tenant_updated"})
 USER_EVENTS = frozenset({"thread.thread_assignment_transitioned"})
 MACHINE_USER_EVENTS = frozenset({"thread.thread_assignment_transitioned"})
 
@@ -98,8 +72,7 @@ WEBHOOK_EVENT_TYPES = sorted(
     | DISCUSSION_EVENTS
     | DISCUSSION_MESSAGE_EVENTS
     | COMPANY_EVENTS
-    | ACCOUNT_EVENTS
-    | CUSTOMER_MEMBERSHIP_EVENTS
+    | TENANT_EVENTS
     | USER_EVENTS
     | MACHINE_USER_EVENTS
 )

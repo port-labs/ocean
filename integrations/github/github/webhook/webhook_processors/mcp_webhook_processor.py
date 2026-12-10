@@ -1,4 +1,4 @@
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, Optional, cast
 
 from loguru import logger
 
@@ -38,7 +38,7 @@ class McpFileFetch(NamedTuple):
 
     ok: bool
     servers: dict[str, dict[str, Any]]
-    blob_sha: str | None
+    blob_sha: Optional[str]
 
 
 class McpWebhookProcessor(FileWebhookProcessor):
@@ -188,7 +188,7 @@ class McpWebhookProcessor(FileWebhookProcessor):
         organization: str,
         repo_name: str,
         file_path: str,
-        branch: str | None,
+        branch: Optional[str],
         repository: dict[str, Any],
     ) -> McpFileFetch:
         """Fetch and JSON-parse an mcp.json/.mcp.json file at a given ref

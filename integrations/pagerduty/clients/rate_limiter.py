@@ -1,7 +1,7 @@
 import asyncio
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Dict, Optional, Type
 
 import httpx
 from loguru import logger
@@ -51,14 +51,14 @@ def daily_quota_exhausted(headers: httpx.Headers) -> bool:
 class RateLimiterRequiredHeaders(BaseModel):
     """Per-minute `ratelimit-*` headers and the analytics-only `daily-ratelimit-*` headers."""
 
-    ratelimit_limit: str | None = Field(alias="ratelimit-limit")
-    ratelimit_remaining: str | None = Field(alias="ratelimit-remaining")
-    ratelimit_reset: str | None = Field(alias="ratelimit-reset")
-    daily_ratelimit_limit: str | None = Field(alias="daily-ratelimit-limit")
-    daily_ratelimit_remaining: str | None = Field(alias="daily-ratelimit-remaining")
-    daily_ratelimit_reset: str | None = Field(alias="daily-ratelimit-reset")
+    ratelimit_limit: Optional[str] = Field(alias="ratelimit-limit")
+    ratelimit_remaining: Optional[str] = Field(alias="ratelimit-remaining")
+    ratelimit_reset: Optional[str] = Field(alias="ratelimit-reset")
+    daily_ratelimit_limit: Optional[str] = Field(alias="daily-ratelimit-limit")
+    daily_ratelimit_remaining: Optional[str] = Field(alias="daily-ratelimit-remaining")
+    daily_ratelimit_reset: Optional[str] = Field(alias="daily-ratelimit-reset")
 
-    def as_dict(self) -> dict[str, str]:
+    def as_dict(self) -> Dict[str, str]:
         return self.dict(by_alias=True)
 
 
@@ -73,8 +73,8 @@ class PagerDutyRateLimiter:
     def __init__(self, max_concurrent: int = 10) -> None:
         self._semaphore = asyncio.BoundedSemaphore(max_concurrent)
         self._lock = asyncio.Lock()
-        self.rate_limit_info: RateLimitInfo | None = None
-        self.daily_rate_limit_info: RateLimitInfo | None = None
+        self.rate_limit_info: Optional[RateLimitInfo] = None
+        self.daily_rate_limit_info: Optional[RateLimitInfo] = None
 
     async def __aenter__(self) -> "PagerDutyRateLimiter":
         await self._semaphore.acquire()
@@ -96,15 +96,15 @@ class PagerDutyRateLimiter:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> None:
         self._semaphore.release()
 
     def _parse_per_minute_headers(
         self, headers: RateLimiterRequiredHeaders
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         if not (
             headers.ratelimit_limit
             and headers.ratelimit_remaining
@@ -120,7 +120,7 @@ class PagerDutyRateLimiter:
 
     def _parse_daily_headers(
         self, headers: RateLimiterRequiredHeaders
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         if not (
             headers.daily_ratelimit_limit
             and headers.daily_ratelimit_remaining
@@ -135,7 +135,7 @@ class PagerDutyRateLimiter:
 
     def update_rate_limits(
         self, headers: httpx.Headers, resource: str
-    ) -> RateLimitInfo | None:
+    ) -> Optional[RateLimitInfo]:
         parsed = RateLimiterRequiredHeaders(**headers)
 
         info = self._parse_per_minute_headers(parsed)

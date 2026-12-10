@@ -452,7 +452,7 @@ class TestGroupQueue:
                     await asyncio.sleep(0.01 + (worker_id % 3) * 0.01)
 
                     await queue.commit()
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     break
                 except Exception as e:
                     print(f"Worker {worker_id} error: {e}")

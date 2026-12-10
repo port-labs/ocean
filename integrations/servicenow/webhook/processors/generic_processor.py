@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, List
 
 from loguru import logger
 from webhook.processors._base_processor import (
@@ -36,8 +36,8 @@ class GenericWebhookProcessor(ServicenowAbstractWebhookProcessor):
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
-        updated_raw_results: list[dict[str, Any]] = []
-        deleted_raw_results: list[dict[str, Any]] = []
+        updated_raw_results: List[dict[str, Any]] = []
+        deleted_raw_results: List[dict[str, Any]] = []
 
         client = initialize_webhook_client()
         record = await client.get_record_by_sys_id(table_name, sys_id)

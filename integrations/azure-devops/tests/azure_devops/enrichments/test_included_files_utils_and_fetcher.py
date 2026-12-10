@@ -172,7 +172,9 @@ class TestIncludedFilesFetcher:
 
     async def test_fetcher_decodes_bytes(self) -> None:
         mock_client = MagicMock()
-        mock_client.get_file_by_branch = AsyncMock(return_value="héllo wörld".encode())
+        mock_client.get_file_by_branch = AsyncMock(
+            return_value="héllo wörld".encode("utf-8")
+        )
 
         fetcher = IncludedFilesFetcher(client=mock_client)
         key = IncludedFileFetchKey(

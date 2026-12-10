@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, List, Dict, Optional
 from httpx import HTTPStatusError, AsyncClient, Response
 from aiolimiter import AsyncLimiter
 from clients.auth_client import AikidoAuth
@@ -52,7 +51,7 @@ class AikidoClient:
         error: HTTPStatusError,
         resource: str,
         method: str,
-        ignored_errors: list[IgnoredError] | None = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
     ) -> bool:
         all_ignored_errors = (ignored_errors or []) + (
@@ -72,11 +71,11 @@ class AikidoClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
+        params: Optional[Dict[str, Any]] = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
-    ) -> Response | None:
+    ) -> Optional[Response]:
         token = await self.auth.get_token()
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         async with self.rate_limiter:
@@ -110,11 +109,11 @@ class AikidoClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: dict[str, Any] | None = None,
-        json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
+        params: Optional[Dict[str, Any]] = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        ignored_errors: Optional[List[IgnoredError]] = None,
         ignore_default_errors: bool = True,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         response = await self._execute_request(
             endpoint, method, params, json_data, ignored_errors, ignore_default_errors
         )
@@ -126,8 +125,8 @@ class AikidoClient:
         resource_name: str,
         first_page: int = FIRST_PAGE,
         page_size: int = PAGE_SIZE,
-        base_params: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        base_params: Optional[Dict[str, Any]] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         params = {**(base_params or {}), "per_page": page_size, "page": first_page}
 
         while True:
@@ -140,7 +139,7 @@ class AikidoClient:
                         f"No {resource_name} returned for page {params['page']}"
                     )
                     break
-                resources: list[dict[str, Any]] = response.json()
+                resources: List[Dict[str, Any]] = response.json()
             except Exception as e:
                 logger.error(f"Error fetching {resource_name}: {e}")
                 raise
@@ -171,8 +170,8 @@ class AikidoClient:
 
     async def get_repositories(
         self,
-        options: ListRepositoriesOptions | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        options: Optional[ListRepositoriesOptions] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """
         Fetch repositories from the Aikido API.
         Yields batches of repositories as lists of dicts.
@@ -188,9 +187,9 @@ class AikidoClient:
             yield repositories
 
     async def get_issues(
-        self, options: IssuesOptions | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        base_params: dict[str, Any] = {
+        self, options: Optional[IssuesOptions] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        base_params: Dict[str, Any] = {
             "format": "json",
             **(options.model_dump(exclude_none=True) if options else {}),
         }
@@ -204,15 +203,15 @@ class AikidoClient:
             yield issues
 
     async def get_open_issue_groups(
-        self, team_id: str | int | None = None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        self, team_id: Optional[str | int] = None
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Fetch paginated open issue groups from the Aikido API.
 
         If team_id is provided, results are scoped to that team via filter_team_id.
         """
 
         if team_id is None:
-            base_params: dict[str, Any] = {}
+            base_params: Dict[str, Any] = {}
             resource_name = "open issue groups"
         else:
             base_params = {"filter_team_id": team_id}
@@ -226,7 +225,7 @@ class AikidoClient:
         ):
             yield issue_groups
 
-    async def get_teams(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+    async def get_teams(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Fetch paginated teams from the Aikido API."""
 
         async for teams in self.get_paginated_resource(
@@ -239,7 +238,7 @@ class AikidoClient:
 
     async def get_open_issue_groups_by_team(
         self,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Fetch open issue groups scoped to each active team, enriched with team metadata."""
         async for team_batch in self.get_teams():
             for team in team_batch:
@@ -259,8 +258,8 @@ class AikidoClient:
 
     async def get_containers(
         self,
-        options: ListContainersOptions | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        options: Optional[ListContainersOptions] = None,
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Fetch paginated containers from the Aikido API."""
 
         base_params = dict(options) if options else {}
@@ -273,7 +272,7 @@ class AikidoClient:
         ):
             yield containers
 
-    async def get_issue(self, issue_id: str) -> dict[str, Any]:
+    async def get_issue(self, issue_id: str) -> Dict[str, Any]:
         """
         Fetch details for a single issue by ID.
         """
@@ -284,7 +283,7 @@ class AikidoClient:
             logger.error(f"Error fetching issue detail for {issue_id}: {e}")
             return {}
 
-    async def get_repository(self, repo_id: str) -> dict[str, Any]:
+    async def get_repository(self, repo_id: str) -> Dict[str, Any]:
         """
         Fetch details for a single repository by ID.
         """

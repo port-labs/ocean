@@ -1,6 +1,5 @@
 from types import SimpleNamespace
-from typing import cast
-from collections.abc import Mapping
+from typing import Mapping, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

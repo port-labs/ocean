@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator
 from jira.overrides import (
     JiraIssueSelector,
 )

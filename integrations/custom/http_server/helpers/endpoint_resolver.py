@@ -5,8 +5,7 @@ Handles dynamic endpoint resolution for path parameters.
 """
 
 import re
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, List, Dict, Any, Optional
 
 from loguru import logger
 
@@ -17,7 +16,7 @@ from http_server.overrides import HttpServerSelector, ApiPathParameter
 from http_server.helpers.endpoint_cache import get_endpoint_cache
 
 
-def extract_path_parameters(endpoint: str) -> list[str]:
+def extract_path_parameters(endpoint: str) -> List[str]:
     """Extract parameter names from endpoint template
 
     Args:
@@ -30,8 +29,8 @@ def extract_path_parameters(endpoint: str) -> list[str]:
 
 
 def validate_endpoint_parameters(
-    param_names: list[str], path_parameters: dict[str, Any]
-) -> list[str]:
+    param_names: List[str], path_parameters: Dict[str, Any]
+) -> List[str]:
     """Validate that all required parameters are configured
 
     Args:
@@ -45,8 +44,8 @@ def validate_endpoint_parameters(
 
 
 def generate_resolved_endpoints(
-    endpoint_template: str, param_name: str, param_values: list[str]
-) -> list[tuple[str, dict[str, str]]]:
+    endpoint_template: str, param_name: str, param_values: List[str]
+) -> List[tuple[str, Dict[str, str]]]:
     """Generate resolved endpoints with parameter values
 
     Args:
@@ -67,8 +66,8 @@ def generate_resolved_endpoints(
 
 
 def _get_items_from_response(
-    response_item: dict[str, Any], data_path: str | None
-) -> list[dict[str, Any]]:
+    response_item: Dict[str, Any], data_path: Optional[str]
+) -> List[Dict[str, Any]]:
     """Extract items from API response using JQ data_path
 
     Args:
@@ -92,10 +91,10 @@ def _get_items_from_response(
 
 
 def _get_filtered_value(
-    item: dict[str, Any],
+    item: Dict[str, Any],
     field: str,
-    filter_expr: str | None,
-) -> str | None:
+    filter_expr: Optional[str],
+) -> Optional[str]:
     """Extract field value from item, applying optional filter
 
     Args:
@@ -120,7 +119,7 @@ def _get_filtered_value(
 
 async def query_api_for_parameters(
     param_config: ApiPathParameter,
-) -> AsyncGenerator[list[str], None]:
+) -> AsyncGenerator[List[str], None]:
     """Query an API to get values for a path parameter
 
     Args:
@@ -136,7 +135,7 @@ async def query_api_for_parameters(
 
     cache = get_endpoint_cache()
 
-    def _fetch() -> AsyncGenerator[list[dict[str, Any]], None]:
+    def _fetch() -> AsyncGenerator[List[Dict[str, Any]], None]:
         return http_client.fetch_paginated_data(
             endpoint=param_config.endpoint,
             method=param_config.method,
@@ -144,7 +143,7 @@ async def query_api_for_parameters(
             headers=param_config.headers,
         )
 
-    raw_source: AsyncGenerator[list[dict[str, Any]], None]
+    raw_source: AsyncGenerator[List[Dict[str, Any]], None]
     if cache is not None:
         raw_source = cache.get_or_fetch(
             endpoint=param_config.endpoint,
@@ -183,7 +182,7 @@ async def query_api_for_parameters(
 
 async def resolve_dynamic_endpoints(
     selector: HttpServerSelector, kind: str
-) -> AsyncGenerator[list[tuple[str, dict[str, str]]], None]:
+) -> AsyncGenerator[List[tuple[str, Dict[str, str]]], None]:
     """Resolve dynamic endpoints with path parameter values
 
     Args:

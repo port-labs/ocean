@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Dict, Literal, List
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -291,7 +291,7 @@ class TestRepositoryWebhookProcessor:
         self,
         repository_webhook_processor: RepositoryWebhookProcessor,
         resource_config: GithubRepositoryConfig,
-        include_relationships: list[Literal["collaborators", "teams", "sbom"]],
+        include_relationships: List[Literal["collaborators", "teams", "sbom"]],
     ) -> None:
         """Test that webhook processor handles included_relationships correctly."""
         repo_data = {
@@ -378,7 +378,7 @@ class TestRepositoryWebhookProcessor:
     async def test_validate_payload(
         self,
         repository_webhook_processor: RepositoryWebhookProcessor,
-        payload: dict[str, str],
+        payload: Dict[str, str],
         expected: bool,
     ) -> None:
         result = await repository_webhook_processor._validate_payload(payload)

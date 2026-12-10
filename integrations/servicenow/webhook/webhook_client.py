@@ -1,7 +1,7 @@
 from client import ServicenowClient
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from typing import Any
+from typing import List, Dict, Any, Optional
 import asyncio
 
 from webhook.events import DEFAULT_FIELDS_PER_TABLE
@@ -16,10 +16,10 @@ class ServicenowWebhookClient(ServicenowClient):
     """Handles ServiceNow outbound webhook setup (REST Message + Business Rules)"""
 
     def _generate_business_rule_script(
-        self, table_name: str, fields: list[str], delete_event: bool = False
+        self, table_name: str, fields: List[str], delete_event: bool = False
     ) -> str:
         source = "previous" if delete_event else "current"
-        payload_lines: list[str] = [f'    "__table_name": "{table_name}",']
+        payload_lines: List[str] = [f'    "__table_name": "{table_name}",']
 
         for field in fields:
             safe_name = field.replace(".", "_")
@@ -47,9 +47,9 @@ class ServicenowWebhookClient(ServicenowClient):
         self,
         rule_name: str,
         table_name: str,
-        fields: list[str],
+        fields: List[str],
         order: int,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """Build the payload for an `upsert event` business rule."""
         upsert_event_script = self._generate_business_rule_script(table_name, fields)
         return {
@@ -73,9 +73,9 @@ class ServicenowWebhookClient(ServicenowClient):
         self,
         rule_name: str,
         table_name: str,
-        fields: list[str],
+        fields: List[str],
         order: int,
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         """Build the payload for a `delete event` business rule."""
         delete_event_script = self._generate_business_rule_script(
             table_name, fields, delete_event=True
@@ -100,7 +100,7 @@ class ServicenowWebhookClient(ServicenowClient):
     async def _submit_business_rules(
         self,
         rule_name: str,
-        payloads: list[dict[str, Any]],
+        payloads: List[Dict[str, Any]],
     ) -> None:
         """Submit business rule payloads to ServiceNow."""
         url = f"{self.table_base_url}/sys_script"
@@ -138,7 +138,7 @@ class ServicenowWebhookClient(ServicenowClient):
     async def _create_business_rule_if_not_exists(
         self,
         table_name: str,
-        fields: list[str],
+        fields: List[str],
         order: int = 1000,
     ) -> None:
         """Create upsert and delete business rules for a table if they don't exist."""
@@ -162,7 +162,7 @@ class ServicenowWebhookClient(ServicenowClient):
             [upsert_event_subscription_payload, delete_event_subscription_payload],
         )
 
-    async def _find_rest_message(self, name: str = REST_MESSAGE_NAME) -> str | None:
+    async def _find_rest_message(self, name: str = REST_MESSAGE_NAME) -> Optional[str]:
         url = f"{self.table_base_url}/sys_rest_message"
         params = {
             "sysparm_query": f"name={name}^EQ",
@@ -188,7 +188,7 @@ class ServicenowWebhookClient(ServicenowClient):
         self,
         webhook_url: str,
         name: str = REST_MESSAGE_NAME,
-    ) -> str | None:
+    ) -> Optional[str]:
         """Create the parent Outbound REST Message record."""
         parent_payload = {
             "name": name,
@@ -219,7 +219,7 @@ class ServicenowWebhookClient(ServicenowClient):
         self,
         parent_sys_id: str,
         webhook_url: str,
-    ) -> str | None:
+    ) -> Optional[str]:
         """Create the POST function for an Outbound REST Message."""
         function_payload = {
             "rest_message": parent_sys_id,
@@ -252,7 +252,7 @@ class ServicenowWebhookClient(ServicenowClient):
     async def _create_rest_message_if_not_exists(
         self,
         webhook_url: str,
-    ) -> str | None:
+    ) -> Optional[str]:
         """Find or create the REST Message and verify its POST function exists. Returns the parent sys_id on success."""
         parent_sys_id = await self._find_rest_message()
         if parent_sys_id:
@@ -278,7 +278,7 @@ class ServicenowWebhookClient(ServicenowClient):
             return None
         return parent_sys_id
 
-    async def _find_rest_message_function(self, parent_sys_id: str) -> str | None:
+    async def _find_rest_message_function(self, parent_sys_id: str) -> Optional[str]:
         """Find the POST function sys_id for a REST Message."""
         url = f"{self.table_base_url}/sys_rest_message_fn"
         params = {
@@ -304,7 +304,7 @@ class ServicenowWebhookClient(ServicenowClient):
         logger.debug(f"No REST Message function found for parent {parent_sys_id}")
         return None
 
-    async def _get_existing_auth_header(self, function_sys_id: str) -> str | None:
+    async def _get_existing_auth_header(self, function_sys_id: str) -> Optional[str]:
         """Find an existing Authorization header on a REST Message function. Returns the header sys_id if found."""
         url = f"{self.table_base_url}/sys_rest_message_fn_headers"
         params = {
@@ -373,7 +373,7 @@ class ServicenowWebhookClient(ServicenowClient):
         )
         return False
 
-    async def create_webhook(self, webhook_base_url: str, tables: list[str]) -> None:
+    async def create_webhook(self, webhook_base_url: str, tables: List[str]) -> None:
         """Set up webhooks for the specified tables"""
         webhook_url = f"{webhook_base_url.rstrip('/')}/integration{WEBHOOK_ENDPOINT}"
 

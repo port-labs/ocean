@@ -1,7 +1,6 @@
 import fnmatch
 from pathlib import PurePosixPath
-from typing import Any, Protocol, cast
-from collections.abc import Sequence
+from typing import Any, Protocol, Sequence, cast
 
 from integration import FolderPattern
 

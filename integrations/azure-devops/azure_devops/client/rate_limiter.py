@@ -1,6 +1,6 @@
 import asyncio
 import time
-from typing import Any
+from typing import Any, Optional, Type
 
 import httpx
 from loguru import logger
@@ -38,12 +38,12 @@ class AzureDevOpsRateLimiter:
         self._lock = asyncio.Lock()
 
         # Rate limit state - only set when headers are present
-        self._limit: int | None = None
-        self._remaining: int | None = None
-        self._reset_time: float | None = None
+        self._limit: Optional[int] = None
+        self._remaining: Optional[int] = None
+        self._reset_time: Optional[float] = None
 
         # Throttle signal set when ADO throttles via 429s or transport timeouts.
-        self._throttle_until: float | None = None
+        self._throttle_until: Optional[float] = None
 
     @property
     def is_close_to_limit(self) -> bool:
@@ -178,9 +178,9 @@ class AzureDevOpsRateLimiter:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> None:
         """Exit the async context manager.
 

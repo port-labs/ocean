@@ -2,8 +2,7 @@ import httpx
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
 from httpx import AsyncClient, HTTPStatusError
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Generator
 from client import LaunchDarklyClient
 
 

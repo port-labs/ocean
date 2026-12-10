@@ -1,7 +1,6 @@
 import importlib
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import AsyncGenerator, Generator
+from datetime import datetime, timezone
+from typing import Any, AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -12,7 +11,7 @@ from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_con
 from port_ocean.core.incremental.cursor_context import with_active_incremental_cursor
 from port_ocean.core.integrations.mixins import EventsMixin
 
-CURSOR = datetime(2026, 11, 26, 9, 15, 0, tzinfo=UTC)
+CURSOR = datetime(2026, 11, 26, 9, 15, 0, tzinfo=timezone.utc)
 
 PROJECT = "cloudresourcemanager.googleapis.com/Project"
 FOLDER = "cloudresourcemanager.googleapis.com/Folder"

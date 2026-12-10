@@ -1,8 +1,7 @@
 import asyncio
 import time
 from contextlib import AbstractAsyncContextManager
-from typing import Any
-from collections.abc import Callable, Coroutine
+from typing import Any, Callable, Coroutine, Dict, Optional, Type
 
 from loguru import logger
 
@@ -59,7 +58,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
         self,
         max_rate: int,
         time_period: float = 60.0,
-        request_timeout: float | None = None,
+        request_timeout: Optional[float] = None,
     ) -> None:
         """
         Initialize a new fixed window rate limiter.
@@ -82,7 +81,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
         self._request_timeout = request_timeout
 
         # Window state - will be initialized on first request or based on alignment
-        self._window_start: float | None = None
+        self._window_start: Optional[float] = None
         self._request_count: int = 0
 
         # Async primitives for thread safety
@@ -93,7 +92,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
         self._shutdown_event = asyncio.Event()
 
         # Metrics tracking
-        self._metrics: dict[str, Any] = {
+        self._metrics: Dict[str, Any] = {
             "total_requests": 0,
             "successful_requests": 0,
             "rejected_requests": 0,
@@ -206,7 +205,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
 
             return self._request_count < self._max_rate
 
-    async def acquire(self, timeout: float | None = None) -> bool:
+    async def acquire(self, timeout: Optional[float] = None) -> bool:
         """
         Acquire a slot for an operation, waiting if necessary.
 
@@ -243,7 +242,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
                         f"Request timed out after {elapsed:.3f}s "
                         f"(timeout={effective_timeout}s)"
                     )
-                    raise TimeoutError(
+                    raise asyncio.TimeoutError(
                         f"Could not acquire rate limit slot within {effective_timeout}s"
                     )
 
@@ -281,7 +280,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
                     if remaining_timeout <= 0:
                         self._metrics["timeouts"] += 1
                         self._metrics["rejected_requests"] += 1
-                        raise TimeoutError(
+                        raise asyncio.TimeoutError(
                             f"Could not acquire rate limit slot within {effective_timeout}s"
                         )
                     wait_time = min(wait_time, remaining_timeout)
@@ -297,7 +296,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
                     # 2. The wait_time to elapse
                     # 3. A cancellation
                     await asyncio.wait_for(self._condition.wait(), timeout=wait_time)
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     # This is expected - the wait_time elapsed
                     # Loop will continue and check the window again
                     pass
@@ -322,9 +321,9 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> bool:
         """
         Exit the async context manager. No explicit release is needed.
@@ -372,7 +371,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
 
         return wrapper
 
-    def get_metrics(self) -> dict[str, Any]:
+    def get_metrics(self) -> Dict[str, Any]:
         """
         Get current metrics for this rate limiter.
 
@@ -455,7 +454,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
 
             try:
                 await asyncio.wait_for(self._condition.wait(), timeout=wait_time)
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 # Window should have reset, capacity available
                 pass
 

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 from port_ocean.cache.base import CacheProvider
 from port_ocean.cache.errors import FailedToReadCacheError, FailedToWriteCacheError
 from port_ocean.core.models import CachingStorageMode
@@ -20,7 +20,7 @@ class InMemoryCacheProvider(CacheProvider):
         self._storage = caching_storage or {}
         self._storage[self.CACHE_KEY] = self._storage.get(self.CACHE_KEY, {})
 
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str) -> Optional[Any]:
         try:
             return self._storage.get(self.CACHE_KEY, {}).get(key)
         except KeyError as e:

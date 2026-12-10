@@ -22,8 +22,6 @@ try:
     mock_ocean_app.config.integration.identifier = "plain"
     mock_ocean_app.config.client_timeout = 30
     mock_ocean_app.config.event_listener.should_resync = True
-    # No Redis in unit tests: the rate limit wrapper uses the local limiter.
-    mock_ocean_app.centralized_rate_limiter = None
     mock_ocean_app.integration.on_resync.side_effect = _passthrough
     mock_ocean_app.integration.on_start.side_effect = _passthrough
     mock_ocean_app.integration.on_probe.side_effect = _passthrough

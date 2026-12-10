@@ -5,8 +5,7 @@ from utils.misc import (
     get_matching_kinds_and_blueprints_from_config,
     AsyncPaginator,
 )
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Optional, Dict, Any, AsyncGenerator
 import unittest
 from utils.overrides import AWSResourceConfig, AWSDescribeResourcesSelector
 from port_ocean.core.handlers.port_app_config.models import (
@@ -19,7 +18,7 @@ from unittest.mock import MagicMock, AsyncMock
 
 
 class MockException(Exception):
-    def __init__(self, response: dict[str, Any] | None) -> None:
+    def __init__(self, response: Optional[Dict[str, Any]]) -> None:
         self.response = response
 
 
@@ -371,7 +370,7 @@ class TestAsyncPaginator:
             class EmptyPaginatorMock:
                 async def paginate(
                     self, **kwargs: Any
-                ) -> AsyncGenerator[dict[str, Any], None]:
+                ) -> AsyncGenerator[Dict[str, Any], None]:
                     yield {"ResourceDescriptions": []}
 
             client.get_paginator = MagicMock(return_value=EmptyPaginatorMock())

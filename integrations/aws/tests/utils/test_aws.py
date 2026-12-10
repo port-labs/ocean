@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any
+from typing import List, Any
 from utils.aws import get_sessions
 from aws.aws_credentials import AwsCredentials
 from aws.session_manager import SessionManager
@@ -27,7 +27,7 @@ class TestAwsSessions(unittest.IsolatedAsyncioTestCase):
             self.credentials_mock
         )
 
-        sessions: list[Session] = [
+        sessions: List[Session] = [
             s
             async for s in get_sessions(
                 custom_account_id="123456789", custom_region="us-west-2"
@@ -82,7 +82,7 @@ class TestAwsSessions(unittest.IsolatedAsyncioTestCase):
         mock_resource_config = AsyncMock()
         mock_resource_config.selector.is_region_allowed = lambda region: True
 
-        sessions: list[Session] = [
+        sessions: List[Session] = [
             session
             async for session in get_sessions(aws_resource_config=mock_resource_config)
         ]

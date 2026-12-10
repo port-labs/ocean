@@ -1,3 +1,4 @@
+from typing import Optional
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from github.clients.http.graphql_client import GithubGraphQLClient
@@ -16,7 +17,7 @@ from github.helpers.utils import enrich_members_with_saml_email
 class GraphQLUserExporter(AbstractGithubExporter[GithubGraphQLClient]):
     async def get_resource[ExporterOptionT: SingleUserOptions](
         self, options: ExporterOptionT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         organization = options["organization"]
         login_option = options["login"]
         include_saml_email = bool(options["include_saml_email"])

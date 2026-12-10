@@ -1,7 +1,7 @@
 import asyncio
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Optional, Any, Type
 from datetime import datetime
 
 import httpx
@@ -50,9 +50,9 @@ class JiraRateLimiter:
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._lock = asyncio.Lock()
 
-        self._rate_limit_info: JiraRateLimitInfo | None = None
+        self._rate_limit_info: Optional[JiraRateLimitInfo] = None
         self._near_limit: bool = False
-        self._retry_after: float | None = None
+        self._retry_after: Optional[float] = None
         self._initialized: bool = False
 
         self._minimum_limit_remaining = minimum_limit_remaining
@@ -145,7 +145,7 @@ class JiraRateLimiter:
                     except (ValueError, TypeError):
                         pass
 
-    def _parse_retry_after(self, headers: httpx.Headers) -> float | None:
+    def _parse_retry_after(self, headers: httpx.Headers) -> Optional[float]:
         retry_after_value = headers.get("retry-after")
         if retry_after_value is None:
             return None
@@ -202,7 +202,7 @@ class JiraRateLimiter:
 
     def _parse_partial_rate_limit_headers(
         self, headers: httpx.Headers
-    ) -> JiraRateLimitInfo | None:
+    ) -> Optional[JiraRateLimitInfo]:
         """Parse rate limit headers when x-ratelimit-reset may be absent.
 
         Normal (non-429) Jira responses include x-ratelimit-limit and
@@ -291,8 +291,8 @@ class JiraRateLimiter:
 
     async def __aexit__(
         self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: Any | None,
+        exc_type: Optional[Type[BaseException]],
+        exc_val: Optional[BaseException],
+        exc_tb: Optional[Any],
     ) -> None:
         self._semaphore.release()

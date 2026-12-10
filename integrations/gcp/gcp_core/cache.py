@@ -1,7 +1,6 @@
 import functools
 from port_ocean.context.event import event
-from typing import Any
-from collections.abc import Callable, Awaitable
+from typing import Callable, Awaitable, Any
 from port_ocean.utils.cache import hash_func
 
 AsyncCallable = Callable[..., Awaitable[Any]]

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from enum import StrEnum
-from collections.abc import Iterable
+from typing import Iterable, Optional
 
 from port_ocean.core.utils.included_files import (
     repo_branch_matches,
@@ -13,7 +13,7 @@ class IncludedFilesEntityContext:
     project_id: str
     repo_id: str
     repo_name: str
-    branch: str | None
+    branch: Optional[str]
     base_path: str
 
 

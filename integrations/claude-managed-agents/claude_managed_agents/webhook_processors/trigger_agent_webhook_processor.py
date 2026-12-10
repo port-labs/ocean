@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from anthropic.types.beta import (
     BetaManagedAgentsSessionUsageEvent,
@@ -58,7 +58,7 @@ LogLevel = Literal["INFO", "WARN", "ERROR", "DEBUG"]
 
 # SDK models for the terminal session webhook `data` payloads this processor handles
 # (matches `_TERMINAL_SESSION_WEBHOOK_TYPES` / `should_process_event`).
-TerminalSessionWebhookData = (
+TerminalSessionWebhookData: TypeAlias = (
     BetaWebhookSessionIdledEventData
     | BetaWebhookSessionStatusIdledEventData
     | BetaWebhookSessionStatusTerminatedEventData

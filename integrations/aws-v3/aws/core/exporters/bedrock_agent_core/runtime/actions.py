@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, NotRequired, TypedDict
+from typing import Any, NotRequired, Type, TypedDict
 
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 from aws.core.interfaces.action import Action, ActionMap
@@ -76,10 +76,10 @@ class ListAgentRuntimeTagsAction(Action[list[AgentRuntimeRecord]]):
 class BedrockAgentCoreRuntimeActionsMap(ActionMap[list[AgentRuntimeRecord]]):
     """Groups all actions for BedrockAgentCore Runtimes."""
 
-    defaults: list[type[Action[list[AgentRuntimeRecord]]]] = [
+    defaults: list[Type[Action[list[AgentRuntimeRecord]]]] = [
         ListAgentRuntimesAction,
         GetAgentRuntimeAction,
     ]
-    options: list[type[Action[list[AgentRuntimeRecord]]]] = [
+    options: list[Type[Action[list[AgentRuntimeRecord]]]] = [
         ListAgentRuntimeTagsAction,
     ]

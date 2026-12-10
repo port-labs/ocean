@@ -1,5 +1,5 @@
 import pytest
-from typing import Any
+from typing import Any, Dict
 from unittest.mock import AsyncMock
 
 from port_ocean.core.handlers.port_app_config.models import (
@@ -140,7 +140,7 @@ class TestPortAppConfigWebhookProcessor:
         )
 
         # Arrange: integration is repo-managed
-        async def mock_get_integration(*_: Any, **__: Any) -> dict[str, Any]:
+        async def mock_get_integration(*_: Any, **__: Any) -> Dict[str, Any]:
             return {"config": {"repoManagedMapping": True}}
 
         monkeypatch.setattr(
@@ -150,7 +150,7 @@ class TestPortAppConfigWebhookProcessor:
         )
 
         # Arrange: patch trigger_resync so we don't actually resync or require port_app_config
-        called: dict[str, bool] = {"resync_called": False}
+        called: Dict[str, bool] = {"resync_called": False}
 
         async def mock_trigger_resync(*_: Any, **__: Any) -> None:
             called["resync_called"] = True
@@ -197,7 +197,7 @@ class TestPortAppConfigWebhookProcessor:
         )
 
         # Patch trigger_resync
-        called: dict[str, bool] = {"resync_called": False}
+        called: Dict[str, bool] = {"resync_called": False}
 
         async def mock_trigger_resync(*_: Any, **__: Any) -> None:
             called["resync_called"] = True

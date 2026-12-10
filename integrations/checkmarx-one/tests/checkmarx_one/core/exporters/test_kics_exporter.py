@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, List
 
 # Mock port_ocean imports before importing the module under test
 with patch.dict(
@@ -30,7 +29,7 @@ class TestCheckmarxKicsExporter:
     async def test_get_paginated_resources_basic(
         self, exporter: CheckmarxKicsExporter, mock_client: AsyncMock
     ) -> None:
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
             yield [{"ID": "a"}]
             yield [{"ID": "b"}]
 

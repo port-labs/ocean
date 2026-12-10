@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.codepipeline.stage.actions import (
     CodePipelineStageActionsMap,
@@ -17,8 +16,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class CodePipelineStageExporter(IResourceExporter[GetPipelineStagesInput]):
     _service_name: SupportedServices = "codepipeline"
-    _model_cls: type[CodePipelineStage] = CodePipelineStage
-    _actions_map: type[CodePipelineStageActionsMap] = CodePipelineStageActionsMap
+    _model_cls: Type[CodePipelineStage] = CodePipelineStage
+    _actions_map: Type[CodePipelineStageActionsMap] = CodePipelineStageActionsMap
 
     async def get_resource(
         self, options: SingleCodePipelineStageRequest

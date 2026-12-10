@@ -1,7 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any
-from collections.abc import AsyncIterator
+from typing import Any, AsyncIterator, List
 import types
 
 # Mock port_ocean imports before importing the module under test
@@ -38,7 +37,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
         # Create an async generator placeholder for send_paginated_request_offset_based
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[list[dict[str, Any]]]:
+        ) -> AsyncIterator[List[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -55,7 +54,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
     ) -> None:
         """Test basic paginated resource fetching."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
             yield [{"environmentId": "env-1", "name": "Environment 1"}]
             yield [{"environmentId": "env-2", "name": "Environment 2"}]
 
@@ -77,7 +76,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
     ) -> None:
         """Test handling of empty response."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
             yield []
 
         mock_client.send_paginated_request_offset_based = gen
@@ -95,7 +94,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
     ) -> None:
         """Test paginated resource fetching with options parameter."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
             yield [{"environmentId": "env-1", "name": "Environment 1"}]
 
         mock_client.send_paginated_request_offset_based = gen
@@ -128,7 +127,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
 
         async def gen(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[list[dict[str, Any]]]:
+        ) -> AsyncIterator[List[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -148,7 +147,7 @@ class TestCheckmarxDastScanEnvironmentExporter:
     ) -> None:
         """Test handling of multiple batches with different sizes."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
             yield [{"environmentId": f"env-{i}"} for i in range(3)]
             yield [{"environmentId": f"env-{i}"} for i in range(3, 5)]
             yield []

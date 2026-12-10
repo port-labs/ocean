@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, Dict, List, AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -32,7 +31,7 @@ class AzureResourceManagerClient(AzureRestClient):
     async def make_paginated_request(
         self,
         request: AzureRequest,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
         """Stream paginated Azure API responses efficiently in fixed-size batches."""
         next_url = request.endpoint
         page_size = request.page_size

@@ -18,8 +18,7 @@ from utils.resources import (
     get_bucket_resource,
     resync_s3_bucket,
 )
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict
 from contextlib import asynccontextmanager
 
 
@@ -105,7 +104,7 @@ async def test_resync_cloudcontrol_skips_unavailable_resource_type(
         class RaisingPaginatorMock:
             async def paginate(
                 self, **kwargs: Any
-            ) -> AsyncGenerator[dict[str, Any], None]:
+            ) -> AsyncGenerator[Dict[str, Any], None]:
                 raise exc
                 yield
 
@@ -239,7 +238,7 @@ async def test_resync_resource_group(
 
     async def mock_paginate_generator(
         **kwargs: Any,
-    ) -> AsyncGenerator[dict[str, Any], None]:
+    ) -> AsyncGenerator[Dict[str, Any], None]:
         yield {"Groups": [{"GroupName": "test-group", "GroupArn": "test-group-arn"}]}
 
     mock_paginator.paginate = mock_paginate_generator

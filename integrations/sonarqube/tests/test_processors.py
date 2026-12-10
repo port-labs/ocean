@@ -9,8 +9,7 @@ from integration import (
     SonarQubeComponentProjectSelector,
     SonarQubeProjectResourceConfig,
 )
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Dict, List
 
 
 from port_ocean.core.handlers.port_app_config.models import (
@@ -140,8 +139,8 @@ async def test_analysis_handle_event_cloud(
         mock_client.get_single_component.return_value = {"key": "test"}
 
         async def mock_analysis_generator(
-            component: dict[str, Any],
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            component: Dict[str, Any],
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             yield [{"analysis": "data"}]
 
         mock_client.get_analysis_by_project = mock_analysis_generator
@@ -213,8 +212,8 @@ async def test_issue_handle_event(
         test_issues = [[{"issue": "1"}, {"issue": "2"}], [{"issue": "3"}]]
 
         async def mock_issues_generator(
-            component: dict[str, Any], query_params: dict[str, Any] = {}
-        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            component: Dict[str, Any], query_params: Dict[str, Any] = {}
+        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
             assert component == mock_component
             for batch in test_issues:
                 yield batch

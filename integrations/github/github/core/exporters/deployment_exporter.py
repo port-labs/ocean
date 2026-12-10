@@ -1,6 +1,6 @@
 import asyncio
 from collections import defaultdict
-from typing import cast, Any
+from typing import cast, Any, Optional
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.helpers.utils import (
@@ -31,7 +31,7 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleDeploymentOptions](
         self, options: ExporterOptionsT
-    ) -> RAW_ITEM | None:
+    ) -> Optional[RAW_ITEM]:
         repo_name, organization, params = parse_github_options(dict(options))
         deployment_id = params["id"]
 
@@ -121,7 +121,7 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         organization: str,
         repo_name: str,
-        pairs: list[tuple[dict[str, Any], str | None]],
+        pairs: list[tuple[dict[str, Any], Optional[str]]],
     ) -> list[dict[str, Any]]:
         if not pairs:
             return []
@@ -132,7 +132,7 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         semaphore = asyncio.BoundedSemaphore(BATCH_CONCURRENCY_LIMIT)
 
         async def enrich(
-            deployment: dict[str, Any], predecessor_sha: str | None
+            deployment: dict[str, Any], predecessor_sha: Optional[str]
         ) -> dict[str, Any]:
             async with semaphore:
                 return await self._attach_first_commit(
@@ -150,12 +150,12 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         deployments: list[dict[str, Any]],
         pending: dict[Any, dict[str, Any]],
-    ) -> tuple[list[tuple[dict[str, Any], str | None]], dict[Any, dict[str, Any]]]:
+    ) -> tuple[list[tuple[dict[str, Any], Optional[str]]], dict[Any, dict[str, Any]]]:
         grouped: dict[Any, list[dict[str, Any]]] = defaultdict(list)
         for deployment in deployments:
             grouped[deployment.get("environment")].append(deployment)
 
-        pairs: list[tuple[dict[str, Any], str | None]] = []
+        pairs: list[tuple[dict[str, Any], Optional[str]]] = []
         next_pending = dict(pending)
         for environment, environment_deployments in grouped.items():
             ordered = sorted(
@@ -176,7 +176,7 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         repo_name: str,
         deployment: dict[str, Any],
-        predecessor_sha: str | None,
+        predecessor_sha: Optional[str],
     ) -> dict[str, Any]:
         deployment_sha = deployment.get("sha")
         if not deployment_sha:
@@ -203,9 +203,9 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         organization: str,
         repo_name: str,
-        predecessor_sha: str | None,
+        predecessor_sha: Optional[str],
         deployment_sha: str,
-    ) -> tuple[dict[str, Any], int] | None:
+    ) -> Optional[tuple[dict[str, Any], int]]:
         if not predecessor_sha or predecessor_sha == deployment_sha:
             return None
 
@@ -232,7 +232,7 @@ class RestDeploymentExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         repo_name: str,
         deployment_sha: str,
-    ) -> tuple[dict[str, Any], int] | None:
+    ) -> Optional[tuple[dict[str, Any], int]]:
         commit = await get_commit(self.client, organization, repo_name, deployment_sha)
         date = commit.get("commit", {}).get("committer", {}).get("date")
         if not date or parse_timestamp(date) is None:

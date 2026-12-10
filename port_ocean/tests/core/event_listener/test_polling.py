@@ -1,7 +1,6 @@
 from asyncio import Event, sleep, wait_for
 from types import SimpleNamespace
-from typing import Any
-from collections.abc import Awaitable, Callable
+from typing import Any, Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

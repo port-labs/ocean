@@ -1,6 +1,5 @@
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import Iterator
+from datetime import datetime, timezone
+from typing import Any, Iterator
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -225,7 +224,7 @@ async def test_get_resource(mock_datadog_client: DatadogClient) -> None:
 
 
 AUDIT_SEARCH_URL = "https://api.datadoghq.com/api/v2/audit/events/search"
-SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
+SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc)
 
 
 def _role_event(role_id: str) -> dict[str, Any]:

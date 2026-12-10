@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict, List
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from botocore.exceptions import ClientError
@@ -69,7 +69,7 @@ class TestGetRepositoryPolicyAction:
 
         def mock_get_repository_policy(
             repositoryName: str, **kwargs: Any
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             if repositoryName == "repo1":
                 return {"policyText": policy_text_1}
             elif repositoryName == "repo2":
@@ -134,7 +134,7 @@ class TestGetLifecyclePolicyAction:
 
         def mock_get_lifecycle_policy(
             repositoryName: str, **kwargs: Any
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             if repositoryName == "repo1":
                 return {"lifecyclePolicyText": lifecycle_text_1}
             elif repositoryName == "repo2":
@@ -201,7 +201,7 @@ class TestListTagsForResourceAction:
 
         def mock_list_tags_for_resource(
             resourceArn: str, **kwargs: Any
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             if "repo1" in resourceArn:
                 return {"tags": [{"Key": "Environment", "Value": "prod"}]}
             elif "repo2" in resourceArn:
@@ -239,7 +239,7 @@ class TestListTagsForResourceAction:
 
         def mock_list_tags_for_resource(
             resourceArn: str, **kwargs: Any
-        ) -> dict[str, Any]:
+        ) -> Dict[str, Any]:
             if "repo2" in resourceArn:
                 raise ClientError(
                     {"Error": {"Code": "AccessDenied", "Message": "denied"}},
@@ -271,7 +271,7 @@ class TestEcrRepositoryActionsMap:
     @pytest.mark.asyncio
     async def test_merge_with_options(self, mock_logger: MagicMock) -> None:
         class DummyAction(Action[list[Any]]):
-            async def _execute(self, identifiers: list[Any]) -> list[dict[str, Any]]:
+            async def _execute(self, identifiers: List[Any]) -> List[Dict[str, Any]]:
                 return [{"dummy": True}]
 
         EcrRepositoryActionsMap.options.append(DummyAction)

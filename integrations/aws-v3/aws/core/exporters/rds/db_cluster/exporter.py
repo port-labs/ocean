@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator, Type
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.helpers.utils import require_aws_resource
@@ -16,8 +15,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class RdsDbClusterExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "rds"
-    _model_cls: type[DbCluster] = DbCluster
-    _actions_map: type[RdsDbClusterActionsMap] = RdsDbClusterActionsMap
+    _model_cls: Type[DbCluster] = DbCluster
+    _actions_map: Type[RdsDbClusterActionsMap] = RdsDbClusterActionsMap
 
     async def get_resource(self, options: SingleDbClusterRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single RDS DB cluster."""

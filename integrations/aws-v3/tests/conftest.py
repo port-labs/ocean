@@ -1,8 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from contextlib import asynccontextmanager
-from typing import Any
-from collections.abc import AsyncGenerator, Generator
+from typing import Any, AsyncGenerator, Dict, Generator
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.context.event import EventContext
@@ -112,7 +111,7 @@ def mock_external_id() -> str:
 
 
 @pytest.fixture
-def mock_aws_config() -> dict[str, Any]:
+def mock_aws_config() -> Dict[str, Any]:
     """Mocks AWS configuration."""
     return {
         "aws_access_key_id": "test_access_key",
@@ -124,7 +123,7 @@ def mock_aws_config() -> dict[str, Any]:
 
 
 @pytest.fixture
-def mock_multi_account_config() -> dict[str, Any]:
+def mock_multi_account_config() -> Dict[str, Any]:
     """Mocks multi-account AWS configuration."""
     return {
         "account_role_arns": [
@@ -137,7 +136,7 @@ def mock_multi_account_config() -> dict[str, Any]:
 
 
 @pytest.fixture
-def mock_single_account_config() -> dict[str, Any]:
+def mock_single_account_config() -> Dict[str, Any]:
     """Mocks single account AWS configuration."""
     return {
         "aws_access_key_id": "test_access_key",

@@ -1,4 +1,4 @@
-from typing import NamedTuple
+from typing import List, NamedTuple, Optional
 
 from pydantic.v1 import BaseModel, Field
 
@@ -17,9 +17,9 @@ class OrgCredentials(BaseModel):
 
     api_key: str = Field(..., alias="datadogApiKey")
     app_key: str = Field(..., alias="datadogApplicationKey")
-    org_name: str | None = Field(default=None, alias="datadogOrgName")
-    org_id: str | None = Field(default=None, alias="datadogOrgPublicId")
-    base_url: str | None = Field(None, alias="datadogBaseUrl")
+    org_name: Optional[str] = Field(default=None, alias="datadogOrgName")
+    org_id: Optional[str] = Field(default=None, alias="datadogOrgPublicId")
+    base_url: Optional[str] = Field(None, alias="datadogBaseUrl")
 
 
 class DatadogCredentialMap(BaseModel):
@@ -29,4 +29,4 @@ class DatadogCredentialMap(BaseModel):
     entries may share a name, and routing tries each candidate in turn.
     """
 
-    __root__: list[OrgCredentials]
+    __root__: List[OrgCredentials]

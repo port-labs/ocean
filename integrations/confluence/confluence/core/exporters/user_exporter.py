@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import Any, AsyncGenerator
 
 from port_ocean.core.ocean_types import RAW_ITEM
 

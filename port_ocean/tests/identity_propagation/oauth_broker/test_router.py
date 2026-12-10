@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from typing import Iterator
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx

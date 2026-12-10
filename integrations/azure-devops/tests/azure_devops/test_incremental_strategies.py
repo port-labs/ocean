@@ -1,4 +1,4 @@
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 
 import pytest
 
@@ -12,7 +12,7 @@ from azure_devops.incremental import (
     wiql_changed_after_clause,
 )
 
-CURSOR = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+CURSOR = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
 
 
 @pytest.mark.parametrize(

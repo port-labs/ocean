@@ -1,5 +1,4 @@
-from typing import Any
-from collections.abc import Generator
+from typing import Any, Generator
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock

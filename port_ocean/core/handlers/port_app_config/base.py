@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Any
+from typing import Type, Any
 
 from loguru import logger
 from pydantic.v1 import ValidationError
@@ -48,7 +48,7 @@ class BasePortAppConfig(BaseHandler):
         CONFIG_CLASS (Type[PortAppConfig]): The class used for defining port application configuration settings.
     """
 
-    CONFIG_CLASS: type[PortAppConfig] = PortAppConfig
+    CONFIG_CLASS: Type[PortAppConfig] = PortAppConfig
 
     def __init__(self, context: PortOceanContext):
         super().__init__(context)

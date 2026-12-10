@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, List
 
 import yaml
 from loguru import logger
@@ -48,7 +48,7 @@ async def _generate_entities_from_port_yaml(
     file_name: str,
     repository_id: str,
     commit_id: str,
-) -> list[dict[str, Any]]:
+) -> List[dict[str, Any]]:
     try:
         file_content = await azure_devops_client.get_file_by_commit(
             file_name, repository_id, commit_id
@@ -76,7 +76,7 @@ async def generate_entities_from_commit_id(
     spec_paths: list[str] | str,
     commit_id: str,
     repository_id: str,
-) -> list[dict[str, Any]]:
+) -> List[dict[str, Any]]:
     if isinstance(spec_paths, str):
         spec_paths = [spec_paths]
 

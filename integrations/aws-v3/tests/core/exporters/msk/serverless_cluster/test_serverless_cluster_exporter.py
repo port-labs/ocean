@@ -1,6 +1,5 @@
 import pytest
-from typing import Any
-from collections.abc import AsyncGenerator
+from typing import AsyncGenerator, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from aws.core.exporters.msk.serverless_cluster.exporter import (
     MskServerlessClusterExporter,
