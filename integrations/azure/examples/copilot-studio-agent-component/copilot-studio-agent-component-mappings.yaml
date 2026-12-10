@@ -1,0 +1,23 @@
+resources:
+  - kind: copilot-studio-agent-component
+    selector:
+      query: 'true'
+      # Optional: only sync these Dataverse componenttype values (empty syncs all).
+      # componentTypes: [16]
+    port:
+      entity:
+        mappings:
+          identifier: .botcomponentid
+          title: .name // .schemaname // .botcomponentid
+          blueprint: '"copilotStudioAgentComponent"'
+          properties:
+            schemaName: .schemaname
+            componentType: .componenttype
+            category: .category
+            state: if .statecode == 0 then "Active" elif .statecode == 1 then "Inactive" else null end
+            description: .description
+            language: .language
+            createdOn: .createdon
+            modifiedOn: .modifiedon
+          relations:
+            agent: ._parentbotid_value
