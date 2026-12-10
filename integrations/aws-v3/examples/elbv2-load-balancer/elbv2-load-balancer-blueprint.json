@@ -1,0 +1,23 @@
+{
+  "identifier": "elbv2LoadBalancer",
+  "title": "ELBv2 Load Balancer",
+  "icon": "AWS",
+  "schema": {
+    "properties": {
+      "arn": {"type": "string", "title": "ARN"},
+      "dnsName": {"type": "string", "title": "DNS Name"},
+      "scheme": {"type": "string", "title": "Scheme"},
+      "type": {"type": "string", "title": "Type"},
+      "state": {"type": "string", "title": "State"},
+      "vpcId": {"type": "string", "title": "VPC ID"},
+      "ipAddressType": {"type": "string", "title": "IP Address Type"},
+      "availabilityZones": {"type": "array", "title": "Availability Zones", "items": {"type": "object"}},
+      "securityGroups": {"type": "array", "title": "Security Groups", "items": {"type": "string"}},
+      "createdTime": {"type": "string", "title": "Created Time", "format": "date-time"},
+      "tags": {"type": "array", "title": "Tags", "items": {"type": "object"}}
+    },
+    "required": []
+  },
+  "calculationProperties": {},
+  "relations": {"account": {"title": "Account", "target": "awsAccount", "required": false, "many": false}}
+}

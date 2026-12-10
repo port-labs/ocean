@@ -256,6 +256,35 @@ class AWSEC2VolumeResourceConfig(AWSResourceConfig):
     )
 
 
+class AWSAutoScalingGroupResourceConfig(AWSResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "autoscaling:DescribeAutoScalingGroups",
+    )
+    kind: Literal["AWS::AutoScaling::AutoScalingGroup"] = Field(
+        title="AWS Auto Scaling Group",
+        description="AWS Auto Scaling Group resource kind.",
+    )
+
+
+class AWSLaunchTemplateResourceConfig(AWSResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("ec2:DescribeLaunchTemplates",)
+    kind: Literal["AWS::EC2::LaunchTemplate"] = Field(
+        title="AWS EC2 Launch Template",
+        description="AWS EC2 Launch Template resource kind.",
+    )
+
+
+class AWSELBv2LoadBalancerResourceConfig(AWSResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "elasticloadbalancing:DescribeLoadBalancers",
+        "elasticloadbalancing:DescribeTags",
+    )
+    kind: Literal["AWS::ElasticLoadBalancingV2::LoadBalancer"] = Field(
+        title="AWS ELBv2 Load Balancer",
+        description="AWS Elastic Load Balancing v2 Load Balancer resource kind.",
+    )
+
+
 class AWSCodeBuildProjectResourceConfig(AWSResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "codebuild:ListProjects",
@@ -516,6 +545,9 @@ class AWSPortAppConfig(PortAppConfig):
         | AWSElastiCacheClusterResourceConfig
         | AWSMemoryDbUserResourceConfig
         | AWSEC2VolumeResourceConfig
+        | AWSAutoScalingGroupResourceConfig
+        | AWSLaunchTemplateResourceConfig
+        | AWSELBv2LoadBalancerResourceConfig
         | AWSCodeBuildProjectResourceConfig
         | AWSCodeBuildBuildRunResourceConfig
         | AWSCodeDeployApplicationResourceConfig
