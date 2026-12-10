@@ -684,6 +684,17 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "Configure types and maxComments on the object. Omit to skip comment APIs."
         ),
     )
+    include_review_and_check_status: bool = Field(
+        title="Include Review And Check Status",
+        alias="includeReviewAndCheckStatus",
+        default=False,
+        description=(
+            "When true, attach review_decision and checks_status on each pull request "
+            "from GitHub GraphQL (reviewDecision and statusCheckRollup). With api: "
+            "graphql they are included in the list query; with api: rest they are "
+            "filled via a batched GraphQL side query (not extra REST calls per PR)."
+        ),
+    )
 
     @validator("include_comments", pre=True)
     def _normalize_include_comments(cls, value: Any) -> Any:

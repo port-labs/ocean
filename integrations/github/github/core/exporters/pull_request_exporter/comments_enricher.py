@@ -1,21 +1,15 @@
 """Attach ``__comments`` on GraphQL pull requests via separate comment queries."""
 
-import asyncio
 from itertools import batched
 from typing import Any
 from collections.abc import Sequence
-
-import httpx
-from loguru import logger
 
 from github.clients.http.graphql_client import GithubGraphQLClient
 from github.core.exporters.pull_request_exporter.graphql_comment_mapping import (
     pull_request_comments_from_graphql_node,
 )
-from github.helpers.exceptions import (
-    GraphQLClientError,
-    GraphQLErrorGroup,
-    RateLimitException,
+from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
+    fetch_graphql_pr_batch,
 )
 from github.helpers.gql_queries import (
     generate_pull_requests_comments_gql,
@@ -27,19 +21,6 @@ from github.helpers.pull_request_comments import (
 )
 
 GRAPHQL_PRS_PER_COMMENTS_QUERY = 5
-
-_FETCH_ERRORS = (
-    GraphQLErrorGroup,
-    GraphQLClientError,
-    RateLimitException,
-    httpx.HTTPError,
-)
-
-
-def _is_too_heavy(error: Exception) -> bool:
-    return isinstance(
-        error, GraphQLErrorGroup
-    ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
 class GraphQLPullRequestCommentsEnricher:
@@ -91,27 +72,14 @@ class GraphQLPullRequestCommentsEnricher:
         comment_types: frozenset[CommentType],
         max_per_kind: int,
     ) -> dict[int, list[dict[str, Any]]]:
-        try:
-            return await self._query(numbers, comment_types, max_per_kind)
-        except _FETCH_ERRORS as error:
-            if _is_too_heavy(error) and len(numbers) > 1:
-                middle = len(numbers) // 2
-                logger.warning(
-                    f"[GraphQL] Pull request comments query for {self._organization}/"
-                    f"{self._repo_name}#{numbers} was too heavy; retrying as "
-                    f"{middle} and {len(numbers) - middle} pull request(s)"
-                )
-                left, right = await asyncio.gather(
-                    self._fetch_chunk(numbers[:middle], comment_types, max_per_kind),
-                    self._fetch_chunk(numbers[middle:], comment_types, max_per_kind),
-                )
-                return {**left, **right}
-            logger.warning(
-                f"[GraphQL] Failed to fetch pull request comments for "
-                f"{self._organization}/{self._repo_name}#{numbers}",
-                exc_info=True,
-            )
-            return {number: [] for number in numbers}
+        return await fetch_graphql_pr_batch(
+            numbers,
+            organization=self._organization,
+            repo_name=self._repo_name,
+            query_label="Pull request comments",
+            fetch=lambda batch: self._query(batch, comment_types, max_per_kind),
+            on_failure=lambda batch: {number: [] for number in batch},
+        )
 
     async def _query(
         self,
