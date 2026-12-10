@@ -13,6 +13,7 @@ class ObjectKind(StrEnum):
     """
 
     ENVIRONMENT = "copilot-studio-environment"
+    AGENT = "copilot-studio-agent"
 
 
 class EnvironmentResourceConfig(ResourceConfig):
@@ -22,6 +23,17 @@ class EnvironmentResourceConfig(ResourceConfig):
             "Power Platform environment with a Dataverse database that can host "
             "Copilot Studio agents. Discovered through the Power Platform API, or "
             "read from copilotStudioEnvironmentUrls when that is set."
+        ),
+    )
+    selector: Selector = Field(default_factory=lambda: Selector(query="true"))
+
+
+class AgentResourceConfig(ResourceConfig):
+    kind: Literal["copilot-studio-agent"] = Field(
+        title="Copilot Studio agent",
+        description=(
+            "Copilot Studio agent (Dataverse bot) in each environment listed in "
+            "copilotStudioEnvironmentUrls."
         ),
     )
     selector: Selector = Field(default_factory=lambda: Selector(query="true"))

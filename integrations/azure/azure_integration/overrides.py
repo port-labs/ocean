@@ -7,7 +7,12 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from pydantic.v1 import Field, validator
 
-from azure_integration.copilot_studio.kinds import EnvironmentResourceConfig
+from azure_integration.copilot_studio.kinds import (
+    AgentResourceConfig as CopilotStudioAgentResourceConfig,
+)
+from azure_integration.copilot_studio.kinds import (
+    EnvironmentResourceConfig,
+)
 from azure_integration.foundry.kinds import (
     AgentResourceConfig,
     ConversationResourceConfig,
@@ -104,6 +109,7 @@ class AzurePortAppConfig(PortAppConfig):
         | SkillResourceConfig
         | ToolboxResourceConfig
         | EnvironmentResourceConfig
+        | CopilotStudioAgentResourceConfig
     ] = Field(
         default_factory=list
     )  # type: ignore

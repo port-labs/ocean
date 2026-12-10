@@ -10,6 +10,10 @@ from azure_integration.copilot_studio.clients.client_factory import (
     get_configured_environment_urls,
     get_dataverse_client,
 )
+from azure_integration.copilot_studio.core.exporters.agent import AgentExporter
+from azure_integration.copilot_studio.core.exporters.agent.options import (
+    ListAgentsOptions,
+)
 from azure_integration.copilot_studio.core.exporters.environment import (
     EnvironmentExporter,
 )
@@ -26,5 +30,14 @@ async def resync_copilot_studio_environments(
     exporter = EnvironmentExporter(get_dataverse_client)
     async for batch in exporter.get_resources(
         ListEnvironmentsOptions(environment_urls=get_configured_environment_urls())
+    ):
+        yield batch
+
+
+@ocean.on_resync(ObjectKind.AGENT)
+async def resync_copilot_studio_agents(_kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    exporter = AgentExporter(get_dataverse_client)
+    async for batch in exporter.get_resources(
+        ListAgentsOptions(environment_urls=get_configured_environment_urls())
     ):
         yield batch

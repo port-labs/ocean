@@ -1,0 +1,66 @@
+{
+  "identifier": "copilotStudioAgent",
+  "title": "Copilot Studio Agent",
+  "icon": "Azure",
+  "description": "A Copilot Studio agent (Dataverse bot)",
+  "schema": {
+    "properties": {
+      "schemaName": {
+        "title": "Schema Name",
+        "type": "string"
+      },
+      "state": {
+        "title": "State",
+        "type": "string",
+        "enum": ["Active", "Inactive"],
+        "enumColors": {
+          "Active": "green",
+          "Inactive": "lightGray"
+        }
+      },
+      "description": {
+        "title": "Description",
+        "type": "string"
+      },
+      "ownerId": {
+        "title": "Owner ID",
+        "type": "string"
+      },
+      "createdBy": {
+        "title": "Created By ID",
+        "type": "string"
+      },
+      "language": {
+        "title": "Language (LCID)",
+        "type": "number"
+      },
+      "publishedOn": {
+        "title": "Published On",
+        "type": "string",
+        "format": "date-time"
+      },
+      "createdOn": {
+        "title": "Created On",
+        "type": "string",
+        "format": "date-time"
+      },
+      "modifiedOn": {
+        "title": "Modified On",
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": []
+  },
+  "mirrorProperties": {},
+  "calculationProperties": {},
+  "aggregationProperties": {},
+  "relations": {
+    "environment": {
+      "title": "Environment",
+      "target": "copilotStudioEnvironment",
+      "required": false,
+      "many": false
+    }
+  }
+}
