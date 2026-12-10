@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import typing
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from loguru import logger
@@ -24,7 +24,7 @@ class ProbeContext:
     probe_id: str | None = None
     available_kinds: list[str] = field(default_factory=list)
     config: ProbeConfig = field(default_factory=ProbeConfig)
-    started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     ended_at: datetime | None = None
     status: ProbeStatus = ProbeStatus.IN_PROGRESS
     """Overall probe status. Mutate only via finalize(), fail(), or fail_internal()."""
@@ -101,21 +101,21 @@ class ProbeContext:
         await self.reporter.report(self.build_request_body())
 
     async def finalize(self) -> None:
-        self.ended_at = datetime.now(timezone.utc)
+        self.ended_at = datetime.now(UTC)
         if self.status == ProbeStatus.IN_PROGRESS:
             self.status = ProbeStatus.COMPLETED
         await self.update_progress()
 
     async def fail(self, message: str) -> None:
         """Mark the probe as failed due to an external/third-party issue."""
-        self.ended_at = datetime.now(timezone.utc)
+        self.ended_at = datetime.now(UTC)
         self.status = ProbeStatus.FAILED
         self.message = message
         await self.update_progress()
 
     async def fail_internal(self, message: str) -> None:
         """Mark the probe as failed due to an Ocean/platform-side error."""
-        self.ended_at = datetime.now(timezone.utc)
+        self.ended_at = datetime.now(UTC)
         self.status = ProbeStatus.INTERNAL_FAILURE
         self.message = message
         await self.update_progress()

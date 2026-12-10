@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, AsyncGenerator, Optional, Sequence
+from typing import TYPE_CHECKING, Any
+from collections.abc import AsyncGenerator, Sequence
 
 if TYPE_CHECKING:
     from azure_devops.client.azure_devops_client import AzureDevopsClient
@@ -20,7 +21,7 @@ class UserSource(ABC):
 class GraphUserSource(UserSource):
     def __init__(
         self,
-        subject_types: Optional[Sequence[str]] = None,
+        subject_types: Sequence[str] | None = None,
         include_group_memberships: bool = False,
     ) -> None:
         self._subject_types = subject_types
@@ -43,8 +44,8 @@ class GraphUserSource(UserSource):
 class EntitlementsUserSource(UserSource):
     def __init__(
         self,
-        include_fields: Optional[Sequence[str]] = None,
-        api_version: Optional[str] = None,
+        include_fields: Sequence[str] | None = None,
+        api_version: str | None = None,
     ) -> None:
         self._include_fields = include_fields
         self._api_version = api_version

@@ -1,4 +1,5 @@
-from typing import List, Dict, Any, Callable
+from typing import Any
+from collections.abc import Callable
 from loguru import logger
 import asyncio
 from aws.core.interfaces.action import Action, ActionMap, ActionInputType
@@ -54,9 +55,9 @@ class ResourceInspector[
     async def inspect(
         self,
         identifiers: ActionInput,
-        include: List[str],
-        extra_context: Dict[str, Any] | None = None,
-    ) -> List[Dict[str, Any]]:
+        include: list[str],
+        extra_context: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Execute the specified actions for the given resource identifiers and
         aggregate their results into a resource model.
@@ -112,7 +113,7 @@ class ResourceInspector[
 
     async def _run_action(
         self, action: Action[ActionInput], identifiers: ActionInput
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Execute a single action for the given identifiers, handling exceptions gracefully.
 

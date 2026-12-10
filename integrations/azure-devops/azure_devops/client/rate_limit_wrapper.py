@@ -3,7 +3,6 @@
 import time
 from http import HTTPStatus
 from types import TracebackType
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -67,9 +66,9 @@ class AzureDevOpsRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
@@ -104,7 +103,7 @@ class AzureDevOpsRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         headers = response.headers
         limit: int | None = None
         remaining: int | None = None

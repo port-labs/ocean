@@ -15,7 +15,7 @@ resources:
             domainName: .domainName
             createdAt: .createdAt.iso8601
             updatedAt: .updatedAt.iso8601
-  - kind: tenant
+  - kind: account
     selector:
       query: "true"
       pageSize: 100
@@ -24,10 +24,16 @@ resources:
         mappings:
           identifier: .id
           title: .name
-          blueprint: '"plainTenant"'
+          blueprint: '"plainAccount"'
           properties:
             externalId: .externalId
             url: 'if .url == null or .url == "" then null elif (.url | startswith("http://") or startswith("https://")) then .url else "https://" + .url end'
+            source: .source
+            primaryDomain: .primaryDomain
+            alternateDomains: .alternateDomains
+            isDomainAutoJoinEnabled: .isDomainAutoJoinEnabled
+            tier: .tier.name
+            fields: .fields
             createdAt: .createdAt.iso8601
             updatedAt: .updatedAt.iso8601
   - kind: user
@@ -83,7 +89,7 @@ resources:
             updatedAt: .updatedAt.iso8601
           relations:
             company: .company.id
-            tenants: "[.tenantMemberships.edges[]?.node.tenant.id]"
+            accounts: "[.accountMemberships.edges[]?.node.account.id]"
   - kind: thread
     selector:
       query: "true"
@@ -124,7 +130,7 @@ resources:
             updatedAt: .updatedAt.iso8601
           relations:
             customer: .customer.id
-            tenant: .tenant.id
+            account: .account.id
             assignee: if .assignedTo.__typename == "User" then .assignedTo.id else null end
             machineAssignee: if .assignedTo.__typename == "MachineUser" then .assignedTo.id else null end
   - kind: thread-message

@@ -1,5 +1,6 @@
 from pathlib import PurePosixPath
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
+from collections.abc import Sequence
 
 from integration import FolderSelector
 from github.helpers.utils import matches_glob_pattern

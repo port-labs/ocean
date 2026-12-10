@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 1.0.1-beta (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 1.0.0-beta (2026-12-09)
+
+
+### Breaking Changes
+
+- >-
+    Replaced the tenant kind with a new account kind, because Plain renamed tenants to accounts and deprecated the tenants API. The account kind syncs the account's source (for example HubSpot), domains, tier and the account fields synced from its source as a `fields` object, and supports the `sources` and `fieldIds` selector options. Accounts update live from Plain's account events, and the webhook target now uses version 2026-10-26. To migrate, rename `kind: tenant` to `kind: account` and use the new `plainAccount` blueprint; the customer relation `tenants` is now `accounts` and the thread relation `tenant` is now `account`. The API key needs `account:read`, `accountField:read` and `tier:read` for the account kind, threads also need `account:read`, and customers need `customerAccountMembership:read` (instead of `customerTenantMembership:read`) and `account:read`; the permission probe checks them. Existing `plainTenant` entities are not deleted automatically.
+
+
+## 0.6.1-beta (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.6.0-beta (2026-12-09)
+
+
+### Features
+
+- Coordinate Plain's API rate limit across resync, live events and actions (including action mutations) using Ocean's shared rate limiter, fed by Plain's x-ratelimit-* response headers. Ocean's default thresholds apply. A live event that still gets a 429 after the HTTP retries is retried after Plain's retry-after. An action whose mutation gets a 429 now waits for Plain's retry-after (or 2, 4 and 8 seconds without one) and resends it, up to 3 times, instead of failing at once; other failures are still never retried.
+
+
+## 0.5.4-beta (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.5.3-beta (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
 ## 0.5.2-beta (2026-12-08)
 
 
@@ -477,4 +526,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added selector flags for page size, excluding done threads, optional thread statuses, deleted machine users, and AI/agent-session discussions
 - Added live events gated by the Ocean event listener (`should_process_webhooks`), with webhook registration that continues startup when the API key cannot create the target
 - Opted GraphQL POSTs into Ocean RetryTransport so Plain 429s wait instead of failing the kind
-

@@ -2,7 +2,7 @@
 
 import pytest
 import httpx
-from typing import Dict, Any
+from typing import Any
 from unittest.mock import MagicMock
 
 from http_server.auth.custom import CustomAuth
@@ -18,7 +18,7 @@ class TestCustomAuthHandler:
         return MagicMock(spec=httpx.AsyncClient)
 
     @pytest.fixture
-    def config(self) -> Dict[str, Any]:
+    def config(self) -> dict[str, Any]:
         """Test configuration"""
         return {
             "base_url": "https://api.example.com",
@@ -34,7 +34,7 @@ class TestCustomAuthHandler:
         }
 
     def test_init_creates_auth_flow_manager(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test that CustomAuth initializes with AuthFlowManager"""
         handler = CustomAuth(mock_client, config)
@@ -48,7 +48,7 @@ class TestCustomAuthHandler:
         assert isinstance(handler.custom_auth, AuthFlowManager)
 
     def test_setup_sets_client_auth(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test that setup() sets the client's auth attribute"""
         handler = CustomAuth(mock_client, config)

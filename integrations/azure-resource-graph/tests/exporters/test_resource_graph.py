@@ -5,20 +5,21 @@ import pytest
 from azure_integration.exporters.resource_graph import ResourceGraphExporter
 from azure_integration.clients.base import AbstractAzureClient, AzureRequest
 from azure_integration.options import ResourceGraphExporterOptions
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 
 
 class _CapturingClient(AbstractAzureClient):
     def __init__(self) -> None:
-        self.requests: List[AzureRequest] = []
+        self.requests: list[AzureRequest] = []
         self._lock = asyncio.Lock()
 
-    async def make_request(self, request: AzureRequest) -> Dict[str, Any]:
+    async def make_request(self, request: AzureRequest) -> dict[str, Any]:
         raise NotImplementedError
 
     async def make_paginated_request(
         self, request: AzureRequest
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         request_num = 0
         async with self._lock:
             self.requests.append(request)
@@ -43,7 +44,7 @@ class _CapturingClient(AbstractAzureClient):
     ],
 )
 async def test_resource_graph_exporter_batches_subscriptions(
-    subscriptions: List[Dict[str, Any]], expected_batches: int
+    subscriptions: list[dict[str, Any]], expected_batches: int
 ) -> None:
     client = _CapturingClient()
     exporter = ResourceGraphExporter(client=client)
@@ -54,7 +55,7 @@ async def test_resource_graph_exporter_batches_subscriptions(
         subscriptions=subscriptions,
     )
 
-    output: List[List[Dict[str, Any]]] = []
+    output: list[list[dict[str, Any]]] = []
     async for chunk in exporter.get_paginated_resources(opts):
         output.append(chunk)
 
@@ -85,7 +86,7 @@ async def test_resource_graph_exporter_builds_request_and_streams() -> None:
         subscriptions=[{"subscriptionId": "s1"}, {"subscriptionId": "s2"}],
     )
 
-    output: List[List[Dict[str, Any]]] = []
+    output: list[list[dict[str, Any]]] = []
     async for chunk in exporter.get_paginated_resources(opts):
         output.append(chunk)
 

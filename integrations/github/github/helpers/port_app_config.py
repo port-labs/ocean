@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 
 import yaml
 from loguru import logger
@@ -12,13 +12,13 @@ ORG_CONFIG_REPO = ".github-private"
 ORG_CONFIG_FILE = "port-app-config.yml"
 
 
-def is_repo_managed_mapping(integration: Dict[str, Any]) -> bool:
+def is_repo_managed_mapping(integration: dict[str, Any]) -> bool:
     """Check if the mapping is managed by the repository."""
     config = integration.get("config") or {}
     return bool(config.get("repoManagedMapping"))
 
 
-async def load_org_port_app_config(github_org: str) -> Dict[str, Any]:
+async def load_org_port_app_config(github_org: str) -> dict[str, Any]:
     """
     Load the global Port app config from the GitHub organization config repository.
 
