@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, AsyncIterator, Iterator
+from typing import Any
+from collections.abc import AsyncIterator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -26,10 +27,11 @@ from tests.action_test_helpers import (
     mock_ocean_with_client_secret,
     workflow_run_with_port_mcp,
 )
+from datetime import UTC
 
 
 def test_port_mcp_urls_keep_getport_and_port_hosts_distinct() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
         BetaManagedAgentsMCPServerURLDefinition,
@@ -54,8 +56,8 @@ def test_port_mcp_urls_keep_getport_and_port_hosts_distinct() -> None:
         type="vault_credential",
         vault_id="vault_1",
         metadata={},
-        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 1, tzinfo=UTC),
         auth=BetaManagedAgentsStaticBearerAuthResponse(
             type="static_bearer",
             mcp_server_url=getport,
@@ -246,7 +248,7 @@ async def test_ensure_port_mcp_binding_creates_vault_and_credential() -> None:
 
 @pytest.mark.asyncio
 async def test_ensure_port_mcp_binding_updates_existing_credential() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from anthropic.types.beta.vaults.beta_managed_agents_credential import (
         BetaManagedAgentsCredential,
@@ -264,8 +266,8 @@ async def test_ensure_port_mcp_binding_updates_existing_credential() -> None:
         type="vault_credential",
         vault_id="vault_1",
         metadata={},
-        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 1, tzinfo=UTC),
         auth=BetaManagedAgentsStaticBearerAuthResponse(
             type="static_bearer",
             mcp_server_url="https://mcp.getport.io/v1",

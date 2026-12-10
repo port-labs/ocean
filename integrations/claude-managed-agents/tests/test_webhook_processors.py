@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -320,8 +320,8 @@ def _wf_node_run(
     return run
 
 
-_TS = datetime(2026, 6, 15, 8, 58, tzinfo=timezone.utc)
-_WH_TS = datetime(2026, 6, 15, 9, 0, tzinfo=timezone.utc)
+_TS = datetime(2026, 6, 15, 8, 58, tzinfo=UTC)
+_WH_TS = datetime(2026, 6, 15, 9, 0, tzinfo=UTC)
 _ANCHOR_ID = "msg_anchor"
 
 
@@ -534,11 +534,11 @@ async def test_trigger_reports_relative_usage_against_prior_session_usage() -> N
     prior_idle = BetaManagedAgentsSessionStatusIdleEvent(
         id="idle_1",
         type="session.status_idle",
-        processed_at=datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC),
         stop_reason=BetaManagedAgentsSessionEndTurn(type="end_turn"),
     )
     prior_usage = _session_usage_event(
-        processed_at=datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC),
         usage=BetaManagedAgentsSessionUsage.model_validate(
             {
                 "input_tokens": 2000,
@@ -928,7 +928,7 @@ async def test_trigger_delayed_webhook_anchors_prior_run() -> None:
     _user_message(
         "run B",
         event_id="msg_b",
-        processed_at=datetime(2026, 6, 15, 9, 5, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 9, 5, tzinfo=UTC),
     )
     payload = _webhook_payload(created_at=_WH_TS)
     processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
@@ -986,15 +986,13 @@ async def test_trigger_delayed_webhook_anchors_prior_run() -> None:
 @pytest.mark.asyncio
 async def test_trigger_continuation_scopes_errors_to_current_interaction() -> None:
     """Errors from a prior turn must not appear in a continuation run's logs."""
-    turn_one_idle_ts = datetime(2026, 6, 15, 16, 50, 40, tzinfo=timezone.utc)
+    turn_one_idle_ts = datetime(2026, 6, 15, 16, 50, 40, tzinfo=UTC)
     turn_two_anchor = _user_message(
         "Try again!",
         event_id="msg_turn_2",
-        processed_at=datetime(2026, 6, 15, 16, 50, 41, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 16, 50, 41, tzinfo=UTC),
     )
-    payload = _webhook_payload(
-        created_at=datetime(2026, 6, 15, 16, 50, 43, tzinfo=timezone.utc)
-    )
+    payload = _webhook_payload(created_at=datetime(2026, 6, 15, 16, 50, 43, tzinfo=UTC))
     processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
 
     run = _wf_node_run(session_id="s1")
@@ -1013,7 +1011,7 @@ async def test_trigger_continuation_scopes_errors_to_current_interaction() -> No
     turn_two_error = BetaManagedAgentsSessionErrorEvent(
         id="err_turn_2",
         type="session.error",
-        processed_at=datetime(2026, 6, 15, 16, 50, 41, 753573, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 16, 50, 41, 753573, tzinfo=UTC),
         error=BetaManagedAgentsBillingError(
             type="billing_error",
             message="Your credit balance is too low to access the Anthropic API.",
@@ -1080,11 +1078,11 @@ async def test_trigger_continuation_scopes_errors_to_current_interaction() -> No
 @pytest.mark.asyncio
 async def test_user_message_after_idle_still_scopes_via_prior_idle() -> None:
     """When user.message appears after idle in the stream, prior idle still scopes errors."""
-    wh_ts = datetime(2026, 6, 15, 16, 50, 43, tzinfo=timezone.utc)
-    prior_idle_ts = datetime(2026, 6, 15, 16, 50, 40, tzinfo=timezone.utc)
-    msg_ts = datetime(2026, 6, 15, 16, 50, 41, tzinfo=timezone.utc)
-    err_ts = datetime(2026, 6, 15, 16, 50, 41, 753573, tzinfo=timezone.utc)
-    idle_ts = datetime(2026, 6, 15, 16, 50, 42, 169848, tzinfo=timezone.utc)
+    wh_ts = datetime(2026, 6, 15, 16, 50, 43, tzinfo=UTC)
+    prior_idle_ts = datetime(2026, 6, 15, 16, 50, 40, tzinfo=UTC)
+    msg_ts = datetime(2026, 6, 15, 16, 50, 41, tzinfo=UTC)
+    err_ts = datetime(2026, 6, 15, 16, 50, 41, 753573, tzinfo=UTC)
+    idle_ts = datetime(2026, 6, 15, 16, 50, 42, 169848, tzinfo=UTC)
 
     anchor = BetaManagedAgentsUserMessageEvent(
         id="msg_try_again",

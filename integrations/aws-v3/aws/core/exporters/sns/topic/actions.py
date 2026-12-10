@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Type
+from typing import Any
 
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from aws.core.helpers.utils import execute_concurrent_aws_operations
@@ -50,10 +50,10 @@ class GetTopicTagsAction(Action[SNSTopicActionInput]):
 
 
 class SNSTopicActionsMap(ActionMap[SNSTopicActionInput]):
-    defaults: list[Type[Action[SNSTopicActionInput]]] = [
+    defaults: list[type[Action[SNSTopicActionInput]]] = [
         ListTopicsAction,
         GetTopicAttributesAction,
     ]
-    options: list[Type[Action[SNSTopicActionInput]]] = [
+    options: list[type[Action[SNSTopicActionInput]]] = [
         GetTopicTagsAction,
     ]

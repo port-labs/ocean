@@ -8,7 +8,7 @@ from port_ocean.core.handlers.webhook.processor_manager import (
 )
 from port_ocean.core.integrations.base import BaseIntegration
 from bitbucket_cloud.entity_processors.file_entity_processor import FileEntityProcessor
-from typing import Any, Literal, Type, Optional
+from typing import Any, Literal
 from port_ocean.core.integrations.mixins.handler import HandlerMixin
 from pydantic.v1 import BaseModel, Field
 from port_ocean.core.handlers.port_app_config.models import (
@@ -40,13 +40,13 @@ class RepositoryBranchMapping(BaseModel):
 
 
 class RepositorySelector(Selector):
-    user_role: Optional[UserRole] = Field(
+    user_role: UserRole | None = Field(
         default=None,
         alias="userRole",
         title="User Role",
         description="Filter repositories by authenticated user's role: member, contributor, admin, or owner",
     )
-    repo_query: Optional[str] = Field(
+    repo_query: str | None = Field(
         default=None,
         alias="repoQuery",
         title="Repository Query",
@@ -204,7 +204,7 @@ class GitManipulationHandler(JQEntityProcessor):
     async def _search(
         self, data: dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
-        entity_processor: Type[JQEntityProcessor]
+        entity_processor: type[JQEntityProcessor]
         if pattern.startswith(FILE_PROPERTY_PREFIX):
             logger.warning(
                 f"DEPRECATION: Using 'file://' prefix in mappings is deprecated and will be removed in a future version. "

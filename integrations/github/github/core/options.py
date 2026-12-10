@@ -1,6 +1,6 @@
 from datetime import datetime
 from collections.abc import Sequence
-from typing import Any, List, NotRequired, Optional, Required, TypedDict
+from typing import Any, NotRequired, Required, TypedDict
 
 from github.helpers.models import RepoSearchParams
 from github.helpers.utils import PackageType
@@ -8,7 +8,7 @@ from pydantic.v1 import BaseModel, Field
 
 
 class ListOrganizationOptions(BaseModel):
-    organization: Optional[str] = None
+    organization: str | None = None
 
 
 class SingleOrganizationOptions(TypedDict):
@@ -17,7 +17,7 @@ class SingleOrganizationOptions(TypedDict):
 
 class SingleRepositoryOptions(SingleOrganizationOptions):
     name: str
-    included_relations: NotRequired[Optional[dict[str, dict[str, Any]]]]
+    included_relations: NotRequired[dict[str, dict[str, Any]] | None]
 
 
 class ListRepositoryOptions(SingleOrganizationOptions):
@@ -25,18 +25,18 @@ class ListRepositoryOptions(SingleOrganizationOptions):
 
     type: str
     organization_type: Required[str]
-    search_params: NotRequired[Optional[RepoSearchParams]]
+    search_params: NotRequired[RepoSearchParams | None]
     exclude_archived: NotRequired[bool]
-    included_relations: NotRequired[Optional[dict[str, dict[str, Any]]]]
-    updated_since: NotRequired[Optional[datetime]]
-    pushed_since: NotRequired[Optional[datetime]]
+    included_relations: NotRequired[dict[str, dict[str, Any]] | None]
+    updated_since: NotRequired[datetime | None]
+    pushed_since: NotRequired[datetime | None]
 
 
 class RepositoryIdentifier(SingleOrganizationOptions):
     """Options for identifying a repository."""
 
     repo_name: Required[str]
-    repo: NotRequired[Optional[dict[str, Any]]]
+    repo: NotRequired[dict[str, Any] | None]
 
 
 class SinglePullRequestOptions(RepositoryIdentifier):
@@ -47,6 +47,9 @@ class SinglePullRequestOptions(RepositoryIdentifier):
     exclude_graphql_fields: NotRequired[list[str]]
     include_required_checks_status: NotRequired[bool]
     excluded_required_checks: NotRequired[list[str]]
+    include_comments: NotRequired[bool]
+    comment_types: NotRequired[tuple[str, ...]]
+    max_comments: NotRequired[int]
 
 
 class ListPullRequestOptions(RepositoryIdentifier):
@@ -57,14 +60,17 @@ class ListPullRequestOptions(RepositoryIdentifier):
     """
 
     states: Required[list[str]]
-    max_results: Required[Optional[int]]
-    incremental_cursor: NotRequired[Optional[datetime]]
-    updated_after: NotRequired[Optional[datetime]]
-    closed_after: NotRequired[Optional[datetime]]
+    max_results: Required[int | None]
+    incremental_cursor: NotRequired[datetime | None]
+    updated_after: NotRequired[datetime | None]
+    closed_after: NotRequired[datetime | None]
     enrich_with_first_commit: NotRequired[bool]
     exclude_graphql_fields: NotRequired[list[str]]
     include_required_checks_status: NotRequired[bool]
     excluded_required_checks: NotRequired[list[str]]
+    include_comments: NotRequired[bool]
+    comment_types: NotRequired[tuple[str, ...]]
+    max_comments: NotRequired[int]
 
 
 class PullRequestGraphQLOptions(BaseModel):
@@ -99,8 +105,8 @@ class ListIssueOptions(RepositoryIdentifier):
     """Options for listing issues."""
 
     state: Required[str]
-    labels: NotRequired[Optional[str]]
-    updated_since: NotRequired[Optional[datetime]]
+    labels: NotRequired[str | None]
+    updated_since: NotRequired[datetime | None]
 
 
 class BaseUserOptions(SingleOrganizationOptions):
@@ -136,9 +142,9 @@ class ListWorkflowRunOptions(RepositoryIdentifier):
     """Options for workflow runs"""
 
     workflow_id: Required[int]
-    max_runs: NotRequired[Optional[int]]
-    status: NotRequired[Optional[str]]
-    created: NotRequired[Optional[str]]
+    max_runs: NotRequired[int | None]
+    status: NotRequired[str | None]
+    created: NotRequired[str | None]
     incremental_active: NotRequired[bool]
 
 
@@ -155,7 +161,7 @@ class SingleReleaseOptions(RepositoryIdentifier):
 class ListReleaseOptions(RepositoryIdentifier):
     """Options for listing releases."""
 
-    created_since: NotRequired[Optional[datetime]]
+    created_since: NotRequired[datetime | None]
 
 
 class SingleTagOptions(RepositoryIdentifier):
@@ -172,7 +178,7 @@ class SingleBranchOptions(RepositoryIdentifier):
     """Options for fetching a single branch."""
 
     branch_name: Required[str]
-    protection_rules: Optional[bool]
+    protection_rules: bool | None
 
 
 class ListBranchOptions(RepositoryIdentifier):
@@ -180,7 +186,7 @@ class ListBranchOptions(RepositoryIdentifier):
 
     protection_rules: Required[bool]
     detailed: Required[bool]
-    branch_names: NotRequired[Optional[list[str]]]
+    branch_names: NotRequired[list[str] | None]
     default_branch_only: NotRequired[bool]
 
 
@@ -206,10 +212,10 @@ class SingleDeploymentOptions(RepositoryIdentifier):
 class ListDeploymentsOptions(RepositoryIdentifier):
     """Options for listing deployments."""
 
-    task: NotRequired[Optional[str]]
-    environment: NotRequired[Optional[str]]
+    task: NotRequired[str | None]
+    environment: NotRequired[str | None]
     enrich_with_first_commit: NotRequired[bool]
-    created_since: NotRequired[Optional[datetime]]
+    created_since: NotRequired[datetime | None]
 
 
 class SingleDeploymentStatusOptions(RepositoryIdentifier):
@@ -235,11 +241,11 @@ class ListDependabotAlertOptions(SingleOrganizationOptions):
     """Options for listing Dependabot alerts (repo- or org-level)."""
 
     state: Required[list[str]]
-    severity: NotRequired[Optional[str]]
-    ecosystem: NotRequired[Optional[str]]
-    updated_since: NotRequired[Optional[datetime]]
-    repo_name: NotRequired[Optional[str]]
-    allowed_repos: NotRequired[Optional[list[str]]]
+    severity: NotRequired[str | None]
+    ecosystem: NotRequired[str | None]
+    updated_since: NotRequired[datetime | None]
+    repo_name: NotRequired[str | None]
+    allowed_repos: NotRequired[list[str] | None]
     exclude_archived: NotRequired[bool]
 
 
@@ -253,10 +259,10 @@ class ListCodeScanningAlertOptions(SingleOrganizationOptions):
     """Options for listing code scanning alerts (repo- or org-level)."""
 
     state: Required[str]
-    severity: NotRequired[Optional[str]]
-    updated_since: NotRequired[Optional[datetime]]
-    repo_name: NotRequired[Optional[str]]
-    allowed_repos: NotRequired[Optional[list[str]]]
+    severity: NotRequired[str | None]
+    updated_since: NotRequired[datetime | None]
+    repo_name: NotRequired[str | None]
+    allowed_repos: NotRequired[list[str] | None]
     exclude_archived: NotRequired[bool]
 
 
@@ -264,7 +270,7 @@ class FileContentOptions(RepositoryIdentifier):
     """Options for fetching file content."""
 
     file_path: Required[str]
-    branch: NotRequired[Optional[str]]
+    branch: NotRequired[str | None]
 
 
 class FileSearchOptions(SingleOrganizationOptions):
@@ -272,15 +278,15 @@ class FileSearchOptions(SingleOrganizationOptions):
 
     path: Required[str]
     skip_parsing: Required[bool]
-    branch: NotRequired[Optional[str]]
+    branch: NotRequired[str | None]
 
 
 class ListFileSearchOptions(SingleOrganizationOptions):
     """Map of repository names to file search options."""
 
     repo_name: Required[str]
-    files: Required[List[FileSearchOptions]]
-    changed_since: NotRequired[Optional[datetime]]
+    files: Required[list[FileSearchOptions]]
+    changed_since: NotRequired[datetime | None]
 
 
 class PluginRepositoryOptions(SingleOrganizationOptions):
@@ -293,7 +299,7 @@ class PluginRepositoryOptions(SingleOrganizationOptions):
 class ListPluginOptions(SingleOrganizationOptions):
     """Options for detecting agent plugins across an organization's repositories."""
 
-    repositories: Required[List[PluginRepositoryOptions]]
+    repositories: Required[list[PluginRepositoryOptions]]
 
 
 class SingleFolderOptions(TypedDict):
@@ -305,7 +311,7 @@ class FolderSearchOptions(SingleOrganizationOptions):
     """Options for searching folders within a repository."""
 
     path: Required[str]
-    branch: NotRequired[Optional[str]]
+    branch: NotRequired[str | None]
     repo: Required[dict[str, Any]]
 
 
@@ -313,9 +319,9 @@ class ListFolderOptions(SingleOrganizationOptions):
     """Grouped folder search options per repository."""
 
     repo_name: Required[str]
-    folders: Required[List[FolderSearchOptions]]
+    folders: Required[list[FolderSearchOptions]]
     # Only folders with a change on their branch since then.
-    changed_since: NotRequired[Optional[datetime]]
+    changed_since: NotRequired[datetime | None]
 
 
 class SingleCollaboratorOptions(RepositoryIdentifier):
@@ -347,9 +353,9 @@ class ListSecretScanningAlertOptions(SingleOrganizationOptions):
 
     hide_secret: Required[bool]
     state: Required[str]
-    updated_since: NotRequired[Optional[datetime]]
-    repo_name: NotRequired[Optional[str]]
-    allowed_repos: NotRequired[Optional[list[str]]]
+    updated_since: NotRequired[datetime | None]
+    repo_name: NotRequired[str | None]
+    allowed_repos: NotRequired[list[str] | None]
     exclude_archived: NotRequired[bool]
 
 
@@ -360,7 +366,7 @@ class SinglePackageOptions(SingleOrganizationOptions):
     package_type: Required[PackageType]
     org_type: NotRequired[str]
     include_versions: NotRequired[bool]
-    max_versions: NotRequired[Optional[int]]
+    max_versions: NotRequired[int | None]
 
 
 class ListPackageOptions(SingleOrganizationOptions):
@@ -368,6 +374,6 @@ class ListPackageOptions(SingleOrganizationOptions):
 
     package_types: Required[Sequence[PackageType]]
     org_type: NotRequired[str]
-    visibility: NotRequired[Optional[str]]
+    visibility: NotRequired[str | None]
     include_versions: NotRequired[bool]
-    max_versions: NotRequired[Optional[int]]
+    max_versions: NotRequired[int | None]

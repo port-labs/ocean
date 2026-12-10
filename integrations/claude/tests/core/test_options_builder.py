@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from unittest.mock import patch
 
 import pytest
@@ -16,7 +16,7 @@ from core.options_builder import (
     resolve_analytics_range,
 )
 
-FIXED_NOW = datetime(2026, 3, 15, 12, 0, 0, tzinfo=timezone.utc)
+FIXED_NOW = datetime(2026, 3, 15, 12, 0, 0, tzinfo=UTC)
 FIXED_TODAY = "2026-03-15"
 
 

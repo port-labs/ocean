@@ -1,5 +1,6 @@
 import importlib
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -12,7 +13,7 @@ from port_ocean.context.resource import resource_context
 from integration import GithubPortAppConfig
 
 
-async def _aiter_one(value: Any) -> AsyncGenerator[List[Dict[str, Any]], None]:
+async def _aiter_one(value: Any) -> AsyncGenerator[list[dict[str, Any]], None]:
     yield value
 
 

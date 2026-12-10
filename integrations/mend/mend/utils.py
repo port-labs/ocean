@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from port_ocean.version import __integration_version__
 
@@ -11,8 +11,8 @@ class ObjectKind(StrEnum):
 
 class IgnoredError(NamedTuple):
     status: int | str
-    message: Optional[str] = None
-    type: Optional[str] = None
+    message: str | None = None
+    type: str | None = None
 
 
 # Mend attributes API traffic to the calling integration via these headers

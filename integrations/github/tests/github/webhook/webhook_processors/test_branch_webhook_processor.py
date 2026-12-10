@@ -1,4 +1,3 @@
-from typing import Dict
 from integration import GithubBranchConfig, GithubBranchSelector
 import pytest
 from unittest.mock import AsyncMock, patch
@@ -273,7 +272,7 @@ class TestBranchWebhookProcessor:
     async def test_validate_payload(
         self,
         branch_webhook_processor: BranchWebhookProcessor,
-        payload: Dict[str, str],
+        payload: dict[str, str],
         expected: bool,
     ) -> None:
         result = await branch_webhook_processor._validate_payload(payload)

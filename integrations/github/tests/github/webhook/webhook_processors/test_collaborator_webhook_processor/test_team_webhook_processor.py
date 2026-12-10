@@ -19,7 +19,8 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
     WebhookEventRawResults,
 )
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from port_ocean.context.event import event_context
 
 VALID_TEAM_COLLABORATOR_PAYLOADS: dict[str, Any] = {
