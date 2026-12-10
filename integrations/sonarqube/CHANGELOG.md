@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.525 (2026-12-10)
+
+
+### Bug Fixes
+
+- Fixed `projects_ga` resync dropping project tags: tags are now fetched via `components/show` when missing, and the default blueprint and mapping include a `tags` property
+
+
 ## 0.1.524 (2026-12-10)
 
 

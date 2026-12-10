@@ -33,6 +33,7 @@ resources:
             coverage: .__measures[]? | select(.metric == "coverage") | .value
             mainBranch: .__branch.name
             mainBranchLastAnalysisDate: .__branch.analysisDate
+            tags: .__tags
             revision: .revision
             managed: .managed
   - kind: projects

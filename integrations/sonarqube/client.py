@@ -283,6 +283,22 @@ class SonarQubeClient:
         )
         return response.get("component", {}).get("measures", [])
 
+    async def get_tags(self, project_key: str) -> list[str]:
+        """
+        Retrieve the tags of a project. projects/search doesn't return them,
+        components/show does.
+
+        :param project_key: A string containing the project key.
+
+        :return: A list of tags set on the project.
+        """
+        logger.info(f"Fetching tags in : {project_key}")
+        response = await self._send_api_request(
+            endpoint=Endpoints.COMPONENT_SHOW,
+            query_params={"component": project_key},
+        )
+        return response.get("component", {}).get("tags", [])
+
     async def get_branches(self, project_key: str) -> list[Any]:
         """A function to make API request to SonarQube and retrieve branches within an organization"""
         logger.info(f"Fetching all branches in : {project_key}")
@@ -301,6 +317,8 @@ class SonarQubeClient:
         """
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
+
+        project["__tags"] = await self.get_tags(project_key)
 
         project["__measures"] = await self.get_measures(project_key)
 
@@ -333,7 +351,7 @@ class SonarQubeClient:
             query_params=params,
         ):
             # if enrich_project is True, fetch the project details
-            # including measures, branches and link
+            # including measures, branches, tags and link
             if enrich_project:
                 yield await asyncio.gather(
                     *[self.get_single_project(project) for project in projects]
