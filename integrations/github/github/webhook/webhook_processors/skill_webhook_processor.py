@@ -1,6 +1,6 @@
 import asyncio
 from pathlib import PurePosixPath
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from loguru import logger
 
@@ -114,7 +114,7 @@ class SkillWebhookProcessor(FileWebhookProcessor):
         updated_raw_results = [item for item in updated_items if item is not None]
 
         def deleted_skill(
-            skill_md_path: str, blob_sha: Optional[str] = None
+            skill_md_path: str, blob_sha: str | None = None
         ) -> dict[str, Any]:
             return build_skill_raw_item(
                 skill_md_path=skill_md_path,
@@ -219,7 +219,7 @@ class SkillWebhookProcessor(FileWebhookProcessor):
         skill_md_path: str,
         path_globs: list[str],
         include_skill_folder: bool,
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         file_data = await exporter.get_resource(
             FileContentOptions(
                 organization=organization,

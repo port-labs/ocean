@@ -1,4 +1,5 @@
-from typing import Any, Callable, Coroutine, Iterable, Optional, Union
+from typing import Any
+from collections.abc import Callable, Coroutine, Iterable
 
 import httpx
 from loguru import logger
@@ -17,19 +18,19 @@ class JiraRetryTransport(RetryTransport):
 
     def __init__(
         self,
-        wrapped_transport: Union[httpx.BaseTransport, httpx.AsyncBaseTransport],
+        wrapped_transport: httpx.BaseTransport | httpx.AsyncBaseTransport,
         max_attempts: int = 10,
         max_backoff_wait: float = 60.0,
         base_delay: float = 0.1,
         jitter_ratio: float = 0.1,
         respect_retry_after_header: bool = True,
-        retryable_methods: Optional[Iterable[str]] = None,
-        retry_status_codes: Optional[Iterable[int]] = None,
-        retry_config: Optional[RetryConfig] = None,
-        logger: Optional[Any] = None,
-        rate_limit_notifier: Optional[
-            Callable[[httpx.Response], Coroutine[Any, Any, None]]
-        ] = None,
+        retryable_methods: Iterable[str] | None = None,
+        retry_status_codes: Iterable[int] | None = None,
+        retry_config: RetryConfig | None = None,
+        logger: Any | None = None,
+        rate_limit_notifier: (
+            Callable[[httpx.Response], Coroutine[Any, Any, None]] | None
+        ) = None,
     ) -> None:
         super().__init__(
             wrapped_transport,
@@ -58,8 +59,8 @@ class JiraRetryTransport(RetryTransport):
         self,
         request: httpx.Request,
         sleep_time: float,
-        response: Optional[httpx.Response],
-        error: Optional[Exception],
+        response: httpx.Response | None,
+        error: Exception | None,
     ) -> None:
         if response and is_rate_limit_response(response):
             logger.bind(

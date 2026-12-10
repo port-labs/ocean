@@ -1,8 +1,9 @@
 import asyncio
 import copy
 import re
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, TYPE_CHECKING, Optional, cast, ClassVar
+from datetime import datetime, UTC
+from typing import Any, TYPE_CHECKING, cast, ClassVar
+from collections.abc import Callable
 from itertools import batched
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.helpers.models import RepoSearchParams
@@ -67,7 +68,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleRepositoryOptions](
         self, options: ExporterOptionsT, *, skip_metadata_cache: bool = False
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         name = options["name"]
         organization = options["organization"]
         included_relations = options.get("included_relations")
@@ -144,9 +145,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         _, organization, params = parse_github_options(dict(options))
         organization_type = params.pop("organization_type")
-        search_params = cast(
-            Optional[RepoSearchParams], params.pop("search_params", None)
-        )
+        search_params = cast(RepoSearchParams | None, params.pop("search_params", None))
         exclude_archived = params.pop("exclude_archived", False)
         is_personal_account = organization_type == "User"
         is_github_app_authenticated = isinstance(
@@ -184,7 +183,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         organization_type: str,
         params: dict[str, Any],
-        _: Optional[RepoSearchParams],
+        _: RepoSearchParams | None,
         *,
         incremental_cursor: datetime | None = None,
         pushed_since: datetime | None = None,
@@ -216,7 +215,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         organization_type: str,
         params: dict[str, Any],
-        search_params: Optional[RepoSearchParams],
+        search_params: RepoSearchParams | None,
         *,
         incremental_cursor: datetime | None = None,
         pushed_since: datetime | None = None,
@@ -276,7 +275,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         organization: str,
         _: str,
         params: dict[str, Any],
-        search_params: Optional[RepoSearchParams],
+        search_params: RepoSearchParams | None,
         *,
         incremental_cursor: datetime | None = None,
         pushed_since: datetime | None = None,
@@ -325,8 +324,8 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
     @staticmethod
     def _format_search_datetime(value: datetime) -> str:
         if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     async def _search_result_items(
         self, url: str, query_params: dict[str, Any]
@@ -359,7 +358,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def enrich_repository_with_selected_relationships(
         self,
-        repository: Dict[str, Any],
+        repository: dict[str, Any],
         included_relations: dict[str, dict[str, Any]],
         organization: str,
     ) -> RAW_ITEM:
@@ -380,7 +379,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         return repository
 
     async def _enrich_repository_with_collaborators(
-        self, repository: Dict[str, Any], organization: str, config: dict[str, Any]
+        self, repository: dict[str, Any], organization: str, config: dict[str, Any]
     ) -> RAW_ITEM:
         """Enrich repository with collaborators."""
         repo_name = repository["name"]
@@ -402,7 +401,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         return repository
 
     async def _enrich_repository_with_teams(
-        self, repository: Dict[str, Any], organization: str, config: dict[str, Any]
+        self, repository: dict[str, Any], organization: str, config: dict[str, Any]
     ) -> RAW_ITEM:
         """Enrich repository with teams."""
         repo_name = repository["name"]
@@ -421,7 +420,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         return repository
 
     async def _enrich_repository_with_custom_properties(
-        self, repository: Dict[str, Any], organization: str, config: dict[str, Any]
+        self, repository: dict[str, Any], organization: str, config: dict[str, Any]
     ) -> RAW_ITEM:
         if "custom_properties" in repository:
             return repository
@@ -430,7 +429,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
             f"Fetching custom properties for repository {repo_name} in organization {organization}"
         )
         properties = cast(
-            list[Dict[str, Any]],
+            list[dict[str, Any]],
             await self.client.send_api_request(
                 f"{self.client.base_url}/repos/{organization}/{repo_name}/properties/values"
             ),
@@ -446,7 +445,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         return repository
 
     async def _enrich_repository_with_sbom(
-        self, repository: Dict[str, Any], organization: str, config: dict[str, Any]
+        self, repository: dict[str, Any], organization: str, config: dict[str, Any]
     ) -> RAW_ITEM:
         repo_name = repository["name"]
 
@@ -463,7 +462,7 @@ class RestRepositoryExporter(AbstractGithubExporter[GithubRestClient]):
         return repository
 
     async def _enrich_repository_with_pages(
-        self, repository: Dict[str, Any], organization: str, config: dict[str, Any]
+        self, repository: dict[str, Any], organization: str, config: dict[str, Any]
     ) -> RAW_ITEM:
         repo_name = repository["name"]
 

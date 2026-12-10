@@ -1,5 +1,6 @@
 from itertools import chain
-from typing import Any, AsyncGenerator, AsyncIterator, Optional, List
+from typing import Any
+from collections.abc import AsyncGenerator, AsyncIterator
 
 import httpx
 from loguru import logger
@@ -66,7 +67,7 @@ class SentryClient:
         self,
         error: httpx.HTTPStatusError,
         resource: str,
-        ignored_errors: Optional[List[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> bool:
         all_ignored_errors = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
         status_code = error.response.status_code
@@ -84,8 +85,8 @@ class SentryClient:
         method: str,
         url: str,
         *,
-        params: Optional[dict[str, Any]] = None,
-        ignored_errors: Optional[List[IgnoredError]] = None,
+        params: dict[str, Any] | None = None,
+        ignored_errors: list[IgnoredError] | None = None,
         **kwargs: Any,
     ) -> httpx.Response:
         """
@@ -133,9 +134,9 @@ class SentryClient:
                     await self._rate_limiter.update_from_headers(response.headers)
 
     async def _get_paginated_resource(
-        self, url: str, ignored_errors: Optional[List[IgnoredError]] = None
+        self, url: str, ignored_errors: list[IgnoredError] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        params: Optional[dict[str, Any]] = {"per_page": PAGE_SIZE}
+        params: dict[str, Any] | None = {"per_page": PAGE_SIZE}
         logger.debug(f"Getting paginated resource from Sentry for URL: {url}")
 
         while url:
@@ -184,7 +185,7 @@ class SentryClient:
             return {}
 
     async def _get_project_tags_iterator(
-        self, project: dict[str, Any], tag: Optional[str]
+        self, project: dict[str, Any], tag: str | None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         try:
             url = f"{self.api_url}/projects/{self.organization}/{project['slug']}/tags/{tag}/values/"
@@ -197,7 +198,7 @@ class SentryClient:
             yield []
 
     async def _get_issue_tags_iterator(
-        self, issue: dict[str, Any], tag: Optional[str]
+        self, issue: dict[str, Any], tag: str | None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         try:
             url = f"{self.api_url}/organizations/{self.organization}/issues/{issue['id']}/tags/{tag}/values/"
@@ -231,7 +232,7 @@ class SentryClient:
             yield issues
 
     async def get_issues_tags_from_issues(
-        self, tag: Optional[str], issues: list[dict[str, Any]]
+        self, tag: str | None, issues: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
         add_tags_to_issues_tasks = [
             self._get_issue_tags_iterator(issue, tag) for issue in issues
@@ -244,7 +245,7 @@ class SentryClient:
         return flatten_list(issues_with_tags)
 
     async def get_projects_tags_from_projects(
-        self, tag: Optional[str], projects: list[dict[str, Any]]
+        self, tag: str | None, projects: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
         project_tags = []
         tasks = [self._get_project_tags_iterator(project, tag) for project in projects]

@@ -1,5 +1,3 @@
-from typing import Type
-
 import asyncio
 import httpx
 from loguru import logger
@@ -15,7 +13,7 @@ from port_ocean.utils.misc import run_async_in_new_event_loop
 
 
 def clean_defaults(
-    config_class: Type[PortAppConfig],
+    config_class: type[PortAppConfig],
     integration_config: IntegrationConfiguration,
     force: bool,
     wait: bool,
@@ -30,7 +28,7 @@ def clean_defaults(
 
 
 async def _clean_defaults(
-    config_class: Type[PortAppConfig],
+    config_class: type[PortAppConfig],
     integration_config: IntegrationConfiguration,
     force: bool,
     wait: bool,

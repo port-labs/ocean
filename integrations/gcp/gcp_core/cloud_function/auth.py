@@ -1,12 +1,11 @@
 import asyncio
-import typing
 
 import google.auth.transport.requests
 import google.oauth2.id_token
 from loguru import logger
 
 
-async def get_id_token(audience: str) -> typing.Optional[str]:
+async def get_id_token(audience: str) -> str | None:
     try:
         request = google.auth.transport.requests.Request()
         return await asyncio.to_thread(

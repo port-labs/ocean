@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -223,7 +223,7 @@ async def test_get_catalog_entities_warns_for_kinds_that_returned_nothing(
 
 AUDIT_SEARCH_URL = "https://api.datadoghq.com/api/v2/audit/events/search"
 ENTITIES_URL = "https://api.datadoghq.com/api/v2/catalog/entity"
-SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
 
 
 def _audit_event(ref: str) -> dict[str, Any]:

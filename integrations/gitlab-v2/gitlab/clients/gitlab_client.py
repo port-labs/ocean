@@ -1,6 +1,7 @@
 import asyncio
 from functools import partial
-from typing import Any, AsyncIterator, Callable, Optional, Awaitable, Sequence, Union
+from typing import Any
+from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
 import httpx
@@ -226,8 +227,8 @@ class GitLabClient:
         self,
         project_path: str | int,
         include_languages: bool = False,
-        search_queries: Optional[list[dict[str, Any]]] = None,
-        included_files: Optional[list[str]] = None,
+        search_queries: list[dict[str, Any]] | None = None,
+        included_files: list[str] | None = None,
     ) -> dict[str, Any]:
         encoded_path = quote(str(project_path), safe="")
         project = await self.rest.send_api_request("GET", f"projects/{encoded_path}")
@@ -329,11 +330,11 @@ class GitLabClient:
 
     async def get_projects(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
         include_languages: bool = False,
-        search_queries: Optional[list[dict[str, Any]]] = None,
-        included_files: Optional[list[str]] = None,
+        search_queries: list[dict[str, Any]] | None = None,
+        included_files: list[str] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch all projects accessible to the user.
 
@@ -385,7 +386,7 @@ class GitLabClient:
     @cache_iterator_result()
     async def _fetch_projects(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Cached ``GET /projects`` pages (no per-kind enrichment)."""
         request_params = {**self.DEFAULT_PARAMS}
@@ -412,7 +413,7 @@ class GitLabClient:
 
     async def get_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch all groups accessible to the user.
 
@@ -428,7 +429,7 @@ class GitLabClient:
     @cache_iterator_result()
     async def _fetch_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Cached ``GET /groups`` pages."""
         request_params = {**self.DEFAULT_PARAMS}
@@ -577,7 +578,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         max_concurrent: int = 10,
         default_branches_only: bool = True,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         if default_branches_only:
             async for branches in self._get_default_branches(
@@ -643,7 +644,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         full_project_enrichment: bool = False,
         skip_http_errors: frozenset[int] = frozenset(),
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -672,7 +673,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         semaphore = asyncio.Semaphore(max_concurrent)
         tasks = [
@@ -693,7 +694,7 @@ class GitLabClient:
                 yield batch
 
     async def _get_pipeline_jobs(
-        self, project_id: int | str, pipeline_params: Optional[dict[str, Any]] = None
+        self, project_id: int | str, pipeline_params: dict[str, Any] | None = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         # First get pipelines
         async for pipeline_batch in self.rest.get_paginated_project_resource(
@@ -713,7 +714,7 @@ class GitLabClient:
         self,
         project_batch: list[dict[str, Any]],
         max_concurrent: int = 10,
-        pipeline_params: Optional[dict[str, Any]] = None,
+        pipeline_params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch jobs for each project in the batch, limited to first page (<=100 jobs per pipeline)."""
 
@@ -740,7 +741,7 @@ class GitLabClient:
         groups_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         semaphore = asyncio.Semaphore(max_concurrent)
         tasks = [
@@ -761,7 +762,7 @@ class GitLabClient:
 
     async def get_file_content(
         self, project_id: str, file_path: str, ref: str
-    ) -> Optional[str]:
+    ) -> str | None:
         return await self.rest.get_file_content(project_id, file_path, ref)
 
     async def file_exists(self, project_id: str, scope: str, query: str) -> bool:
@@ -773,7 +774,7 @@ class GitLabClient:
 
     async def get_parent_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         all_group_ids = set()
         groups_by_id = {}
@@ -800,7 +801,7 @@ class GitLabClient:
         query: SearchQuery,
         skip_parsing: bool = False,
         repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
         strategy: str = "repositoryTree",
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -866,7 +867,7 @@ class GitLabClient:
         query: SearchQuery,
         repositories: list[str] | None = None,
         skip_parsing: bool = False,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search files by groups or repositories (internal helper)."""
@@ -924,7 +925,7 @@ class GitLabClient:
         *,
         skip_parsing: bool = False,
         repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         should_use_tree: bool = False,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -1024,7 +1025,7 @@ class GitLabClient:
                 yield batch
 
     async def get_repository_folders(
-        self, path: str, repository: str, branch: Optional[str] = None
+        self, path: str, repository: str, branch: str | None = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for folders in specified repositories only."""
         project = await self.get_project(repository)
@@ -1518,7 +1519,7 @@ class GitLabClient:
         *,
         skip_parsing: bool = False,
         repositories: Sequence[str | dict[str, Any]] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Discover files matching any path pattern via scoped repository tree walks.
@@ -1687,8 +1688,8 @@ class GitLabClient:
         )
 
     async def _resolve_file_references(
-        self, data: Union[dict[str, Any], list[Any], Any], project_id: str, ref: str
-    ) -> Union[dict[str, Any], list[Any], Any]:
+        self, data: dict[str, Any] | list[Any] | Any, project_id: str, ref: str
+    ) -> dict[str, Any] | list[Any] | Any:
         """Find and replace file:// references with their content."""
         if isinstance(data, dict):
             for key, value in data.items():
@@ -1707,7 +1708,7 @@ class GitLabClient:
                         )
                         continue
                     data[key] = content
-                elif isinstance(value, (dict, list)):
+                elif isinstance(value, dict | list):
                     data[key] = await self._resolve_file_references(
                         value, project_id, ref
                     )
@@ -1860,6 +1861,6 @@ class GitLabClient:
         )
         return await self.rest.send_api_request("DELETE", path)
 
-    def get_rate_limit_status(self) -> Optional[RateLimitInfo]:
+    def get_rate_limit_status(self) -> RateLimitInfo | None:
         """Return the most-recently observed rate-limit info, or None if unknown."""
         return self.rest._rate_limiter.rate_limit_info

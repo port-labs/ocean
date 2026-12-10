@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -10,7 +10,7 @@ class CheckmarxDastScanResultExporter(AbstractCheckmarxExporter):
     """Exporter for Checkmarx One DAST results per scan."""
 
     def _enrich_scan_result_with_dast_scan_info(
-        self, dast_scan_result: Dict[str, Any], dast_scan_id: str, dast_project_id: str
+        self, dast_scan_result: dict[str, Any], dast_scan_id: str, dast_project_id: str
     ) -> dict[str, Any]:
         """Enrich scan result with scan ID and project ID."""
         dast_scan_result["__dast_scan_id"] = dast_scan_id

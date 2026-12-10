@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
@@ -38,8 +39,8 @@ class TestListParentsAction:
         mock_client = AsyncMock()
 
         class MockPaginator:
-            def paginate(self, **kwargs: Any) -> AsyncGenerator[Dict[str, Any], None]:
-                async def _gen() -> AsyncGenerator[Dict[str, Any], None]:
+            def paginate(self, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+                async def _gen() -> AsyncGenerator[dict[str, Any], None]:
                     # First page: one parent
                     yield {"Parents": [{"Id": "r-root"}]}
                     # Second page: another parent
@@ -76,8 +77,8 @@ class TestListTagsForResourceAction:
         mock_client = AsyncMock()
 
         class MockPaginator:
-            def paginate(self, **kwargs: Any) -> AsyncGenerator[Dict[str, Any], None]:
-                async def _gen() -> AsyncGenerator[Dict[str, Any], None]:
+            def paginate(self, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+                async def _gen() -> AsyncGenerator[dict[str, Any], None]:
                     yield {"Tags": [{"Key": "Env", "Value": "prod"}]}
 
                 return _gen()
@@ -117,8 +118,8 @@ class TestListTagsForResourceAction:
 
         # Mock paginator behavior for the successful case
         class MockPaginator:
-            def paginate(self, **kwargs: Any) -> AsyncGenerator[Dict[str, Any], None]:
-                async def _gen() -> AsyncGenerator[Dict[str, Any], None]:
+            def paginate(self, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+                async def _gen() -> AsyncGenerator[dict[str, Any], None]:
                     if kwargs["ResourceId"] == "444444444444":
                         yield {"Tags": [{"Key": "Env", "Value": "prod"}]}
                     elif kwargs["ResourceId"] == "111111111111":
@@ -178,8 +179,8 @@ class TestListTagsForResourceAction:
         ]
 
         class MockPaginator:
-            def paginate(self, **kwargs: Any) -> AsyncGenerator[Dict[str, Any], None]:
-                async def _gen() -> AsyncGenerator[Dict[str, Any], None]:
+            def paginate(self, **kwargs: Any) -> AsyncGenerator[dict[str, Any], None]:
+                async def _gen() -> AsyncGenerator[dict[str, Any], None]:
                     resource_id = kwargs["ResourceId"]
                     if resource_id == "111111111111":
                         yield {"Tags": [{"Key": "Env", "Value": "first"}]}

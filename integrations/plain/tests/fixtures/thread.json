@@ -10,7 +10,7 @@
   "firstOutboundMessageInfo": {"timestamp": {"iso8601": "2026-01-01T01:00:00Z"}},
   "priority": 3,
   "customer": {"id": "c_1"},
-  "tenant": {"id": "te_1"},
+  "account": {"id": "te_1"},
   "tier": {"id": "ti_1", "name": "Enterprise"},
   "assignedTo": {"__typename": "User", "id": "us_1"},
   "labels": [
