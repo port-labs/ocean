@@ -1,4 +1,5 @@
-from typing import Any, Callable
+import asyncio
+from typing import Callable
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -16,10 +17,14 @@ from azure_integration.copilot_studio.core.exporters.environment.options import 
     ListEnvironmentsOptions,
     SingleEnvironmentOptions,
 )
-from azure_integration.copilot_studio.helpers.constants import (
-    RETRIEVE_CURRENT_ORGANIZATION_PATH,
-)
 from azure_integration.copilot_studio.helpers.exceptions import CopilotStudioApiError
+
+RETRIEVE_CURRENT_ORGANIZATION_PATH = (
+    "RetrieveCurrentOrganization(AccessType=@p1)"
+    "?@p1=Microsoft.Dynamics.CRM.EndpointAccessType'Default'"
+)
+
+MAX_CONCURRENT_ENVIRONMENTS = 10
 
 DataverseClientFactory = Callable[[str], CopilotStudioHttpClient]
 
@@ -38,16 +43,13 @@ class EnvironmentExporter(AbstractExporter[DataverseClientFactory]):
         organization = RetrieveCurrentOrganizationResponse.model_validate(payload)
         return organization.Detail.to_environment(url)
 
-    async def get_resources(
-        self, options: ListEnvironmentsOptions
-    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        batch: list[dict[str, Any]] = []
-        for url in dict.fromkeys(options.environment_urls):
+    async def _get_resource_or_skip(
+        self, url: str, semaphore: asyncio.Semaphore
+    ) -> RAW_ITEM | None:
+        async with semaphore:
             try:
-                batch.append(
-                    await self.get_resource(
-                        SingleEnvironmentOptions(environment_url=url)
-                    )
+                return await self.get_resource(
+                    SingleEnvironmentOptions(environment_url=url)
                 )
             except CopilotStudioApiError as error:
                 if not error.is_access_error:
@@ -57,5 +59,17 @@ class EnvironmentExporter(AbstractExporter[DataverseClientFactory]):
                     f"integration identity ({error.status_code}). Add the app registration "
                     "as an application user in that environment."
                 )
-        if batch:
+                return None
+
+    async def get_resources(
+        self, options: ListEnvironmentsOptions
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_ENVIRONMENTS)
+        results = await asyncio.gather(
+            *(
+                self._get_resource_or_skip(url, semaphore)
+                for url in dict.fromkeys(options.environment_urls)
+            )
+        )
+        if batch := [item for item in results if item is not None]:
             yield batch

@@ -6,11 +6,10 @@ from azure_integration.copilot_studio.clients.auth.token_provider import (
 from azure_integration.copilot_studio.clients.http.base_client import (
     CopilotStudioHttpClient,
 )
-from azure_integration.copilot_studio.helpers.constants import (
-    DATAVERSE_API_PATH,
-    DEFAULT_PAGE_SIZE,
-)
 from azure_integration.copilot_studio.helpers.utils import normalize_environment_url
+
+DATAVERSE_API_PATH = "/api/data/v9.2"
+DEFAULT_PAGE_SIZE = 100
 
 _token_provider: AzureTokenProvider | None = None
 _dataverse_clients: dict[str, CopilotStudioHttpClient] = {}
