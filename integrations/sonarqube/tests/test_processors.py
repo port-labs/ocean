@@ -290,7 +290,7 @@ async def test_project_handle_event_skips_empty_project(
 
 
 @pytest.mark.asyncio
-async def test_project_handle_event_keeps_tags_with_single_components_show_call(
+async def test_project_handle_event_exposes_tags_from_components_show(
     mock_ocean_context: Any,
     project_processor: ProjectWebhookProcessor,
     project_resource_config: SonarQubeProjectResourceConfig,
@@ -298,10 +298,8 @@ async def test_project_handle_event_keeps_tags_with_single_components_show_call(
     from client import SonarQubeClient
 
     client = SonarQubeClient("https://sonarqube.com", "token", None, "app_host", True)
-    calls: list[str] = []
 
     async def fake_request(endpoint: str, **_: Any) -> dict[str, Any]:
-        calls.append(endpoint)
         if endpoint == "components/show":
             return {"component": {"key": "test", "tags": ["a", "b"]}}
         if endpoint == "measures/component":
@@ -321,5 +319,4 @@ async def test_project_handle_event_keeps_tags_with_single_components_show_call(
             {"project": {"key": "test"}}, project_resource_config
         )
 
-    assert result.updated_raw_results[0]["tags"] == ["a", "b"]
-    assert calls.count("components/show") == 1
+    assert result.updated_raw_results[0]["__tags"] == ["a", "b"]

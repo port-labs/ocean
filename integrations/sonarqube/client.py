@@ -283,6 +283,22 @@ class SonarQubeClient:
         )
         return response.get("component", {}).get("measures", [])
 
+    async def get_tags(self, project_key: str) -> list[str]:
+        """
+        Retrieve the tags of a project. projects/search doesn't return them,
+        components/show does.
+
+        :param project_key: A string containing the project key.
+
+        :return: A list of tags set on the project.
+        """
+        logger.info(f"Fetching tags in : {project_key}")
+        response = await self._send_api_request(
+            endpoint=Endpoints.COMPONENT_SHOW,
+            query_params={"component": project_key},
+        )
+        return response.get("component", {}).get("tags", [])
+
     async def get_branches(self, project_key: str) -> list[Any]:
         """A function to make API request to SonarQube and retrieve branches within an organization"""
         logger.info(f"Fetching all branches in : {project_key}")
@@ -302,6 +318,8 @@ class SonarQubeClient:
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
 
+        project["__tags"] = await self.get_tags(project_key)
+
         project["__measures"] = await self.get_measures(project_key)
 
         branches = await self.get_branches(project_key)
@@ -320,13 +338,6 @@ class SonarQubeClient:
 
         return project
 
-    async def _get_enriched_project(self, project: dict[str, Any]) -> dict[str, Any]:
-        # projects/search doesn't return tags (components/show does), so add
-        # them here to match what webhook events and the resync produce.
-        component = await self.get_single_component(project)
-        project["tags"] = component.get("tags", [])
-        return await self.get_single_project(project)
-
     async def get_custom_projects(
         self, params: dict[str, Any] = {}, enrich_project: bool = False
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -340,10 +351,10 @@ class SonarQubeClient:
             query_params=params,
         ):
             # if enrich_project is True, fetch the project details
-            # including tags, measures, branches and link
+            # including measures, branches, tags and link
             if enrich_project:
                 yield await asyncio.gather(
-                    *[self._get_enriched_project(project) for project in projects]
+                    *[self.get_single_project(project) for project in projects]
                 )
             else:
                 yield projects

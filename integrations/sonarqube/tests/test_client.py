@@ -345,6 +345,27 @@ async def test_get_single_component_is_called_with_correct_params(
         assert result == PURE_PROJECTS[0]
 
 
+async def test_get_tags_is_called_with_correct_params(
+    mock_ocean_context: Any,
+) -> None:
+    sonarqube_client = SonarQubeClient(
+        "https://sonarqube.com", "token", "organization_id", "app_host", False
+    )
+
+    with patch.object(
+        sonarqube_client, "_send_api_request", new_callable=AsyncMock
+    ) as mock_request:
+        mock_request.return_value = {"component": {"tags": ["a", "b"]}}
+
+        assert await sonarqube_client.get_tags("proj") == ["a", "b"]
+        mock_request.assert_awaited_once_with(
+            endpoint="components/show", query_params={"component": "proj"}
+        )
+
+        mock_request.return_value = {}
+        assert await sonarqube_client.get_tags("proj") == []
+
+
 async def test_get_measures_is_called_with_correct_params(
     mock_ocean_context: Any,
     monkeypatch: Any,
@@ -468,16 +489,38 @@ async def test_get_single_project_is_called_with_correct_params(
     mock_get_measures.return_value = {}
     mock_get_branches = AsyncMock()
     mock_get_branches.return_value = [{"isMain": True}]
+    mock_get_tags = AsyncMock(return_value=[])
 
     sonarqube_client.http_client = MockHttpxClient([])  # type: ignore
+    monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
     monkeypatch.setattr(sonarqube_client, "get_measures", mock_get_measures)
     monkeypatch.setattr(sonarqube_client, "get_branches", mock_get_branches)
 
     await sonarqube_client.get_single_project(PURE_PROJECTS[0])
 
+    mock_get_tags.assert_any_call(PURE_PROJECTS[0]["key"])
+
     mock_get_measures.assert_any_call(PURE_PROJECTS[0]["key"])
 
     mock_get_branches.assert_any_call(PURE_PROJECTS[0]["key"])
+
+
+async def test_get_single_project_exposes_tags_as_dunder_tags(
+    mock_ocean_context: Any,
+    monkeypatch: Any,
+) -> None:
+    sonarqube_client = SonarQubeClient(
+        "https://sonarqube.com", "token", "organization_id", "app_host", False
+    )
+    mock_get_tags = AsyncMock(return_value=["x"])
+    monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
+    monkeypatch.setattr(sonarqube_client, "get_measures", AsyncMock(return_value=[]))
+    monkeypatch.setattr(sonarqube_client, "get_branches", AsyncMock(return_value=[]))
+
+    result = await sonarqube_client.get_single_project({"key": "k"})
+
+    mock_get_tags.assert_awaited_once_with("k")
+    assert result["__tags"] == ["x"]
 
 
 async def test_get_single_project_handles_ignored_errors_return_no_branches(
@@ -501,6 +544,10 @@ async def test_get_single_project_handles_ignored_errors_return_no_branches(
                 "status_code": 403,
                 "json": {"errors": [{"msg": "Insufficient privileges"}]},
             },
+            {
+                "status_code": 403,
+                "json": {"errors": [{"msg": "Insufficient privileges"}]},
+            },
         ]
     )  # type: ignore
 
@@ -510,6 +557,7 @@ async def test_get_single_project_handles_ignored_errors_return_no_branches(
     assert result["__measures"] == []
     assert result["__branches"] == []
     assert result["__branch"] == {}
+    assert result["__tags"] == []
 
 
 async def test_projects_will_return_correct_data(
@@ -1076,15 +1124,6 @@ async def test_get_custom_projects_with_enrich_project(
             sonarqube_client, "get_single_project", mock_get_single_project
         )
 
-        # projects/search has no tags, so they come from components/show
-        tags_by_key = {"project1": {"tags": ["a", "b"]}, "project2": {}}
-        mock_get_single_component = AsyncMock(
-            side_effect=lambda project: tags_by_key[project["key"]]
-        )
-        monkeypatch.setattr(
-            sonarqube_client, "get_single_component", mock_get_single_component
-        )
-
         # ACT
         results = []
         async for projects_batch in sonarqube_client.get_custom_projects(
@@ -1101,11 +1140,6 @@ async def test_get_custom_projects_with_enrich_project(
             assert "__link" in project
 
         assert all(project["key"] in ["project1", "project2"] for project in results)
-        assert mock_get_single_component.await_count == 2
-        assert {p["key"]: p["tags"] for p in results} == {
-            "project1": ["a", "b"],
-            "project2": [],
-        }
 
 
 async def test_issues_pagination_limit(
