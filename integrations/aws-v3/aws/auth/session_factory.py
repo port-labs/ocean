@@ -4,6 +4,7 @@ from aws.auth.providers.assume_role_provider import AssumeRoleProvider
 from aws.auth.providers.static_provider import StaticCredentialProvider
 from aws.auth.strategies.multi_account_strategy import MultiAccountStrategy
 from aws.auth.strategies.single_account_strategy import SingleAccountStrategy
+from aws.auth.rate_limit import attach_centralized_rate_limit
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from aiobotocore.session import AioSession
@@ -138,6 +139,7 @@ async def initialize_aws_account_sessions() -> None:
 async def get_all_account_sessions() -> AsyncIterator[tuple[AccountInfo, AioSession]]:
     strategy = await AccountStrategyFactory.create()
     async for account_info, session in strategy.get_account_sessions():
+        attach_centralized_rate_limit(session, account_info["Id"])
         yield AccountInfo(Id=account_info["Id"], Name=account_info["Name"]), session
 
 
