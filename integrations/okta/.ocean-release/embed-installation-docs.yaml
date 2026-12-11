@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: feature
+changelog: Refresh installationDocs to context-lake wizard URLs and enable GitLab CI embed.
