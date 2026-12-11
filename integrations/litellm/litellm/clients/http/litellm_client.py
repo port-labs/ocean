@@ -10,6 +10,7 @@ from litellm.clients.auth.abstract_authenticator import AbstractAuthenticator
 from litellm.clients.http.models import LiteLLMPage, LiteLLMRequest
 from litellm.helpers.exceptions import (
     LitellmConfigError,
+    LitellmIncompletePageError,
     LitellmRequestError,
     LitellmResponseError,
     MissingScopeError,
@@ -91,8 +92,10 @@ class LiteLLMClient:
         Agents and MCP servers return a JSON array, so there is a single page.
         Skills return ``{"data", "has_more", "next_page"}``. A further page is
         requested only when ``next_page`` is an http(s) URL on this proxy.
-        ``has_more`` without ``next_page`` stops, because that cursor is not
-        usable on the LiteLLM-hosted skill provider.
+        ``has_more`` without a usable cursor raises, because returning the short
+        page would let a resync delete the records that were never fetched.
+        ``after_id`` is not used: on the LiteLLM-hosted skill provider it repeats
+        the same page.
         """
         next_endpoint: str | None = None
         seen: set[str] = set()
@@ -104,25 +107,18 @@ class LiteLLMClient:
                 payload = await self.send_api_request(next_endpoint)
                 page_endpoint = next_endpoint
             page = self._read_page(payload, page_endpoint)
-            if page is None or not page.data:
+            if page is None:
+                return
+            cursor = page.next_page
+            followed = self._cursor_endpoint(cursor) if cursor else None
+            if page.has_more and (not cursor or cursor in seen or followed is None):
+                raise LitellmIncompletePageError(page_endpoint)
+            if not page.data:
                 return
             yield page.data
-            cursor = page.next_page
-            if page.has_more and not cursor:
-                logger.warning(
-                    "LiteLLM reported more results for {} but did not return a next_page cursor, so this page is incomplete",
-                    page_endpoint,
-                )
-                return
-            if not cursor or cursor in seen:
-                return
-            followed = self._cursor_endpoint(cursor)
             if followed is None:
-                logger.warning(
-                    "Ignoring a LiteLLM pagination cursor that is not on the configured host"
-                )
                 return
-            seen.add(cursor)
+            seen.add(cursor or "")
             next_endpoint = followed
 
     def _url(self, endpoint: str) -> str:

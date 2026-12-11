@@ -45,7 +45,10 @@ async def test_disabled_agents_are_skipped_unless_requested() -> None:
 
     batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
 
-    assert client.calls == [(AGENTS_ENDPOINT, None)]
+    assert client.calls == [
+        (MCP_SERVERS_ENDPOINT, None),
+        (AGENTS_ENDPOINT, None),
+    ]
     assert batches == [[{"agent_id": "on", "enabled": True}]]
 
 
@@ -118,6 +121,7 @@ async def test_mcp_servers_drop_credential_fields() -> None:
                 {
                     "server_id": "mcp_pagerduty",
                     "alias": "pagerduty",
+                    "url": "https://user:secret@pagerduty.example/mcp?api_key=sk-live&region=us",
                     "credentials": {"client_secret": "secret", "client_id": "id"},
                     "static_headers": {"Authorization": "Bearer secret"},
                     "env": {"API_KEY": "secret"},
@@ -131,7 +135,15 @@ async def test_mcp_servers_drop_credential_fields() -> None:
     batches = [batch async for batch in exporter.get_resources(ListMcpServerOptions())]
 
     assert client.calls == [(MCP_SERVERS_ENDPOINT, None)]
-    assert batches == [[{"server_id": "mcp_pagerduty", "alias": "pagerduty"}]]
+    assert batches == [
+        [
+            {
+                "server_id": "mcp_pagerduty",
+                "alias": "pagerduty",
+                "url": "https://pagerduty.example/mcp?region=us",
+            }
+        ]
+    ]
 
 
 async def test_skills_request_the_proxy_provider() -> None:
@@ -180,3 +192,55 @@ async def test_skill_lookup_uses_the_proxy_provider() -> None:
         )
     ]
     assert item["id"] == "litellm_skill_1"
+
+
+async def test_agent_mcp_relations_use_server_ids() -> None:
+    class _Routes:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def send_paginated_request(
+            self, endpoint: str, params: dict[str, object] | None = None
+        ) -> AsyncIterator[list[RAW_ITEM]]:
+            del params
+            self.calls.append(endpoint)
+
+            async def _pages() -> AsyncIterator[list[RAW_ITEM]]:
+                if endpoint == MCP_SERVERS_ENDPOINT:
+                    yield [
+                        {
+                            "server_id": "75278076-bfd0-4602-9685-df4c8f3c398e",
+                            "alias": "port",
+                            "server_name": "port",
+                        }
+                    ]
+                    return
+                yield [
+                    {
+                        "agent_id": "assistant",
+                        "agent_name": "Port assistant",
+                        "object_permission": {
+                            "mcp_servers": [
+                                "port",
+                                "75278076-bfd0-4602-9685-df4c8f3c398e",
+                                "unknown-alias",
+                            ]
+                        },
+                    }
+                ]
+
+            return _pages()
+
+    client = _Routes()
+    exporter = AgentExporter(cast(LiteLLMClient, client))
+
+    batches = [
+        batch
+        async for batch in exporter.get_resources(
+            ListAgentOptions(include_disabled=True)
+        )
+    ]
+
+    assert batches[0][0]["object_permission"]["mcp_servers"] == [
+        "75278076-bfd0-4602-9685-df4c8f3c398e"
+    ]

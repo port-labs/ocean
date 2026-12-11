@@ -12,8 +12,8 @@ from litellm.core.exporters.mcp_server.options import (
     ListMcpServerOptions,
     SingleMcpServerOptions,
 )
-from litellm.helpers.exceptions import LitellmResponseError
-from litellm.helpers.redaction import strip_secret_fields
+from litellm.helpers.exceptions import LitellmRecordError
+from litellm.helpers.redaction import redact_url, strip_secret_fields
 from litellm.helpers.utils import IgnoredError
 
 MCP_SERVERS_ENDPOINT = "v1/mcp/server"
@@ -22,10 +22,15 @@ _MISSING = [IgnoredError(status=404, message="mcp server not found")]
 
 
 def public_mcp_server(item: RAW_ITEM) -> RAW_ITEM:
+    cleaned = strip_secret_fields(item)
+    for key in ("url", "source_url"):
+        value = cleaned.get(key)
+        if isinstance(value, str):
+            cleaned[key] = redact_url(value)
     try:
-        parsed = LiteLLMMcpServer.model_validate(strip_secret_fields(item))
+        parsed = LiteLLMMcpServer.model_validate(cleaned)
     except ValidationError as error:
-        raise LitellmResponseError(MCP_SERVERS_ENDPOINT) from error
+        raise LitellmRecordError(MCP_SERVERS_ENDPOINT) from error
     return parsed.model_dump(exclude_none=True)
 
 

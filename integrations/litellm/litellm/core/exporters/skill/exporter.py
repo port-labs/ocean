@@ -9,7 +9,7 @@ from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.skill.models import LiteLLMSkill
 from litellm.core.exporters.skill.options import ListSkillOptions, SingleSkillOptions
-from litellm.helpers.exceptions import LitellmResponseError
+from litellm.helpers.exceptions import LitellmRecordError
 from litellm.helpers.utils import IgnoredError
 
 SKILLS_ENDPOINT = "v1/skills"
@@ -22,7 +22,7 @@ def public_skill(item: RAW_ITEM) -> RAW_ITEM:
     try:
         parsed = LiteLLMSkill.model_validate(item)
     except ValidationError as error:
-        raise LitellmResponseError(SKILLS_ENDPOINT) from error
+        raise LitellmRecordError(SKILLS_ENDPOINT) from error
     return parsed.model_dump(exclude_none=True)
 
 

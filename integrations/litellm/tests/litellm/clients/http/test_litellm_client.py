@@ -7,6 +7,7 @@ from litellm.clients.auth.bearer_authenticator import BearerAuthenticator
 from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.helpers.exceptions import (
     LitellmConfigError,
+    LitellmIncompletePageError,
     LitellmResponseError,
     MissingScopeError,
 )
@@ -116,15 +117,17 @@ async def test_empty_page_stops(client: LiteLLMClient) -> None:
     assert batches == []
 
 
-async def test_has_more_without_cursor_stops(client: LiteLLMClient) -> None:
+async def test_has_more_without_cursor_fails_the_sync(client: LiteLLMClient) -> None:
     payload = {"data": [{"id": "skill-1"}], "has_more": True, "next_page": None}
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, payload)),
     ) as request:
-        batches = [batch async for batch in client.send_paginated_request("v1/skills")]
+        with pytest.raises(LitellmIncompletePageError, match="v1/skills"):
+            _batches = [
+                batch async for batch in client.send_paginated_request("v1/skills")
+            ]
 
-    assert batches == [[{"id": "skill-1"}]]
     assert request.await_count == 1
 
 
@@ -166,7 +169,9 @@ async def test_off_host_cursor_is_ignored(client: LiteLLMClient) -> None:
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, payload)),
     ) as request:
-        batches = [batch async for batch in client.send_paginated_request("v1/skills")]
+        with pytest.raises(LitellmIncompletePageError, match="v1/skills"):
+            _batches = [
+                batch async for batch in client.send_paginated_request("v1/skills")
+            ]
 
-    assert batches == [[{"id": "skill-1"}]]
     assert request.await_count == 1
