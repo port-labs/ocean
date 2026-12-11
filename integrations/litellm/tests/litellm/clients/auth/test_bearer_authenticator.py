@@ -1,6 +1,7 @@
 import pytest
 
 from litellm.clients.auth.bearer_authenticator import BearerAuthenticator
+from litellm.helpers.exceptions import LitellmConfigError
 
 
 async def test_bearer_header_uses_the_token() -> None:
@@ -12,5 +13,5 @@ async def test_bearer_header_uses_the_token() -> None:
 
 
 def test_empty_token_is_rejected() -> None:
-    with pytest.raises(ValueError, match="empty"):
+    with pytest.raises(LitellmConfigError, match="litellmAccessToken"):
         BearerAuthenticator("  ")
