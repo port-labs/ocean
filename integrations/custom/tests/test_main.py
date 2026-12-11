@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 from typing import Any, cast
 from collections.abc import AsyncGenerator, AsyncIterator
+import httpx
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 
@@ -215,3 +216,64 @@ class TestListResponseHandling:
 
                 assert len(batch) == 1
                 assert batch[0]["id"] == 1
+
+
+class TestFetchErrorHandling:
+    """Test cases for errors raised while fetching an endpoint"""
+
+    @pytest.mark.asyncio
+    async def test_http_error_propagates_from_resync(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failed fetch must fail the kind instead of looking like an empty response"""
+        with patch(
+            "port_ocean.context.ocean.ocean.integration.on_resync",
+            lambda fn, kind=None: fn,
+        ):
+            import main
+
+            mock_client = AsyncMock()
+
+            mock_resource_config = MagicMock(spec=HttpServerResourceConfig)
+            mock_selector = MagicMock(spec=HttpServerSelector)
+            mock_selector.method = "GET"
+            mock_selector.query_params = {}
+            mock_selector.headers = {}
+            mock_selector.data_path = ".results"
+            mock_resource_config.selector = mock_selector
+
+            monkeypatch.setattr(
+                main, "event", SimpleNamespace(resource_config=mock_resource_config)
+            )
+
+            with (
+                patch(
+                    "main.get_client", new_callable=AsyncMock, return_value=mock_client
+                ),
+                patch(
+                    "main.resolve_dynamic_endpoints",
+                    return_value=mock_resolve_single_endpoint(),
+                ),
+                patch(
+                    "main.process_endpoints_concurrently",
+                    side_effect=mock_process_endpoints,
+                ),
+                patch("main.get_endpoint_cache", return_value=None),
+            ):
+                request = httpx.Request("GET", "https://api.example.com/api/v1/users")
+                response = httpx.Response(403, request=request)
+
+                async def mock_fetch_paginated_data(*args: Any, **kwargs: Any) -> Any:
+                    raise httpx.HTTPStatusError(
+                        "403 Forbidden", request=request, response=response
+                    )
+                    yield  # pragma: no cover
+
+                mock_client.fetch_paginated_data = mock_fetch_paginated_data
+
+                assert main.resync_resources is not None
+                result = main.resync_resources("/api/v1/users")
+                result_iter = cast(AsyncIterator[list[dict[str, Any]]], result)
+
+                with pytest.raises(httpx.HTTPStatusError):
+                    await result_iter.__anext__()
