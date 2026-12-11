@@ -5,7 +5,12 @@ import pytest
 
 from litellm.clients.auth.bearer_authenticator import BearerAuthenticator
 from litellm.clients.http.litellm_client import LiteLLMClient
-from litellm.helpers.exceptions import MissingScopeError
+from litellm.helpers.exceptions import (
+    LitellmConfigError,
+    LitellmResponseError,
+    MissingScopeError,
+)
+from litellm.helpers.utils import IgnoredError
 
 
 def _response(status: int, payload: object | None = None) -> httpx.Response:
@@ -21,7 +26,7 @@ def client() -> LiteLLMClient:
 
 
 def test_host_must_be_http() -> None:
-    with pytest.raises(ValueError, match="http"):
+    with pytest.raises(LitellmConfigError, match="litellmHostUrl"):
         LiteLLMClient("file:///tmp/litellm", BearerAuthenticator("test-token"))
 
 
@@ -41,12 +46,27 @@ async def test_send_api_request_returns_json(client: LiteLLMClient) -> None:
     assert await_args.kwargs["headers"]["Authorization"] == "Bearer test-token"
 
 
-async def test_404_is_ignored(client: LiteLLMClient) -> None:
+async def test_404_is_raised(client: LiteLLMClient) -> None:
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(404, {"error": "missing"})),
     ):
-        assert await client.send_api_request("v1/agents/missing") == {}
+        with pytest.raises(httpx.HTTPStatusError):
+            await client.send_api_request("health/readiness")
+
+
+async def test_404_can_be_ignored_for_a_missing_resource(client: LiteLLMClient) -> None:
+    with patch(
+        "litellm.clients.http.litellm_client.http_async_client.request",
+        AsyncMock(return_value=_response(404, {"error": "missing"})),
+    ):
+        assert (
+            await client.send_api_request(
+                "v1/agents/missing",
+                ignored_errors=[IgnoredError(status=404, message="missing agent")],
+            )
+            == {}
+        )
 
 
 async def test_403_raises_missing_scope(client: LiteLLMClient) -> None:
@@ -122,6 +142,18 @@ async def test_next_page_on_the_same_host_is_followed(client: LiteLLMClient) -> 
         batches = [batch async for batch in client.send_paginated_request("v1/skills")]
 
     assert batches == [[{"id": "skill-1"}], [{"id": "skill-2"}]]
+
+
+async def test_malformed_page_is_rejected(client: LiteLLMClient) -> None:
+    payload = {"data": [{"id": "skill-1"}], "has_more": True, "next_page": {"page": 2}}
+    with patch(
+        "litellm.clients.http.litellm_client.http_async_client.request",
+        AsyncMock(return_value=_response(200, payload)),
+    ):
+        with pytest.raises(LitellmResponseError, match="v1/skills"):
+            _batches = [
+                batch async for batch in client.send_paginated_request("v1/skills")
+            ]
 
 
 async def test_off_host_cursor_is_ignored(client: LiteLLMClient) -> None:

@@ -4,9 +4,16 @@ from urllib.parse import urlparse
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 
 from litellm.clients.auth.abstract_authenticator import AbstractAuthenticator
-from litellm.helpers.exceptions import MissingScopeError
+from litellm.clients.http.models import LiteLLMPage, LiteLLMRequest
+from litellm.helpers.exceptions import (
+    LitellmConfigError,
+    LitellmRequestError,
+    LitellmResponseError,
+    MissingScopeError,
+)
 from litellm.helpers.utils import IgnoredError
 from port_ocean.utils import http_async_client
 
@@ -17,7 +24,10 @@ class LiteLLMClient:
     def __init__(self, base_url: str, authenticator: AbstractAuthenticator) -> None:
         parsed = urlparse(base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise ValueError("litellmHostUrl must be an http or https URL")
+            raise LitellmConfigError(
+                "litellmHostUrl must be an http or https URL with a host. "
+                "Set it to the LiteLLM proxy root, for example http://localhost:4000."
+            )
         self._base_url = base_url.rstrip("/")
         self._authenticator = authenticator
 
@@ -28,18 +38,19 @@ class LiteLLMClient:
     async def send_api_request(
         self,
         endpoint: str,
-        params: dict[str, Any] | None = None,
+        params: dict[str, str | int | float | bool] | None = None,
         method: str = "GET",
         json_data: dict[str, Any] | None = None,
         ignored_errors: list[IgnoredError] | None = None,
     ) -> Any:
+        request = LiteLLMRequest(method=method, params=params, body=json_data)
         url = self._url(endpoint)
         try:
             response = await http_async_client.request(
-                method=method,
+                method=request.method,
                 url=url,
-                params=params,
-                json=json_data,
+                params=request.params,
+                json=request.body,
                 headers=await self._authenticator.get_headers(),
             )
             response.raise_for_status()
@@ -47,13 +58,17 @@ class LiteLLMClient:
             status = error.response.status_code
             logger.error(
                 "LiteLLM request failed: method={} endpoint={} status={}",
-                method,
+                request.method,
                 endpoint,
                 status,
             )
-            if self._is_ignored(status, ignored_errors) or (
-                method.upper() == "GET" and status == 404
-            ):
+            if self._is_ignored(status, ignored_errors):
+                logger.warning(
+                    "Ignoring LiteLLM response: method={} endpoint={} status={}",
+                    request.method,
+                    endpoint,
+                    status,
+                )
                 return {}
             if status == 403:
                 raise MissingScopeError(endpoint) from error
@@ -69,7 +84,7 @@ class LiteLLMClient:
     async def send_paginated_request(
         self,
         endpoint: str,
-        params: dict[str, Any] | None = None,
+        params: dict[str, str | int | float | bool] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Yield one batch per page.
 
@@ -84,14 +99,16 @@ class LiteLLMClient:
         while True:
             if next_endpoint is None:
                 payload = await self.send_api_request(endpoint, params=params)
+                page_endpoint = endpoint
             else:
                 payload = await self.send_api_request(next_endpoint)
-            items = _page_items(payload)
-            if not items:
+                page_endpoint = next_endpoint
+            page = self._read_page(payload, page_endpoint)
+            if page is None or not page.data:
                 return
-            yield items
-            cursor = payload.get("next_page") if isinstance(payload, dict) else None
-            if not isinstance(cursor, str) or not cursor or cursor in seen:
+            yield page.data
+            cursor = page.next_page
+            if not cursor or cursor in seen:
                 return
             followed = self._cursor_endpoint(cursor)
             if followed is None:
@@ -105,8 +122,8 @@ class LiteLLMClient:
     def _url(self, endpoint: str) -> str:
         if endpoint.startswith("http://") or endpoint.startswith("https://"):
             if self._cursor_endpoint(endpoint) is None:
-                raise ValueError(
-                    "Refusing a LiteLLM request outside the configured host"
+                raise LitellmRequestError(
+                    "Refusing a LiteLLM request whose URL is not on the configured litellmHostUrl."
                 )
             return endpoint
         return f"{self._base_url}/{endpoint.lstrip('/')}"
@@ -120,12 +137,20 @@ class LiteLLMClient:
             return None
         return cursor
 
-
-def _page_items(payload: Any) -> list[dict[str, Any]]:
-    if isinstance(payload, list):
-        return [item for item in payload if isinstance(item, dict)]
-    if isinstance(payload, dict):
-        data = payload.get("data")
-        if isinstance(data, list):
-            return [item for item in data if isinstance(item, dict)]
-    return []
+    @staticmethod
+    def _read_page(payload: Any, endpoint: str) -> LiteLLMPage | None:
+        if isinstance(payload, list):
+            return LiteLLMPage(
+                data=[item for item in payload if isinstance(item, dict)]
+            )
+        if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+            return None
+        cleaned = {
+            "data": [item for item in payload["data"] if isinstance(item, dict)],
+            "has_more": payload.get("has_more", False),
+            "next_page": payload.get("next_page"),
+        }
+        try:
+            return LiteLLMPage.model_validate(cleaned)
+        except ValidationError as error:
+            raise LitellmResponseError(endpoint) from error

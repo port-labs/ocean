@@ -16,7 +16,7 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 - Pagination: `GET /v1/agents` and `GET /v1/mcp/server` return a JSON array and have no page parameters (OpenAPI 1.113.1). `GET /v1/skills` returns `ListSkillsResponse` (`data`, `has_more`, `next_page`) and accepts `limit`, `after_id`, `before_id`. On `custom_llm_provider=litellm_proxy`, `limit=2` set `has_more: true` with `next_page: null`, and repeating the request with `after_id` set to the last id returned the same page. `limit=100` returned all 11 skills with `has_more: false`. The client follows `next_page` only when it is an http(s) URL on the configured host, and otherwise stops.
 - Rate limits: `UNKNOWN` for these admin list routes. Virtual keys have `rpm_limit` and `tpm_limit` for model calls, not for catalog reads. Ocean's HTTP retry handles 429. No integration limiter is configured.
 - Webhooks: resync only. `UNKNOWN` whether the proxy emits a signed catalog webhook for agent, MCP server, or skill changes. Live events stay off.
-- Error envelope: HTTP status plus a JSON body. 401 is an authentication failure. 403 means the key cannot use that resource. Do not log response bodies.
+- Error envelope: HTTP status plus a JSON body. 401 is an authentication failure. 403 means the key cannot use that resource. A 404 fails the request unless the caller passes `ignored_errors` for a missing get-one resource. Do not log response bodies.
 
 ### Resources (sync kinds)
 
