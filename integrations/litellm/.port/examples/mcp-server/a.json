@@ -1,0 +1,11 @@
+{
+  "server_id": "mcp_pagerduty",
+  "server_name": "pagerduty",
+  "alias": "pagerduty",
+  "description": "Production paging.",
+  "url": "https://pagerduty.example.internal/mcp",
+  "transport": "http",
+  "auth_type": "bearer_token",
+  "approval_status": "active",
+  "mcp_access_groups": ["production_ops"]
+}

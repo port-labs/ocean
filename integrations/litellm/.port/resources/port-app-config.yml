@@ -1,1 +1,70 @@
-resources: []
+deleteDependentEntities: true
+createMissingRelatedEntities: true
+resources:
+  - kind: mcp-server
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .server_id
+          title: .alias // .server_name // .server_id
+          blueprint: '"litellmMcpServer"'
+          properties:
+            serverName: .server_name
+            description: .description
+            transport: .transport
+            authType: .auth_type
+            url: >-
+              .url | if type == "string" and test("^https?://") then . else null end
+            approvalStatus: .approval_status
+  - kind: skill
+    selector:
+      query: 'true'
+      pageSize: 100
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: .display_title // .id
+          blueprint: '"litellmSkill"'
+          properties:
+            description: .description
+            source: .source
+            type: .type
+            createdAt: .created_at
+            updatedAt: .updated_at
+  - kind: agent
+    selector:
+      query: 'true'
+      includeDisabled: true
+    port:
+      entity:
+        mappings:
+          identifier: .agent_id
+          title: .agent_name
+          blueprint: '"litellmAgent"'
+          properties:
+            enabled: .enabled
+            executionMode: .execution_mode
+            description: .agent_card_params.description
+            model: .litellm_params.model
+            team: .litellm_params.owner_team
+            url: >-
+              .agent_card_params.url
+              | if type == "string" and test("^https?://") then . else null end
+          relations:
+            skills: >-
+              (
+                [(.agent_card_params.skills // [])[] | .id]
+                + [(.litellm_params.skill_ids // [])[]]
+              )
+              | map(select(type == "string" and . != ""))
+              | unique
+            mcpServers: >-
+              (.object_permission.mcp_servers // [])
+              | map(
+                  if type == "object" then (.server_id // .id // empty)
+                  elif type == "string" and . != "" then .
+                  else empty end
+                )

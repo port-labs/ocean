@@ -23,7 +23,7 @@ class _RecordingExporter(AbstractExporter[object]):
 
 
 async def test_unknown_kind_yields_nothing() -> None:
-    batches = [batch async for batch in resync_kind("agent", MagicMock())]
+    batches = [batch async for batch in resync_kind("not-a-kind", MagicMock())]
 
     assert batches == []
 
