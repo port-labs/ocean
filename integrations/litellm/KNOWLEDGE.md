@@ -13,7 +13,7 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 - Base URL: customer-configured `litellmHostUrl`. The proxy root, with no `/v1` suffix. Self-hosted; there is no Port-side default host. Verified local value `http://localhost:4000`.
 - App host: the proxy UI is `{litellmHostUrl}/ui`. There is no separate public app host.
 - Auth: `Authorization: Bearer <token>`. The token is the proxy master key or a virtual key. Virtual keys are limited to the models, agents, and MCP servers granted to them. A missing token returns 401 `{"error":"no token provided"}` on protected routes. Source: virtual keys docs and `GET /v1/agents` without a token on 1.113.1.
-- Pagination: `GET /v1/agents` and `GET /v1/mcp/server` return a JSON array and have no page parameters (OpenAPI 1.113.1). `GET /v1/skills` returns `ListSkillsResponse` (`data`, `has_more`, `next_page`) and accepts `limit`, `after_id`, `before_id`. On `custom_llm_provider=litellm_proxy`, `limit=2` set `has_more: true` with `next_page: null`, and repeating the request with `after_id` set to the last id returned the same page. `limit=100` returned all 11 skills with `has_more: false`. The client follows `next_page` only when it is an http(s) URL on the configured host, and otherwise stops.
+- Pagination: `GET /v1/agents` and `GET /v1/mcp/server` return a JSON array and have no page parameters (OpenAPI 1.113.1). `GET /v1/skills` returns `ListSkillsResponse` (`data`, `has_more`, `next_page`) and accepts `limit`, `after_id`, `before_id`. `limit` defaults to 10 and `custom_llm_provider` defaults to `anthropic`. On `custom_llm_provider=litellm_proxy`, `limit=2` set `has_more: true` with `next_page: null`, and repeating the request with `after_id` set to the last id returned the same page. `limit=100` returned all 11 skills with `has_more: false`. The client follows `next_page` only when it is an http(s) URL on the configured host. `has_more` without `next_page` stops and logs that the page is incomplete. `after_id` is not used.
 - Rate limits: `UNKNOWN` for these admin list routes. Virtual keys have `rpm_limit` and `tpm_limit` for model calls, not for catalog reads. Ocean's HTTP retry handles 429. No integration limiter is configured.
 - Webhooks: resync only. `UNKNOWN` whether the proxy emits a signed catalog webhook for agent, MCP server, or skill changes. Live events stay off.
 - Error envelope: HTTP status plus a JSON body. 401 is an authentication failure. 403 means the key cannot use that resource. A 404 fails the request unless the caller passes `ignored_errors` for a missing get-one resource. Do not log response bodies.
@@ -22,11 +22,11 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 
 | Kind | List endpoint | Get-one endpoint | Parent | Notes |
 |---|---|---|---|---|
-| agent | `GET /v1/agents` | `GET /v1/agents/{agent_id}` | none | JSON array. Identifier `agent_id`. |
-| mcp-server | `GET /v1/mcp/server` | `GET /v1/mcp/server/{server_id}` | none | JSON array. Identifier `server_id`. Do not sync `credentials`. |
-| skill | `GET /v1/skills?custom_llm_provider=litellm_proxy` | `UNKNOWN` single-skill body route | none | Page object. Identifier `id`. The default `beta=true` route is Anthropic and fails without an Anthropic key. |
+| agent | `GET /v1/agents` | `GET /v1/agents/{agent_id}` | none | JSON array. Identifier `agent_id`. `health_check` stays off so the proxy does not call each agent URL. |
+| mcp-server | `GET /v1/mcp/server` | `GET /v1/mcp/server/{server_id}` | none | JSON array. Identifier `server_id`. |
+| skill | `GET /v1/skills?custom_llm_provider=litellm_proxy` | `GET /v1/skills/{skill_id}?custom_llm_provider=litellm_proxy` | none | Page object. Identifier `id`. The default provider is Anthropic and fails without an Anthropic key. |
 
-Exporters request those routes. MCP servers are copied without `credentials`, `env`, `env_vars`, and `static_headers`. Skills always use `custom_llm_provider=litellm_proxy` and `limit` from the selector (default 100). A page with `has_more: true` and no `next_page` is not followed, because `after_id` repeats the same page on this provider.
+Exporters request those routes. A missing get-one resource is ignored with `ignored_errors` for HTTP 404. Before an agent or MCP server is yielded, these fields are removed at every level: `keys` (virtual-key tokens), `credentials`, `static_headers`, `env`, `env_vars`, `auth`, `headers`, `query_params`, `body`, `securitySchemes`, and `signatures`. Skills always pass `custom_llm_provider=litellm_proxy` and `limit` from the selector (default 100).
 
 ### Permissions / scopes
 

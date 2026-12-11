@@ -108,6 +108,12 @@ class LiteLLMClient:
                 return
             yield page.data
             cursor = page.next_page
+            if page.has_more and not cursor:
+                logger.warning(
+                    "LiteLLM reported more results for {} but did not return a next_page cursor, so this page is incomplete",
+                    page_endpoint,
+                )
+                return
             if not cursor or cursor in seen:
                 return
             followed = self._cursor_endpoint(cursor)

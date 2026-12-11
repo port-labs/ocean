@@ -17,7 +17,7 @@ from litellm.core.exporters.skill.exporter import (
     SKILLS_ENDPOINT,
     SkillExporter,
 )
-from litellm.core.exporters.skill.options import ListSkillOptions
+from litellm.core.exporters.skill.options import ListSkillOptions, SingleSkillOptions
 
 
 class _Pages:
@@ -37,7 +37,7 @@ class _Pages:
         return _pages()
 
 
-async def test_disabled_agents_are_kept_by_default() -> None:
+async def test_disabled_agents_are_skipped_unless_requested() -> None:
     client = _Pages(
         [[{"agent_id": "on", "enabled": True}, {"agent_id": "off", "enabled": False}]]
     )
@@ -46,10 +46,51 @@ async def test_disabled_agents_are_kept_by_default() -> None:
     batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
 
     assert client.calls == [(AGENTS_ENDPOINT, None)]
+    assert batches == [[{"agent_id": "on", "enabled": True}]]
+
+
+async def test_agents_drop_tokens_and_can_include_disabled() -> None:
+    client = _Pages(
+        [
+            [
+                {
+                    "agent_id": "sre",
+                    "agent_name": "SRE copilot",
+                    "enabled": False,
+                    "keys": [{"token": "secret", "key_alias": "platform"}],
+                    "static_headers": {"Authorization": "Bearer secret"},
+                    "kill_switch": {
+                        "url": "https://ops.example/kill",
+                        "method": "POST",
+                        "headers": {"Authorization": "Bearer secret"},
+                        "auth": {"type": "bearer", "token": "secret"},
+                    },
+                    "agent_card_params": {"securitySchemes": {"apiKey": "secret"}},
+                }
+            ]
+        ]
+    )
+    exporter = AgentExporter(cast(LiteLLMClient, client))
+
+    batches = [
+        batch
+        async for batch in exporter.get_resources(
+            ListAgentOptions(include_disabled=True)
+        )
+    ]
+
     assert batches == [
         [
-            {"agent_id": "on", "enabled": True},
-            {"agent_id": "off", "enabled": False},
+            {
+                "agent_id": "sre",
+                "agent_name": "SRE copilot",
+                "enabled": False,
+                "kill_switch": {
+                    "url": "https://ops.example/kill",
+                    "method": "POST",
+                },
+                "agent_card_params": {},
+            }
         ]
     ]
 
@@ -77,9 +118,10 @@ async def test_mcp_servers_drop_credential_fields() -> None:
                 {
                     "server_id": "mcp_pagerduty",
                     "alias": "pagerduty",
-                    "credentials": {"token": "secret"},
+                    "credentials": {"client_secret": "secret", "client_id": "id"},
                     "static_headers": {"Authorization": "Bearer secret"},
                     "env": {"API_KEY": "secret"},
+                    "env_vars": [{"name": "API_KEY", "value": "secret"}],
                 }
             ]
         ]
@@ -107,3 +149,34 @@ async def test_skills_request_the_proxy_provider() -> None:
         )
     ]
     assert batches == [[{"id": "litellm_skill_1", "display_title": "Triage"}]]
+
+
+async def test_skill_lookup_uses_the_proxy_provider() -> None:
+    class _One:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, dict[str, object] | None]] = []
+
+        async def send_api_request(
+            self,
+            endpoint: str,
+            params: dict[str, object] | None = None,
+            method: str = "GET",
+            json_data: dict[str, object] | None = None,
+            ignored_errors: list[object] | None = None,
+        ) -> dict[str, object]:
+            del method, json_data, ignored_errors
+            self.calls.append((endpoint, params))
+            return {"id": "litellm_skill_1", "display_title": "Triage"}
+
+    client = _One()
+    exporter = SkillExporter(cast(LiteLLMClient, client))
+
+    item = await exporter.get_resource(SingleSkillOptions(skill_id="a/b"))
+
+    assert client.calls == [
+        (
+            "v1/skills/a%2Fb",
+            {"custom_llm_provider": SKILL_PROVIDER},
+        )
+    ]
+    assert item["id"] == "litellm_skill_1"

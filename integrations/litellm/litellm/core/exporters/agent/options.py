@@ -6,4 +6,4 @@ class SingleAgentOptions(BaseOptions):
 
 
 class ListAgentOptions(BaseOptions):
-    include_disabled: bool = True
+    include_disabled: bool = False

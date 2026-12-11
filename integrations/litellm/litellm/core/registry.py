@@ -29,7 +29,7 @@ class KindSpec:
 
 
 def _agent_options(resource_config: ResourceConfig) -> ListAgentOptions:
-    include_disabled = True
+    include_disabled = False
     if isinstance(resource_config, LitellmAgentResourceConfig):
         include_disabled = resource_config.selector.include_disabled
     return ListAgentOptions(include_disabled=include_disabled)

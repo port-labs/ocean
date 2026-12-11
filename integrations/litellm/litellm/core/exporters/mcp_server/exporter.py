@@ -1,29 +1,41 @@
 from collections.abc import AsyncIterator
+from urllib.parse import quote
+
+from pydantic import ValidationError
 
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
+from litellm.core.exporters.mcp_server.models import LiteLLMMcpServer
 from litellm.core.exporters.mcp_server.options import (
     ListMcpServerOptions,
     SingleMcpServerOptions,
 )
+from litellm.helpers.exceptions import LitellmResponseError
+from litellm.helpers.redaction import strip_secret_fields
+from litellm.helpers.utils import IgnoredError
 
 MCP_SERVERS_ENDPOINT = "v1/mcp/server"
 MCP_SERVER_ENDPOINT = "v1/mcp/server/{server_id}"
-_SECRET_FIELDS = frozenset({"credentials", "env", "env_vars", "static_headers"})
+_MISSING = [IgnoredError(status=404, message="mcp server not found")]
 
 
 def public_mcp_server(item: RAW_ITEM) -> RAW_ITEM:
-    return {key: value for key, value in item.items() if key not in _SECRET_FIELDS}
+    try:
+        parsed = LiteLLMMcpServer.model_validate(strip_secret_fields(item))
+    except ValidationError as error:
+        raise LitellmResponseError(MCP_SERVERS_ENDPOINT) from error
+    return parsed.model_dump(exclude_none=True)
 
 
 class McpServerExporter(AbstractExporter[LiteLLMClient]):
     async def _get_resource(self, options: SingleMcpServerOptions) -> RAW_ITEM:  # type: ignore[override]
         item = await self.client.send_api_request(
-            MCP_SERVER_ENDPOINT.format(server_id=options.server_id)
+            MCP_SERVER_ENDPOINT.format(server_id=quote(options.server_id, safe="")),
+            ignored_errors=_MISSING,
         )
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or not item:
             return {}
         return public_mcp_server(item)
 

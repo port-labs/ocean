@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Sync LiteLLM agents, MCP servers, and proxy-hosted skills. MCP credential fields are left out of the catalog.
+changelog: Sync LiteLLM agents, MCP servers, and proxy-hosted skills. Tokens, credentials, and header values are left out of the catalog.

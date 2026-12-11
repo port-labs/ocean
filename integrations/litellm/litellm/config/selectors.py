@@ -5,9 +5,12 @@ from port_ocean.core.handlers.port_app_config.models import Selector
 
 class LitellmAgentSelector(Selector):
     include_disabled: bool = Field(
-        default=True,
+        default=False,
         alias="includeDisabled",
-        description="Sync agents that are disabled. Turn this off to keep only enabled agents.",
+        description=(
+            "Also sync disabled agents. This does not add API calls. "
+            "The default mapping turns it on."
+        ),
     )
 
 

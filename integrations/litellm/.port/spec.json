@@ -11,13 +11,13 @@
       "section": "AI Gateway",
       "resources": [
         {
-          "kind": "agent"
-        },
-        {
           "kind": "mcp-server"
         },
         {
           "kind": "skill"
+        },
+        {
+          "kind": "agent"
         }
       ]
     }
