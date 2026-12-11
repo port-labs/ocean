@@ -1679,17 +1679,27 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     logger.bind(local_only=True).info(
                         "DSP mode active: skipping reconciliation, raw data handed off to external processor"
                     )
+                    kind_errors = [
+                        error for _, errors in creation_results for error in errors
+                    ]
+                    dsp_success = not kind_errors
+                    if not dsp_success:
+                        logger.error(
+                            f"Resync finished with {len(kind_errors)} errors, reporting it as failed"
+                        )
                     async with metric_resource_context(
                         MetricResourceKind.RECONCILIATION
                     ):
-                        ocean.metrics.sync_state = SyncState.COMPLETED
+                        ocean.metrics.sync_state = (
+                            SyncState.COMPLETED if dsp_success else SyncState.FAILED
+                        )
                         ocean.metrics.set_metric(
                             name=MetricType.SUCCESS_NAME,
                             labels=[
                                 MetricResourceKind.RECONCILIATION,
                                 MetricPhase.RESYNC,
                             ],
-                            value=1,
+                            value=1 if dsp_success else 0,
                         )
                         await ocean.metrics.send_metrics_to_webhook(
                             kind=MetricResourceKind.RECONCILIATION
@@ -1699,12 +1709,19 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                             dsp_enabled=dsp_enabled,
                         )
 
-                    await ocean.app.lifecycle_client.notify_resync_finished(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
-                    return True
+                    if dsp_success:
+                        await ocean.app.lifecycle_client.notify_resync_finished(
+                            resync_id=event.id,
+                            integration_id=ocean.config.integration.identifier,
+                            integration_type=ocean.config.integration.type,
+                        )
+                    else:
+                        await ocean.app.lifecycle_client.notify_resync_failed(
+                            resync_id=event.id,
+                            integration_id=ocean.config.integration.identifier,
+                            integration_type=ocean.config.integration.type,
+                        )
+                    return dsp_success
 
                 success = await self.resync_reconciliation(
                     creation_results,
