@@ -51,5 +51,31 @@
     "incrementalSync": {
       "enabled": true
     }
+  },
+  "recommendedInstallationMethod": "Saas",
+  "formMappingEnabled": true,
+  "installationDocs": {
+    "saas": [
+      {
+        "name": "Saas",
+        "enabled": true,
+        "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/incident-management/incident-io/?method=hosted#setup"
+      }
+    ],
+    "githubWorkflow": {
+      "enabled": true,
+      "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/incident-management/incident-io/?method=ci&cicd-method=github#setup"
+    },
+    "gitlabCI": {
+      "enabled": true,
+      "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/incident-management/incident-io/?method=ci&cicd-method=gitlab#setup"
+    },
+    "helm": {
+      "enabled": true,
+      "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/incident-management/incident-io/?method=self-hosted#setup"
+    },
+    "docker": {
+      "enabled": false
+    }
   }
 }
