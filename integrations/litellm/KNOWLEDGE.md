@@ -26,7 +26,7 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 | mcp-server | `GET /v1/mcp/server` | `GET /v1/mcp/server/{server_id}` | none | JSON array. Identifier `server_id`. Do not sync `credentials`. |
 | skill | `GET /v1/skills?custom_llm_provider=litellm_proxy` | `UNKNOWN` single-skill body route | none | Page object. Identifier `id`. The default `beta=true` route is Anthropic and fails without an Anthropic key. |
 
-These kinds are documented here so the client matches the API. Exporters land in the kinds change, not the client scaffold.
+Exporters request those routes. MCP servers are copied without `credentials`, `env`, `env_vars`, and `static_headers`. Skills always use `custom_llm_provider=litellm_proxy` and `limit` from the selector (default 100). A page with `has_more: true` and no `next_page` is not followed, because `after_id` repeats the same page on this provider.
 
 ### Permissions / scopes
 

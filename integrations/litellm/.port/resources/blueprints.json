@@ -1,1 +1,120 @@
-[]
+[
+  {
+    "identifier": "litellmAgent",
+    "title": "LiteLLM Agent",
+    "icon": "Cookiecutter",
+    "schema": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled"
+        },
+        "executionMode": {
+          "type": "string",
+          "title": "Execution Mode"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model"
+        },
+        "team": {
+          "type": "string",
+          "title": "Team"
+        },
+        "url": {
+          "type": "string",
+          "title": "Agent URL",
+          "format": "url"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "skills": {
+        "title": "Skills",
+        "target": "litellmSkill",
+        "required": false,
+        "many": true
+      },
+      "mcpServers": {
+        "title": "MCP Servers",
+        "target": "litellmMcpServer",
+        "required": false,
+        "many": true
+      }
+    }
+  },
+  {
+    "identifier": "litellmMcpServer",
+    "title": "LiteLLM MCP Server",
+    "icon": "Cookiecutter",
+    "schema": {
+      "properties": {
+        "serverName": {
+          "type": "string",
+          "title": "Server Name"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "transport": {
+          "type": "string",
+          "title": "Transport"
+        },
+        "authType": {
+          "type": "string",
+          "title": "Auth Type"
+        },
+        "url": {
+          "type": "string",
+          "title": "URL",
+          "format": "url"
+        },
+        "approvalStatus": {
+          "type": "string",
+          "title": "Approval Status"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "litellmSkill",
+    "title": "LiteLLM Skill",
+    "icon": "Cookiecutter",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "source": {
+          "type": "string",
+          "title": "Source"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  }
+]

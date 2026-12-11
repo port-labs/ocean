@@ -1,0 +1,25 @@
+{
+  "agent_id": "508336b8-0154-4af3-af0b-6aaf6b9bb97e",
+  "agent_name": "sre-copilot",
+  "enabled": true,
+  "execution_mode": "autonomous",
+  "agent_card_params": {
+    "name": "SRE copilot",
+    "description": "Investigates production incidents.",
+    "url": "https://agents.example.internal/sre-copilot",
+    "skills": [
+      {
+        "id": "litellm_skill_7262852c-030d-4494-aa73-b708a0b334c3",
+        "name": "Incident triage"
+      }
+    ]
+  },
+  "litellm_params": {
+    "model": "gateway-gpt",
+    "skill_ids": ["litellm_skill_7262852c-030d-4494-aa73-b708a0b334c3"],
+    "owner_team": "platform_engineering"
+  },
+  "object_permission": {
+    "mcp_servers": ["mcp_pagerduty"]
+  }
+}

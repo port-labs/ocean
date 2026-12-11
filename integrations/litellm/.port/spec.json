@@ -9,7 +9,17 @@
     {
       "type": "exporter",
       "section": "AI Gateway",
-      "resources": []
+      "resources": [
+        {
+          "kind": "agent"
+        },
+        {
+          "kind": "mcp-server"
+        },
+        {
+          "kind": "skill"
+        }
+      ]
     }
   ],
   "saas": {

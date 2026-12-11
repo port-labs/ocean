@@ -1,0 +1,9 @@
+{
+  "id": "litellm_skill_7262852c-030d-4494-aa73-b708a0b334c3",
+  "display_title": "Incident triage",
+  "description": "Decide whether an alert is customer-facing and name the next check.",
+  "source": "litellm_proxy",
+  "type": "skill",
+  "created_at": "2026-12-10T21:00:00Z",
+  "updated_at": "2026-12-10T21:00:00Z"
+}
