@@ -256,5 +256,29 @@
         }
       ]
     }
-  ]
+  ],
+  "installationDocs": {
+    "saas": [
+      {
+        "name": "Saas",
+        "enabled": true,
+        "docs": "agent-management/external-agents/devin/?method=hosted#setup"
+      }
+    ],
+    "githubWorkflow": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/devin/?method=ci&cicd-method=github#setup"
+    },
+    "gitlabCI": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/devin/?method=ci&cicd-method=gitlab#setup"
+    },
+    "helm": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/devin/?method=self-hosted#setup"
+    },
+    "docker": {
+      "enabled": false
+    }
+  }
 }
