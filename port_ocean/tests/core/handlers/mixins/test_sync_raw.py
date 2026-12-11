@@ -1644,6 +1644,90 @@ async def test_sync_raw_all_empty_resources_notifies_dsp_lifecycle_when_enabled(
     lifecycle_client.notify_resync_aborted.assert_not_awaited()
 
 
+def _mock_dsp_lifecycle_client(mock_ocean: Ocean) -> MagicMock:
+    lifecycle_client = MagicMock()
+    for name in (
+        "notify_resync_started",
+        "notify_resync_finished",
+        "notify_resync_failed",
+        "notify_resync_aborted",
+        "notify_started",
+        "notify_finished",
+        "notify_failed",
+        "notify_aborted",
+        "get_resync_status",
+    ):
+        setattr(lifecycle_client, name, AsyncMock())
+    mock_ocean.lifecycle_client = lifecycle_client
+    return lifecycle_client
+
+
+@pytest.mark.asyncio
+async def test_sync_raw_all_dsp_reports_failed_when_a_kind_fails(
+    mock_sync_raw_mixin: SyncRawMixin,
+    mock_port_app_config: PortAppConfig,
+    mock_ocean: Ocean,
+) -> None:
+    mock_sync_raw_mixin._get_resource_raw_results.side_effect = Exception("403 Forbidden")  # type: ignore
+    mock_ocean.metrics.report_sync_metrics = AsyncMock(return_value=None)  # type: ignore
+    mock_ocean.metrics.report_kind_sync_metrics = AsyncMock(return_value=None)  # type: ignore
+    mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore
+    lifecycle_client = _mock_dsp_lifecycle_client(mock_ocean)
+
+    with patch(
+        "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
+        AsyncMock(return_value=True),
+    ):
+        async with event_context(
+            EventType.RESYNC,
+            trigger_type="machine",
+            attributes={"resync_start_time": datetime.now(UTC)},
+        ) as event:
+            event.port_app_config = mock_port_app_config
+            result = await mock_sync_raw_mixin.sync_raw_all(
+                trigger_type="machine",
+                user_agent_type=UserAgentType.exporter,
+            )
+
+    assert result is False
+    lifecycle_client.notify_failed.assert_awaited()
+    lifecycle_client.notify_resync_failed.assert_awaited_once()
+    lifecycle_client.notify_resync_finished.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_sync_raw_all_dsp_reports_finished_when_all_kinds_succeed(
+    mock_sync_raw_mixin: SyncRawMixin,
+    mock_port_app_config: PortAppConfig,
+    mock_ocean: Ocean,
+) -> None:
+    mock_sync_raw_mixin._get_resource_raw_results = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
+    mock_ocean.metrics.report_sync_metrics = AsyncMock(return_value=None)  # type: ignore
+    mock_ocean.metrics.report_kind_sync_metrics = AsyncMock(return_value=None)  # type: ignore
+    mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore
+    lifecycle_client = _mock_dsp_lifecycle_client(mock_ocean)
+
+    with patch(
+        "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
+        AsyncMock(return_value=True),
+    ):
+        async with event_context(
+            EventType.RESYNC,
+            trigger_type="machine",
+            attributes={"resync_start_time": datetime.now(UTC)},
+        ) as event:
+            event.port_app_config = mock_port_app_config
+            result = await mock_sync_raw_mixin.sync_raw_all(
+                trigger_type="machine",
+                user_agent_type=UserAgentType.exporter,
+            )
+
+    assert result is True
+    lifecycle_client.notify_failed.assert_not_awaited()
+    lifecycle_client.notify_resync_finished.assert_awaited_once()
+    lifecycle_client.notify_resync_failed.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_on_resync_complete_hooks_are_called_on_success(
     mock_sync_raw_mixin: SyncRawMixin,
