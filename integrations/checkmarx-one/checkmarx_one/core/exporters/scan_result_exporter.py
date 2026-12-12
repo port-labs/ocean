@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 
 from port_ocean.core.ocean_types import RAW_ITEM, ASYNC_GENERATOR_RESYNC_TYPE
@@ -14,7 +14,7 @@ class CheckmarxScanResultExporter(AbstractCheckmarxExporter):
 
     def _enrich_scan_result(
         self,
-        scan_result: Dict[str, Any],
+        scan_result: dict[str, Any],
         scan_id: str,
         project_id: str,
     ) -> dict[str, Any]:
@@ -32,7 +32,7 @@ class CheckmarxScanResultExporter(AbstractCheckmarxExporter):
 
     async def _get_paginated_scan_results(
         self,
-        params: Dict[str, Any],
+        params: dict[str, Any],
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """
         Get scan results from Checkmarx One.

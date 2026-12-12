@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Literal, Protocol, cast
 
 from anthropic.resources.beta import AsyncBeta
@@ -67,7 +67,7 @@ class RateLimitInfo:
 
     @property
     def seconds_until_reset(self) -> float:
-        return max(0.0, (self.reset - datetime.now(timezone.utc)).total_seconds())
+        return max(0.0, (self.reset - datetime.now(UTC)).total_seconds())
 
 
 class _ToDictModel(Protocol):

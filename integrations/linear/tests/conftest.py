@@ -1,6 +1,7 @@
 """Pytest configuration and fixtures."""
 
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from typing import Any, AsyncIterator, TypeVar
+from typing import Any, TypeVar
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (

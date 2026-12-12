@@ -1,6 +1,6 @@
 import http
 import re
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from http import HTTPStatus
@@ -33,9 +33,9 @@ class DatadogClient:
         api_url: str,
         api_key: str,
         app_key: str,
-        access_token: Optional[str] = None,
-        org_id: Optional[str] = None,
-        org_name: Optional[str] = None,
+        access_token: str | None = None,
+        org_id: str | None = None,
+        org_name: str | None = None,
     ):
         self.api_url = api_url
         self.dd_api_key = api_key
@@ -118,8 +118,8 @@ class DatadogClient:
     async def send_api_request(
         self,
         url: str,
-        params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
         method: str = "GET",
         skip_retry: bool = False,
     ) -> Any:

@@ -1,5 +1,6 @@
 import re
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 
@@ -36,7 +37,7 @@ class GithubRestClient(AbstractGithubClient):
             max_concurrent=10,
         )
 
-    def _get_next_link(self, link_header: str) -> Optional[str]:
+    def _get_next_link(self, link_header: str) -> str | None:
         """
         Extracts the URL from the 'next' link in a GitHub Link header.
         """
@@ -46,10 +47,10 @@ class GithubRestClient(AbstractGithubClient):
     async def send_paginated_request(
         self,
         resource: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        ignored_errors: Optional[List[IgnoredError]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ignored_errors: list[IgnoredError] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Handle GitHub's pagination for API requests."""
         if params is None:
             params = {}

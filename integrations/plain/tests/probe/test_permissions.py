@@ -30,6 +30,64 @@ def test_plain_kind_permission_verdict_loads_kind_probe_permissions() -> None:
     )
 
 
+def test_account_related_kinds_require_the_account_permissions() -> None:
+    kind_permissions = PlainKindPermissionVerdict().kind_permissions
+
+    assert kind_permissions["account"] == (
+        "account:read",
+        "accountField:read",
+        "tier:read",
+    )
+    assert kind_permissions["customer"] == (
+        "customer:read",
+        "customerAccountMembership:read",
+        "account:read",
+    )
+    assert kind_permissions["thread"] == ("thread:read", "tier:read", "account:read")
+
+
+def test_no_kind_still_requires_a_tenant_permission() -> None:
+    kind_permissions = PlainKindPermissionVerdict().kind_permissions
+
+    assert "tenant" not in kind_permissions
+    for permissions in kind_permissions.values():
+        assert not any("enant" in permission for permission in permissions)
+
+
+def test_the_account_kind_reports_each_missing_account_permission() -> None:
+    verdict = PlainKindPermissionVerdict()
+
+    status, message = verdict.verdict("account", {"account:read": True})
+    assert status is ProbeCheckStatus.FAILURE
+    assert message == "Missing permission(s): accountField:read, tier:read"
+
+    status, message = verdict.verdict(
+        "customer", {"customer:read": True, "customerTenantMembership:read": True}
+    )
+    assert status is ProbeCheckStatus.FAILURE
+    assert message == (
+        "Missing permission(s): customerAccountMembership:read, account:read"
+    )
+
+    status, message = verdict.verdict(
+        "thread", {"thread:read": True, "tier:read": True}
+    )
+    assert status is ProbeCheckStatus.FAILURE
+    assert message == "Missing permission(s): account:read"
+
+    full = {
+        "account:read": True,
+        "accountField:read": True,
+        "tier:read": True,
+        "customer:read": True,
+        "customerAccountMembership:read": True,
+        "thread:read": True,
+    }
+    for kind in ("account", "customer", "thread"):
+        status, _ = verdict.verdict(kind, full)
+        assert status is ProbeCheckStatus.SUCCESS
+
+
 def test_plain_kind_permission_verdict_success_and_failure() -> None:
     verdict = PlainKindPermissionVerdict()
 

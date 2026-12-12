@@ -1,5 +1,6 @@
 import os
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from google.cloud.asset_v1 import AssetServiceAsyncClient  # noqa: F401
 from google.cloud.cloudquotas_v1 import CloudQuotasAsyncClient  # noqa: F401

@@ -10,11 +10,54 @@ updatedAt {
 }
 """.strip()
 
-_TENANT_FIELDS = """
+_ACCOUNT_FIELDS = """
 id
 externalId
 name
 url
+source
+primaryDomain
+alternateDomains
+isDomainAutoJoinEnabled
+tier {
+  id
+  name
+  externalId
+  color
+  isDefault
+  defaultThreadPriority
+}
+accountFields {
+  id
+  source
+  externalFieldId
+  value {
+    __typename
+    ... on AccountFieldStringValue {
+      stringValue
+    }
+    ... on AccountFieldNumberValue {
+      numberValue
+    }
+    ... on AccountFieldBooleanValue {
+      booleanValue
+    }
+    ... on AccountFieldStringArrayValue {
+      arrayValue
+    }
+    ... on AccountFieldDateTimeValue {
+      dateValue {
+        iso8601
+      }
+    }
+    ... on AccountFieldUserReferenceValue {
+      userReferenceValues
+    }
+    ... on AccountFieldAccountReferenceValue {
+      accountReferenceValues
+    }
+  }
+}
 createdAt {
   iso8601
 }
@@ -83,26 +126,26 @@ query GetCompany($companyId: ID!) {{
 }}
 """.strip()
 
-LIST_TENANTS = f"""
-query ListTenants($first: Int, $after: String) {{
-  tenants(first: $first, after: $after) {{
+LIST_ACCOUNTS = f"""
+query ListAccounts($first: Int, $after: String, $filters: AccountsFilter) {{
+  accounts(first: $first, after: $after, filters: $filters) {{
     pageInfo {{
       hasNextPage
       endCursor
     }}
     edges {{
       node {{
-{_indent(_TENANT_FIELDS, 8)}
+{_indent(_ACCOUNT_FIELDS, 8)}
       }}
     }}
   }}
 }}
 """.strip()
 
-GET_TENANT = f"""
-query GetTenant($tenantId: ID!) {{
-  tenant(tenantId: $tenantId) {{
-{_indent(_TENANT_FIELDS, 4)}
+GET_ACCOUNT = f"""
+query GetAccount($accountId: ID!) {{
+  account(accountId: $accountId) {{
+{_indent(_ACCOUNT_FIELDS, 4)}
   }}
 }}
 """.strip()
@@ -166,10 +209,10 @@ email {
 company {
   id
 }
-tenantMemberships(first: 100) {
+accountMemberships(first: 100) {
   edges {
     node {
-      tenant {
+      account {
         id
       }
     }
@@ -205,7 +248,7 @@ priority
 customer {
   id
 }
-tenant {
+account {
   id
 }
 tier {
@@ -605,6 +648,167 @@ MY_PERMISSIONS = """
 query MyPermissions {
   myPermissions {
     permissions
+  }
+}
+""".strip()
+
+# --- Action mutations -------------------------------------------------------
+
+_MUTATION_ERROR = """
+error {
+      message
+      type
+      code
+      fields {
+        field
+        message
+      }
+      permissionDenials {
+        permission
+        resource
+      }
+    }
+""".strip()
+
+_THREAD_SUMMARY = "thread { id ref title status priority }"
+
+CREATE_THREAD_MUTATION = f"""
+mutation CreateThread($input: CreateThreadInput!) {{
+  createThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+REPLY_TO_THREAD_MUTATION = f"""
+mutation ReplyToThread($input: ReplyToThreadInput!) {{
+  replyToThread(input: $input) {{
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+CREATE_NOTE_MUTATION = f"""
+mutation CreateNote($input: CreateNoteInput!) {{
+  createNote(input: $input) {{
+    note {{
+      id
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+MARK_THREAD_AS_DONE_MUTATION = f"""
+mutation MarkThreadAsDone($input: MarkThreadAsDoneInput!) {{
+  markThreadAsDone(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+MARK_THREAD_AS_TODO_MUTATION = f"""
+mutation MarkThreadAsTodo($input: MarkThreadAsTodoInput!) {{
+  markThreadAsTodo(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+ASSIGN_THREAD_MUTATION = f"""
+mutation AssignThread($input: AssignThreadInput!) {{
+  assignThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+UNASSIGN_THREAD_MUTATION = f"""
+mutation UnassignThread($input: UnassignThreadInput!) {{
+  unassignThread(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+CHANGE_THREAD_PRIORITY_MUTATION = f"""
+mutation ChangeThreadPriority($input: ChangeThreadPriorityInput!) {{
+  changeThreadPriority(input: $input) {{
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+ADD_LABELS_MUTATION = f"""
+mutation AddLabels($input: AddLabelsInput!) {{
+  addLabels(input: $input) {{
+    labels {{
+      id
+    }}
+    {_THREAD_SUMMARY}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+BULK_UPSERT_THREAD_FIELDS_MUTATION = f"""
+mutation BulkUpsertThreadFields($input: BulkUpsertThreadFieldsInput!) {{
+  bulkUpsertThreadFields(input: $input) {{
+    results {{
+      result
+      threadField {{
+        key
+        type
+      }}
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+SEND_DISCUSSION_MESSAGE_MUTATION = f"""
+mutation SendDiscussionMessage($input: SendDiscussionMessageInput!) {{
+  sendDiscussionMessage(input: $input) {{
+    discussionMessage {{
+      id
+      threadDiscussionId
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+LIST_THREAD_FIELD_SCHEMAS = """
+query ListThreadFieldSchemas($first: Int, $after: String) {
+  threadFieldSchemas(first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        key
+        type
+        enumValues
+      }
+    }
+  }
+}
+""".strip()
+
+GET_THREAD_CUSTOMER_ID = """
+query GetThreadCustomerId($threadId: ID!) {
+  thread(threadId: $threadId) {
+    id
+    customer {
+      id
+    }
   }
 }
 """.strip()

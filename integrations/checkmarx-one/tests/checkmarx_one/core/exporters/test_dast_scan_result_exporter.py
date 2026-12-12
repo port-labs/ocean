@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import types
 
 from checkmarx_one.core.options import ListDastScanResultOptions
@@ -39,7 +40,7 @@ class TestCheckmarxDastScanResultExporter:
         # Create an async generator placeholder for send_paginated_request_page_based
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -76,7 +77,7 @@ class TestCheckmarxDastScanResultExporter:
     ) -> None:
         """Test basic paginated resource fetching."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [{"resultId": "result-1", "severity": "high"}]
             yield [{"resultId": "result-2", "severity": "medium"}]
 
@@ -101,7 +102,7 @@ class TestCheckmarxDastScanResultExporter:
     ) -> None:
         """Test paginated resource fetching with filters."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [{"resultId": "result-1", "severity": "critical"}]
 
         mock_client.send_paginated_request_page_based = gen
@@ -123,7 +124,7 @@ class TestCheckmarxDastScanResultExporter:
     ) -> None:
         """Test handling of empty response."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield []
 
         mock_client.send_paginated_request_page_based = gen
@@ -157,7 +158,7 @@ class TestCheckmarxDastScanResultExporter:
 
         async def gen(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -190,7 +191,7 @@ class TestCheckmarxDastScanResultExporter:
 
         async def gen(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -313,7 +314,7 @@ class TestCheckmarxDastScanResultExporter:
     ) -> None:
         """Test handling of multiple batches with different sizes."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [{"resultId": f"result-{i}"} for i in range(3)]
             yield [{"resultId": f"result-{i}"} for i in range(3, 5)]
             yield []

@@ -1,5 +1,5 @@
 import pytest
-from typing import cast, List, Optional
+from typing import cast
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from github.clients.auth.abstract_authenticator import AbstractGitHubAuthenticator
@@ -806,7 +806,7 @@ class TestGraphQLUnknownErrorPageReduction:
     async def _collect(
         self,
         client: GithubGraphQLClient,
-        ignored_errors: Optional[List[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> list[list[dict[str, int]]]:
         return [
             page

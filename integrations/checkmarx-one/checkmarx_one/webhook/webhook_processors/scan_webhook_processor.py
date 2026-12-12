@@ -1,4 +1,4 @@
-from typing import cast, Any, Optional, List
+from typing import cast, Any
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -79,7 +79,7 @@ class ScanWebhookProcessor(_CheckmarxOneAbstractWebhookProcessor):
 
     @staticmethod
     def _filter_scan_by_branches(
-        scan: dict[str, Any], branches: Optional[List[str]]
+        scan: dict[str, Any], branches: list[str] | None
     ) -> bool:
         if not branches:
             return True
@@ -100,7 +100,7 @@ class ScanWebhookProcessor(_CheckmarxOneAbstractWebhookProcessor):
 
     @staticmethod
     def _filter_scan_by_project_names(
-        scan: dict[str, Any], project_names: Optional[List[str]]
+        scan: dict[str, Any], project_names: list[str] | None
     ) -> bool:
         logger.info(
             f"Filtering scan by project names: {project_names} for scan: {scan}"

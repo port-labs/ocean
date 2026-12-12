@@ -4,7 +4,7 @@ import asyncio
 import pytest
 import httpx
 import time
-from typing import Dict, Any
+from typing import Any
 from unittest.mock import patch, MagicMock
 
 from http_server.auth.custom_helpers.auth_flow import AuthFlowManager
@@ -25,7 +25,7 @@ class TestTokenExpiration:
     @pytest.fixture
     def custom_auth_with_interval(
         self,
-        auth_config: Dict[str, Any],
+        auth_config: dict[str, Any],
         custom_auth_request_template: CustomAuthRequestTemplateConfig,
     ) -> AuthFlowManager:
         """AuthFlowManager with reauthenticate_interval_seconds configured"""
@@ -40,7 +40,7 @@ class TestTokenExpiration:
     @pytest.fixture
     def custom_auth_without_interval(
         self,
-        auth_config: Dict[str, Any],
+        auth_config: dict[str, Any],
         custom_auth_request_template: CustomAuthRequestTemplateConfig,
     ) -> AuthFlowManager:
         """AuthFlowManager without reauthenticate_interval_seconds configured"""

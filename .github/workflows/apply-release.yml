@@ -31,6 +31,9 @@ jobs:
       - name: Install Poetry
         run: pipx install 'poetry>=2.0.0,<3.0.0'
 
+      - name: Install towncrier
+        run: pipx install 'towncrier>=23.6,<24'
+
       - name: Resolve package version
         id: version
         run: |

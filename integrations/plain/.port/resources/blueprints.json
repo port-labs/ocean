@@ -27,10 +27,10 @@
         "relations": {}
     },
     {
-        "identifier": "plainTenant",
-        "title": "Plain Tenant",
+        "identifier": "plainAccount",
+        "title": "Plain Account",
         "icon": "Blueprint",
-        "description": "A tenant in Plain",
+        "description": "An account in Plain",
         "schema": {
             "properties": {
                 "externalId": {
@@ -41,6 +41,42 @@
                     "type": "string",
                     "format": "url",
                     "title": "URL"
+                },
+                "source": {
+                    "type": "string",
+                    "title": "Source",
+                    "enum": ["API", "SALESFORCE", "HUBSPOT", "ATTIO", "EMAIL_DOMAIN"],
+                    "enumColors": {
+                        "API": "lightGray",
+                        "SALESFORCE": "blue",
+                        "HUBSPOT": "orange",
+                        "ATTIO": "purple",
+                        "EMAIL_DOMAIN": "turquoise"
+                    }
+                },
+                "primaryDomain": {
+                    "type": "string",
+                    "title": "Primary domain"
+                },
+                "alternateDomains": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "title": "Alternate domains"
+                },
+                "isDomainAutoJoinEnabled": {
+                    "type": "boolean",
+                    "title": "Domain auto-join enabled"
+                },
+                "tier": {
+                    "type": "string",
+                    "title": "Tier"
+                },
+                "fields": {
+                    "type": "object",
+                    "title": "Fields",
+                    "description": "Account fields synced from the account's source (for example HubSpot), keyed by external field ID"
                 },
                 "createdAt": {
                     "type": "string",
@@ -177,9 +213,9 @@
                 "required": false,
                 "many": false
             },
-            "tenants": {
-                "title": "Tenants",
-                "target": "plainTenant",
+            "accounts": {
+                "title": "Accounts",
+                "target": "plainAccount",
                 "required": false,
                 "many": true
             }
@@ -292,9 +328,9 @@
                 "required": false,
                 "many": false
             },
-            "tenant": {
-                "title": "Tenant",
-                "target": "plainTenant",
+            "account": {
+                "title": "Account",
+                "target": "plainAccount",
                 "required": false,
                 "many": false
             },

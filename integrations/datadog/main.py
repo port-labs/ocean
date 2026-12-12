@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
-from typing import Callable, cast
+from typing import cast
+from collections.abc import Callable
 
 from loguru import logger
 from port_ocean.context.event import event

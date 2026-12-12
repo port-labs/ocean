@@ -1,4 +1,4 @@
-from typing import Any, Dict, Literal
+from typing import Any, Literal
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -162,7 +162,7 @@ class TestPackageWebhookProcessor:
     async def test_validate_payload(
         self,
         package_webhook_processor: PackageWebhookProcessor,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         expected: bool,
     ) -> None:
         result = await package_webhook_processor.validate_payload(payload)

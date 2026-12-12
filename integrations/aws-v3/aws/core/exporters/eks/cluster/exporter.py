@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.eks.cluster.actions import EksClusterActionsMap
@@ -14,8 +15,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class EksClusterExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "eks"
-    _model_cls: Type[EksCluster] = EksCluster
-    _actions_map: Type[EksClusterActionsMap] = EksClusterActionsMap
+    _model_cls: type[EksCluster] = EksCluster
+    _actions_map: type[EksClusterActionsMap] = EksClusterActionsMap
 
     async def get_resource(self, options: SingleEksClusterRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single EKS cluster."""

@@ -1,4 +1,4 @@
-from typing import Any, List
+from typing import Any
 from webhook.processors._base_processor import (
     ServicenowAbstractWebhookProcessor,
 )
@@ -27,8 +27,8 @@ class ReleaseProjectWebhookProcessor(ServicenowAbstractWebhookProcessor):
     ) -> WebhookEventRawResults:
         sys_id = payload["sys_id"]
 
-        updated_raw_results: List[dict[str, Any]] = []
-        deleted_raw_results: List[dict[str, Any]] = []
+        updated_raw_results: list[dict[str, Any]] = []
+        deleted_raw_results: list[dict[str, Any]] = []
 
         client = initialize_webhook_client()
         release_project = await client.get_record_by_sys_id(

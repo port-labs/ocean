@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, TypeVar
+from typing import Any, TypeVar
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -22,6 +23,7 @@ from cursor_cloud_agents.actions.trigger_agent import TriggerAgentExecutor
 from cursor_cloud_agents.actions.trigger_agent.executor import (
     FOLLOW_UP_SENT_STATUS_LABEL,
 )
+from cursor_cloud_agents.actions.v1_run_wait import AGENT_RUNNING_STATUS_LABEL
 
 T = TypeVar("T", bound=AbstractCursorExecutor)
 
@@ -139,23 +141,6 @@ async def test_create_agent_executor_uses_v1_by_default() -> None:
     mock_ocean.port_client.report_run_completed.assert_awaited_once_with(
         run, True, "Created agent bc-1", status_label=AGENT_CREATED_STATUS_LABEL
     )
-
-
-@pytest.mark.asyncio
-async def test_create_agent_executor_rejects_report_completion_on_v1() -> None:
-    executor = _build_executor(CreateAgentExecutor, MagicMock())
-    run = MagicMock()
-    run.execution_properties = {
-        "prompt": "Add a README",
-        "repository": "https://github.com/org/repo",
-        "apiVersion": "v1",
-        "reportCompletion": True,
-    }
-    with pytest.raises(
-        InvalidActionParametersError,
-        match="only supported on create_agent with apiVersion v0",
-    ):
-        await executor.execute(run)
 
 
 @pytest.mark.asyncio
@@ -795,14 +780,27 @@ async def test_trigger_agent_executor_uses_v1_by_default() -> None:
 
 
 @pytest.mark.asyncio
-async def test_trigger_agent_executor_tracked_agent_uses_v1_then_waits_for_webhook() -> (
-    None
-):
+async def test_trigger_agent_executor_follow_up_polls_when_report_completion() -> None:
     client_mock = MagicMock()
     client_mock.get_console_host.return_value = "https://cursor.com"
-    client_mock.send_api_request = AsyncMock(
-        return_value={"run": {"id": "run-2", "agentId": "bc-1"}}
-    )
+
+    async def _send_api_request(
+        method: str, path: str, **kwargs: object
+    ) -> dict[str, object]:
+        if method == "POST" and path == "/v1/agents/bc-1/runs":
+            return {"run": {"id": "run-2", "agentId": "bc-1"}}
+        if method == "GET" and path == "/v1/agents/bc-1/runs/run-2":
+            return {
+                "id": "run-2",
+                "agentId": "bc-1",
+                "status": "FINISHED",
+                "result": "All done",
+            }
+        if method == "GET" and path == "/v1/agents/bc-1":
+            return {"id": "bc-1", "status": "IDLE"}
+        raise AssertionError(f"unexpected {method} {path}")
+
+    client_mock.send_api_request = AsyncMock(side_effect=_send_api_request)
     executor = _build_executor(TriggerAgentExecutor, client_mock)
 
     run = MagicMock(spec=WorkflowNodeRun)
@@ -812,14 +810,15 @@ async def test_trigger_agent_executor_tracked_agent_uses_v1_then_waits_for_webho
         "agentId": "bc-1",
         "prompt": "follow up",
         "reportCompletion": True,
-        "config": {"mode": "plan"},
     }
 
     mock_ocean = _build_mock_ocean()
     mock_ocean.port_client.update_run_started = AsyncMock()
-    mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=MagicMock())
+    mock_ocean.port_client.report_run_completed = AsyncMock()
     patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
+        mock_ocean,
+        "cursor_cloud_agents.actions.trigger_agent.executor.ocean",
+        "cursor_cloud_agents.actions.v1_run_wait.ocean",
     )
     _apply(patches)
     try:
@@ -827,55 +826,15 @@ async def test_trigger_agent_executor_tracked_agent_uses_v1_then_waits_for_webho
     finally:
         _stop(patches)
 
-    client_mock.send_api_request.assert_awaited_once_with(
-        "POST",
-        "/v1/agents/bc-1/runs",
-        json_body={"prompt": {"text": "follow up"}, "mode": "plan"},
-    )
-    mock_ocean.register_raw.assert_awaited_once_with(
-        "run", [{"id": "run-2", "agentId": "bc-1"}]
-    )
     mock_ocean.port_client.update_run_started.assert_awaited_once()
     assert mock_ocean.port_client.update_run_started.call_args.args[2] == "run-2"
-
-
-@pytest.mark.asyncio
-async def test_trigger_agent_executor_untracked_agent_completes_immediately() -> None:
-    client_mock = MagicMock()
-    client_mock.send_api_request = AsyncMock(return_value={"run": {"id": "run-2"}})
-    executor = _build_executor(TriggerAgentExecutor, client_mock)
-
-    run = MagicMock(spec=WorkflowNodeRun)
-    run.id = "run_1"
-    run.output = {}
-    run.execution_properties = {
-        "agentId": "bc-1",
-        "prompt": "follow up",
-        "reportCompletion": True,
-    }
-
-    mock_ocean = _build_mock_ocean()
-    mock_ocean.port_client.report_run_completed = AsyncMock()
-    mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=None)
-    patches = _patch_common(
-        mock_ocean, "cursor_cloud_agents.actions.trigger_agent.executor.ocean"
-    )
-    _apply(patches)
-    try:
-        await executor.execute(run)
-    finally:
-        _stop(patches)
-
-    client_mock.send_api_request.assert_awaited_once()
-    mock_ocean.register_raw.assert_awaited_once_with(
-        "run", [{"id": "run-2", "agentId": "bc-1"}]
-    )
     mock_ocean.port_client.report_run_completed.assert_awaited_once_with(
         run,
         True,
-        "Follow-up sent to agent bc-1",
-        status_label=FOLLOW_UP_SENT_STATUS_LABEL,
+        "All done",
+        status_label="Agent finished",
     )
+    assert run.output["status"] == "FINISHED"
 
 
 @pytest.mark.asyncio
@@ -1218,6 +1177,61 @@ async def test_trigger_agent_follow_up_injects_port_mcp() -> None:
         follow_up_body["mcpServers"][-1]["headers"]["Authorization"]
         == "Bearer port.jwt"
     )
+
+
+@pytest.mark.asyncio
+async def test_create_agent_v1_report_completion_keeps_run_open() -> None:
+    client_mock = MagicMock()
+    client_mock.get_console_host.return_value = "https://cursor.com"
+
+    async def _send_api_request(
+        method: str, path: str, **kwargs: object
+    ) -> dict[str, object]:
+        if method == "POST" and path == "/v1/agents":
+            return {
+                "agent": {"id": "bc-1", "url": "https://cursor.com/agents/bc-1"},
+                "run": {"id": "run-1"},
+            }
+        if method == "GET" and path == "/v1/agents/bc-1/runs/run-1":
+            return {"id": "run-1", "status": "FINISHED"}
+        if method == "GET" and path == "/v1/agents/bc-1":
+            return {"id": "bc-1", "status": "IDLE"}
+        raise AssertionError(f"unexpected {method} {path}")
+
+    client_mock.send_api_request = AsyncMock(side_effect=_send_api_request)
+    executor = _build_executor(CreateAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.output = {}
+    run.execution_properties = {
+        "prompt": "Add a README",
+        "repository": "https://github.com/org/repo",
+        "apiVersion": "v1",
+        "reportCompletion": True,
+    }
+
+    mock_ocean = _build_mock_ocean()
+    mock_ocean.port_client.update_run_started = AsyncMock()
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    patches = _patch_common(
+        mock_ocean,
+        "cursor_cloud_agents.actions.create_agent.v0_handler.ocean",
+        "cursor_cloud_agents.actions.create_agent.v1_handler.ocean",
+        "cursor_cloud_agents.actions.v1_run_wait.ocean",
+    )
+    _apply(patches)
+    try:
+        await executor.execute(run)
+    finally:
+        _stop(patches)
+
+    mock_ocean.port_client.update_run_started.assert_awaited_once()
+    assert mock_ocean.port_client.update_run_started.call_args.kwargs[
+        "status_label"
+    ] == (AGENT_RUNNING_STATUS_LABEL)
+    mock_ocean.port_client.report_run_completed.assert_awaited_once()
+    assert run.output["runId"] == "run-1"
 
 
 @pytest.mark.asyncio

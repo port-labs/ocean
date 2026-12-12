@@ -16,10 +16,10 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 Map each webhook event type to the corresponding ObjectKind:
 
 ```python
-# webhook/events.py
+# <pkg>/core/exporters/<kind>/live_events.py (one per kind; the registry collects them)
 from enum import StrEnum
 
-from helpers.utils import ObjectKind
+from <pkg>.kinds import ObjectKind
 
 
 class EventType(StrEnum):
@@ -31,7 +31,7 @@ class EventType(StrEnum):
     RESOURCE_CREATED = "resource.created"
     RESOURCE_UPDATED = "resource.updated"
 
-# Event to Kind mapping (ObjectKind is defined in helpers/utils.py)
+# Event to Kind mapping (ObjectKind is defined in <pkg>/kinds.py)
 EVENT_KIND_MAP: dict[EventType, ObjectKind] = {
     EventType.PROJECT_CREATED: ObjectKind.PROJECT,
     EventType.PROJECT_UPDATED: ObjectKind.PROJECT,
@@ -168,9 +168,9 @@ class ProjectWebhookProcessor(AbstractServiceWebhookProcessor):
             )
 
         # Fetch full resource data
-        client = ClientFactory.get_client()
+        client = create_acme_client()   # from <pkg>/clients/client_factory.py
         exporter = ProjectExporter(client)
-        project = await exporter.get_single_resource(project_id)
+        project = await exporter.get_resource(SingleProjectOptions(project_id=project_id))
 
         return WebhookEventRawResults(
             updated_raw_results=[project] if project else [],
@@ -229,10 +229,10 @@ class ResourceWebhookProcessor(AbstractServiceWebhookProcessor):
         # Use [] indexing - fields were validated
         resource_id = payload["resource"]["id"]
 
-        client = ClientFactory.get_client()
+        client = create_acme_client()   # from <pkg>/clients/client_factory.py
         exporter = ResourceExporter(client)
 
-        resource = await exporter.get_single_resource(resource_id)
+        resource = await exporter.get_resource(SingleResourceOptions(resource_id=resource_id))
         return WebhookEventRawResults(
             updated_raw_results=[resource] if resource else [],
             deleted_raw_results=[],
@@ -242,10 +242,10 @@ class ResourceWebhookProcessor(AbstractServiceWebhookProcessor):
 ## Webhook Registration
 
 ```python
-# main.py or webhook/registry.py
+# <pkg>/webhook/registry.py, called from main.py as register_live_events()
 WEBHOOK_PATH = "/webhook"
 
-def register_webhooks() -> None:
+def register_live_events() -> None:
     ocean.add_webhook_processor(WEBHOOK_PATH, ResourceWebhookProcessor)
     ocean.add_webhook_processor(WEBHOOK_PATH, AnotherResourceProcessor)
 ```

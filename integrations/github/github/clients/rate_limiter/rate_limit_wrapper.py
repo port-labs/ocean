@@ -1,7 +1,7 @@
 """GitHub rate limit wrapper (local limiter + Redis publish)."""
 
 from types import TracebackType
-from typing import Literal, Optional
+from typing import Literal
 
 import httpx
 
@@ -43,7 +43,7 @@ class GitHubRateLimitWrapper(RateLimitWrapper):
         self._api_type = api_type
 
     @property
-    def rate_limit_info(self) -> Optional[RateLimitInfo]:
+    def rate_limit_info(self) -> RateLimitInfo | None:
         return self._limiter.rate_limit_info
 
     def is_rate_limit_response(self, response: httpx.Response) -> bool:
@@ -57,17 +57,17 @@ class GitHubRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
     async def _local_release_concurrency(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         self._limiter.release_concurrency_slot()
 
@@ -93,7 +93,7 @@ class GitHubRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         headers = RateLimiterRequiredHeaders(**response.headers)
         info = self._limiter._parse_rate_limit_headers(headers)
         if info is not None:

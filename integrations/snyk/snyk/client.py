@@ -1,6 +1,7 @@
 import asyncio
 from enum import StrEnum
-from typing import Any, Optional, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from httpx import Timeout
@@ -76,9 +77,9 @@ class SnykClient:
         self,
         url: str,
         method: str = "GET",
-        query_params_parsed: Optional[dict[str, Any]] = None,
+        query_params_parsed: dict[str, Any] | None = None,
         version: str | None = None,
-        json_data: Optional[dict[str, Any]] = None,
+        json_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         raw_query_params = {
             **(query_params_parsed or {}),
@@ -115,7 +116,7 @@ class SnykClient:
         self,
         url_path: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
     ) -> AsyncGenerator[list[Any], None]:
         while url_path:
             try:
@@ -179,8 +180,8 @@ class SnykClient:
     async def get_paginated_issues(
         self,
         org: dict[str, Any],
-        api_params: Optional[SnykVulnerabilityAPIQueryParams] = None,
-        project_params: Optional[SnykProjectAPIQueryParams] = None,
+        api_params: SnykVulnerabilityAPIQueryParams | None = None,
+        project_params: SnykProjectAPIQueryParams | None = None,
         attach_project: bool = False,
         attach_ignore: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
@@ -222,7 +223,7 @@ class SnykClient:
     def _get_projects_by_target(
         self,
         all_projects: list[dict[str, Any]],
-        target_id: Optional[str] = None,
+        target_id: str | None = None,
     ) -> list[dict[str, Any]]:
         return (
             [
@@ -237,7 +238,7 @@ class SnykClient:
     async def get_paginated_projects(
         self,
         org: dict[str, Any],
-        api_params: Optional[SnykProjectAPIQueryParams] = None,
+        api_params: SnykProjectAPIQueryParams | None = None,
         enrich_with_org: bool = True,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         base_query_params = {
@@ -336,7 +337,7 @@ class SnykClient:
         self,
         org: dict[str, Any],
         attach_project_data: bool = True,
-        api_params: Optional[SnykTargetAPIQueryParams] = None,
+        api_params: SnykTargetAPIQueryParams | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         logger.info(f"Fetching paginated targets for organization: {org['id']}")
 
@@ -458,7 +459,7 @@ class SnykClient:
     async def get_paginated_policies(
         self,
         org: dict[str, Any],
-        api_params: Optional[SnykPolicyAPIQueryParams] = None,
+        api_params: SnykPolicyAPIQueryParams | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         logger.info(f"Fetching paginated policies for organization: {org['id']}")
         url = f"/orgs/{org['id']}/policies"

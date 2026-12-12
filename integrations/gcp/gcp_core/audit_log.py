@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from itertools import batched
 from typing import Any
 
@@ -91,7 +91,7 @@ def build_filter(cursor: datetime) -> str:
     under-include.
     """
     log_ids = " OR ".join(f'log_id("{log_id}")' for log_id in AUDIT_LOG_IDS)
-    window_start = (cursor - CURSOR_OVERLAP).astimezone(timezone.utc)
+    window_start = (cursor - CURSOR_OVERLAP).astimezone(UTC)
     return (
         f'( {log_ids} ) AND timestamp>="{window_start.strftime("%Y-%m-%dT%H:%M:%SZ")}"'
     )

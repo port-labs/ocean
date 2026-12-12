@@ -306,6 +306,7 @@ async def test_probe_blocked_ip_is_failed_not_internal_failure(
     mock_ocean.config.ssl.third_party.enabled = False
     mock_ocean.config.ssl.third_party.certificate = None
     mock_ocean.config.disable_ip_outbound_blocker = False  # Enable IP blocker
+    mock_ocean.config.trusted_outbound_hosts = []
     monkeypatch.setattr("plain.client.ocean", mock_ocean)
     monkeypatch.setattr("port_ocean.helpers.async_client.ocean", mock_ocean)
 

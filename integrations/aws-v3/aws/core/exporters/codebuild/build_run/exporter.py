@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.codebuild.build_run.actions import (
     BuildRunActionsMap,
@@ -16,8 +17,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class CodeBuildBuildRunExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "codebuild"
-    _model_cls: Type[BuildRun] = BuildRun
-    _actions_map: Type[BuildRunActionsMap] = BuildRunActionsMap
+    _model_cls: type[BuildRun] = BuildRun
+    _actions_map: type[BuildRunActionsMap] = BuildRunActionsMap
 
     async def get_resource(self, options: SingleBuildRunRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single build run."""

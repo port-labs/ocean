@@ -103,7 +103,7 @@ async def send_paginated_request(
 Use for GraphQL APIs with connection pattern.
 
 ```python
-async def send_graphql_paginated_request(
+async def execute_paginated(  # on the GraphQL client; exporters pass their kind's query from queries.py
     self,
     query: str,
     variables: dict[str, Any],
@@ -116,7 +116,7 @@ async def send_graphql_paginated_request(
         if cursor:
             request_variables["after"] = cursor
 
-        response = await self.execute_query(query, request_variables)
+        response = await self.execute(query, request_variables)
 
         # Navigate to connection using path
         connection = self._get_nested(response, connection_path)

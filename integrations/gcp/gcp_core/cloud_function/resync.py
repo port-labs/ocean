@@ -1,4 +1,3 @@
-import typing
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -17,7 +16,7 @@ async def resync_cloud_function_resources(
     function_url = config.selector.function_url
     resource = config.selector.resource
 
-    async def _token_supplier() -> typing.Optional[str]:
+    async def _token_supplier() -> str | None:
         return await get_id_token(function_url)
 
     client = CloudFunctionClient(

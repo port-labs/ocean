@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import types
 
 from checkmarx_one.core.options import ListDastScanOptions
@@ -39,7 +40,7 @@ class TestCheckmarxDastScanExporter:
         # Create an async generator placeholder for send_paginated_request_offset_based
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -76,7 +77,7 @@ class TestCheckmarxDastScanExporter:
     ) -> None:
         """Test basic paginated resource fetching."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [
                 {
                     "scanId": "scan-1",
@@ -113,7 +114,7 @@ class TestCheckmarxDastScanExporter:
     ) -> None:
         """Test paginated resource fetching with scan_type filter."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [
                 {
                     "scanId": "scan-1",
@@ -141,7 +142,7 @@ class TestCheckmarxDastScanExporter:
     ) -> None:
         """Test handling of empty response."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield []
 
         mock_client.send_paginated_request_offset_based = gen
@@ -174,7 +175,7 @@ class TestCheckmarxDastScanExporter:
 
         async def gen(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -205,7 +206,7 @@ class TestCheckmarxDastScanExporter:
 
         async def gen(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -271,7 +272,7 @@ class TestCheckmarxDastScanExporter:
     ) -> None:
         """Test handling of multiple batches with different sizes."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             yield [
                 {"scanId": f"scan-{i}", "updateTime": "2021-06-10T12:14:18.028555Z"}
                 for i in range(3)
@@ -343,7 +344,7 @@ class TestCheckmarxDastScanExporter:
     ) -> None:
         """Test that scans are filtered by updated_from_date."""
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             # Yield scans with different updateTime values
             yield [
                 {
@@ -385,7 +386,7 @@ class TestCheckmarxDastScanExporter:
             max_results=5,
         )
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             # Yield more scans than max_results
             yield [
                 {"scanId": f"scan-{i}", "updateTime": "2021-06-10T12:14:18.028555Z"}
@@ -420,7 +421,7 @@ class TestCheckmarxDastScanExporter:
 
         batches_yielded = []
 
-        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[List[dict[str, Any]]]:
+        async def gen(*args: Any, **kwargs: Any) -> AsyncIterator[list[dict[str, Any]]]:
             batch1 = [
                 {"scanId": f"scan-{i}", "updateTime": "2021-06-10T12:14:18.028555Z"}
                 for i in range(3)

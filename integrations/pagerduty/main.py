@@ -6,6 +6,7 @@ from webhook_processors.services import ServiceWebhookProcessor
 from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.core.probe import ProbeContext
 
 from actions.registry import register_action_executors
 from clients.pagerduty import PagerDutyClient
@@ -19,7 +20,17 @@ from integration import (
     PagerdutyServiceResourceConfig,
 )
 from kinds import Kinds
+from probe import PagerDutyPermissionProbe
 from utils import enrich_service_with_analytics_data
+
+
+@ocean.on_probe()
+async def probe(context: ProbeContext) -> ProbeContext:
+    logger.info(
+        f"Probing PagerDuty access for {len(context.available_kinds)} resource kinds"
+    )
+    await PagerDutyPermissionProbe(context).run()
+    return context
 
 
 @ocean.on_resync(Kinds.INCIDENTS)

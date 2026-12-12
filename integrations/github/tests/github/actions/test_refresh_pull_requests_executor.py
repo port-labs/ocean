@@ -1,4 +1,5 @@
-from typing import Any, Generator, Literal
+from typing import Any, Literal
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -214,6 +215,9 @@ class TestRefreshPullRequestsExecutor:
                 exclude_graphql_fields=[],
                 include_required_checks_status=False,
                 excluded_required_checks=[],
+                include_comments=False,
+                comment_types=(),
+                max_comments=50,
             )
         )
         rest_exporter.get_resource.assert_not_called()
@@ -424,6 +428,9 @@ class TestRefreshPullRequestsExecutor:
                 exclude_graphql_fields=[],
                 include_required_checks_status=False,
                 excluded_required_checks=[],
+                include_comments=False,
+                comment_types=(),
+                max_comments=50,
             )
         )
         graphql_exporter.get_resource.assert_not_called()

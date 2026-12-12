@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Type, cast
+from typing import Any, cast
 
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import (
@@ -11,18 +11,18 @@ import asyncio
 
 
 class ListAccountsAction(Action[list[dict[str, Any]]]):
-    async def _execute(self, accounts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    async def _execute(self, accounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Return account identifiers as-is, normalized for downstream actions."""
         return accounts
 
 
 class ListParentsAction(Action[list[dict[str, Any]]]):
-    async def _execute(self, accounts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    async def _execute(self, accounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """
         For each account, fetch all parent IDs using the Organizations paginator.
         Returns a list of dicts, each with a 'ParentIds' key.
         """
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         parent_results = await asyncio.gather(
             *(self._fetch_parents(acc) for acc in accounts),
             return_exceptions=True,
@@ -43,14 +43,14 @@ class ListParentsAction(Action[list[dict[str, Any]]]):
                     continue
                 else:
                     raise result
-            results.append(cast(Dict[str, List[Dict[str, Any]]], result))
+            results.append(cast(dict[str, list[dict[str, Any]]], result))
         return results
 
     async def _fetch_parents(
-        self, account: Dict[str, Any]
-    ) -> Dict[str, List[Dict[str, Any]]]:
+        self, account: dict[str, Any]
+    ) -> dict[str, list[dict[str, Any]]]:
 
-        parents: List[Dict[str, Any]] = []
+        parents: list[dict[str, Any]] = []
         paginator = self.client.get_paginator("list_parents")
         async for page in paginator.paginate(ChildId=account["Id"]):
             parents.extend(page["Parents"])
@@ -58,11 +58,11 @@ class ListParentsAction(Action[list[dict[str, Any]]]):
 
 
 class ListTagsForResourceAction(Action[list[dict[str, Any]]]):
-    async def _execute(self, accounts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    async def _execute(self, accounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
         tags_results = await asyncio.gather(
             *(self._fetch_tags(acc) for acc in accounts), return_exceptions=True
         )
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for idx, result in enumerate(tags_results):
             if isinstance(result, Exception):
                 if is_access_denied_exception(result):
@@ -80,12 +80,12 @@ class ListTagsForResourceAction(Action[list[dict[str, Any]]]):
                 else:
                     raise result
 
-            results.append(cast(Dict[str, Any], result))
+            results.append(cast(dict[str, Any], result))
         return results
 
     async def _fetch_tags(
-        self, account: Dict[str, Any]
-    ) -> Dict[str, List[Dict[str, Any]]]:
+        self, account: dict[str, Any]
+    ) -> dict[str, list[dict[str, Any]]]:
         tags = []
         paginator = self.client.get_paginator("list_tags_for_resource")
         async for page in paginator.paginate(ResourceId=account["Id"]):
@@ -94,10 +94,10 @@ class ListTagsForResourceAction(Action[list[dict[str, Any]]]):
 
 
 class OrganizationsAccountActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: List[Type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[type[Action[list[dict[str, Any]]]]] = [
         ListAccountsAction,
     ]
-    options: List[Type[Action[list[dict[str, Any]]]]] = [
+    options: list[type[Action[list[dict[str, Any]]]]] = [
         ListParentsAction,
         ListTagsForResourceAction,
     ]

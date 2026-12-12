@@ -2,6 +2,8 @@ import json
 import re
 from typing import Any
 
+from port_ocean.exceptions.webhook_processor import RetryableError
+
 _MISSING_PERMISSION = re.compile(r'missing "([^"]+)"')
 
 
@@ -13,6 +15,13 @@ class PlainGraphQLError(Exception):
         super().__init__(_format_graphql_errors(errors))
 
 
+class PlainEntityNotFoundError(PlainGraphQLError):
+    """Raised when a single-entity query returns ``null`` for the requested id."""
+
+    def __init__(self, label: str, entity_id: str) -> None:
+        super().__init__([{"message": f"Plain {label} '{entity_id}' was not found"}])
+
+
 class PlainHTTPError(Exception):
     """Raised when Plain returns a non-2xx response before GraphQL parsing."""
 
@@ -21,6 +30,35 @@ class PlainHTTPError(Exception):
         self.body = body
         detail = body.strip() or "empty body"
         super().__init__(f"Plain API HTTP {status_code}: {detail}")
+
+
+class PlainRateLimitError(PlainHTTPError, RetryableError):
+    """Raised when Plain still answers 429 after the HTTP layer's own retries.
+
+    It is a ``RetryableError`` so a live event that hits it is retried by the
+    webhook manager instead of being dropped. ``retry_after`` is Plain's own
+    wait (the ``retry-after`` header), the most accurate one after a 429.
+    """
+
+    def __init__(
+        self, status_code: int, body: str, retry_after: float | None = None
+    ) -> None:
+        super().__init__(status_code, body)
+        self.retry_after = retry_after
+
+
+class PlainMutationError(Exception):
+    """Raised when a Plain mutation payload carries an ``error`` object."""
+
+    def __init__(self, error: dict[str, Any]) -> None:
+        self.error = error
+        self.code = str(error.get("code") or "")
+        self.permission_denials = [
+            str(denial["permission"])
+            for denial in error.get("permissionDenials") or []
+            if isinstance(denial, dict) and denial.get("permission")
+        ]
+        super().__init__(_format_mutation_error(error))
 
 
 def missing_permission_names(payload: Any) -> list[str]:
@@ -64,3 +102,28 @@ def _format_graphql_errors(errors: list[dict[str, Any]]) -> str:
             continue
         messages.append(str(error.get("message") or "Unknown GraphQL error"))
     return "; ".join(messages) if messages else "Unknown GraphQL error"
+
+
+def _format_mutation_error(error: dict[str, Any]) -> str:
+    message = str(error.get("message") or "Unknown Plain mutation error").rstrip(".")
+    details = [
+        f"{field.get('field')}: {field.get('message')}"
+        for field in error.get("fields") or []
+        if isinstance(field, dict) and field.get("message")
+    ]
+    if details:
+        message = f"{message} ({'; '.join(details)})"
+    denied = [
+        str(denial["permission"])
+        for denial in error.get("permissionDenials") or []
+        if isinstance(denial, dict) and denial.get("permission")
+    ]
+    # Plain's own message usually already names the missing permission.
+    if denied and not all(f'"{name}"' in message for name in denied):
+        message = (
+            f"{message}. The Plain API key is missing the "
+            + ", ".join(f'"{name}"' for name in denied)
+            + " permission"
+            + ("s" if len(denied) > 1 else "")
+        )
+    return message

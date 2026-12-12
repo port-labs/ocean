@@ -4,17 +4,18 @@ from port_ocean.context.resource import resource
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
 
+from actions.registry import register_action_executors
 from plain.client import PlainClient
 from plain.probe import PlainPermissionProbe
 from plain.utils import ObjectKind
 from plain.webhook_setup import register_webhook_target
 from webhook_processors import (
+    AccountWebhookProcessor,
     CompanyWebhookProcessor,
     CustomerWebhookProcessor,
     DiscussionMessageWebhookProcessor,
     DiscussionWebhookProcessor,
     MachineUserWebhookProcessor,
-    TenantWebhookProcessor,
     ThreadMessageWebhookProcessor,
     ThreadWebhookProcessor,
     UserWebhookProcessor,
@@ -60,12 +61,12 @@ async def on_resync_companies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield companies
 
 
-@ocean.on_resync(ObjectKind.TENANT)
-async def on_resync_tenants(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+@ocean.on_resync(ObjectKind.ACCOUNT)
+async def on_resync_accounts(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = PlainClient()
-    async for tenants in client.get_tenants():
-        logger.info(f"Received tenant batch with {len(tenants)} tenants")
-        yield tenants
+    async for accounts in client.get_accounts():
+        logger.info(f"Received account batch with {len(accounts)} accounts")
+        yield accounts
 
 
 @ocean.on_resync(ObjectKind.USER)
@@ -161,7 +162,7 @@ async def probe(context: ProbeContext) -> ProbeContext:
 
 
 ocean.add_webhook_processor("/webhook", CompanyWebhookProcessor)
-ocean.add_webhook_processor("/webhook", TenantWebhookProcessor)
+ocean.add_webhook_processor("/webhook", AccountWebhookProcessor)
 ocean.add_webhook_processor("/webhook", UserWebhookProcessor)
 ocean.add_webhook_processor("/webhook", MachineUserWebhookProcessor)
 ocean.add_webhook_processor("/webhook", CustomerWebhookProcessor)
@@ -169,3 +170,5 @@ ocean.add_webhook_processor("/webhook", ThreadWebhookProcessor)
 ocean.add_webhook_processor("/webhook", ThreadMessageWebhookProcessor)
 ocean.add_webhook_processor("/webhook", DiscussionWebhookProcessor)
 ocean.add_webhook_processor("/webhook", DiscussionMessageWebhookProcessor)
+
+register_action_executors()

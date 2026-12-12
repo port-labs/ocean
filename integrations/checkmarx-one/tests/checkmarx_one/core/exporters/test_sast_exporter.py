@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 
 from checkmarx_one.core.options import ListSastOptions
 
@@ -29,7 +30,7 @@ class TestCheckmarxSastExporter:
         # Create an async generator placeholder for send_paginated_request
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             if False:  # ensure async generator type
                 yield []
 
@@ -92,7 +93,7 @@ class TestCheckmarxSastExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield mock_results
 
         mock_client.send_paginated_request = mock_paginated_resources
@@ -123,7 +124,7 @@ class TestCheckmarxSastExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield batch1
             yield batch2
 
@@ -155,7 +156,7 @@ class TestCheckmarxSastExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             call_args["endpoint"] = endpoint
             call_args["object_key"] = object_key
             call_args["params"] = params
@@ -200,11 +201,11 @@ class TestCheckmarxSastExporter:
         """Test getting paginated SAST results with empty batch."""
         scan_id = "scan-123"
         options: ListSastOptions = {"scan_id": scan_id, "project_id": "project-1"}
-        mock_results: List[dict[str, Any]] = []
+        mock_results: list[dict[str, Any]] = []
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield mock_results
 
         mock_client.send_paginated_request = mock_paginated_resources
@@ -226,7 +227,7 @@ class TestCheckmarxSastExporter:
 
         async def mock_paginated_resources(
             endpoint: str, object_key: str, params: dict[str, Any] | None = None
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             # No yields - empty generator
             if False:  # ensure async generator type
                 yield []
