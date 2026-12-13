@@ -1,0 +1,11 @@
+{
+  "id": "env-1",
+  "displayName": "Prod",
+  "type": null,
+  "region": "NA",
+  "url": "https://prod.crm.dynamics.com",
+  "EnvironmentId": "env-1",
+  "FriendlyName": "Prod",
+  "UniqueName": "prod",
+  "Geo": "NA"
+}

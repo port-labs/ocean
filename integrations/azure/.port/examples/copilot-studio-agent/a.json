@@ -1,0 +1,20 @@
+{
+  "botid": "0b9c6b1e-6c3a-4f0e-9a51-1f2b3c4d5e6f",
+  "name": "HR Helpdesk",
+  "schemaname": "cr123_hrHelpdesk",
+  "description": "Answers HR policy questions",
+  "_ownerid_value": "7d1e2f30-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+  "_createdby_value": "7d1e2f30-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+  "language": 1033,
+  "statecode": 0,
+  "statuscode": 1,
+  "authenticationmode": 2,
+  "accesscontrolpolicy": 0,
+  "publishedon": "2026-11-02T09:15:00Z",
+  "createdon": "2026-10-01T08:00:00Z",
+  "modifiedon": "2026-11-02T09:14:00Z",
+  "__environment": {
+    "id": "env-1",
+    "url": "https://prod.crm.dynamics.com"
+  }
+}
