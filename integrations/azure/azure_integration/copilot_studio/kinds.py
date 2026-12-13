@@ -13,6 +13,8 @@ class ObjectKind(StrEnum):
     """
 
     ENVIRONMENT = "copilot-studio-environment"
+    AGENT = "copilot-studio-agent"
+    AGENT_COMPONENT = "copilot-studio-agent-component"
 
 
 class EnvironmentResourceConfig(ResourceConfig):
@@ -25,3 +27,42 @@ class EnvironmentResourceConfig(ResourceConfig):
         ),
     )
     selector: Selector = Field(default_factory=lambda: Selector(query="true"))
+
+
+class AgentResourceConfig(ResourceConfig):
+    kind: Literal["copilot-studio-agent"] = Field(
+        title="Copilot Studio agent",
+        description=(
+            "Copilot Studio agent (Dataverse bot) in each environment listed in "
+            "copilotStudioEnvironmentUrls."
+        ),
+    )
+    selector: Selector = Field(default_factory=lambda: Selector(query="true"))
+
+
+class AgentComponentSelector(Selector):
+    component_types: list[int] = Field(
+        default_factory=list,
+        alias="componentTypes",
+        title="Component types",
+        description=(
+            "Dataverse botcomponent `componenttype` values to sync (for example 16 for "
+            "knowledge sources). Empty syncs every component type. See the "
+            "`componenttype` choices in the botcomponent table reference: "
+            "https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/entities/botcomponent"
+        ),
+    )
+
+
+class AgentComponentResourceConfig(ResourceConfig):
+    kind: Literal["copilot-studio-agent-component"] = Field(
+        title="Copilot Studio agent component",
+        description=(
+            "Component of a Copilot Studio agent (Dataverse botcomponent: topic, "
+            "knowledge, action/tool) in each environment listed in "
+            "copilotStudioEnvironmentUrls."
+        ),
+    )
+    selector: AgentComponentSelector = Field(
+        default_factory=lambda: AgentComponentSelector(query="true")
+    )

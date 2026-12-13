@@ -1,0 +1,62 @@
+{
+  "identifier": "copilotStudioAgentComponent",
+  "title": "Copilot Studio Agent Component",
+  "icon": "Azure",
+  "description": "A component of a Copilot Studio agent (Dataverse botcomponent): topic, knowledge or action",
+  "schema": {
+    "properties": {
+      "schemaName": {
+        "title": "Schema Name",
+        "type": "string"
+      },
+      "componentType": {
+        "title": "Component Type",
+        "description": "Dataverse componenttype option value (for example 16 is a knowledge source)",
+        "type": "number"
+      },
+      "category": {
+        "title": "Category",
+        "type": "string"
+      },
+      "state": {
+        "title": "State",
+        "type": "string",
+        "enum": ["Active", "Inactive"],
+        "enumColors": {
+          "Active": "green",
+          "Inactive": "lightGray"
+        }
+      },
+      "description": {
+        "title": "Description",
+        "type": "string"
+      },
+      "language": {
+        "title": "Language (LCID)",
+        "type": "number"
+      },
+      "createdOn": {
+        "title": "Created On",
+        "type": "string",
+        "format": "date-time"
+      },
+      "modifiedOn": {
+        "title": "Modified On",
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": []
+  },
+  "mirrorProperties": {},
+  "calculationProperties": {},
+  "aggregationProperties": {},
+  "relations": {
+    "agent": {
+      "title": "Agent",
+      "target": "copilotStudioAgent",
+      "required": false,
+      "many": false
+    }
+  }
+}

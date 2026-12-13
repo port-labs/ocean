@@ -50,6 +50,12 @@
         },
         {
           "kind": "foundry-toolbox"
+        },
+        {
+          "kind": "copilot-studio-agent"
+        },
+        {
+          "kind": "copilot-studio-agent-component"
         }
       ]
     }
