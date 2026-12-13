@@ -4,8 +4,6 @@ import asyncio
 import functools
 import hashlib
 from typing import Any, cast
-from urllib.parse import urlparse
-
 from anthropic import APIStatusError
 from anthropic.types.beta import (
     BetaManagedAgentsAgent,
@@ -49,31 +47,28 @@ def _normalize_port_mcp_url(url: str) -> str:
     return url.rstrip("/")
 
 
-def _canonical_mcp_host(hostname: str | None) -> str:
-    if not hostname:
+def _canonical_url(url: str) -> str:
+    return _normalize_port_mcp_url(url).replace(".getport.io/", ".port.io/", 1)
+
+
+def _port_mcp_relative_path(url: str) -> str | None:
+    """Path after the configured Port MCP base, or None if ``url`` isn't under it."""
+    try:
+        base = _canonical_url(_required_port_mcp_url())
+    except RuntimeError:
+        return None
+    candidate = _canonical_url(url)
+    if candidate == base:
         return ""
-    return hostname.replace(".getport.io", ".port.io")
+    prefix = f"{base}/"
+    if candidate.startswith(prefix):
+        return candidate[len(base) :]
+    return None
 
 
 def is_port_mcp_url(url: str) -> bool:
-    """True when ``url`` targets this integration's Port MCP host and path prefix."""
-    try:
-        port_base = _required_port_mcp_url()
-    except RuntimeError:
-        return False
-    parsed = urlparse(url)
-    base_parsed = urlparse(port_base if "://" in port_base else f"https://{port_base}")
-    if parsed.scheme != base_parsed.scheme:
-        return False
-    if _canonical_mcp_host(parsed.hostname) != _canonical_mcp_host(
-        base_parsed.hostname
-    ):
-        return False
-    if parsed.port != base_parsed.port:
-        return False
-    base_path = (base_parsed.path or "").rstrip("/")
-    path = (parsed.path or "").rstrip("/")
-    return path == base_path or path.startswith(f"{base_path}/")
+    """True when ``url`` is the configured Port MCP base or a path under it."""
+    return _port_mcp_relative_path(url) is not None
 
 
 def port_family_mcp_urls_on_agent(
@@ -89,14 +84,13 @@ def port_family_mcp_urls_on_agent(
 
 
 def mcp_server_name_for_url(url: str) -> str:
-    normalized = _normalize_port_mcp_url(url)
-    port_base = _normalize_port_mcp_url(_required_port_mcp_url())
-    if normalized == port_base:
+    rel = _port_mcp_relative_path(url)
+    if rel == "":
         return PORT_MCP_SERVER_NAME
-    prefix = f"{port_base}/virtual-server/"
-    if normalized.startswith(prefix):
-        identifier = normalized[len(prefix) :].split("?")[0]
+    if rel is not None and rel.startswith("/virtual-server/"):
+        identifier = rel.removeprefix("/virtual-server/").split("/")[0].split("?")[0]
         return f"port-virtual-mcp-{identifier}"
+    normalized = _normalize_port_mcp_url(url)
     digest = hashlib.sha256(normalized.encode()).hexdigest()[:8]
     return f"mcp-{digest}"
 

@@ -18,6 +18,8 @@ from claude_managed_agents.actions.port_mcp_utils import (
     build_session_agent_overrides,
     ensure_port_mcp_credential,
     get_or_create_mcp_vault,
+    is_port_mcp_url,
+    mcp_server_name_for_url,
     remint_port_mcp_credential,
     _agent_has_mcp_url,
 )
@@ -29,6 +31,39 @@ from tests.action_test_helpers import (
     workflow_run_with_port_mcp,
 )
 from datetime import UTC
+
+
+def test_is_port_mcp_url_under_configured_base_with_getport_alias() -> None:
+    assert is_port_mcp_url("https://mcp.port.io/v1")
+    assert is_port_mcp_url("https://mcp.getport.io/v1/virtual-server/x")
+    assert not is_port_mcp_url("https://mcp.us.port.io/v1")
+    assert not is_port_mcp_url("https://mcp.getport.io/v10")
+    assert not is_port_mcp_url("https://example.com/mcp")
+    assert not is_port_mcp_url("https://notport.io.evil.com/v1")
+
+
+def test_is_port_mcp_url_matches_configured_base_for_local_dev() -> None:
+    local = "https://inutilely-echolalic-remy.ngrok-free.dev/v1"
+    with patch(
+        "claude_managed_agents.actions.port_mcp_utils.ocean",
+        SimpleNamespace(config=SimpleNamespace(port=SimpleNamespace(mcp_url=local))),
+    ):
+        assert is_port_mcp_url(f"{local}/virtual-server/_factory_executer")
+        assert not is_port_mcp_url("https://other.ngrok-free.dev/v1")
+
+
+def test_mcp_server_name_for_url_matches_base_with_getport_alias() -> None:
+    factory = "https://mcp.port.io/v1/virtual-server/_factory_executer"
+    with patch(
+        "claude_managed_agents.actions.port_mcp_utils.ocean",
+        SimpleNamespace(
+            config=SimpleNamespace(
+                port=SimpleNamespace(mcp_url="https://mcp.getport.io/v1")
+            )
+        ),
+    ):
+        assert mcp_server_name_for_url("https://mcp.getport.io/v1") == PORT_MCP_SERVER_NAME
+        assert mcp_server_name_for_url(factory) == "port-virtual-mcp-_factory_executer"
 
 
 def test_port_mcp_urls_keep_getport_and_port_hosts_distinct() -> None:
@@ -314,7 +349,7 @@ def test_build_session_agent_overrides_replaces_port_family() -> None:
     ):
         overrides = build_session_agent_overrides(
             agent,
-            ["https://mcp.getport.io/v1/virtual-server/_factory_executer"],
+            ["https://mcp.port.io/v1/virtual-server/_factory_executer"],
         )
 
     assert overrides["type"] == "agent_with_overrides"
