@@ -1,4 +1,3 @@
-import re
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlencode
@@ -20,7 +19,6 @@ from integration import ServiceNowPortAppConfig
 # One batch stays well inside the Batch API's 30 second transaction quota.
 # https://www.servicenow.com/docs/r/api-reference/rest-apis/batch-api.html
 _BATCH_SIZE = 20
-_TABLE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
 _PROBE_PARAMS = {
     "sysparm_limit": "1",
     "sysparm_fields": "sys_id",
@@ -49,10 +47,6 @@ class BatchApiUnavailable(Exception):
 
 def _table_path(table: str) -> str:
     return f"/api/now/table/{table}?{urlencode(_PROBE_PARAMS)}"
-
-
-def _is_table_name(value: str) -> bool:
-    return _TABLE_NAME_PATTERN.fullmatch(value) is not None
 
 
 class ServiceNowPermissionProbe:
@@ -127,13 +121,6 @@ class ServiceNowPermissionProbe:
                 )
                 continue
             table = tables[0]
-            if not _is_table_name(table):
-                outcomes[kind] = (
-                    ProbeCheckStatus.UNKNOWN,
-                    f"{table} is not a ServiceNow table name, "
-                    "so access could not be verified.",
-                )
-                continue
             tables_by_kind[kind] = table
 
         if not tables_by_kind:
