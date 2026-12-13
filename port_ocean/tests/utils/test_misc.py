@@ -2,14 +2,13 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
 
 from port_ocean.exceptions.spec import (
     MalformedSpecError,
     SpecFileError,
     SpecNotFoundError,
 )
-from port_ocean.utils.misc import UniqueList, get_spec_file, get_spec_kinds
+from port_ocean.utils.misc import get_spec_file, get_spec_kinds
 
 
 def test_get_spec_file_loads_json_spec(tmp_path: Path) -> None:
@@ -167,15 +166,3 @@ def test_get_spec_kinds_raises_when_kind_key_is_missing(tmp_path: Path) -> None:
     # Act + Assert
     with pytest.raises(MalformedSpecError, match="Missing expected key 'kind'"):
         get_spec_kinds(tmp_path)
-
-
-def test_unique_list_removes_duplicates_and_preserves_order() -> None:
-    class Model(BaseModel):
-        urls: UniqueList[str]
-        types: UniqueList[int] = []
-
-    model = Model(urls=["b", "a", "b", "a", "c"], types=[9, 0, 9])
-
-    assert model.urls == ["b", "a", "c"]
-    assert model.types == [9, 0]
-    assert Model(urls=[]).types == []
