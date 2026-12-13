@@ -192,8 +192,8 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
     Declared keys are read back off ``json_schema_extra``; ``description``,
     ``title`` and ``default`` are the only values derived from the field, and
     each derivation is total. ``default`` is omitted when ``None``, which no
-    committed spec writes. ``sensitive`` is omitted when false, which 29 of the
-    263 committed settings do write, so they lose the key on regeneration.
+    committed spec writes. ``sensitive`` round-trips even when false, which 29
+    committed settings write.
     """
     extra = field.json_schema_extra
     assert isinstance(extra, dict)  # IntegrationConfigModel rejects a field without it

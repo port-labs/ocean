@@ -29,17 +29,18 @@ class LoadedIntegration(NamedTuple):
 
 
 def _load_integration(path: str) -> LoadedIntegration:
+    # Absence is a filesystem question. Catching FileNotFoundError from the
+    # import would also swallow one raised *by* a present integration.py, and
+    # send it to the spec fallback this refuses.
+    if not Path(path or ".", "integration.py").is_file():
+        logger.debug(f"No integration.py at {path}; the model comes from the spec")
+        return LoadedIntegration(None, module_raised=False)
+
     added_to_sys_path = path not in sys.path
     if added_to_sys_path:
         sys.path.append(path)
     try:
         return LoadedIntegration(get_integration_class(path), module_raised=False)
-    except FileNotFoundError:
-        logger.debug(
-            f"No integration.py at {path}; the config model comes from the "
-            "committed spec"
-        )
-        return LoadedIntegration(None, module_raised=False)
     except Exception:
         logger.opt(exception=True).warning(
             f"Could not load the integration class from {path}"
@@ -66,7 +67,7 @@ def _assert_model_belongs_to(model: type[BaseModel], path: str) -> None:
 
     raise TypeError(
         f"{model.__name__} is the IntegrationConfigClass for {path}, but it was "
-        f"defined in {source or model.__module__}, not beside it. Declare the model "
+        f"defined in {source or 'integration.py'}, not beside it. Declare the model "
         f"in {path}/settings.py and import it from there: a model defined in "
         "integration.py is reloaded as a different class, and a model imported from "
         "another integration's settings.py belongs to that integration."

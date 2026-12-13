@@ -14,9 +14,14 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from pydantic import BaseModel
 
 from port_ocean import bootstrap
-from port_ocean.bootstrap import create_default_app, resolve_config_factory
+from port_ocean.bootstrap import (
+    _assert_model_belongs_to,
+    create_default_app,
+    resolve_config_factory,
+)
 from port_ocean.utils.misc import load_module
 from port_ocean.config.dynamic import (
     IntegrationConfigModel,
@@ -53,10 +58,16 @@ def _clear_resolver_cache() -> Any:
     bootstrap._config_factory_cache.clear()
 
 
-def _integration(tmp_path: Path) -> str:
+def _integration(tmp_path: Path, integration_py: str | None = "") -> str:
+    """A migrated integration has an integration.py, and resolution now checks.
+
+    *integration_py* is None for the unmigrated case that has no module at all.
+    """
     spec_path = tmp_path / ".port" / "spec.json"
     spec_path.parent.mkdir(parents=True, exist_ok=True)
     spec_path.write_text(json.dumps(SPEC, indent=2) + "\n")
+    if integration_py is not None:
+        (tmp_path / "integration.py").write_text(integration_py)
     return str(tmp_path)
 
 
@@ -215,6 +226,39 @@ def test_resolve_falls_back_to_the_committed_spec_when_unmigrated(
     assert "gitlab_host" in factory.model_fields
 
 
+def test_a_module_raising_FileNotFoundError_is_fatal_too(tmp_path: Path) -> None:
+    """Absence is a filesystem question, not an exception type.
+
+    Catching FileNotFoundError from the import sent a present integration.py
+    that opens a missing file to the spec fallback, silently.
+    """
+    # Arrange
+    path = _integration(tmp_path)
+    Path(path, "integration.py").write_text('open("definitely-missing.json")\n')
+
+    # Act / Assert
+    with pytest.raises(TypeError, match="could not be imported"):
+        resolve_config_factory(path)
+
+
+def test_the_model_location_error_names_a_real_origin(tmp_path: Path) -> None:
+    """load_module calls every integration.py "module.name" and registers none,
+    so falling back to __module__ printed a name that locates nothing."""
+    # Arrange
+    path = _integration(tmp_path)
+
+    class Config(BaseModel):
+        pass
+
+    Config.__module__ = "module.name"
+
+    # Act / Assert
+    with pytest.raises(TypeError) as raised:
+        _assert_model_belongs_to(Config, path)
+    assert "module.name" not in str(raised.value)
+    assert "integration.py" in str(raised.value)
+
+
 def test_an_integration_module_that_raises_is_fatal(tmp_path: Path) -> None:
     """The spec is not a substitute for a model the integration declares.
 
@@ -235,16 +279,16 @@ def test_an_integration_module_that_raises_is_fatal(tmp_path: Path) -> None:
 
 
 def test_an_integration_with_no_module_still_falls_back(tmp_path: Path) -> None:
-    """A directory with a spec and no integration.py is simply unmigrated."""
+    """A directory with a spec and no integration.py is simply unmigrated.
+
+    Absence is the file not being there, not an exception: a FileNotFoundError
+    raised by a present module means something else entirely.
+    """
     # Arrange
-    path = _integration(tmp_path)
+    path = _integration(tmp_path, integration_py=None)
 
     # Act
-    with patch(
-        "port_ocean.bootstrap.get_integration_class",
-        side_effect=FileNotFoundError("no integration.py"),
-    ):
-        factory = resolve_config_factory(path)
+    factory = resolve_config_factory(path)
 
     # Assert
     assert factory is not None and "gitlab_host" in factory.model_fields
