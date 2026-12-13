@@ -425,7 +425,6 @@ class TestServicenowClient:
             )
 
         assert response.status_code == 404
-        assert servicenow_client.authenticator.skip_retry is True
         assert mock_request.await_args is not None
         assert mock_request.await_args.kwargs["extensions"] == {"skip_retry": True}
 

@@ -91,7 +91,6 @@ class ServicenowClient:
         a 429 must not start the Retry-After or 1800s cooldown, or the next
         probe call would sleep inside the limiter instead of failing fast.
         """
-        self.authenticator.skip_retry = True
         await self._ensure_auth_headers()
         return await self.http_client.request(
             method=method,
