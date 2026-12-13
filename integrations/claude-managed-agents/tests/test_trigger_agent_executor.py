@@ -671,7 +671,6 @@ async def test_trigger_agent_continue_remints_session_port_mcp_when_mcp_servers_
         await executor.execute(run)
 
     resolve_binding.assert_awaited_once()
-    assert resolve_binding.await_args is not None
     remint_urls = resolve_binding.await_args.args[1]
     assert factory_url in remint_urls
     client_mock.create_session.assert_not_called()

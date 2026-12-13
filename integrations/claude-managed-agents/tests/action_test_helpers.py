@@ -89,9 +89,7 @@ def sdk_session(
     usage: BetaManagedAgentsSessionUsage | None = None,
     metadata: dict[str, Any] | None = None,
     vault_ids: list[str] | None = None,
-    session_agent_mcp_servers: (
-        list[BetaManagedAgentsMCPServerURLDefinition] | None
-    ) = None,
+    session_agent_mcp_servers: list[BetaManagedAgentsMCPServerURLDefinition] | None = None,
 ) -> MagicMock:
     session = MagicMock()
     session.id = session_id
