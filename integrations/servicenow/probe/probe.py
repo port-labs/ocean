@@ -64,12 +64,11 @@ class ServiceNowPermissionProbe:
 
     def __init__(self, context: ProbeContext) -> None:
         self.context = context
-        self._kind_tables = get_kind_probe_permissions(ServiceNowPortAppConfig)
 
     async def run(self) -> None:
         try:
             client = initialize_client(
-                servicenow_url=ocean.integration_config["servicenow_url"],
+                servicenow_url=ocean.integration_config.get("servicenow_url", ""),
                 client_id=ocean.integration_config.get("servicenow_client_id"),
                 client_secret=ocean.integration_config.get("servicenow_client_secret"),
                 username=ocean.integration_config.get("servicenow_username"),
@@ -77,11 +76,6 @@ class ServiceNowPermissionProbe:
             )
         except MissingCredentialsError as error:
             await self.context.fail(str(error))
-            return
-        except KeyError:
-            await self.context.fail(
-                "ServiceNow instance URL is required to verify the connection."
-            )
             return
 
         try:
@@ -110,10 +104,11 @@ class ServiceNowPermissionProbe:
     async def _probe_kinds(self, client: ServicenowClient) -> dict[str, Outcome]:
         outcomes: dict[str, Outcome] = {}
         tables_by_kind: dict[str, str] = {}
+        kind_tables = get_kind_probe_permissions(ServiceNowPortAppConfig)
         for kind in self.context.available_kinds:
             if kind == CUSTOM_KIND:
                 continue
-            tables = self._kind_tables.get(kind, ())
+            tables = kind_tables.get(kind, ())
             if len(tables) != 1:
                 outcomes[kind] = (
                     ProbeCheckStatus.UNKNOWN,

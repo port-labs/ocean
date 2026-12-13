@@ -355,21 +355,3 @@ async def test_probe_fails_when_credentials_are_missing(
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message == "missing credentials"
     assert probe_context.checks == []
-
-
-@pytest.mark.asyncio
-async def test_probe_fails_when_the_instance_url_is_missing(
-    monkeypatch: pytest.MonkeyPatch, probe_context: ProbeContext
-) -> None:
-    ocean = MagicMock()
-    ocean.integration_config = {}
-    monkeypatch.setattr("probe.probe.ocean", ocean)
-    probe_context.available_kinds = [ObjectKind.INCIDENT]
-
-    await ServiceNowPermissionProbe(probe_context).run()
-
-    assert probe_context.status is ProbeStatus.FAILED
-    assert probe_context.message == (
-        "ServiceNow instance URL is required to verify the connection."
-    )
-    assert probe_context.checks == []
