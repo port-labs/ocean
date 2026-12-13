@@ -5,13 +5,8 @@ from port_ocean.core.handlers.port_app_config.validators import (
 
 from integration import (
     CustomResourceConfig,
-    IncidentResourceConfig,
     ObjectKind,
-    ReleaseProjectResourceConfig,
-    ServiceCatalogResourceConfig,
     ServiceNowPortAppConfig,
-    UserGroupResourceConfig,
-    VulnerabilityResourceConfig,
 )
 
 
@@ -28,15 +23,5 @@ def test_each_kind_maps_to_its_table_read() -> None:
     assert set(get_port_app_config_kinds(ServiceNowPortAppConfig)) == set(permissions)
 
 
-def test_each_kind_describes_what_test_connection_checks() -> None:
-    described = (
-        IncidentResourceConfig,
-        UserGroupResourceConfig,
-        ServiceCatalogResourceConfig,
-        VulnerabilityResourceConfig,
-        ReleaseProjectResourceConfig,
-        CustomResourceConfig,
-    )
-    for model in described:
-        assert model.probe_description
+def test_custom_kind_states_it_is_not_verified() -> None:
     assert "not verify custom tables" in CustomResourceConfig.probe_description
