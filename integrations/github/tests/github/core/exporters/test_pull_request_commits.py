@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, patch
@@ -42,22 +43,36 @@ def _rest_commit(sha: str, *parents: str) -> dict[str, Any]:
     }
 
 
+def _graphql_user(login: str) -> dict[str, Any]:
+    return {
+        "login": login,
+        "databaseId": 42,
+        "id": f"U_{login}",
+        "avatarUrl": f"https://avatars.githubusercontent.com/{login}",
+        "url": f"https://github.com/{login}",
+    }
+
+
 def _graphql_commit_node(oid: str, login: str | None = "dev") -> dict[str, Any]:
     return {
         "commit": {
+            "id": f"C_{oid}",
             "oid": oid,
             "url": f"https://github.com/test-org/repo1/commit/{oid}",
             "message": f"commit {oid}",
+            "tree": {"oid": f"t_{oid}"},
+            "signature": {"isValid": True, "state": "VALID"},
             "author": {
                 "name": "Dev",
                 "email": "dev@example.com",
                 "date": "2026-10-01T00:00:00Z",
-                "user": {"login": login} if login else None,
+                "user": _graphql_user(login) if login else None,
             },
             "committer": {
                 "name": "GitHub",
                 "email": "noreply@github.com",
                 "date": "2026-10-01T00:00:01Z",
+                "user": None,
             },
             "parents": {"nodes": [{"oid": "p1"}]},
         }
@@ -140,6 +155,54 @@ class TestRestPullRequestCommits:
         assert enriched is pull_request
         mock_request.assert_not_called()
 
+    async def test_attach_commits_leaves_pull_request_unset_on_error(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        pull_request = {"id": 700, "number": 7, "__repository": "repo1"}
+
+        async def failing() -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [_rest_commit("a1")]
+            raise httpx.HTTPStatusError(
+                "boom",
+                request=httpx.Request("GET", "https://api.github.com"),
+                response=httpx.Response(502),
+            )
+
+        with patch.object(
+            rest_client, "send_paginated_request", return_value=failing()
+        ):
+            enriched = await attach_commits_to_pull_request(
+                rest_client, pull_request, organization="test-org"
+            )
+
+        assert enriched is pull_request
+        assert "__commits" not in enriched
+
+    async def test_enrich_keeps_other_pull_requests_when_one_fails(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        def mock_paginated(
+            url: str, params: dict[str, Any] | None = None
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            if url.split("/")[-2] == "8":
+                raise httpx.ConnectError("boom")
+            return _async_batches([_rest_commit("a1")])
+
+        with patch.object(
+            rest_client, "send_paginated_request", side_effect=mock_paginated
+        ):
+            enriched = await enrich_pull_requests_with_commits(
+                rest_client,
+                [
+                    {"number": 7, "__repository": "repo1"},
+                    {"number": 8, "__repository": "repo1"},
+                ],
+                organization="test-org",
+            )
+
+        assert enriched[0]["__commits"][0]["sha"] == "a1"
+        assert "__commits" not in enriched[1]
+
     async def test_enrich_attaches_each_pull_requests_own_commits(
         self, rest_client: GithubRestClient
     ) -> None:
@@ -220,6 +283,7 @@ def test_map_graphql_commit_matches_rest_shape() -> None:
 
     assert mapped == {
         "sha": "a1",
+        "node_id": "C_a1",
         "html_url": "https://github.com/test-org/repo1/commit/a1",
         "commit": {
             "author": {
@@ -233,10 +297,34 @@ def test_map_graphql_commit_matches_rest_shape() -> None:
                 "date": "2026-10-01T00:00:01Z",
             },
             "message": "commit a1",
+            "tree": {"sha": "t_a1"},
+            "verification": {"verified": True, "reason": "valid"},
         },
-        "author": {"login": "dev"},
+        "author": {
+            "login": "dev",
+            "id": 42,
+            "node_id": "U_dev",
+            "avatar_url": "https://avatars.githubusercontent.com/dev",
+            "html_url": "https://github.com/dev",
+            "type": "User",
+        },
+        "committer": None,
         "parents": [{"sha": "p1"}],
     }
+
+
+def test_map_graphql_commit_unsigned_and_linked_committer() -> None:
+    node = _graphql_commit_node("a1")["commit"]
+    node["signature"] = None
+    node["committer"]["user"] = _graphql_user("merger")
+
+    mapped = map_graphql_commit(node)
+
+    assert mapped["commit"]["verification"] == {
+        "verified": False,
+        "reason": "unsigned",
+    }
+    assert mapped["committer"]["login"] == "merger"
 
 
 def test_map_graphql_commit_without_linked_user_has_null_author() -> None:
@@ -274,6 +362,63 @@ class TestGraphQLPullRequestCommitsEnricher:
         second_query = mock_request.await_args_list[1].kwargs["json_data"]["query"]
         assert 'after: "cursor-1"' in second_query
         assert "pr_8" not in second_query
+
+    async def test_keeps_complete_pull_requests_when_follow_up_page_fails(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        responses: list[Any] = [
+            _graphql_response(
+                {
+                    7: _graphql_pr_node(7, ["a1"], end_cursor="cursor-1"),
+                    8: _graphql_pr_node(8, ["c3"]),
+                }
+            ),
+            httpx.ConnectError("boom"),
+        ]
+        pull_requests: list[dict[str, Any]] = [{"number": 7}, {"number": 8}]
+
+        with patch.object(
+            graphql_client, "send_api_request", new=AsyncMock(side_effect=responses)
+        ) as mock_request:
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert "__commits" not in pull_requests[0]
+        assert [c["sha"] for c in pull_requests[1]["__commits"]] == ["c3"]
+        assert mock_request.await_count == 2
+
+    async def test_reads_chunks_one_at_a_time(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        in_flight = 0
+        max_in_flight = 0
+
+        async def send(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            nonlocal in_flight, max_in_flight
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            await asyncio.sleep(0)
+            in_flight -= 1
+            numbers = kwargs["query_params"]["pullRequests"]
+            return _graphql_response(
+                {n: _graphql_pr_node(n, [f"s{n}"]) for n in numbers}
+            )
+
+        pull_requests: list[dict[str, Any]] = [{"number": n} for n in range(1, 13)]
+
+        with patch.object(
+            graphql_client, "send_api_request", new=AsyncMock(side_effect=send)
+        ) as mock_request:
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert mock_request.await_count == 3
+        assert max_in_flight == 1
+        assert all(
+            pr["__commits"][0]["sha"] == f"s{pr['number']}" for pr in pull_requests
+        )
 
     async def test_leaves_commits_unset_when_query_fails(
         self, graphql_client: GithubGraphQLClient

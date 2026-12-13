@@ -48,23 +48,55 @@ def _git_actor(actor: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+def _rest_user(actor: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Map a GitActor's linked ``User`` into the REST ``author``/``committer`` shape."""
+    user = actor.get("user") if isinstance(actor, dict) else None
+    if not isinstance(user, dict):
+        return None
+    return {
+        "login": user.get("login"),
+        "id": user.get("databaseId"),
+        "node_id": user.get("id"),
+        "avatar_url": user.get("avatarUrl"),
+        "html_url": user.get("url"),
+        "type": "User",
+    }
+
+
+def _verification(signature: dict[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(signature, dict):
+        return {"verified": False, "reason": "unsigned"}
+    state = signature.get("state")
+    return {
+        "verified": bool(signature.get("isValid")),
+        "reason": state.lower() if isinstance(state, str) else None,
+    }
+
+
 def map_graphql_commit(commit: dict[str, Any]) -> dict[str, Any]:
     """Map a GraphQL ``Commit`` into the REST list pull request commits item shape.
 
-    GraphQL only links commit authors to ``User`` accounts, so authors that are bots
-    or not linked to any GitHub user get ``author: null``.
+    The result is a subset of the REST item: there is no API ``url``, and
+    ``commit.verification`` carries only ``verified`` and ``reason``. GraphQL only
+    links commit authors and committers to ``User`` accounts, so ones that are bots
+    or not linked to any GitHub user get ``null``.
     """
     author = commit.get("author") or {}
-    user = author.get("user")
+    committer = commit.get("committer")
+    tree = commit.get("tree")
     return {
         "sha": commit.get("oid"),
+        "node_id": commit.get("id"),
         "html_url": commit.get("url"),
         "commit": {
             "author": _git_actor(author),
-            "committer": _git_actor(commit.get("committer")),
+            "committer": _git_actor(committer),
             "message": commit.get("message"),
+            "tree": {"sha": tree.get("oid")} if isinstance(tree, dict) else None,
+            "verification": _verification(commit.get("signature")),
         },
-        "author": {"login": user.get("login")} if isinstance(user, dict) else None,
+        "author": _rest_user(author),
+        "committer": _rest_user(committer),
         "parents": [
             {"sha": parent.get("oid")}
             for parent in (commit.get("parents") or {}).get("nodes") or []
@@ -96,14 +128,12 @@ class GraphQLPullRequestCommitsEnricher:
         if not numbers:
             return
 
-        chunks = [
-            list(chunk) for chunk in batched(numbers, GRAPHQL_PRS_PER_COMMITS_QUERY)
-        ]
+        # Chunks are read one at a time, as in ``GraphQLPullRequestCommentsEnricher``:
+        # the queries are heavy, and a whole page of them at once (times the repos
+        # being resynced) trips GitHub's secondary rate limits.
         commits_by_number: dict[int, list[dict[str, Any]]] = {}
-        for chunk_commits in await asyncio.gather(
-            *(self._fetch_chunk(chunk) for chunk in chunks)
-        ):
-            commits_by_number.update(chunk_commits)
+        for chunk in batched(numbers, GRAPHQL_PRS_PER_COMMITS_QUERY):
+            commits_by_number.update(await self._fetch_chunk(list(chunk)))
 
         for pull_request in pull_requests:
             number = pull_request.get("number")
@@ -134,17 +164,37 @@ class GraphQLPullRequestCommitsEnricher:
             return {}
 
     async def _read_chunk(self, numbers: list[int]) -> dict[int, list[dict[str, Any]]]:
+        """Read every commits page of ``numbers``.
+
+        A failure on the first query is raised, so the caller can split the chunk.
+        A failure on a follow-up page keeps the pull requests already read in full
+        and drops only those still being paginated.
+        """
         commits: dict[int, list[dict[str, Any]]] = {number: [] for number in numbers}
         cursors: dict[int, str | None] = {number: None for number in numbers}
         pages_read = {number: 0 for number in numbers}
+        complete: dict[int, list[dict[str, Any]]] = {}
+        first_query = True
 
         while cursors:
-            repository = await self._query(cursors)
+            try:
+                repository = await self._query(cursors)
+            except _FETCH_ERRORS:
+                if first_query:
+                    raise
+                logger.warning(
+                    f"[GraphQL] Failed to fetch further pull request commits for "
+                    f"{self._organization}/{self._repo_name}#{list(cursors)}; "
+                    f"leaving them without commits",
+                    exc_info=True,
+                )
+                return complete
+            first_query = False
+
             next_cursors: dict[int, str | None] = {}
             for number, cursor in cursors.items():
                 pr_node = repository.get(required_checks_alias(number))
                 if not isinstance(pr_node, dict):
-                    commits.pop(number, None)
                     continue
 
                 connection = pr_node.get("commits") or {}
@@ -157,26 +207,20 @@ class GraphQLPullRequestCommitsEnricher:
 
                 page_info = connection.get("pageInfo") or {}
                 end_cursor = page_info.get("endCursor")
-                if not page_info.get("hasNextPage") or not end_cursor:
-                    continue
-                if (
-                    pages_read[number] >= MAX_COMMIT_PAGES_PER_PR
-                    or end_cursor == cursor
-                ):
+                if page_info.get("hasNextPage") and end_cursor:
+                    if (
+                        pages_read[number] < MAX_COMMIT_PAGES_PER_PR
+                        and end_cursor != cursor
+                    ):
+                        next_cursors[number] = end_cursor
+                        continue
                     logger.warning(
                         f"[GraphQL] Stopped reading the commits of {self._organization}/"
                         f"{self._repo_name}#{number} after {pages_read[number]} page(s)"
                     )
-                    continue
-                next_cursors[number] = end_cursor
+                complete[number] = commits[number]
             cursors = next_cursors
-
-        for number, pr_commits in commits.items():
-            logger.info(
-                f"[GraphQL] Fetched {len(pr_commits)} pull request commits for "
-                f"{self._organization}/{self._repo_name}#{number}"
-            )
-        return commits
+        return complete
 
     async def _query(self, cursors: Mapping[int, str | None]) -> dict[str, Any]:
         variables = {"organization": self._organization, "repo": self._repo_name}

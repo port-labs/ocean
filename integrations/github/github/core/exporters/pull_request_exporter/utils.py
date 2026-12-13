@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from collections.abc import AsyncIterator, Callable, Iterable
 
+import httpx
 from loguru import logger
 
 from github.clients.http.rest_client import GithubRestClient
@@ -237,13 +238,23 @@ async def attach_commits_to_pull_request(
     pr_number = pull_request["number"]
     endpoint = f"{_repo_url(client, organization, repo_name)}/pulls/{pr_number}/commits"
     commits: list[dict[str, Any]] = []
-    async for batch in client.send_paginated_request(endpoint):
-        if batch:
-            logger.info(
-                f"Fetched {len(batch)} pull request commits for "
-                f"{organization}/{repo_name}#{pr_number}"
-            )
-            commits.extend(batch)
+    try:
+        async for batch in client.send_paginated_request(endpoint):
+            if batch:
+                logger.info(
+                    f"Fetched {len(batch)} pull request commits for "
+                    f"{organization}/{repo_name}#{pr_number}"
+                )
+                commits.extend(batch)
+    except httpx.HTTPError:
+        # One pull request's commits must not fail the whole batch: leave it
+        # without ``__commits``, as the GraphQL enricher does.
+        logger.warning(
+            f"Failed to fetch pull request commits for "
+            f"{organization}/{repo_name}#{pr_number}",
+            exc_info=True,
+        )
+        return pull_request
     return {**pull_request, "__commits": commits}
 
 

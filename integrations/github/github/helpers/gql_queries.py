@@ -723,6 +723,12 @@ query PullRequestsComments(
 
 PULL_REQUEST_COMMITS_PAGE_SIZE = 100
 
+_COMMIT_USER_FIELDS = """                login
+                databaseId
+                id
+                avatarUrl
+                url"""
+
 
 def _pr_commits_selection(after: str | None) -> str:
     after_argument = f", after: {json.dumps(after)}" if after else ""
@@ -735,21 +741,32 @@ def _pr_commits_selection(after: str | None) -> str:
         }}
         nodes {{
           commit {{
+            id
             oid
             url
             message
+            tree {{
+              oid
+            }}
+            signature {{
+              isValid
+              state
+            }}
             author {{
               name
               email
               date
               user {{
-                login
+{_COMMIT_USER_FIELDS}
               }}
             }}
             committer {{
               name
               email
               date
+              user {{
+{_COMMIT_USER_FIELDS}
+              }}
             }}
             parents(first: 2) {{
               nodes {{

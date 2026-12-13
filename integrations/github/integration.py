@@ -692,8 +692,12 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "When enabled, attach each pull request's commits (oldest first, up to "
             "GitHub's limit of 250) under __commits, in the shape of the REST list "
             "pull request commits API. With api: graphql, commits are read with a "
-            "separate GraphQL query; commit authors that are bots or not linked to a "
-            "GitHub user come back with a null author."
+            "separate GraphQL query and come back as a subset of the REST shape: no "
+            "API url, commit.verification has only verified and reason, and authors "
+            "or committers that are bots or not linked to a GitHub user are null. "
+            "Costs one extra REST call per 100 commits of each pull request with "
+            "api: rest, or one extra GraphQL query per 5 pull requests with "
+            "api: graphql."
         ),
     )
 
