@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from azure_integration.copilot_studio.helpers.types import UniqueList
+from port_ocean.utils.pydantic_types import UniqueList
 
 
 class ListAgentComponentsOptions(BaseModel):
