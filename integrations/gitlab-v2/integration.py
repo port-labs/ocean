@@ -15,6 +15,7 @@ from port_ocean.core.handlers.webhook.processor_manager import (
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.integrations.mixins.handler import HandlerMixin
 from port_ocean.utils.signal import signal_handler
+from settings import GitlabConfig
 
 from gitlab.helpers.utils import GitLabDeploymentStatus, GitlabAccessLevel, ObjectKind
 from gitlab.helpers.skill_plugin import (
@@ -934,6 +935,8 @@ class GitlabLiveEventsProcessorManager(LiveEventsProcessorManager, GitlabHandler
 
 class GitlabIntegration(BaseIntegration):
     EntityProcessorClass = GitManipulationHandler
+
+    SettingsModel = GitlabConfig
 
     class AppConfigHandlerClass(APIPortAppConfig):
         CONFIG_CLASS = GitlabPortAppConfig

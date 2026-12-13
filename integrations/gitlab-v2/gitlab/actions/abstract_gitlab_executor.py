@@ -3,13 +3,13 @@ from contextlib import asynccontextmanager
 
 from gitlab.clients.client_factory import create_gitlab_client
 from gitlab.clients.gitlab_client import GitLabClient
-from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.identity_propagation.token_exchanger import resolve_user_token
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
 )
 from port_ocean.core.models import IntegrationRun
+from settings import settings
 
 
 class AbstractGitlabExecutor(AbstractExecutor):
@@ -32,7 +32,7 @@ class AbstractGitlabExecutor(AbstractExecutor):
     ) -> AsyncIterator[GitLabClient]:
         user_token = await resolve_user_token(run)
         if user_token:
-            host = str(ocean.integration_config["gitlab_host"]).rstrip("/")
+            host = settings().gitlab_host
             api_client = GitLabClient(host, user_token, centralized_rate_limit=False)
 
             # Do not fall back to the integration OAuth token on 401 — that would

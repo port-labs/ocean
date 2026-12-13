@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Declared the integration's settings as a Pydantic model in `settings.py`, so `.port/spec.json` is generated from it and the integration reads its settings as the model. The published settings and the values read are unchanged.
