@@ -12,6 +12,7 @@ from github.clients.http.graphql_client import GithubGraphQLClient
 from github.helpers.exceptions import (
     GraphQLClientError,
     GraphQLErrorGroup,
+    GraphQLForbiddenFieldError,
     RateLimitException,
 )
 from github.helpers.gql_queries import (
@@ -21,11 +22,18 @@ from github.helpers.gql_queries import (
 )
 
 GRAPHQL_PRS_PER_COMMITS_QUERY = 5
-# GitHub lists at most 250 commits per pull request.
-MAX_COMMIT_PAGES_PER_PR = 3
+# GitHub lists at most 250 commits per pull request. Reading stops at a commit count,
+# not a page count: the transport shrinks ``first`` on gateway timeouts, so a page
+# can hold fewer than PULL_REQUEST_COMMITS_PAGE_SIZE commits.
+MAX_COMMITS_PER_PR = 250
+# Page sizes of the commits to try when GitHub rejects a single pull request's query
+# as too heavy, as in ``GraphQLRequiredChecksEnricher``. A query for several pull
+# requests is split by the caller instead (see ``_query``).
+_COMMITS_PAGE_SIZE_BACKOFF = (PULL_REQUEST_COMMITS_PAGE_SIZE, 50, 25, 10)
 
 _FETCH_ERRORS = (
     GraphQLErrorGroup,
+    GraphQLForbiddenFieldError,
     GraphQLClientError,
     RateLimitException,
     httpx.HTTPError,
@@ -100,6 +108,7 @@ def map_graphql_commit(commit: dict[str, Any]) -> dict[str, Any]:
         "parents": [
             {"sha": parent.get("oid")}
             for parent in (commit.get("parents") or {}).get("nodes") or []
+            if isinstance(parent, dict)
         ],
     }
 
@@ -172,7 +181,6 @@ class GraphQLPullRequestCommitsEnricher:
         """
         commits: dict[int, list[dict[str, Any]]] = {number: [] for number in numbers}
         cursors: dict[int, str | None] = {number: None for number in numbers}
-        pages_read = {number: 0 for number in numbers}
         complete: dict[int, list[dict[str, Any]]] = {}
         first_query = True
 
@@ -198,36 +206,61 @@ class GraphQLPullRequestCommitsEnricher:
                     continue
 
                 connection = pr_node.get("commits") or {}
-                commits[number].extend(
+                page = [
                     map_graphql_commit(node["commit"])
                     for node in connection.get("nodes") or []
                     if isinstance(node, dict) and isinstance(node.get("commit"), dict)
-                )
-                pages_read[number] += 1
+                ]
+                commits[number].extend(page)
 
                 page_info = connection.get("pageInfo") or {}
                 end_cursor = page_info.get("endCursor")
                 if page_info.get("hasNextPage") and end_cursor:
                     if (
-                        pages_read[number] < MAX_COMMIT_PAGES_PER_PR
+                        page
+                        and len(commits[number]) < MAX_COMMITS_PER_PR
                         and end_cursor != cursor
                     ):
                         next_cursors[number] = end_cursor
                         continue
                     logger.warning(
                         f"[GraphQL] Stopped reading the commits of {self._organization}/"
-                        f"{self._repo_name}#{number} after {pages_read[number]} page(s)"
+                        f"{self._repo_name}#{number} after {len(commits[number])} "
+                        "commit(s)"
                     )
                 complete[number] = commits[number]
             cursors = next_cursors
         return complete
 
     async def _query(self, cursors: Mapping[int, str | None]) -> dict[str, Any]:
+        """One query. A single pull request is retried with smaller pages of commits
+        when GitHub rejects it as too heavy.
+
+        A query for several pull requests is not: it is split by the caller anyway,
+        and walking the page sizes at every level of the split multiplies the requests.
+        """
+        query = generate_pull_requests_commits_gql(cursors)
+        page_sizes = (
+            _COMMITS_PAGE_SIZE_BACKOFF
+            if len(cursors) == 1
+            else (PULL_REQUEST_COMMITS_PAGE_SIZE,)
+        )
+        for page_size in page_sizes[:-1]:
+            try:
+                return await self._send(query, cursors, page_size)
+            except GraphQLErrorGroup:
+                logger.warning(
+                    f"[GraphQL] Pull request commits query failed at first={page_size} "
+                    f"for {self._organization}/{self._repo_name}#{list(cursors)}"
+                )
+        return await self._send(query, cursors, page_sizes[-1])
+
+    async def _send(
+        self, query: str, cursors: Mapping[int, str | None], page_size: int
+    ) -> dict[str, Any]:
         variables = {"organization": self._organization, "repo": self._repo_name}
         payload = self._client.build_graphql_payload(
-            generate_pull_requests_commits_gql(cursors),
-            variables,
-            page_size=PULL_REQUEST_COMMITS_PAGE_SIZE,
+            query, variables, page_size=page_size
         )
         response = await self._client.send_api_request(
             self._client.base_url,

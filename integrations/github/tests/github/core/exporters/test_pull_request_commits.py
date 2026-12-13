@@ -21,7 +21,11 @@ from github.core.exporters.pull_request_exporter.utils import (
     enrich_pull_requests_with_commits,
 )
 from github.core.options import ListPullRequestOptions, SinglePullRequestOptions
-from github.helpers.exceptions import GraphQLClientError, GraphQLErrorGroup
+from github.helpers.exceptions import (
+    GraphQLClientError,
+    GraphQLErrorGroup,
+    GraphQLForbiddenFieldError,
+)
 
 
 def _async_batches(
@@ -127,6 +131,8 @@ class TestRestPullRequestCommits:
         assert mock_request.call_args.args[0].endswith(
             "/repos/test-org/repo1/pulls/7/commits"
         )
+        # A default-ignored 403/404 must raise, not end the pagination as no commits.
+        assert mock_request.call_args.kwargs["ignore_default_errors"] is False
 
     async def test_attach_commits_sets_empty_list_without_commits(
         self, rest_client: GithubRestClient
@@ -182,7 +188,9 @@ class TestRestPullRequestCommits:
         self, rest_client: GithubRestClient
     ) -> None:
         def mock_paginated(
-            url: str, params: dict[str, Any] | None = None
+            url: str,
+            params: dict[str, Any] | None = None,
+            ignore_default_errors: bool = True,
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             if url.split("/")[-2] == "8":
                 raise httpx.ConnectError("boom")
@@ -209,7 +217,9 @@ class TestRestPullRequestCommits:
         commits_by_pr = {"7": [_rest_commit("a1")], "8": [_rest_commit("c3")]}
 
         def mock_paginated(
-            url: str, params: dict[str, Any] | None = None
+            url: str,
+            params: dict[str, Any] | None = None,
+            ignore_default_errors: bool = True,
         ) -> AsyncGenerator[list[dict[str, Any]], None]:
             return _async_batches(commits_by_pr[url.split("/")[-2]])
 
@@ -311,6 +321,13 @@ def test_map_graphql_commit_matches_rest_shape() -> None:
         "committer": None,
         "parents": [{"sha": "p1"}],
     }
+
+
+def test_map_graphql_commit_skips_null_parents() -> None:
+    node = _graphql_commit_node("a1")["commit"]
+    node["parents"] = {"nodes": [None, {"oid": "p2"}]}
+
+    assert map_graphql_commit(node)["parents"] == [{"sha": "p2"}]
 
 
 def test_map_graphql_commit_unsigned_and_linked_committer() -> None:
@@ -419,6 +436,71 @@ class TestGraphQLPullRequestCommitsEnricher:
         assert all(
             pr["__commits"][0]["sha"] == f"s{pr['number']}" for pr in pull_requests
         )
+
+    async def test_keeps_reading_past_three_pages_when_pages_are_shrunk(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        # The transport shrank ``first``: four small pages still hold every commit.
+        responses = [
+            _graphql_response({7: _graphql_pr_node(7, ["a1"], end_cursor="c1")}),
+            _graphql_response({7: _graphql_pr_node(7, ["b2"], end_cursor="c2")}),
+            _graphql_response({7: _graphql_pr_node(7, ["c3"], end_cursor="c3")}),
+            _graphql_response({7: _graphql_pr_node(7, ["d4"])}),
+        ]
+        pull_requests: list[dict[str, Any]] = [{"number": 7}]
+
+        with patch.object(
+            graphql_client, "send_api_request", new=AsyncMock(side_effect=responses)
+        ):
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert [c["sha"] for c in pull_requests[0]["__commits"]] == [
+            "a1",
+            "b2",
+            "c3",
+            "d4",
+        ]
+
+    async def test_single_heavy_pull_request_retries_with_smaller_pages(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        responses: list[Any] = [
+            GraphQLErrorGroup([GraphQLClientError("too heavy")]),
+            _graphql_response({7: _graphql_pr_node(7, ["a1"])}),
+        ]
+        pull_requests: list[dict[str, Any]] = [{"number": 7}]
+
+        with patch.object(
+            graphql_client, "send_api_request", new=AsyncMock(side_effect=responses)
+        ) as mock_request:
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert [c["sha"] for c in pull_requests[0]["__commits"]] == ["a1"]
+        page_sizes = [
+            call.kwargs["json_data"]["variables"]["first"]
+            for call in mock_request.await_args_list
+        ]
+        assert page_sizes == [100, 50]
+
+    async def test_leaves_commits_unset_on_forbidden_field(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        pull_requests: list[dict[str, Any]] = [{"number": 7}]
+
+        with patch.object(
+            graphql_client,
+            "send_api_request",
+            new=AsyncMock(side_effect=GraphQLForbiddenFieldError({"email"})),
+        ):
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert "__commits" not in pull_requests[0]
 
     async def test_leaves_commits_unset_when_query_fails(
         self, graphql_client: GithubGraphQLClient

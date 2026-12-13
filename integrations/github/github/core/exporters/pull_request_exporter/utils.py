@@ -239,7 +239,11 @@ async def attach_commits_to_pull_request(
     endpoint = f"{_repo_url(client, organization, repo_name)}/pulls/{pr_number}/commits"
     commits: list[dict[str, Any]] = []
     try:
-        async for batch in client.send_paginated_request(endpoint):
+        # A default-ignored 403/404 would end the pagination as if there were no
+        # more commits, attaching an empty or truncated list: raise it instead.
+        async for batch in client.send_paginated_request(
+            endpoint, ignore_default_errors=False
+        ):
             if batch:
                 logger.info(
                     f"Fetched {len(batch)} pull request commits for "
