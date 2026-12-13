@@ -68,7 +68,7 @@ class EnvironmentExporter(AbstractExporter[DataverseClientFactory]):
         results = await asyncio.gather(
             *(
                 self._get_resource_or_skip(url, semaphore)
-                for url in dict.fromkeys(options.environment_urls)
+                for url in options.environment_urls
             )
         )
         if batch := [item for item in results if item is not None]:

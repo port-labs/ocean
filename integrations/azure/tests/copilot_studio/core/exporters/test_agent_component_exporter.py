@@ -72,11 +72,20 @@ async def _collect(
 
 
 def test_query_params_select_skips_content_and_filters_types() -> None:
-    params = build_query_params([9, 0, 9])
+    params = build_query_params([9, 0])
     assert "content" not in params["$select"].split(",")
     assert "_parentbotid_value" in params["$select"].split(",")
     assert params["$filter"] == "componenttype eq 9 or componenttype eq 0"
     assert "$filter" not in build_query_params([])
+
+
+def test_list_options_dedupe_urls_and_component_types() -> None:
+    options = ListAgentComponentsOptions(
+        environment_urls=["https://a.crm.dynamics.com", "https://a.crm.dynamics.com"],
+        component_types=[9, 0, 9],
+    )
+    assert options.environment_urls == ["https://a.crm.dynamics.com"]
+    assert options.component_types == [9, 0]
 
 
 async def test_paginates_components_and_attaches_environment() -> None:

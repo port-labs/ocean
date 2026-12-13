@@ -55,7 +55,7 @@ def build_query_params(component_types: list[int]) -> dict[str, str]:
     if component_types:
         params["$filter"] = " or ".join(
             f"componenttype eq {int(component_type)}"
-            for component_type in dict.fromkeys(component_types)
+            for component_type in component_types
         )
     return params
 
@@ -111,7 +111,7 @@ class AgentComponentExporter(AbstractExporter[DataverseClientFactory]):
                     self._iter_environment_components, url, options.component_types
                 ),
             )
-            for url in dict.fromkeys(options.environment_urls)
+            for url in options.environment_urls
         ]
         async for page in stream_independent_async_iterators(
             *tasks, context="Copilot Studio agent components"

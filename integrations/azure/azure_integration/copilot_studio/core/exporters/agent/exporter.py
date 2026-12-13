@@ -73,7 +73,7 @@ class AgentExporter(AbstractExporter[DataverseClientFactory]):
             semaphore_async_iterator(
                 semaphore, functools.partial(self._iter_environment_agents, url)
             )
-            for url in dict.fromkeys(options.environment_urls)
+            for url in options.environment_urls
         ]
         async for page in stream_independent_async_iterators(
             *tasks, context="Copilot Studio agents"
