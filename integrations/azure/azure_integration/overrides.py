@@ -114,4 +114,6 @@ class AzurePortAppConfig(PortAppConfig):
         | EnvironmentResourceConfig
         | CopilotStudioAgentResourceConfig
         | AgentComponentResourceConfig
-    ] = Field(default_factory=list)  # type: ignore
+    ] = Field(
+        default_factory=list
+    )  # type: ignore

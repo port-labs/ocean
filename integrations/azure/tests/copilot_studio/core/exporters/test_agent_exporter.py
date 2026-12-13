@@ -1,4 +1,5 @@
-from typing import Any
+from collections.abc import Callable
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -29,7 +30,7 @@ def _response(payload: dict[str, Any]) -> MagicMock:
 
 def _dataverse_client(
     env_url: str, env_id: str, pages: list[dict[str, Any]]
-) -> CopilotStudioHttpClient:
+) -> tuple[CopilotStudioHttpClient, AsyncMock]:
     """Real client over a mocked transport so OData pagination is exercised."""
     token_provider = MagicMock()
     token_provider.authorization_headers = AsyncMock(return_value={})
@@ -45,9 +46,10 @@ def _dataverse_client(
             return _response({"Detail": {"EnvironmentId": env_id}})
         return _response(next(bot_pages))
 
+    http_request = AsyncMock(side_effect=request)
     client._http = MagicMock()
-    client._http.request = AsyncMock(side_effect=request)
-    return client
+    client._http.request = http_request
+    return client, http_request
 
 
 async def _collect(exporter: AgentExporter, urls: list[str]) -> list[Any]:
@@ -62,7 +64,7 @@ async def _collect(exporter: AgentExporter, urls: list[str]) -> list[Any]:
 
 async def test_paginates_bots_and_attaches_environment() -> None:
     env_url = "https://a.crm.dynamics.com"
-    client = _dataverse_client(
+    client, http_request = _dataverse_client(
         env_url,
         "env-a",
         [
@@ -81,13 +83,13 @@ async def test_paginates_bots_and_attaches_environment() -> None:
         {"botid": "b1", "name": "One", "__environment": environment},
         {"botid": "b2", "name": "Two", "__environment": environment},
     ]
-    requested = [call.args[1] for call in client._http.request.await_args_list]
+    requested = [call.args[1] for call in http_request.await_args_list]
     assert requested[1] == f"{env_url}/api/data/v9.2/bots"
     assert requested[2].endswith("$skiptoken=2")
 
 
 async def test_skips_unreachable_environments() -> None:
-    ok = _dataverse_client(
+    ok, _ = _dataverse_client(
         "https://a.crm.dynamics.com", "env-a", [{"value": [{"botid": "b1"}]}]
     )
     denied = MagicMock()
@@ -96,8 +98,9 @@ async def test_skips_unreachable_environments() -> None:
     )
     clients = {"https://a.crm.dynamics.com": ok, "https://b.crm.dynamics.com": denied}
 
+    get_client = cast(Callable[[str], CopilotStudioHttpClient], clients.__getitem__)
     items = await _collect(
-        AgentExporter(clients.__getitem__),
+        AgentExporter(get_client),
         ["https://a.crm.dynamics.com", "https://b.crm.dynamics.com"],
     )
 

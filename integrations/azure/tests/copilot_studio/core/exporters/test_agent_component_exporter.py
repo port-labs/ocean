@@ -1,4 +1,5 @@
-from typing import Any
+from collections.abc import Callable
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -35,7 +36,7 @@ def _response(payload: dict[str, Any]) -> MagicMock:
 
 def _dataverse_client(
     env_url: str, env_id: str, pages: list[dict[str, Any]]
-) -> CopilotStudioHttpClient:
+) -> tuple[CopilotStudioHttpClient, AsyncMock]:
     token_provider = MagicMock()
     token_provider.authorization_headers = AsyncMock(return_value={})
     client = CopilotStudioHttpClient(
@@ -50,9 +51,10 @@ def _dataverse_client(
             return _response({"Detail": {"EnvironmentId": env_id}})
         return _response(next(component_pages))
 
+    http_request = AsyncMock(side_effect=request)
     client._http = MagicMock()
-    client._http.request = AsyncMock(side_effect=request)
-    return client
+    client._http.request = http_request
+    return client, http_request
 
 
 async def _collect(
@@ -79,7 +81,7 @@ def test_query_params_select_skips_content_and_filters_types() -> None:
 
 async def test_paginates_components_and_attaches_environment() -> None:
     env_url = "https://a.crm.dynamics.com"
-    client = _dataverse_client(
+    client, http_request = _dataverse_client(
         env_url,
         "env-a",
         [
@@ -106,15 +108,15 @@ async def test_paginates_components_and_attaches_environment() -> None:
             "__environment": environment,
         },
     ]
-    requested = [call.args[1] for call in client._http.request.await_args_list]
-    assert client._http.request.await_args_list[1].kwargs["params"]["$filter"] == (
+    requested = [call.args[1] for call in http_request.await_args_list]
+    assert http_request.await_args_list[1].kwargs["params"]["$filter"] == (
         "componenttype eq 9"
     )
     assert requested[2].endswith("$skiptoken=2")
 
 
 async def test_skips_unreachable_environments() -> None:
-    ok = _dataverse_client(
+    ok, _ = _dataverse_client(
         "https://a.crm.dynamics.com", "env-a", [{"value": [{"botcomponentid": "c1"}]}]
     )
     denied = MagicMock()
@@ -123,8 +125,9 @@ async def test_skips_unreachable_environments() -> None:
     )
     clients = {"https://a.crm.dynamics.com": ok, "https://b.crm.dynamics.com": denied}
 
+    get_client = cast(Callable[[str], CopilotStudioHttpClient], clients.__getitem__)
     items = await _collect(
-        AgentComponentExporter(clients.__getitem__),
+        AgentComponentExporter(get_client),
         ["https://a.crm.dynamics.com", "https://b.crm.dynamics.com"],
     )
 
