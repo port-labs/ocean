@@ -12,6 +12,7 @@ from anthropic import APIStatusError
 
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.trigger_agent_executor import (
+    MANAGED_MCP_REQUIRES_IDENTITY,
     PORT_IDENTITY_ID_KEY,
     PortMcpWorkflowContext,
     SESSION_NOT_CONTINUABLE_STATUS_LABEL,
@@ -465,6 +466,24 @@ async def test_trigger_agent_enable_port_mcp_false_still_remints_existing_port_f
     resolve_binding.assert_awaited_once()
     extra = client_mock.create_session.await_args.kwargs.get("extra") or {}
     assert extra.get("vault_ids") == ["vault_port"]
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_mcp_servers_port_url_requires_execution_identity() -> None:
+    executor = build_executor(TriggerAgentExecutor, MagicMock())
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.execution_identity = None
+    run.execution_properties = {
+        "agentId": "agent_1",
+        "environmentId": "env_1",
+        "prompt": "go",
+        "mcpServers": ["https://mcp.getport.io/v1/virtual-server/_factory_executer"],
+    }
+    with patch(
+        "claude_managed_agents.actions.trigger_agent_executor.ocean", build_mock_ocean()
+    ):
+        with pytest.raises(ActionExecutionError, match=MANAGED_MCP_REQUIRES_IDENTITY):
+            await executor.execute(run)
 
 
 @pytest.mark.asyncio

@@ -397,6 +397,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             inputs.agentId, lambda: self.client.get_agent(inputs.agentId)
         )
 
+        # mcpServers set: per-session overrides; omitted: legacy enablePortMcp + optional agent update.
         use_session_overrides = inputs.mcpServers is not None
         mcp_servers = inputs.mcpServers
 
