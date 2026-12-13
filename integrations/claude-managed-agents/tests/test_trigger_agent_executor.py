@@ -27,6 +27,9 @@ from claude_managed_agents.actions.port_mcp_utils import (
     PortMcpBinding,
     port_family_mcp_urls_on_agent,
 )
+from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+    BetaManagedAgentsMCPServerURLDefinition,
+)
 from anthropic.types.beta.beta_managed_agents_session_usage import (
     BetaManagedAgentsSessionUsage,
 )
@@ -580,6 +583,7 @@ async def test_trigger_agent_managed_port_mcp_continue_remints_and_checks_identi
     session = sdk_session(
         metadata={PORT_IDENTITY_ID_KEY: "user@example.com"},
         vault_ids=["vault_port"],
+        session_agent_mcp_servers=port_mcp_agent().mcp_servers,
     )
     client_mock = MagicMock()
     client_mock.get_agent = AsyncMock(return_value=port_mcp_agent())
@@ -616,6 +620,60 @@ async def test_trigger_agent_managed_port_mcp_continue_remints_and_checks_identi
     resolve_binding.assert_awaited_once()
     client_mock.create_session.assert_not_called()
     client_mock.send_user_message.assert_awaited_once_with("sess_1", "follow up", [])
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_continue_remints_session_port_mcp_when_mcp_servers_empty() -> (
+    None
+):
+    factory_url = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+    session = sdk_session(
+        metadata={PORT_IDENTITY_ID_KEY: "user@example.com"},
+        session_agent_mcp_servers=[
+            BetaManagedAgentsMCPServerURLDefinition(
+                type="url",
+                name="port-virtual-mcp-_factory_executer",
+                url=factory_url,
+            )
+        ],
+    )
+    client_mock = MagicMock()
+    client_mock.get_agent = AsyncMock(return_value=sdk_agent())
+    client_mock.get_session = AsyncMock(return_value=session)
+    client_mock.get_session_events = empty_session_events
+    client_mock.send_user_message = AsyncMock(return_value=user_message_event("msg_2"))
+    executor = build_executor(TriggerAgentExecutor, client_mock)
+
+    run = workflow_run_with_port_mcp(
+        execution_properties={
+            "agentId": "agent_1",
+            "sessionId": "sess_1",
+            "prompt": "follow up",
+            "mcpServers": [],
+            "reportSessionStatus": True,
+        }
+    )
+    mock_ocean = build_mock_ocean()
+    mock_ocean.port_client.update_run_started = AsyncMock()
+
+    with (
+        patch("claude_managed_agents.actions.trigger_agent_executor.ocean", mock_ocean),
+        patch("claude_managed_agents.actions.abstract_executor.ocean", mock_ocean),
+        patch(
+            "claude_managed_agents.actions.abstract_executor.event_context",
+            mock_event_context,
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.TriggerAgentExecutor._ensure_port_mcp_vault_ready",
+            AsyncMock(return_value="vault_port"),
+        ) as resolve_binding,
+    ):
+        await executor.execute(run)
+
+    resolve_binding.assert_awaited_once()
+    remint_urls = resolve_binding.await_args.args[1]
+    assert factory_url in remint_urls
+    client_mock.create_session.assert_not_called()
 
 
 async def execute_continuing(

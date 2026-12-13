@@ -390,52 +390,46 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
 
         agent = await self.client.get_agent(inputs.agentId)
 
-        # mcpServers set: per-session overrides; omitted: legacy enablePortMcp + optional agent update.
-        use_session_overrides = inputs.mcpServers is not None
-        mcp_servers = inputs.mcpServers
-
-        if use_session_overrides:
-            assert mcp_servers is not None
+        if inputs.sessionId:
+            session = await self._ensure_session_continuable(inputs.sessionId, run)
+            session_urls = port_family_mcp_urls_on_agent(
+                session.agent.mcp_servers or []
+            )
+            if (
+                session_urls
+                and isinstance(run, WorkflowNodeRun)
+                and run.execution_identity is not None
+            ):
+                await self._ensure_port_mcp_vault_ready(
+                    PortMcpWorkflowContext(
+                        run, run.execution_identity, inputs.vaultName, False
+                    ),
+                    session_urls,
+                )
+        elif inputs.mcpServers is not None:
+            mcp_servers = inputs.mcpServers
             port_mcp = port_mcp_workflow_context(inputs, run, agent)
             port_urls = [u for u in mcp_servers if is_port_mcp_url(u)]
-            if inputs.sessionId:
-                session = await self._ensure_session_continuable(inputs.sessionId, run)
-                session_urls = port_family_mcp_urls_on_agent(
-                    session.agent.mcp_servers or []
-                )
-                if session_urls and port_mcp is not None:
-                    await self._ensure_port_mcp_vault_ready(port_mcp, session_urls)
-            else:
-                session_agent = build_session_agent_overrides(agent, mcp_servers)
-                session = await self._create_new_trigger_session(
-                    inputs,
-                    session_agent,
-                    port_mcp,
-                    port_urls,
-                )
+            session = await self._create_new_trigger_session(
+                inputs,
+                build_session_agent_overrides(agent, mcp_servers),
+                port_mcp,
+                port_urls,
+            )
         else:
             port_mcp = port_mcp_workflow_context(inputs, run, agent)
             if port_mcp is not None:
                 agent = await self._ensure_agent_port_mcp_configured(agent, port_mcp)
-
-            if inputs.sessionId:
-                session = await self._ensure_session_continuable(inputs.sessionId, run)
-                if port_mcp is not None:
-                    await self._ensure_port_mcp_vault_ready(
-                        port_mcp,
-                        port_family_mcp_urls_on_agent(agent.mcp_servers or []),
-                    )
-            else:
-                session = await self._create_new_trigger_session(
-                    inputs,
-                    inputs.agentId,
-                    port_mcp,
-                    (
-                        port_family_mcp_urls_on_agent(agent.mcp_servers or [])
-                        if port_mcp
-                        else []
-                    ),
-                )
+            session = await self._create_new_trigger_session(
+                inputs,
+                inputs.agentId,
+                port_mcp,
+                (
+                    port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+                    if port_mcp
+                    else []
+                ),
+            )
 
         user_message = await self._send_prompt(session.id, inputs.prompt, run)
         logger.info(
