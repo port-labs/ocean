@@ -54,8 +54,9 @@ def committed_problems(entries: Any) -> list[str]:
                 TypeAdapter(SettingDependency).validate_python(dependency)
             except ValidationError as error:
                 reasons = "; ".join(
-                    f"{'.'.join(str(part) for part in e['loc']) or 'when'}: {e['msg']}"
-                    for e in error.errors()
+                    f"{'.'.join(str(part) for part in detail['loc']) or 'when'}: "
+                    f"{detail['msg']}"
+                    for detail in error.errors()
                 )
                 problems.append(
                     f"{where} has an unusable dependency {dependency!r}: {reasons}"

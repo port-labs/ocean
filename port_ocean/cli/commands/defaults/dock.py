@@ -22,7 +22,12 @@ def dock(path: str) -> None:
 
     console.print("Unloading cargo at the dock... 📦🚢")
 
-    default_app = create_default_app(path)
+    # Applying defaults reads nothing out of the integration's own settings, so
+    # requiring them to parse would only stop the command running. The cost is
+    # that the sensitive log filter is fed from the settings model, so without
+    # one the integration's secrets are not masked here -- as on main, where
+    # this call passed no model either.
+    default_app = create_default_app(path, validate_settings=False)
 
     main_path = f"{path}/main.py" if path else "main.py"
 

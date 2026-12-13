@@ -110,7 +110,33 @@ def test_no_caller_can_supply_a_config_factory() -> None:
 
     # Assert
     assert "config_factory" not in parameters
-    assert list(parameters) == ["path", "config_override"]
+    assert list(parameters) == ["path", "config_override", "validate_settings"]
+
+
+def test_the_defaults_commands_resolve_no_settings_model(tmp_path: Path) -> None:
+    """`ocean defaults dock` and `clean` push and delete defaults, nothing else.
+
+    Resolving a model here is new: on main the only caller that got one was
+    `load_ocean_app`, which built it itself, so these two validated no
+    integration settings. A required setting would otherwise have to be in the
+    environment to apply a blueprint.
+    """
+    # Arrange
+    path = _integration(tmp_path)
+    built: list[Any] = []
+
+    def _record(**kwargs: Any) -> Any:
+        built.append(kwargs["config_factory"])
+        return None
+
+    # Act
+    with patch("port_ocean.bootstrap.Ocean", _record):
+        create_default_app(path, validate_settings=False)
+        create_default_app(path)
+
+    # Assert
+    assert built[0] is None, "opting out still resolved a model"
+    assert built[1] is not None, "the default stopped resolving a model"
 
 
 def test_config_override_cannot_be_passed_positionally() -> None:

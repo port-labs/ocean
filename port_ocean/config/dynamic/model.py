@@ -6,7 +6,7 @@ once.
 """
 
 import json
-from typing import Any, Type
+from typing import Any
 
 from humps import decamelize
 from pydantic import (
@@ -54,7 +54,7 @@ class DynamicIntegrationConfig(BaseOceanModel):
 
 def dynamic_parse(value: Any, field: FieldInfo) -> Any:
     base, _ = field_shape(field)
-    should_json_load = isinstance(base, type) and issubclass(base, (dict, list))
+    should_json_load = isinstance(base, type) and issubclass(base, dict | list)
     if isinstance(value, str) and should_json_load:
         try:
             return json.loads(value)
@@ -228,7 +228,7 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
 
 
 def generate_configurations(
-    model: Type[IntegrationConfigModel],
+    model: type[IntegrationConfigModel],
 ) -> list[dict[str, Any]]:
     """The ``configurations`` array of ``.port/spec.json`` from *model*."""
     return [spec_entry(field) for field in model.model_fields.values()]

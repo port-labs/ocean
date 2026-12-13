@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """CLI commands for integration-config"""
 
 import json
@@ -11,12 +10,14 @@ import click
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
 from port_ocean.config.dynamic import generate_configurations
+from port_ocean.exceptions.spec import SpecFileError
 from port_ocean.integration_settings import (
     build_model_from_source,
     committed_problems,
     differences,
     render_model_source,
 )
+from port_ocean.utils.misc import get_spec_file
 
 
 def _spec_path(path: str) -> Path:
@@ -24,11 +25,29 @@ def _spec_path(path: str) -> Path:
 
 
 def _read_spec(path: str) -> dict[str, Any]:
-    spec_path = _spec_path(path)
-    if not spec_path.exists():
-        click.echo(f"No spec file at {spec_path}", err=True)
+    """Through ``get_spec_file``, so a malformed spec is refused here.
+
+    Reading the file directly would accept a JSON array or a bare string as a
+    spec and fail later on ``.get``. Every refusal in this module echoes a line
+    and exits one, so the four ways a spec file can be unusable -- absent,
+    unreadable, not UTF-8, not a JSON object -- all have to end that way too
+    rather than reaching the operator as a traceback.
+    """
+    try:
+        spec = get_spec_file(Path(path))
+    except SpecFileError as error:
+        click.echo(str(error), err=True)
         sys.exit(1)
-    return json.loads(spec_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as error:
+        # get_spec_file reads the file before parsing it, so an unreadable or
+        # non-UTF-8 spec raises before SpecFileError can wrap it.
+        click.echo(f"Failed to read {_spec_path(path)}: {error}", err=True)
+        sys.exit(1)
+
+    if spec is None:
+        click.echo(f"No spec file at {_spec_path(path)}", err=True)
+        sys.exit(1)
+    return spec
 
 
 @cli_start.group("integration-config")
@@ -137,7 +156,8 @@ def integration_config_schema(
     run this from inside that integration's environment; from core's it fails
     on the integration's imports. The repository-wide check is the settings
     model test in core, which reads settings.py directly. An integration that
-    declares no IntegrationConfigClass reports that and exits zero.
+    declares no IntegrationConfigClass reports that and exits one, because
+    nothing was compared.
     """
     if write and check:
         click.echo("--write and --check are mutually exclusive", err=True)

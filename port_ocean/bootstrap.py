@@ -1,7 +1,7 @@
 import sys
 from inspect import getmembers
 from pathlib import Path
-from typing import Any, NamedTuple, Type
+from typing import Any, NamedTuple
 
 from loguru import logger
 from pydantic import BaseModel
@@ -11,7 +11,7 @@ from port_ocean.ocean import Ocean
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.utils.misc import get_integration_class, get_spec_file, load_module
 
-_config_factory_cache: dict[str, Type[BaseModel] | None] = {}
+_config_factory_cache: dict[str, type[BaseModel] | None] = {}
 
 
 class LoadedIntegration(NamedTuple):
@@ -24,7 +24,7 @@ class LoadedIntegration(NamedTuple):
     inferring it from a bare ``None``.
     """
 
-    integration_class: Type[BaseIntegration] | None
+    integration_class: type[BaseIntegration] | None
     module_raised: bool
 
 
@@ -35,6 +35,10 @@ def _load_integration(path: str) -> LoadedIntegration:
     try:
         return LoadedIntegration(get_integration_class(path), module_raised=False)
     except FileNotFoundError:
+        logger.debug(
+            f"No integration.py at {path}; the config model comes from the "
+            "committed spec"
+        )
         return LoadedIntegration(None, module_raised=False)
     except Exception:
         logger.opt(exception=True).warning(
@@ -46,7 +50,7 @@ def _load_integration(path: str) -> LoadedIntegration:
             sys.path.remove(path)
 
 
-def _assert_model_belongs_to(model: Type[BaseModel], path: str) -> None:
+def _assert_model_belongs_to(model: type[BaseModel], path: str) -> None:
     """The model must come from a module sitting next to this integration.
 
     Every integration's settings module is called ``settings``, so the second
@@ -72,7 +76,7 @@ def _assert_model_belongs_to(model: Type[BaseModel], path: str) -> None:
 def resolve_config_factory(
     path: str,
     loaded: LoadedIntegration | None = None,
-) -> Type[BaseModel] | None:
+) -> type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
     Prefers the integration's own ``IntegrationConfigClass`` and falls back to a
@@ -91,7 +95,7 @@ def resolve_config_factory(
     if loaded is None:
         loaded = _load_integration(path)
 
-    factory: Type[BaseModel] | None = None
+    factory: type[BaseModel] | None = None
     integration_class = loaded.integration_class
     if integration_class is not None and integration_class.IntegrationConfigClass:
         factory = integration_class.IntegrationConfigClass
@@ -117,17 +121,28 @@ def create_default_app(
     path: str,
     *,
     config_override: dict[str, Any] | None = None,
+    validate_settings: bool = True,
 ) -> Ocean:
     """Build the app for the integration at *path*.
 
     Everything after *path* is keyword-only. A positional second argument used
     to be a ``config_factory``; refusing them means an old call fails loudly
     instead of having a model class land in ``config_override``.
+
+    *validate_settings* is for the callers that only push or delete defaults:
+    they read nothing out of the integration's own settings, and resolving a
+    model makes every required setting mandatory to run them. Resolving one
+    here is new -- the only caller that used to get a model was
+    ``load_ocean_app``, which built it itself -- so leaving it on for
+    ``ocean defaults dock`` would start demanding a live token to apply
+    blueprints.
     """
     loaded = _load_integration(path)
     return Ocean(
         integration_class=loaded.integration_class,
-        config_factory=resolve_config_factory(path, loaded),
+        config_factory=(
+            resolve_config_factory(path, loaded) if validate_settings else None
+        ),
         config_override=config_override,
     )
 

@@ -5,7 +5,7 @@ declares with ``config_field`` and the shape a committed file must have are one
 rule and not two.
 """
 
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -16,7 +16,7 @@ class Configuration(BaseModel):
     name: str
     type: str
     required: bool = False
-    default: Optional[Any] = None
+    default: Any | None = None
     sensitive: bool = False
 
 

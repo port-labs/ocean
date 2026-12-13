@@ -1,4 +1,5 @@
-from typing import Callable, TYPE_CHECKING, Any, Type, TypeVar, Union
+from typing import TYPE_CHECKING, Any, TypeVar, Union
+from collections.abc import Callable
 
 from fastapi import APIRouter
 from port_ocean.helpers.metric.metric import Metrics
@@ -75,7 +76,7 @@ class PortOceanContext:
             return self.app.config.integration.config.model_dump(mode="json")
         return self.app.config.integration.config
 
-    def settings_as(self, model: Type[SettingsModel]) -> SettingsModel:
+    def settings_as(self, model: type[SettingsModel]) -> SettingsModel:
         """The integration's settings as *model*, the instance Ocean parsed.
 
         Takes the model and checks it rather than returning ``BaseModel`` for

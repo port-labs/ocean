@@ -16,7 +16,7 @@ def _normalize_no_trailing_slash_url(value: Any) -> Any:
     if value is None:
         return value
 
-    if isinstance(value, (bytes, bytearray)):
+    if isinstance(value, bytes | bytearray):
         try:
             value = value.decode()
         except UnicodeDecodeError as exc:

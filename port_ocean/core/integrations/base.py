@@ -1,5 +1,4 @@
 import asyncio
-from typing import Type
 
 from loguru import logger
 
@@ -39,7 +38,7 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         context (PortOceanContext): The PortOceanContext object containing integration context.
         event_listener_factory (EventListenerFactory): Factory to create event listeners for
             handling integration events.
-        IntegrationConfigClass (Type[IntegrationConfigModel] | None): The settings model
+        IntegrationConfigClass (type[IntegrationConfigModel] | None): The settings model
             ``.port/spec.json``'s configurations array is generated from. When unset, the
             config model is built from the committed spec instead.
 
@@ -52,7 +51,7 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
             handler is registered.
     """
 
-    IntegrationConfigClass: Type[IntegrationConfigModel] | None = None
+    IntegrationConfigClass: type[IntegrationConfigModel] | None = None
 
     def __init__(self, context: PortOceanContext):
         SyncRawMixin.__init__(self)

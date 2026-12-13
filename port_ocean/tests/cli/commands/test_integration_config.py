@@ -307,6 +307,44 @@ def test_an_unreadable_committed_spec_names_the_setting(
     assert expected in " ".join(problems), label
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (b'[{"name": "x"}]', "must contain a JSON object"),
+        (b"{", "invalid JSON"),
+        (b'\xff\xfe\x00{"a": 1}', "Failed to read"),
+        (None, "No spec file at"),
+    ],
+    ids=["array", "truncated", "not-utf8", "directory"],
+)
+def test_an_unusable_spec_file_is_refused_with_a_message(
+    tmp_path: Path, body: bytes | None, expected: str
+) -> None:
+    """Reading the file directly accepted an array and failed later on `.get`.
+
+    The message matters as much as the refusal: every other refusal in the
+    command module echoes a line and exits one, so a SpecFileError reaching the
+    operator as a traceback would be the only one that does not.
+    """
+    # Arrange
+    spec_path = tmp_path / ".port" / "spec.json"
+    spec_path.parent.mkdir(parents=True)
+    if body is None:
+        spec_path.mkdir()
+    else:
+        spec_path.write_bytes(body)
+
+    # Act
+    result = CliRunner().invoke(integration_config, ["init", str(tmp_path)])
+
+    # Assert
+    assert isinstance(
+        result.exception, SystemExit
+    ), f"exited through {result.exception!r}, not a clean sys.exit"
+    assert result.exit_code == 1
+    assert expected in result.output
+
+
 def test_init_refuses_a_spec_it_cannot_scaffold_from(tmp_path: Path) -> None:
     # Arrange
     path = _integration(tmp_path, [{"name": "x", "type": "float", "required": True}])
