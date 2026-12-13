@@ -95,7 +95,14 @@ async def test_paginates_components_and_attaches_environment() -> None:
 
     items = await _collect(AgentComponentExporter(lambda _: client), [env_url], [9])
 
-    environment = {"id": "env-a", "url": env_url}
+    environment = {
+        "EnvironmentId": "env-a",
+        "id": "env-a",
+        "displayName": None,
+        "region": None,
+        "type": None,
+        "url": env_url,
+    }
     assert items == [
         {
             "botcomponentid": "c1",
@@ -163,7 +170,11 @@ async def test_get_resource_reads_single_component() -> None:
         )
     )
     assert item["__environment"] == {
+        "EnvironmentId": "env-a",
         "id": "env-a",
+        "displayName": None,
+        "region": None,
+        "type": None,
         "url": "https://a.crm.dynamics.com",
     }
     assert (

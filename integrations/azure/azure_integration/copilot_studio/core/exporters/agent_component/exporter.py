@@ -1,7 +1,6 @@
 import asyncio
 import functools
 import uuid
-from typing import Any
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -48,10 +47,11 @@ SELECTED_FIELDS = (
     "createdon",
     "modifiedon",
 )
+SELECT_QUERY_PARAM = ",".join(SELECTED_FIELDS)
 
 
 def build_query_params(component_types: list[int]) -> dict[str, str]:
-    params = {"$select": ",".join(SELECTED_FIELDS)}
+    params = {"$select": SELECT_QUERY_PARAM}
     if component_types:
         params["$filter"] = " or ".join(
             f"componenttype eq {int(component_type)}"
@@ -63,22 +63,18 @@ def build_query_params(component_types: list[int]) -> dict[str, str]:
 class AgentComponentExporter(AbstractExporter[DataverseClientFactory]):
     """Reads Copilot Studio agent components from each configured Dataverse environment.
 
-    Each component gets `__environment` (`id`, `url`); `_parentbotid_value` is the
+    Each component gets `__environment`; `_parentbotid_value` is the
     owning agent's `botid`, which mappings use to relate it to its agent.
     """
 
-    async def _get_environment(self, environment_url: str) -> dict[str, Any]:
-        environment = await EnvironmentExporter(self.client).get_resource(
-            SingleEnvironmentOptions(environment_url=environment_url)
-        )
-        return {"id": environment["id"], "url": environment["url"]}
-
     async def get_resource(self, options: SingleAgentComponentOptions) -> RAW_ITEM:
         component_id = str(uuid.UUID(options.component_id))
-        environment = await self._get_environment(options.environment_url)
+        environment = await EnvironmentExporter(self.client).get_resource(
+            SingleEnvironmentOptions(environment_url=options.environment_url)
+        )
         component = await self.client(options.environment_url).send_api_request(
             f"{BOT_COMPONENTS_PATH}({component_id})",
-            params={"$select": ",".join(SELECTED_FIELDS)},
+            params={"$select": SELECT_QUERY_PARAM},
         )
         return {**component, "__environment": environment}
 
@@ -86,7 +82,9 @@ class AgentComponentExporter(AbstractExporter[DataverseClientFactory]):
         self, environment_url: str, component_types: list[int]
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         try:
-            environment = await self._get_environment(environment_url)
+            environment = await EnvironmentExporter(self.client).get_resource(
+                SingleEnvironmentOptions(environment_url=environment_url)
+            )
             async for page in self.client(environment_url).send_paginated_request(
                 BOT_COMPONENTS_PATH, params=build_query_params(component_types)
             ):

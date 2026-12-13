@@ -1,6 +1,5 @@
 import asyncio
 import functools
-from typing import Any
 
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -33,18 +32,14 @@ MAX_CONCURRENT_ENVIRONMENTS = 10
 class AgentExporter(AbstractExporter[DataverseClientFactory]):
     """Reads Copilot Studio agents from each configured Dataverse environment.
 
-    Each agent gets `__environment` (`id`, `url`) so mappings can relate it to its
+    Each agent gets `__environment` so mappings can relate it to its
     `copilot-studio-environment`; the bot row itself does not carry the environment id.
     """
 
-    async def _get_environment(self, environment_url: str) -> dict[str, Any]:
-        environment = await EnvironmentExporter(self.client).get_resource(
-            SingleEnvironmentOptions(environment_url=environment_url)
-        )
-        return {"id": environment["id"], "url": environment["url"]}
-
     async def get_resource(self, options: SingleAgentOptions) -> RAW_ITEM:
-        environment = await self._get_environment(options.environment_url)
+        environment = await EnvironmentExporter(self.client).get_resource(
+            SingleEnvironmentOptions(environment_url=options.environment_url)
+        )
         agent = await self.client(options.environment_url).send_api_request(
             f"{BOTS_PATH}({options.agent_id})"
         )
@@ -54,7 +49,9 @@ class AgentExporter(AbstractExporter[DataverseClientFactory]):
         self, environment_url: str
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         try:
-            environment = await self._get_environment(environment_url)
+            environment = await EnvironmentExporter(self.client).get_resource(
+                SingleEnvironmentOptions(environment_url=environment_url)
+            )
             async for page in self.client(environment_url).send_paginated_request(
                 BOTS_PATH
             ):

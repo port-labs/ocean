@@ -78,7 +78,14 @@ async def test_paginates_bots_and_attaches_environment() -> None:
 
     items = await _collect(AgentExporter(lambda _: client), [env_url])
 
-    environment = {"id": "env-a", "url": env_url}
+    environment = {
+        "EnvironmentId": "env-a",
+        "id": "env-a",
+        "displayName": None,
+        "region": None,
+        "type": None,
+        "url": env_url,
+    }
     assert items == [
         {"botid": "b1", "name": "One", "__environment": environment},
         {"botid": "b2", "name": "Two", "__environment": environment},
@@ -134,7 +141,14 @@ async def test_get_resource_reads_single_bot() -> None:
     assert item == {
         "botid": "b1",
         "name": "One",
-        "__environment": {"id": "env-a", "url": "https://a.crm.dynamics.com"},
+        "__environment": {
+            "EnvironmentId": "env-a",
+            "id": "env-a",
+            "displayName": None,
+            "region": None,
+            "type": None,
+            "url": "https://a.crm.dynamics.com",
+        },
     }
     assert client.send_api_request.await_args_list[1].args[0] == "bots(b1)"
 
