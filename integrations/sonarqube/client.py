@@ -338,8 +338,25 @@ class SonarQubeClient:
 
         return project
 
+    async def _filter_projects_by_tags(
+        self, projects: list[dict[str, Any]], tags: list[str]
+    ) -> list[dict[str, Any]]:
+        """Keep the projects that have at least one of the given tags."""
+        projects_tags = await asyncio.gather(
+            *[self.get_tags(project["key"]) for project in projects]
+        )
+        wanted = set(tags)
+        return [
+            project
+            for project, project_tags in zip(projects, projects_tags)
+            if wanted.intersection(project_tags)
+        ]
+
     async def get_custom_projects(
-        self, params: dict[str, Any] = {}, enrich_project: bool = False
+        self,
+        params: dict[str, Any] = {},
+        enrich_project: bool = False,
+        tags: list[str] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if self.organization_id:
             params["organization"] = self.organization_id
@@ -350,6 +367,11 @@ class SonarQubeClient:
             method="GET",
             query_params=params,
         ):
+            if tags:
+                projects = await self._filter_projects_by_tags(projects, tags)
+                if not projects:
+                    continue
+
             # if enrich_project is True, fetch the project details
             # including measures, branches, tags and link
             if enrich_project:

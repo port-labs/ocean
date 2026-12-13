@@ -112,6 +112,19 @@ class SonarQubeGAProjectAPIFilter(BaseSonarQubeApiFilter):
         return value
 
 
+class SonarQubeGAProjectsKindApiFilter(SonarQubeGAProjectAPIFilter):
+    tags: list[str] | None = Field(
+        title="Tags",
+        description="Include only projects that have at least one of the specified tags (e.g. ['security', 'finance']). SonarQube's projects/search has no tags filter, so this is applied by the integration and needs one extra API call per project",
+    )
+
+    def generate_request_params(self) -> dict[str, Any]:
+        # tags can't be sent to projects/search; they are applied client side
+        params = super().generate_request_params()
+        params.pop("tags", None)
+        return params
+
+
 class SonarQubeIssueApiFilter(BaseSonarQubeApiFilter):
     assigned: Literal["yes", "no", "true", "false"] | None = Field(
         title="Assigned",
@@ -303,7 +316,7 @@ class SonarQubeProjectResourceConfig(CustomResourceConfig):
 
 
 class SonarQubeGAProjectSelector(SonarQubeMetricsSelector):
-    api_filters: SonarQubeGAProjectAPIFilter | None = Field(
+    api_filters: SonarQubeGAProjectsKindApiFilter | None = Field(
         alias="apiFilters",
         title="API Filters",
         description="Query parameters to filter the projects to retrieve",

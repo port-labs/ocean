@@ -47,10 +47,14 @@ async def on_ga_project_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = cast(SonarQubeGAProjectResourceConfig, event.resource_config).selector
     sonar_client.metrics = selector.metrics
     params = {}
+    tags = None
     if api_filters := selector.api_filters:
         params = api_filters.generate_request_params()
+        tags = api_filters.tags
 
-    async for projects in sonar_client.get_custom_projects(params, enrich_project=True):
+    async for projects in sonar_client.get_custom_projects(
+        params, enrich_project=True, tags=tags
+    ):
         logger.info(f"Received project batch of size: {len(projects)}")
         yield projects
 

@@ -1142,6 +1142,79 @@ async def test_get_custom_projects_with_enrich_project(
         assert all(project["key"] in ["project1", "project2"] for project in results)
 
 
+async def test_get_custom_projects_filters_by_tags(
+    mock_ocean_context: Any,
+    mock_event_context: Any,
+    monkeypatch: Any,
+) -> None:
+    async with event_context("test_event"):
+        sonarqube_client = SonarQubeClient(
+            "https://sonarqube.com", "token", "organization_id", "app_host", False
+        )
+        batches = [
+            [{"key": "p1"}, {"key": "p2"}, {"key": "p3"}],
+            [{"key": "p4"}],  # nothing matches, batch is skipped
+        ]
+
+        async def mock_paginated_generator(
+            *args: tuple[Any], **kwargs: dict[str, Any]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            for batch in batches:
+                yield batch
+
+        monkeypatch.setattr(
+            sonarqube_client, "_send_paginated_request", mock_paginated_generator
+        )
+        tags_by_key = {"p1": ["a"], "p2": ["x"], "p3": ["b", "x"], "p4": []}
+        mock_get_tags = AsyncMock(side_effect=lambda key: tags_by_key[key])
+        monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
+
+        results = []
+        async for batch in sonarqube_client.get_custom_projects(tags=["a", "b"]):
+            results.append(batch)
+
+        assert results == [[{"key": "p1"}, {"key": "p3"}]]
+        assert mock_get_tags.await_count == 4
+
+
+async def test_get_custom_projects_without_tags_filter_makes_no_tag_calls(
+    mock_ocean_context: Any,
+    mock_event_context: Any,
+    monkeypatch: Any,
+) -> None:
+    async with event_context("test_event"):
+        sonarqube_client = SonarQubeClient(
+            "https://sonarqube.com", "token", "organization_id", "app_host", False
+        )
+
+        async def mock_paginated_generator(
+            *args: tuple[Any], **kwargs: dict[str, Any]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [{"key": "p1"}]
+
+        monkeypatch.setattr(
+            sonarqube_client, "_send_paginated_request", mock_paginated_generator
+        )
+        mock_get_tags = AsyncMock()
+        monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
+
+        batches = [b async for b in sonarqube_client.get_custom_projects()]
+
+        assert batches == [[{"key": "p1"}]]
+        mock_get_tags.assert_not_awaited()
+
+
+def test_projects_ga_api_filter_does_not_send_tags_to_the_api() -> None:
+    from integration import SonarQubeGAProjectsKindApiFilter
+
+    api_filter = SonarQubeGAProjectsKindApiFilter(
+        projects=["k1", "k2"], tags=["security", "finance"]
+    )
+
+    assert api_filter.tags == ["security", "finance"]
+    assert api_filter.generate_request_params() == {"projects": "k1,k2"}
+
+
 async def test_issues_pagination_limit(
     mock_ocean_context: Any,
     monkeypatch: Any,
