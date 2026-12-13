@@ -316,6 +316,12 @@ class SonarQubeProjectResourceConfig(CustomResourceConfig):
 
 
 class SonarQubeGAProjectSelector(SonarQubeMetricsSelector):
+    include_tags: bool = Field(
+        alias="includeTags",
+        default=False,
+        title="Include Tags",
+        description="Expose the project tags as `__tags` for use in the mapping. projects/search doesn't return tags, so this needs one extra API call per project",
+    )
     api_filters: SonarQubeGAProjectsKindApiFilter | None = Field(
         alias="apiFilters",
         title="API Filters",

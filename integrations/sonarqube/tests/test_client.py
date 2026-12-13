@@ -498,7 +498,7 @@ async def test_get_single_project_is_called_with_correct_params(
 
     await sonarqube_client.get_single_project(PURE_PROJECTS[0])
 
-    mock_get_tags.assert_any_call(PURE_PROJECTS[0]["key"])
+    mock_get_tags.assert_not_awaited()
 
     mock_get_measures.assert_any_call(PURE_PROJECTS[0]["key"])
 
@@ -517,10 +517,48 @@ async def test_get_single_project_exposes_tags_as_dunder_tags(
     monkeypatch.setattr(sonarqube_client, "get_measures", AsyncMock(return_value=[]))
     monkeypatch.setattr(sonarqube_client, "get_branches", AsyncMock(return_value=[]))
 
-    result = await sonarqube_client.get_single_project({"key": "k"})
+    result = await sonarqube_client.get_single_project({"key": "k"}, include_tags=True)
 
     mock_get_tags.assert_awaited_once_with("k")
     assert result["__tags"] == ["x"]
+
+
+async def test_get_single_project_reuses_tags_already_on_the_project(
+    mock_ocean_context: Any,
+    monkeypatch: Any,
+) -> None:
+    sonarqube_client = SonarQubeClient(
+        "https://sonarqube.com", "token", "organization_id", "app_host", False
+    )
+    mock_get_tags = AsyncMock()
+    monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
+    monkeypatch.setattr(sonarqube_client, "get_measures", AsyncMock(return_value=[]))
+    monkeypatch.setattr(sonarqube_client, "get_branches", AsyncMock(return_value=[]))
+
+    result = await sonarqube_client.get_single_project(
+        {"key": "k", "tags": ["y"]}, include_tags=True
+    )
+
+    mock_get_tags.assert_not_awaited()
+    assert result["__tags"] == ["y"]
+
+
+async def test_get_single_project_without_include_tags_does_not_expose_tags(
+    mock_ocean_context: Any,
+    monkeypatch: Any,
+) -> None:
+    sonarqube_client = SonarQubeClient(
+        "https://sonarqube.com", "token", "organization_id", "app_host", False
+    )
+    mock_get_tags = AsyncMock()
+    monkeypatch.setattr(sonarqube_client, "get_tags", mock_get_tags)
+    monkeypatch.setattr(sonarqube_client, "get_measures", AsyncMock(return_value=[]))
+    monkeypatch.setattr(sonarqube_client, "get_branches", AsyncMock(return_value=[]))
+
+    result = await sonarqube_client.get_single_project({"key": "k"})
+
+    mock_get_tags.assert_not_awaited()
+    assert "__tags" not in result
 
 
 async def test_get_single_project_handles_ignored_errors_return_no_branches(
@@ -551,7 +589,9 @@ async def test_get_single_project_handles_ignored_errors_return_no_branches(
         ]
     )  # type: ignore
 
-    result = await sonarqube_client.get_single_project({"key": "GWAM_gwamda-Honeywell"})
+    result = await sonarqube_client.get_single_project(
+        {"key": "GWAM_gwamda-Honeywell"}, include_tags=True
+    )
 
     assert result["key"] == "GWAM_gwamda-Honeywell"
     assert result["__measures"] == []
@@ -1115,7 +1155,9 @@ async def test_get_custom_projects_with_enrich_project(
         )
 
         # Mock get_single_project to return enriched projects
-        async def mock_get_single_project(project: dict[str, Any]) -> dict[str, Any]:
+        async def mock_get_single_project(
+            project: dict[str, Any], include_tags: bool = False
+        ) -> dict[str, Any]:
             enriched = next(p for p in enriched_projects if p["key"] == project["key"])
             project.update(enriched)
             return project
@@ -1173,7 +1215,10 @@ async def test_get_custom_projects_filters_by_tags(
         async for batch in sonarqube_client.get_custom_projects(tags=["a", "b"]):
             results.append(batch)
 
-        assert results == [[{"key": "p1"}, {"key": "p3"}]]
+        # matching projects keep the tags fetched while filtering
+        assert results == [
+            [{"key": "p1", "tags": ["a"]}, {"key": "p3", "tags": ["b", "x"]}]
+        ]
         assert mock_get_tags.await_count == 4
 
 
@@ -1385,3 +1430,36 @@ async def test_get_issues_by_component_pops_pagination_param_and_resets(
     sent_params_3 = captured_params[2]
     assert "p" not in sent_params_3
     assert sent_params_3["ps"] == 100
+
+
+async def test_get_custom_projects_passes_include_tags_to_enrichment(
+    mock_ocean_context: Any,
+    mock_event_context: Any,
+    monkeypatch: Any,
+) -> None:
+    async with event_context("test_event"):
+        sonarqube_client = SonarQubeClient(
+            "https://sonarqube.com", "token", "organization_id", "app_host", False
+        )
+
+        async def mock_paginated_generator(
+            *args: tuple[Any], **kwargs: dict[str, Any]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [{"key": "p1"}]
+
+        monkeypatch.setattr(
+            sonarqube_client, "_send_paginated_request", mock_paginated_generator
+        )
+        mock_get_single_project = AsyncMock(side_effect=lambda project, **_: project)
+        monkeypatch.setattr(
+            sonarqube_client, "get_single_project", mock_get_single_project
+        )
+
+        async for _ in sonarqube_client.get_custom_projects(
+            enrich_project=True, include_tags=True
+        ):
+            pass
+
+        mock_get_single_project.assert_awaited_once_with(
+            {"key": "p1"}, include_tags=True
+        )

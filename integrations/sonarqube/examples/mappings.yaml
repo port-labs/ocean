@@ -4,6 +4,7 @@ resources:
   - kind: projects_ga
     selector:
       query: 'true'
+      includeTags: true
       metrics:
         - code_smells
         - coverage

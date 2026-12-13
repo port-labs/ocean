@@ -307,18 +307,27 @@ class SonarQubeClient:
         )
         return response.get("branches", [])
 
-    async def get_single_project(self, project: dict[str, Any]) -> dict[str, Any]:
+    async def get_single_project(
+        self, project: dict[str, Any], include_tags: bool = False
+    ) -> dict[str, Any]:
         """
         Retrieves project information from SonarQube API.
 
         :param project (dict[str, Any]): A project dictionary containing information about a project.
+        :param include_tags (bool): Whether to expose the project tags as `__tags`. Tags that are
+            already on the project (webhook / tag filter) are reused, otherwise it costs one API call.
 
         :return (list[Any]): A list containing projects data for your organization.
         """
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
 
-        project["__tags"] = await self.get_tags(project_key)
+        if include_tags:
+            project["__tags"] = (
+                project["tags"]
+                if "tags" in project
+                else await self.get_tags(project_key)
+            )
 
         project["__measures"] = await self.get_measures(project_key)
 
@@ -346,17 +355,20 @@ class SonarQubeClient:
             *[self.get_tags(project["key"]) for project in projects]
         )
         wanted = set(tags)
-        return [
-            project
-            for project, project_tags in zip(projects, projects_tags)
-            if wanted.intersection(project_tags)
-        ]
+        matching = []
+        for project, project_tags in zip(projects, projects_tags):
+            if wanted.intersection(project_tags):
+                # kept on the project so enrichment doesn't fetch them again
+                project["tags"] = project_tags
+                matching.append(project)
+        return matching
 
     async def get_custom_projects(
         self,
         params: dict[str, Any] = {},
         enrich_project: bool = False,
         tags: list[str] | None = None,
+        include_tags: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if self.organization_id:
             params["organization"] = self.organization_id
@@ -376,7 +388,10 @@ class SonarQubeClient:
             # including measures, branches, tags and link
             if enrich_project:
                 yield await asyncio.gather(
-                    *[self.get_single_project(project) for project in projects]
+                    *[
+                        self.get_single_project(project, include_tags=include_tags)
+                        for project in projects
+                    ]
                 )
             else:
                 yield projects
