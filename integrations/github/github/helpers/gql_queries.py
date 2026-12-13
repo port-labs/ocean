@@ -721,6 +721,72 @@ query PullRequestsComments(
 """
 
 
+PULL_REQUEST_COMMITS_PAGE_SIZE = 100
+
+
+def _pr_commits_selection(after: str | None) -> str:
+    after_argument = f", after: {json.dumps(after)}" if after else ""
+    return f"""
+      number
+      commits(first: $first{after_argument}) {{
+        pageInfo {{
+          hasNextPage
+          endCursor
+        }}
+        nodes {{
+          commit {{
+            oid
+            url
+            message
+            author {{
+              name
+              email
+              date
+              user {{
+                login
+              }}
+            }}
+            committer {{
+              name
+              email
+              date
+            }}
+            parents(first: 2) {{
+              nodes {{
+                oid
+              }}
+            }}
+          }}
+        }}
+      }}"""
+
+
+def generate_pull_requests_commits_gql(
+    cursors_by_pr_number: Mapping[int, str | None],
+) -> str:
+    """One aliased pullRequest selection per PR, each reading a page of its commits.
+
+    ``cursors_by_pr_number`` maps a PR number to the commits cursor to continue from
+    (``None`` for the first page). The page size is the ``$first`` variable.
+    """
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+{_pr_commits_selection(after)}
+    }}""" for number, after in cursors_by_pr_number.items()
+    )
+    return f"""
+query PullRequestsCommits(
+  $organization: String!,
+  $repo: String!,
+  $first: Int!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
+
+
 def generate_pull_requests_required_checks_gql(
     cursors_by_pr_number: Mapping[int, str | None],
 ) -> str:

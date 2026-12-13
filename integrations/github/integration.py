@@ -684,6 +684,18 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "Configure types and maxComments on the object. Omit to skip comment APIs."
         ),
     )
+    include_commits: bool = Field(
+        title="Include Commits",
+        alias="includeCommits",
+        default=False,
+        description=(
+            "When enabled, attach each pull request's commits (oldest first, up to "
+            "GitHub's limit of 250) under __commits, in the shape of the REST list "
+            "pull request commits API. With api: graphql, commits are read with a "
+            "separate GraphQL query; commit authors that are bots or not linked to a "
+            "GitHub user come back with a null author."
+        ),
+    )
 
     @validator("include_comments", pre=True)
     def _normalize_include_comments(cls, value: Any) -> Any:

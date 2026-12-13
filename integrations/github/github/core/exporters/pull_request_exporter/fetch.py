@@ -56,5 +56,6 @@ async def fetch_single_pull_request(
                 if selector.include_comments_enabled
                 else 50
             ),
+            include_commits=selector.include_commits,
         )
     )

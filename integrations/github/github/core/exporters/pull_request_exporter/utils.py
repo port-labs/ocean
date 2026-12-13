@@ -13,6 +13,7 @@ from github.helpers.pull_request_comments import (
 )
 
 DEFAULT_PR_COMMENT_ENRICH_CONCURRENCY = 8
+DEFAULT_PR_COMMIT_ENRICH_CONCURRENCY = 8
 
 
 def matches_pull_request_selector_states(
@@ -216,6 +217,53 @@ async def enrich_pull_requests_with_comments(
                 pull_request,
                 organization=organization,
                 comment_types=comment_types,
+            )
+
+    return list(await asyncio.gather(*(enrich_one(pr) for pr in pull_requests)))
+
+
+async def attach_commits_to_pull_request(
+    client: GithubRestClient,
+    pull_request: dict[str, Any],
+    *,
+    organization: str,
+) -> dict[str, Any]:
+    """Attach ``__commits`` (oldest first) on one pull request via the REST list commits API."""
+    repo_name = cast(str, pull_request.get("__repository") or "")
+    if not repo_name:
+        logger.warning("Skipping commits fetch: pull request is missing __repository")
+        return pull_request
+
+    pr_number = pull_request["number"]
+    endpoint = f"{_repo_url(client, organization, repo_name)}/pulls/{pr_number}/commits"
+    commits: list[dict[str, Any]] = []
+    async for batch in client.send_paginated_request(endpoint):
+        if batch:
+            logger.info(
+                f"Fetched {len(batch)} pull request commits for "
+                f"{organization}/{repo_name}#{pr_number}"
+            )
+            commits.extend(batch)
+    return {**pull_request, "__commits": commits}
+
+
+async def enrich_pull_requests_with_commits(
+    client: GithubRestClient,
+    pull_requests: list[dict[str, Any]],
+    *,
+    organization: str,
+    max_concurrency: int = DEFAULT_PR_COMMIT_ENRICH_CONCURRENCY,
+) -> list[dict[str, Any]]:
+    """Fetch commits for each pull request and set ``__commits`` (bounded parallelism)."""
+    if not pull_requests:
+        return []
+
+    semaphore = asyncio.Semaphore(max(1, max_concurrency))
+
+    async def enrich_one(pull_request: dict[str, Any]) -> dict[str, Any]:
+        async with semaphore:
+            return await attach_commits_to_pull_request(
+                client, pull_request, organization=organization
             )
 
     return list(await asyncio.gather(*(enrich_one(pr) for pr in pull_requests)))
