@@ -1,6 +1,6 @@
 import asyncio
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
@@ -15,6 +15,11 @@ from port_ocean.utils.cache import cache_iterator_result
 from urllib.parse import quote
 from wcmatch import glob
 
+from gitlab.helpers.merge_request_checks import (
+    attach_checks_summary,
+    merge_request_enrichment_enabled,
+    should_fetch_head_detail_on_resync,
+)
 from gitlab.helpers.merge_request_comments import (
     has_merge_request_note_body,
     normalize_merge_request_note,
@@ -27,6 +32,9 @@ from gitlab.helpers.utils import (
 )
 
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
+
+if TYPE_CHECKING:
+    from integration import GitlabMergeRequestSelector
 from gitlab.clients.rest_client import RestClient
 
 
@@ -259,24 +267,41 @@ class GitLabClient:
         project_id: int,
         merge_request_id: int,
         *,
-        enrich_with_commits: bool = False,
-        enrich_with_review_discussion: bool = False,
+        selector: "GitlabMergeRequestSelector",
     ) -> dict[str, Any]:
         merge_request = await self.rest.send_api_request(
             "GET", f"projects/{project_id}/merge_requests/{merge_request_id}"
         )
-        if not merge_request or not (
-            enrich_with_commits or enrich_with_review_discussion
-        ):
+        if not merge_request:
+            return merge_request
+
+        if not merge_request_enrichment_enabled(selector):
+            attach_checks_summary(merge_request)
             return merge_request
 
         enriched = await self.enrich_merge_requests(
             [merge_request],
-            enrich_with_commits=enrich_with_commits,
-            enrich_with_review_discussion=enrich_with_review_discussion,
+            selector=selector,
             max_concurrent=1,
+            resync=False,
         )
-        return enriched[0] if enriched else merge_request
+        result = enriched[0] if enriched else merge_request
+        attach_checks_summary(result)
+        return result
+
+    async def _merge_head_detail_from_api(
+        self,
+        merge_request: dict[str, Any],
+        project_id: int,
+        iid: int,
+    ) -> None:
+        detail = await self.rest.send_api_request(
+            "GET", f"projects/{project_id}/merge_requests/{iid}"
+        )
+        if not isinstance(detail, dict):
+            return
+        if "head_pipeline" in detail:
+            merge_request["head_pipeline"] = detail["head_pipeline"]
 
     async def get_merge_request_commits(
         self, project_id: str | int, merge_request_iid: str | int
@@ -1058,29 +1083,27 @@ class GitLabClient:
         self,
         batch: list[dict[str, Any]],
         *,
-        enrich_with_commits: bool = False,
-        enrich_with_review_discussion: bool = False,
+        selector: "GitlabMergeRequestSelector",
         max_concurrent: int = 10,
+        resync: bool = False,
     ) -> list[dict[str, Any]]:
-        """Attach opt-in commits, notes, and normalized comments onto a batch.
-
-        When review discussion enrichment is on, notes are fetched once and both
-        ``__notes`` (raw) and ``__comments`` (normalized for itemsToParse) are set.
-        """
-        if not batch or not (enrich_with_commits or enrich_with_review_discussion):
+        """Attach opt-in commits, notes, and head CI onto a batch."""
+        if not batch or not merge_request_enrichment_enabled(selector):
             return batch
 
         logger.info(
             f"Enriching {len(batch)} merge requests "
-            f"(commits={enrich_with_commits}, "
-            f"reviewDiscussion={enrich_with_review_discussion})"
+            f"(commits={selector.enrich_with_commits}, "
+            f"discussion={selector.enrich_with_review_discussion}, "
+            f"headChecks={selector.enrich_with_head_checks}, "
+            f"resync={resync})"
         )
         return await self._enrich_batch(
             batch,
             partial(
                 self._attach_merge_request_enrichment,
-                enrich_with_commits=enrich_with_commits,
-                enrich_with_review_discussion=enrich_with_review_discussion,
+                selector=selector,
+                resync=resync,
             ),
             max_concurrent,
         )
@@ -1089,11 +1112,11 @@ class GitLabClient:
         self,
         merge_request: dict[str, Any],
         *,
-        enrich_with_commits: bool,
-        enrich_with_review_discussion: bool,
+        selector: "GitlabMergeRequestSelector",
+        resync: bool,
     ) -> dict[str, Any]:
-        project_id = merge_request.get("project_id")
-        iid = merge_request.get("iid")
+        project_id: int | None = merge_request.get("project_id")
+        iid: int | None = merge_request.get("iid")
         if project_id is None or iid is None:
             logger.warning(
                 "Skipping merge request enrichment; missing project_id or iid "
@@ -1102,12 +1125,20 @@ class GitLabClient:
             return merge_request
 
         try:
+            if resync and selector.enrich_with_head_checks:
+                if should_fetch_head_detail_on_resync(merge_request, selector):
+                    await self._merge_head_detail_from_api(
+                        merge_request, project_id, iid
+                    )
+            elif selector.enrich_with_head_checks:
+                attach_checks_summary(merge_request)
+
             fetchers: list[tuple[str, Awaitable[list[dict[str, Any]]]]] = []
-            if enrich_with_commits:
+            if selector.enrich_with_commits:
                 fetchers.append(
                     ("commits", self.get_merge_request_commits(project_id, iid))
                 )
-            if enrich_with_review_discussion:
+            if selector.enrich_with_review_discussion:
                 fetchers.append(
                     ("notes", self.get_merge_request_notes(project_id, iid))
                 )
@@ -1124,6 +1155,8 @@ class GitLabClient:
                     project_id=project_id,
                     iid=iid,
                 )
+
+            attach_checks_summary(merge_request)
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "

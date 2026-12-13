@@ -7,6 +7,11 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from integration import GitlabMergeRequestSelector
+
+
+def _mr_selector(**overrides: object) -> GitlabMergeRequestSelector:
+    return GitlabMergeRequestSelector.parse_obj({"query": "true", **overrides})
 
 
 @pytest.fixture(autouse=True)
@@ -138,7 +143,7 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch)
+            result = await client.enrich_merge_requests(batch, selector=_mr_selector())
 
         assert result == batch
         assert "__commits" not in result[0]
@@ -167,7 +172,9 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch, enrich_with_commits=True)
+            result = await client.enrich_merge_requests(
+                batch, selector=_mr_selector(enrichWithCommits=True)
+            )
 
         assert result[0]["__commits"] == [later, earlier]
         assert "__notes" not in result[0]
@@ -204,7 +211,7 @@ class TestEnrichMergeRequests:
             ) as mock_notes,
         ):
             result = await client.enrich_merge_requests(
-                batch, enrich_with_review_discussion=True
+                batch, selector=_mr_selector(enrichWithReviewDiscussion=True)
             )
 
         assert result[0]["__notes"] == notes
@@ -236,8 +243,10 @@ class TestEnrichMergeRequests:
         ):
             result = await client.enrich_merge_requests(
                 batch,
-                enrich_with_commits=True,
-                enrich_with_review_discussion=True,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
             )
 
         assert result[0]["__commits"] == commits
@@ -261,7 +270,8 @@ class TestEnrichMergeRequests:
             client, "get_merge_request_commits", side_effect=commits_side_effect
         ):
             result = await client.enrich_merge_requests(
-                [failing, succeeding], enrich_with_commits=True
+                [failing, succeeding],
+                selector=_mr_selector(enrichWithCommits=True),
             )
 
         assert result[0]["__commits"] is None
@@ -285,8 +295,10 @@ class TestEnrichMergeRequests:
         ):
             result = await client.enrich_merge_requests(
                 batch,
-                enrich_with_commits=True,
-                enrich_with_review_discussion=True,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
             )
 
         assert result[0]["__commits"] == commits
@@ -305,7 +317,11 @@ class TestEnrichMergeRequests:
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
             result = await client.enrich_merge_requests(
-                batch, enrich_with_commits=True, enrich_with_review_discussion=True
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
             )
 
         assert "__commits" not in result[0]
@@ -325,7 +341,7 @@ class TestEnrichMergeRequests:
             AsyncMock(side_effect=RuntimeError("forbidden")),
         ):
             result = await client.enrich_merge_requests(
-                batch, enrich_with_review_discussion=True
+                batch, selector=_mr_selector(enrichWithReviewDiscussion=True)
             )
 
         assert "__notes" not in result[0]
@@ -348,19 +364,16 @@ class TestEnrichMergeRequests:
                 AsyncMock(return_value=[enriched]),
             ) as mock_enrich,
         ):
-            result = await client.get_merge_request(
-                123,
-                2,
-                enrich_with_review_discussion=True,
-            )
+            selector = _mr_selector(enrichWithReviewDiscussion=True)
+            result = await client.get_merge_request(123, 2, selector=selector)
 
         assert result == enriched
         mock_api.assert_awaited_once()
         mock_enrich.assert_awaited_once_with(
             [fetched],
-            enrich_with_commits=False,
-            enrich_with_review_discussion=True,
+            selector=selector,
             max_concurrent=1,
+            resync=False,
         )
 
     async def test_get_merge_request_skips_enrichment_when_flags_off(
@@ -375,7 +388,9 @@ class TestEnrichMergeRequests:
             ),
             patch.object(client, "enrich_merge_requests", AsyncMock()) as mock_enrich,
         ):
-            result = await client.get_merge_request(123, 2)
+            result = await client.get_merge_request(
+                123, 2, selector=_mr_selector()
+            )
 
         assert result == fetched
         mock_enrich.assert_not_called()

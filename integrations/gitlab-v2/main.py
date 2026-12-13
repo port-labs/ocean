@@ -18,6 +18,7 @@ from gitlab.clients.utils import (
     build_project_params,
     build_branch_params,
 )
+from gitlab.helpers.merge_request_checks import merge_request_enrichment_enabled
 from gitlab.helpers.utils import (
     ObjectKind,
     build_search_query,
@@ -324,9 +325,7 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     sync_cursor = active_incremental_cursor()
     lookback_updated_after = selector.updated_after_datetime
     include_only_active_groups = selector.include_only_active_groups
-    enrich_with_commits = selector.enrich_with_commits
-    enrich_with_review_discussion = selector.enrich_with_review_discussion
-    needs_enrichment = enrich_with_commits or enrich_with_review_discussion
+    needs_enrichment = merge_request_enrichment_enabled(selector)
 
     async for groups_batch in client.get_groups(
         params=build_group_params(include_only_active_groups=include_only_active_groups)
@@ -345,9 +344,9 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                 if needs_enrichment:
                     merge_requests_batch = await client.enrich_merge_requests(
                         merge_requests_batch,
-                        enrich_with_commits=enrich_with_commits,
-                        enrich_with_review_discussion=enrich_with_review_discussion,
+                        selector=selector,
                         max_concurrent=DEFAULT_MAX_CONCURRENT,
+                        resync=True,
                     )
                 yield merge_requests_batch
 
