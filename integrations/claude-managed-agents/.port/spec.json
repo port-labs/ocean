@@ -208,7 +208,7 @@
           "name": "mcpServers",
           "title": "MCP server URLs",
           "type": "array",
-          "description": "Full MCP server URLs for this session only. Replaces Port MCP and Port virtual MCP servers on the session (not on the agent). Customer MCP servers on the agent are kept. Port URLs receive a managed vault credential when executionIdentity is set. Ignored enablePortMcp when present.",
+          "description": "Full MCP server URLs for this session only. Ignored when continuing an existing session (the session keeps the MCP list it was created with). On a new session, replaces Port MCP and Port virtual MCP servers on the session (not on the agent); customer MCP servers on the agent are kept. Port URLs require executionIdentity on the workflow node or the run fails. When present, enablePortMcp is ignored.",
           "required": false
         },
         {
