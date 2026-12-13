@@ -105,19 +105,9 @@ def config_field(
 ) -> Any:
     """Declare a setting that ``.port/spec.json`` publishes.
 
-    ``runtimes`` declares which runtimes publish the setting, replacing the
-    regex list Port matches names against. Nothing in Ocean reads it and its
-    shape is Port's to decide, so it is published verbatim and typed ``Any``:
-    whichever shape Port settles on needs no change here.
-
-    ``name`` and ``required`` are declared rather than derived from the field,
-    because neither derivation is total: camelize does not reproduce every
-    published name (10 of the 263 committed settings), and a spec setting may be
-    required while carrying a default (7 of them), which Pydantic cannot express.
-
-    The spec ``type`` is NOT declared. It is derived from the annotation by
-    ``spec_type_of``, so a field can never publish a type it does not enforce --
-    a ``str`` cannot be published as ``url`` while skipping normalisation.
+    ``runtimes`` is published verbatim; nothing in Ocean reads it. ``name`` and
+    ``required`` are declared because neither derives totally from the field.
+    ``type`` is derived, so a setting cannot publish a type it does not enforce.
     """
     if "type" in kwargs:
         raise TypeError(

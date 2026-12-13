@@ -57,8 +57,6 @@ jobs:
     permissions:
       contents: read
 
-    # Its own job, not a step above: these need a core install, and the pin and
-    # release-intent checks should not fail because a dependency install did.
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

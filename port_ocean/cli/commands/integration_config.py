@@ -25,22 +25,14 @@ def _spec_path(path: str) -> Path:
 
 
 def _read_spec(path: str) -> dict[str, Any]:
-    """Through ``get_spec_file``, so a malformed spec is refused here.
-
-    Reading the file directly would accept a JSON array or a bare string as a
-    spec and fail later on ``.get``. Every refusal in this module echoes a line
-    and exits one, so the four ways a spec file can be unusable -- absent,
-    unreadable, not UTF-8, not a JSON object -- all have to end that way too
-    rather than reaching the operator as a traceback.
-    """
+    """Through ``get_spec_file``, so an unusable spec is refused with a message."""
     try:
         spec = get_spec_file(Path(path))
     except SpecFileError as error:
         click.echo(str(error), err=True)
         sys.exit(1)
     except (OSError, UnicodeDecodeError) as error:
-        # get_spec_file reads the file before parsing it, so an unreadable or
-        # non-UTF-8 spec raises before SpecFileError can wrap it.
+        # The read happens before the parse, so these precede SpecFileError.
         click.echo(f"Failed to read {_spec_path(path)}: {error}", err=True)
         sys.exit(1)
 
@@ -76,11 +68,8 @@ def integration_config_init(path: str, class_name: str, force: bool) -> None:
 
     PATH: Path to the integration directory (default: current directory).
 
-    Writes settings.py, holding a model that regenerates the committed
-    configurations array exactly, verified before it is written. Import it in
-    integration.py and set it as the integration's IntegrationConfigClass. The
-    model has to live in its own module: one defined in integration.py is
-    reloaded as a different class and never matches at runtime.
+    Writes settings.py, verified to regenerate the committed array. Import it in
+    integration.py as IntegrationConfigClass; it must stay in its own module.
     """
     entries = _read_spec(path).get("configurations", [])
     if not entries:
@@ -145,19 +134,9 @@ def integration_config_schema(
 
     PATH: Path to the integration directory (default: current directory).
 
-    Prints the array by default. --write rewrites the whole spec file with the
-    generated array in place, so a spec with hand-compacted JSON elsewhere is
-    reflowed once, and a setting whose `sensitive` was written as false loses
-    the key. --check compares the two and exits non-zero if they differ;
-    whether a difference is safe for an existing installation is a question
-    about the previously published spec, and nothing here answers it.
-
-    Resolving the model goes through the integration's own integration.py, so
-    run this from inside that integration's environment; from core's it fails
-    on the integration's imports. The repository-wide check is the settings
-    model test in core, which reads settings.py directly. An integration that
-    declares no IntegrationConfigClass reports that and exits one, because
-    nothing was compared.
+    Prints the array by default. --write rewrites the whole spec file, so the
+    JSON is reflowed. --check exits non-zero if the two differ. Run it from the
+    integration's own environment; the model is imported through integration.py.
     """
     if write and check:
         click.echo("--write and --check are mutually exclusive", err=True)
@@ -195,16 +174,11 @@ def integration_config_schema(
             if name and name not in {entry["name"] for entry in generated}
         ]
         if dropped and not allow_dropped_names:
-            # The one thing --write cannot work out from the model alone: the
-            # spec it is about to overwrite is the only record of what is
-            # published, and a stored value is matched on that name.
+            # The committed spec is the only record of what is published.
             click.echo(
-                f"{spec_path} publishes {', '.join(dropped)}, which the model does "
-                "not. Regenerating stops publishing them, and a customer's stored "
-                "value is matched on the published name, so it would be dropped "
-                "with no error. Declare the published name with "
-                "config_field(name=...) to keep it, or pass --allow-dropped-names "
-                "if the setting is going away on purpose.",
+                f"{spec_path} publishes {', '.join(dropped)}, which the model "
+                "does not, so stored values for them would be dropped. Keep the "
+                "name with config_field(name=...), or pass --allow-dropped-names.",
                 err=True,
             )
             sys.exit(1)

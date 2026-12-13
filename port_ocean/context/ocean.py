@@ -79,12 +79,7 @@ class PortOceanContext:
     def settings_as(self, model: type[SettingsModel]) -> SettingsModel:
         """The integration's settings as *model*, the instance Ocean parsed.
 
-        Takes the model and checks it rather than returning ``BaseModel`` for
-        the caller to cast: a cast to the wrong model type-checks and only
-        surfaces as an AttributeError inside a handler.
-
-        Unlike ``integration_config``, which dumps a fresh dict per call, this
-        is the parsed instance Ocean validated at startup. Mutating it mutates
+        This is the validated instance, not a fresh dict: mutating it mutates
         process-wide state.
         """
         config = self.app.config.integration.config

@@ -79,14 +79,8 @@ def resolve_config_factory(
 ) -> type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
-    Prefers the integration's own ``IntegrationConfigClass`` and falls back to a
-    model built from the committed spec. Nothing else resolves this: every Ocean
-    app is built through ``create_default_app``, which calls it, so a migrated
-    integration is validated against the same model in production, under the
-    validation harness and in unit tests.
-
-    *loaded* is accepted so ``create_default_app`` can load the integration once
-    and hand the result over rather than having it loaded twice per app.
+    Prefers the integration's ``IntegrationConfigClass``, else builds one from
+    the committed spec. *loaded* is passed in so the integration is loaded once.
     """
     cache_key = str(Path(path).resolve())
     if cache_key in _config_factory_cache:
@@ -125,17 +119,9 @@ def create_default_app(
 ) -> Ocean:
     """Build the app for the integration at *path*.
 
-    Everything after *path* is keyword-only. A positional second argument used
-    to be a ``config_factory``; refusing them means an old call fails loudly
-    instead of having a model class land in ``config_override``.
-
-    *validate_settings* is for the callers that only push or delete defaults:
-    they read nothing out of the integration's own settings, and resolving a
-    model makes every required setting mandatory to run them. Resolving one
-    here is new -- the only caller that used to get a model was
-    ``load_ocean_app``, which built it itself -- so leaving it on for
-    ``ocean defaults dock`` would start demanding a live token to apply
-    blueprints.
+    Keyword-only after *path*, so an old positional ``config_factory`` fails
+    loudly. ``validate_settings=False`` skips resolving the settings model, for
+    callers that do not read them.
     """
     loaded = _load_integration(path)
     return Ocean(
