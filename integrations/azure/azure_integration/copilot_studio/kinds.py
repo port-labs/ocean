@@ -47,7 +47,9 @@ class AgentComponentSelector(Selector):
         title="Component types",
         description=(
             "Dataverse botcomponent `componenttype` values to sync (for example 16 for "
-            "knowledge sources). Empty syncs every component type."
+            "knowledge sources). Empty syncs every component type. See the "
+            "`componenttype` choices in the botcomponent table reference: "
+            "https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/entities/botcomponent"
         ),
     )
 
