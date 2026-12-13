@@ -66,6 +66,8 @@ class ServiceNowPermissionProbe:
         self.context = context
 
     async def run(self) -> None:
+        checks = await self.context.setup_unscoped_checks()
+
         try:
             client = initialize_client(
                 servicenow_url=ocean.integration_config.get("servicenow_url", ""),
@@ -84,14 +86,6 @@ class ServiceNowPermissionProbe:
             await self.context.fail(error.message)
             return
 
-        reported_kinds = self.context.available_kinds
-        self.context.available_kinds = [
-            kind for kind in reported_kinds if kind != CUSTOM_KIND
-        ]
-        try:
-            checks = await self.context.setup_unscoped_checks()
-        finally:
-            self.context.available_kinds = reported_kinds
         for check in checks:
             outcome = outcomes.get(check.kind)
             if outcome is None:

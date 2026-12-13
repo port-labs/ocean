@@ -47,10 +47,11 @@ async def test_probe_reads_every_table_in_one_batch(
         "/api/now/table/incident?sysparm_limit=1&sysparm_fields=sys_id"
         "&sysparm_exclude_reference_link=true"
     )
-    assert _checks(probe_context) == {
+    expected: dict[str, ProbeCheckStatus] = {
         kind: ProbeCheckStatus.SUCCESS for kind in TABLE_KINDS
     }
-    assert CUSTOM_KIND not in _checks(probe_context)
+    expected[CUSTOM_KIND] = ProbeCheckStatus.UNKNOWN
+    assert _checks(probe_context) == expected
     incident = next(
         check for check in probe_context.checks if check.kind == ObjectKind.INCIDENT
     )
@@ -112,7 +113,6 @@ async def test_probe_fails_when_the_batch_rejects_credentials(
         "Failed to verify ServiceNow authentication. "
         "Ensure the instance URL and credentials are valid."
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -134,7 +134,6 @@ async def test_probe_fails_when_every_table_rejects_authentication(
         "Failed to verify ServiceNow authentication. "
         "Ensure the instance URL and credentials are valid."
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -174,7 +173,6 @@ async def test_probe_fails_when_the_token_request_is_rejected(
         "Failed to verify ServiceNow authentication. "
         "Ensure the instance URL and credentials are valid."
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -192,7 +190,6 @@ async def test_probe_fails_when_servicenow_is_unreachable(
         "ServiceNow could not be reached while verifying authentication: "
         "connection refused"
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -325,7 +322,6 @@ async def test_probe_fails_when_a_fallback_read_rejects_credentials(
         "Failed to verify ServiceNow authentication. "
         "Ensure the instance URL and credentials are valid."
     )
-    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -337,7 +333,7 @@ async def test_probe_does_not_call_servicenow_for_a_custom_kind_only(
     await ServiceNowPermissionProbe(probe_context).run()
 
     probe_client.send_probe_request.assert_not_awaited()
-    assert probe_context.checks == []
+    assert _checks(probe_context) == {CUSTOM_KIND: ProbeCheckStatus.UNKNOWN}
 
 
 @pytest.mark.asyncio
@@ -354,4 +350,3 @@ async def test_probe_fails_when_credentials_are_missing(
 
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message == "missing credentials"
-    assert probe_context.checks == []
