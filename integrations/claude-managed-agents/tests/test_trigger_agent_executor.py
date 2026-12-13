@@ -339,8 +339,6 @@ async def test_trigger_agent_managed_port_mcp_attaches_vault_on_create() -> None
 
 @pytest.mark.asyncio
 async def test_trigger_agent_enable_port_mcp_wires_agent_without_existing_mcp() -> None:
-    from port_ocean.utils.ttl_cache import TTLCache
-
     agent = sdk_agent(agent_id="agent_wire_mcp", version=3)
     updated_agent = port_mcp_agent(agent_id="agent_wire_mcp", version=4)
     client_mock = MagicMock()
@@ -349,7 +347,6 @@ async def test_trigger_agent_enable_port_mcp_wires_agent_without_existing_mcp() 
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache(max_items=100, ttl_seconds=120)
 
     run = workflow_run_with_port_mcp(
         execution_properties={
@@ -631,14 +628,7 @@ async def execute_continuing(
     client_mock.send_user_message = AsyncMock(
         return_value=user_message_event("msg_2"), side_effect=send_effect
     )
-    from port_ocean.utils.ttl_cache import TTLCache
-
-    from anthropic.types.beta import BetaManagedAgentsAgent
-
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache[BetaManagedAgentsAgent](
-        ttl_seconds=120, max_items=100
-    )
     run = workflow_run_with_port_mcp(
         execution_properties={
             "agentId": "agent_1",
@@ -1257,15 +1247,12 @@ async def test_continue_allows_session_without_port_owner() -> None:
 
 @pytest.mark.asyncio
 async def test_trigger_agent_git_token_injects_mount() -> None:
-    from port_ocean.utils.ttl_cache import TTLCache
-
     client_mock = MagicMock()
     client_mock.get_agent = AsyncMock(return_value=sdk_agent())
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     client_mock.update_agent = AsyncMock()
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache(max_items=100, ttl_seconds=120)
 
     run = workflow_run_with_port_mcp(
         execution_properties={

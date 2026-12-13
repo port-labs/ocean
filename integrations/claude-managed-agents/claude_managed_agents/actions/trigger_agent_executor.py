@@ -181,9 +181,6 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
     WEBHOOK_PROCESSOR_CLASS = TriggerAgentWebhookProcessor
     WEBHOOK_PATH = WEBHOOK_PATH
 
-    _agent_cache = TTLCache[BetaManagedAgentsAgent](
-        ttl_seconds=_CACHE_TTL_SECONDS, max_items=_CACHE_MAX_ITEMS
-    )
     _port_mcp_cache = TTLCache[PortMcpBinding](
         ttl_seconds=_CACHE_TTL_SECONDS, max_items=_CACHE_MAX_ITEMS
     )
@@ -289,13 +286,11 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
         )
         if not changed:
             return agent
-        updated = await self.client.update_agent(
+        return await self.client.update_agent(
             agent.id,
             version=agent.version,
             payload=payload,
         )
-        self._agent_cache.set(agent.id, updated)
-        return updated
 
     async def _create_new_trigger_session(
         self,
@@ -393,9 +388,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             should_raise=False,
         )
 
-        agent = await self._agent_cache.get_or_fetch(
-            inputs.agentId, lambda: self.client.get_agent(inputs.agentId)
-        )
+        agent = await self.client.get_agent(inputs.agentId)
 
         # mcpServers set: per-session overrides; omitted: legacy enablePortMcp + optional agent update.
         use_session_overrides = inputs.mcpServers is not None

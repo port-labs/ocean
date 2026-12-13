@@ -62,7 +62,9 @@ def test_mcp_server_name_for_url_matches_base_with_getport_alias() -> None:
             )
         ),
     ):
-        assert mcp_server_name_for_url("https://mcp.getport.io/v1") == PORT_MCP_SERVER_NAME
+        assert (
+            mcp_server_name_for_url("https://mcp.getport.io/v1") == PORT_MCP_SERVER_NAME
+        )
         assert mcp_server_name_for_url(factory) == "port-virtual-mcp-_factory_executer"
 
 
