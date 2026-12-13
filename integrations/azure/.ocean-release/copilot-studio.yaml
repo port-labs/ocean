@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Add Copilot Studio environment, agent, and agent component kinds to sync Power Platform environments and Copilot Studio agents with their components into Port.
