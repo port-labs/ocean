@@ -9,11 +9,12 @@ from pathlib import Path
 import sys
 from time import time
 from types import ModuleType
-from typing import Any, TYPE_CHECKING, TypeVar
+from typing import Annotated, Any, TYPE_CHECKING, TypeVar
 from collections.abc import Callable, Mapping
 from uuid import uuid4
 
 import tomli
+from pydantic import AfterValidator
 
 from port_ocean.exceptions.spec import (
     SpecFileError,
@@ -244,3 +245,14 @@ def decode_redis_hash(raw: Mapping[Any, Any]) -> dict[str, str]:
         v = value.decode() if isinstance(value, bytes) else str(value)
         decoded[k] = v
     return decoded
+
+
+_UniqueT = TypeVar("_UniqueT")
+
+
+def _dedupe(values: list[_UniqueT]) -> list[_UniqueT]:
+    return list(dict.fromkeys(values))
+
+
+UniqueList = Annotated[list[_UniqueT], AfterValidator(_dedupe)]
+"""A pydantic list field with duplicates removed, order preserved. Items must be hashable."""
