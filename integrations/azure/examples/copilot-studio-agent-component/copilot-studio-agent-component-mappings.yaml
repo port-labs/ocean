@@ -2,8 +2,6 @@ resources:
   - kind: copilot-studio-agent-component
     selector:
       query: 'true'
-      # Optional: only sync these Dataverse componenttype values (empty syncs all).
-      # componentTypes: [16]
     port:
       entity:
         mappings:
@@ -17,6 +15,17 @@ resources:
             state: if .statecode == 0 then "Active" elif .statecode == 1 then "Inactive" else null end
             description: .description
             language: .language
+            dataKind: .__data.kind
+            skillContent: .__data.content
+            authMode: .__data.authMode
+            connectorId: .__data.connectorId
+            connectionReference: .__data.connectionReference
+            operationId: .__data.operationId
+            capability: .__data.capability
+            capabilityAccess: .__data.access
+            knowledgeSourceKind: .__data.source.kind
+            knowledgeSourceUrl: .__data.source.siteUrl
+            triggerKind: .__data.beginDialog.kind
             createdOn: .createdon
             modifiedOn: .modifiedon
           relations:

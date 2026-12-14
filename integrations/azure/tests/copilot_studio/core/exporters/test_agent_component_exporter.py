@@ -12,6 +12,7 @@ from azure_integration.copilot_studio.core.exporters.agent_component import (
 )
 from azure_integration.copilot_studio.core.exporters.agent_component.exporter import (
     build_query_params,
+    enrich_component,
 )
 from azure_integration.copilot_studio.core.exporters.agent_component.options import (
     ListAgentComponentsOptions,
@@ -116,11 +117,13 @@ async def test_paginates_components_and_attaches_environment() -> None:
         {
             "botcomponentid": "c1",
             "_parentbotid_value": "b1",
+            "__data": None,
             "__environment": environment,
         },
         {
             "botcomponentid": "c2",
             "_parentbotid_value": "b1",
+            "__data": None,
             "__environment": environment,
         },
     ]
@@ -228,3 +231,30 @@ def test_port_app_config_parses_component_kind_with_types() -> None:
         "copilot-studio-agent-component"
         in ResourceKindsWithSpecialHandling.__members__.values()
     )
+
+
+def test_query_params_select_includes_data() -> None:
+    assert "data" in build_query_params([])["$select"].split(",")
+
+
+def test_enrich_component_parses_yaml_and_drops_raw_data() -> None:
+    item = enrich_component(
+        {
+            "botcomponentid": "c1",
+            "data": "kind: GptComponentMetadata\ninstructions: Be helpful\n",
+        },
+        {"id": "env-a"},
+    )
+    assert "data" not in item
+    assert item["__data"] == {
+        "kind": "GptComponentMetadata",
+        "instructions": "Be helpful",
+    }
+    assert item["__environment"] == {"id": "env-a"}
+
+
+@pytest.mark.parametrize(
+    "raw", [None, "", "  ", "key: [unclosed", "- a\n- b\n", "just a string"]
+)
+def test_enrich_component_tolerates_missing_or_invalid_data(raw: Any) -> None:
+    assert enrich_component({"botcomponentid": "c1", "data": raw}, {})["__data"] is None
