@@ -61,9 +61,6 @@ PROMPT_SENT_STATUS_LABEL = "Prompt sent"
 SESSION_NOT_CONTINUABLE_STATUS_LABEL = "Cannot continue"
 SESSION_START_FAILED_STATUS_LABEL = "Start failed"
 PORT_IDENTITY_ID_KEY = "port_identity_id"
-MANAGED_MCP_REQUIRES_IDENTITY = (
-    "Port MCP URLs in mcpServers require executionIdentity on the workflow node"
-)
 
 # Claude refuses an image by its size or dimensions with a 400, and a request that is too large with a 413.
 IMAGES_REJECTED_STATUS = (400, 413)
@@ -319,7 +316,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             return
         if not isinstance(run, WorkflowNodeRun) or run.execution_identity is None:
             raise ActionExecutionError(
-                MANAGED_MCP_REQUIRES_IDENTITY,
+                "Port MCP URLs in mcpServers require executionIdentity on the workflow node",
                 status_label=SESSION_START_FAILED_STATUS_LABEL,
             )
 
