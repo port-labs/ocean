@@ -19,7 +19,8 @@
     "skill_ids": [
       "litellm_skill_7262852c-030d-4494-aa73-b708a0b334c3"
     ],
-    "owner_team": "platform_engineering"
+    "owner_team": "platform_engineering",
+    "environment": "production"
   },
   "object_permission": {
     "mcp_servers": [

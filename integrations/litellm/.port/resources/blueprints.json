@@ -25,6 +25,11 @@
           "type": "string",
           "title": "Team"
         },
+        "environment": {
+          "type": "string",
+          "title": "Environment",
+          "description": "Free-text environment label set on the agent in LiteLLM, for example production or retired."
+        },
         "url": {
           "type": "string",
           "title": "Agent URL",
@@ -126,6 +131,57 @@
         "type": {
           "type": "string",
           "title": "Type"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "litellmMemory",
+    "title": "LiteLLM Memory",
+    "icon": "Cookiecutter",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "value": {
+          "type": "string",
+          "title": "Value",
+          "format": "markdown",
+          "description": "Memory content. Synced only when the selector's includeValue is on."
+        },
+        "userId": {
+          "type": "string",
+          "title": "User ID"
+        },
+        "teamId": {
+          "type": "string",
+          "title": "Team ID"
+        },
+        "metadata": {
+          "type": "object",
+          "title": "Metadata"
+        },
+        "createdBy": {
+          "type": "string",
+          "title": "Created By"
+        },
+        "updatedBy": {
+          "type": "string",
+          "title": "Updated By"
         },
         "createdAt": {
           "type": "string",

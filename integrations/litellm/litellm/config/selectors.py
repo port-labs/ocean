@@ -32,3 +32,16 @@ class LitellmSkillSelector(Selector):
             "skills or more, the sync stops instead of deleting the rest; raise it."
         ),
     )
+
+
+class LitellmMemorySelector(Selector):
+    include_value: bool = Field(
+        default=False,
+        alias="includeValue",
+        title="Include memory value",
+        description=(
+            "Also sync each entry's value, the free-text context agents and users "
+            "store in LiteLLM memory. It can hold sensitive content, so it is off "
+            "by default and only the key, scope, metadata, and timestamps sync."
+        ),
+    )

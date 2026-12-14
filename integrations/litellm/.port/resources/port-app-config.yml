@@ -53,6 +53,7 @@ resources:
             description: .agent_card_params.description
             model: .litellm_params.model
             team: .litellm_params.owner_team
+            environment: .litellm_params.environment
             url: >-
               .agent_card_params.url
               | if type == "string" and test("^https?://") then . else null end
@@ -62,3 +63,23 @@ resources:
             # Agent-card skill ids are A2A capability names, not LiteLLM skill ids.
             skills: .litellm_params.skill_ids // []
             mcpServers: .object_permission.mcp_servers // []
+  - kind: memory
+    selector:
+      query: 'true'
+      includeValue: false
+    port:
+      entity:
+        mappings:
+          identifier: .memory_id
+          title: .key
+          blueprint: '"litellmMemory"'
+          properties:
+            key: .key
+            value: .value
+            userId: .user_id
+            teamId: .team_id
+            metadata: .metadata
+            createdBy: .created_by
+            updatedBy: .updated_by
+            createdAt: .created_at
+            updatedAt: .updated_at

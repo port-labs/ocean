@@ -7,6 +7,7 @@ from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from litellm.config.selectors import (
     LitellmAgentSelector,
     LitellmMcpServerSelector,
+    LitellmMemorySelector,
     LitellmSkillSelector,
 )
 from litellm.kinds import ObjectKind
@@ -46,4 +47,17 @@ class LitellmSkillResourceConfig(ResourceConfig):
     probe_description: ClassVar[str | None] = (
         "Needs the proxy master key. The proxy must have at least one model so "
         "it can list skills."
+    )
+
+
+class LitellmMemoryResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.MEMORY] = Field(
+        title="Memory", description="A memory entry stored by the LiteLLM proxy"
+    )
+    selector: LitellmMemorySelector = Field(
+        title="Selector", description="Which LiteLLM memory entries to sync"
+    )
+    probe_description: ClassVar[str | None] = (
+        "The proxy master key sees every entry. A virtual key sees only entries "
+        "scoped to its own user or team."
     )

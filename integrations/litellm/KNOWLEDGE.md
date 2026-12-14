@@ -25,17 +25,24 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 | mcp-server | `GET /v1/mcp/server` | none | JSON array. Identifier `server_id`. `status` is the last health check (`healthy`, `reachable`, `unhealthy`, `unknown`). |
 | skill | `GET /v1/skills?custom_llm_provider=litellm_proxy` | none | Page object. Identifier `id`. The default provider is Anthropic and fails without an Anthropic key. |
 | agent | `GET /v1/agents` | skills, MCP servers | JSON array. Identifier `agent_id`. `health_check` stays off so the proxy does not call each agent URL. |
+| memory | `GET /v1/memory?page=&page_size=500` | none | `{memories, total}`, offset paging ordered by `updated_at desc`, `page_size` max 500. Identifier `memory_id`; `key` is not unique because each user or team can hold its own entry. No agent, skill, or MCP link exists, so the kind has no relations. |
 
-Kinds sync in that order so agent relations resolve. Resync only lists; there is no get-one call because live events are off.
+Kinds sync in that order so agent relations resolve. There is no environment kind: the proxy has no environment routes, only a free-text `litellm_params.environment` label on agents (on the verified proxy `production`, `retired`, or unset), which is mapped to the agent's `environment` property. Resync only lists; there is no get-one call because live events are off.
 
 Before an agent or MCP server is yielded, these fields are removed at every level: `keys` (virtual-key tokens), `credentials`, `static_headers`, `env`, `env_vars`, `auth`, `headers`, `query_params`, `body`, `args` (MCP stdio command line), `securitySchemes`, `signatures`, and `verification_tokens`. MCP `url` and `source_url` also lose userinfo, secret query parameters, and secret-looking path segments.
+
+Bad records: a page that is not a JSON array or a `data`/`has_more`/`next_page` object fails the sync. Inside a valid page, a record without its identifier (`agent_id`, `server_id`, `id`) is skipped with a warning naming the endpoint, because it cannot become an entity; the record is not logged since it can hold secrets. Other fields are not type-checked: the mapping reads the raw item, and Port rejects a property of the wrong type for that entity only, which also makes Ocean skip the delete phase. So a proxy upgrade that changes a field type does not delete entities.
 
 Relations:
 
 - Agent to skill uses `litellm_params.skill_ids` only. `agent_card_params.skills[].id` is the A2A card's capability id: on the verified proxy most match a LiteLLM skill id, but one agent declares `chat`, which is not a skill. Mapping it would create a stub skill entity.
-- Agent to MCP server uses `object_permission.mcp_servers`. OpenAPI examples put either a server id or a name such as `github` there. Agent export lists MCP servers first and resolves alias and `server_name` to `server_id`, dropping values that match neither, so Port does not create a stub MCP entity for an alias. If the key cannot list MCP servers (403), agents keep the references as sent and a warning is logged; any other failure stops the sync.
+- Agent to MCP server uses `object_permission.mcp_servers`. OpenAPI examples put either a server id or a name such as `github` there. The proxy resolves such a reference by `server_id`, then `alias`, then `server_name` (`resolve_mcp_server` and `get_mcp_server_by_name` on 1.113.1), and `mcp_servers` is typed `list[str]`. Agent export lists MCP servers first and applies the same priority to turn every reference into a `server_id`, dropping values that match nothing, so Port does not create a stub MCP entity for a name. If the key cannot list MCP servers (403), agents keep the references as sent and a warning is logged; any other failure stops the sync.
+
+Memory: `value` is free-text context that agents and users store, so the exporter drops it unless the selector's `includeValue` is on. Because an entry written during the sync can move between offset pages, the exporter counts distinct `memory_id`s against `total` and fails the sync if any are missing, so Port does not delete an entry it skipped. A full page that adds no new ids also fails, in case a proxy ignores `page`.
 
 Skills always pass `custom_llm_provider=litellm_proxy` and `limit` from the selector `pageSize` (default 1000, max 10000).
+
+Skill content is not synced because no authenticated route returns it on 1.113.1. `LiteLLM_SkillsTable` stores `instructions` (the SKILL.md text) and `file_content` (the uploaded zip), but `GET /v1/skills` and `GET /v1/skills/{skill_id}` build the response with `db_skill_to_response`, which returns only `id`, `display_title`, `description`, `source`, `type`, `latest_version`, `created_at`, and `updated_at`. `GET /v1/skills/{skill_id}/archive` serves the zip with SKILL.md, but it is unauthenticated and returns 404 unless `litellm_settings.public_skills_index: true`, which publishes every stored skill to anyone who can reach the proxy; the integration does not depend on it. The `/skill-hub/skills` catalog is a separate store with its own records: on the verified proxy 10 of the 11 skills also appear there under a slug name (`Incident triage` is `incident-triage`) with a different id, and agents reference only the `/v1/skills` ids. Hub entries do not hold content either: the one tested had `content_url` and `download_url` null, no versions, a `source` URL pointing at an external zip, and both `/content` and `/archive` returned 404 ("no longer refers to a managed archive").
 
 ### Permissions / scopes
 
@@ -46,6 +53,7 @@ Skills always pass `custom_llm_provider=litellm_proxy` and `limit` from the sele
 | agent | proxy admin, or a virtual key allowed to read agents | yes |
 | mcp-server | proxy admin, or a virtual key allowed to read MCP servers | yes |
 | skill | proxy admin. `custom_llm_provider=litellm_proxy` also requires at least one model so the router exists | yes |
+| memory | proxy admin sees every entry; a virtual key sees only entries scoped to its `user_id` or `team_id`, and a key with neither sees none | yes |
 
 Source: virtual keys docs, plus 401/403 behavior on 1.113.1. LiteLLM does not use OAuth scopes for these routes. A 403 names the endpoint and points at the virtual-key docs.
 

@@ -22,15 +22,6 @@ class InvalidTokenError(Exception):
         )
 
 
-class LitellmRecordError(Exception):
-    def __init__(self, endpoint: str) -> None:
-        super().__init__(
-            f"LiteLLM returned a record from {endpoint} that is missing its "
-            "identifier or does not match the expected fields. The sync stopped "
-            "so the catalog is not updated from that payload."
-        )
-
-
 class MissingScopeError(Exception):
     def __init__(self, endpoint: str) -> None:
         super().__init__(

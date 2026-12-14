@@ -305,3 +305,83 @@ async def test_token_lists_and_stdio_args_are_dropped() -> None:
 def test_every_kind_is_registered() -> None:
     assert set(KIND_REGISTRY) == set(ObjectKind)
     assert all(resolve_spec(kind) is not None for kind in ObjectKind)
+
+
+async def test_records_without_an_identifier_are_skipped() -> None:
+    agents = AgentExporter(
+        cast(
+            LiteLLMClient,
+            _Pages([[{"agent_id": "kept"}, {"agent_id": ""}, {"agent_name": "no id"}]]),
+        )
+    )
+    servers = McpServerExporter(
+        cast(LiteLLMClient, _Pages([[{"server_id": "kept"}, {"alias": "no id"}]]))
+    )
+    skills = SkillExporter(
+        cast(LiteLLMClient, _Pages([[{"id": "kept"}, {"id": None}]]))
+    )
+
+    agent_batches = [
+        batch
+        async for batch in agents.get_resources(ListAgentOptions(include_disabled=True))
+    ]
+    server_batches = [
+        batch async for batch in servers.get_resources(ListMcpServerOptions())
+    ]
+    skill_batches = [batch async for batch in skills.get_resources(ListSkillOptions())]
+
+    assert agent_batches == [[{"agent_id": "kept"}]]
+    assert server_batches == [[{"server_id": "kept"}]]
+    assert skill_batches == [[{"id": "kept"}]]
+
+
+async def test_unexpected_field_types_do_not_drop_the_record() -> None:
+    drifted = {
+        "agent_id": "a",
+        "enabled": "yes",
+        "execution_mode": {"mode": "autonomous"},
+        "agent_card_params": {"skills": "not-a-list"},
+    }
+    exporter = AgentExporter(cast(LiteLLMClient, _Pages([[drifted]])))
+
+    batches = [
+        batch
+        async for batch in exporter.get_resources(
+            ListAgentOptions(include_disabled=True)
+        )
+    ]
+
+    assert batches == [[drifted]]
+
+
+async def test_mcp_references_resolve_like_the_proxy() -> None:
+    """server_id wins over alias, and alias wins over another server's name."""
+
+    class _Routes:
+        def send_paginated_request(
+            self, endpoint: str, params: dict[str, object] | None = None
+        ) -> AsyncIterator[list[RAW_ITEM]]:
+            del params
+
+            async def _pages() -> AsyncIterator[list[RAW_ITEM]]:
+                if endpoint == MCP_SERVERS_ENDPOINT:
+                    yield [
+                        {"server_id": "srv-a", "server_name": "github"},
+                        {"server_id": "srv-b", "alias": "github"},
+                        {"server_id": "srv-c", "alias": "srv-a"},
+                    ]
+                    return
+                yield [
+                    {
+                        "agent_id": "a",
+                        "object_permission": {"mcp_servers": ["github", "srv-a"]},
+                    }
+                ]
+
+            return _pages()
+
+    exporter = AgentExporter(cast(LiteLLMClient, _Routes()))
+
+    batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+    assert batches[0][0]["object_permission"]["mcp_servers"] == ["srv-b", "srv-a"]

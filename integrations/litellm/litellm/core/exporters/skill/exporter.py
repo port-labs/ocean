@@ -1,24 +1,20 @@
 from collections.abc import AsyncIterator
 
-from pydantic import ValidationError
-
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.skill.models import LiteLLMSkill
 from litellm.core.exporters.skill.options import ListSkillOptions
-from litellm.helpers.exceptions import LitellmRecordError
+from litellm.helpers.records import has_identifier
 
 SKILLS_ENDPOINT = "v1/skills"
 SKILL_PROVIDER = "litellm_proxy"
 
 
-def public_skill(item: RAW_ITEM) -> RAW_ITEM:
-    try:
-        parsed = LiteLLMSkill.model_validate(item)
-    except ValidationError as error:
-        raise LitellmRecordError(SKILLS_ENDPOINT) from error
-    return parsed.model_dump(exclude_none=True)
+def public_skill(item: RAW_ITEM) -> RAW_ITEM | None:
+    if not has_identifier(item, LiteLLMSkill, SKILLS_ENDPOINT):
+        return None
+    return item
 
 
 class SkillExporter(AbstractExporter[ListSkillOptions]):
@@ -34,4 +30,4 @@ class SkillExporter(AbstractExporter[ListSkillOptions]):
                 "limit": options.page_size,
             },
         ):
-            yield [public_skill(item) for item in batch]
+            yield [skill for item in batch if (skill := public_skill(item)) is not None]
