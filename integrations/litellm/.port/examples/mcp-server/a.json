@@ -7,5 +7,10 @@
   "transport": "http",
   "auth_type": "bearer_token",
   "approval_status": "active",
-  "mcp_access_groups": ["production_ops"]
+  "mcp_access_groups": [
+    "production_ops"
+  ],
+  "status": "healthy",
+  "created_at": "2026-12-10T21:12:15.363000Z",
+  "updated_at": "2026-12-10T21:12:15.363000Z"
 }

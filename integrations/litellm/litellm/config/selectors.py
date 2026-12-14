@@ -7,9 +7,10 @@ class LitellmAgentSelector(Selector):
     include_disabled: bool = Field(
         default=False,
         alias="includeDisabled",
+        title="Include disabled agents",
         description=(
-            "Also sync disabled agents. This does not add API calls. "
-            "The default mapping turns it on."
+            "Also sync agents that are disabled on the proxy. "
+            "The default mapping turns this on."
         ),
     )
 
@@ -20,12 +21,14 @@ class LitellmMcpServerSelector(Selector):
 
 class LitellmSkillSelector(Selector):
     page_size: int = Field(
-        default=100,
+        default=1000,
         alias="pageSize",
+        title="Page size",
         ge=1,
-        le=100,
+        le=10000,
         description=(
-            "Page size for LiteLLM-hosted skills. The proxy does not return a usable "
-            "next cursor for this provider, so one page is requested."
+            "How many LiteLLM-hosted skills to request. The proxy cannot page this "
+            "list, so every skill must fit in one page. If the proxy has this many "
+            "skills or more, the sync stops instead of deleting the rest; raise it."
         ),
     )

@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 class LiteLLMRequest(BaseModel):
@@ -14,14 +14,14 @@ class LiteLLMRequest(BaseModel):
 
 
 class LiteLLMPage(BaseModel):
-    """List envelope returned by routes such as GET /v1/skills.
+    """List page. ``has_more`` says whether to continue; ``next_page`` says where.
 
-    Array routes such as GET /v1/agents are represented with ``data`` set to
-    that array and ``next_page`` left empty.
+    Envelope routes such as GET /v1/skills send all three fields. Array routes
+    such as GET /v1/agents are read as ``data`` with ``has_more`` false.
     """
 
     model_config = ConfigDict(extra="ignore")
 
-    data: list[dict[str, Any]] = Field(default_factory=list)
+    data: list[dict[str, Any]]
     has_more: bool = False
     next_page: str | None = None

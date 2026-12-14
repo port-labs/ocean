@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from typing import cast
 
+import pytest
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.clients.http.litellm_client import LiteLLMClient
@@ -17,7 +18,10 @@ from litellm.core.exporters.skill.exporter import (
     SKILLS_ENDPOINT,
     SkillExporter,
 )
-from litellm.core.exporters.skill.options import ListSkillOptions, SingleSkillOptions
+from litellm.core.exporters.skill.options import ListSkillOptions
+from litellm.core.registry import KIND_REGISTRY, resolve_spec
+from litellm.helpers.exceptions import MissingScopeError
+from litellm.kinds import ObjectKind
 
 
 class _Pages:
@@ -163,37 +167,6 @@ async def test_skills_request_the_proxy_provider() -> None:
     assert batches == [[{"id": "litellm_skill_1", "display_title": "Triage"}]]
 
 
-async def test_skill_lookup_uses_the_proxy_provider() -> None:
-    class _One:
-        def __init__(self) -> None:
-            self.calls: list[tuple[str, dict[str, object] | None]] = []
-
-        async def send_api_request(
-            self,
-            endpoint: str,
-            params: dict[str, object] | None = None,
-            method: str = "GET",
-            json_data: dict[str, object] | None = None,
-            ignored_errors: list[object] | None = None,
-        ) -> dict[str, object]:
-            del method, json_data, ignored_errors
-            self.calls.append((endpoint, params))
-            return {"id": "litellm_skill_1", "display_title": "Triage"}
-
-    client = _One()
-    exporter = SkillExporter(cast(LiteLLMClient, client))
-
-    item = await exporter.get_resource(SingleSkillOptions(skill_id="a/b"))
-
-    assert client.calls == [
-        (
-            "v1/skills/a%2Fb",
-            {"custom_llm_provider": SKILL_PROVIDER},
-        )
-    ]
-    assert item["id"] == "litellm_skill_1"
-
-
 async def test_agent_mcp_relations_use_server_ids() -> None:
     class _Routes:
         def __init__(self) -> None:
@@ -244,3 +217,91 @@ async def test_agent_mcp_relations_use_server_ids() -> None:
     assert batches[0][0]["object_permission"]["mcp_servers"] == [
         "75278076-bfd0-4602-9685-df4c8f3c398e"
     ]
+
+
+class _McpForbidden:
+    """Agents are readable; listing MCP servers is forbidden."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def send_paginated_request(
+        self, endpoint: str, params: dict[str, object] | None = None
+    ) -> AsyncIterator[list[RAW_ITEM]]:
+        del params
+        error = self.error
+
+        async def _pages() -> AsyncIterator[list[RAW_ITEM]]:
+            if endpoint == MCP_SERVERS_ENDPOINT:
+                raise error
+            yield [
+                {
+                    "agent_id": "assistant",
+                    "object_permission": {"mcp_servers": ["mcp_jira"]},
+                }
+            ]
+
+        return _pages()
+
+
+async def test_agents_keep_mcp_references_when_mcp_listing_is_forbidden() -> None:
+    exporter = AgentExporter(
+        cast(LiteLLMClient, _McpForbidden(MissingScopeError(MCP_SERVERS_ENDPOINT)))
+    )
+
+    batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+    assert batches[0][0]["object_permission"]["mcp_servers"] == ["mcp_jira"]
+
+
+async def test_other_mcp_listing_failures_stop_the_agent_sync() -> None:
+    exporter = AgentExporter(
+        cast(LiteLLMClient, _McpForbidden(RuntimeError("proxy down")))
+    )
+
+    with pytest.raises(RuntimeError, match="proxy down"):
+        _batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+
+async def test_token_lists_and_stdio_args_are_dropped() -> None:
+    client = _Pages(
+        [
+            [
+                {
+                    "server_id": "mcp_local",
+                    "command": "npx",
+                    "args": ["server", "--token", "sk-secret"],
+                }
+            ]
+        ]
+    )
+    exporter = McpServerExporter(cast(LiteLLMClient, client))
+    agents = AgentExporter(
+        cast(
+            LiteLLMClient,
+            _Pages(
+                [
+                    [
+                        {
+                            "agent_id": "a",
+                            "object_permission": {"verification_tokens": ["t"]},
+                        }
+                    ]
+                ]
+            ),
+        )
+    )
+
+    servers = [batch async for batch in exporter.get_resources(ListMcpServerOptions())]
+    agent_batches = [
+        batch
+        async for batch in agents.get_resources(ListAgentOptions(include_disabled=True))
+    ]
+
+    assert servers == [[{"server_id": "mcp_local", "command": "npx"}]]
+    assert "verification_tokens" not in agent_batches[0][0]["object_permission"]
+
+
+def test_every_kind_is_registered() -> None:
+    assert set(KIND_REGISTRY) == set(ObjectKind)
+    assert all(resolve_spec(kind) is not None for kind in ObjectKind)

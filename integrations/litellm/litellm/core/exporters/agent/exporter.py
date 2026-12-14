@@ -1,27 +1,21 @@
 from collections.abc import AsyncIterator
-from urllib.parse import quote
 
-import httpx
 from loguru import logger
 from pydantic import ValidationError
 
 from port_ocean.core.ocean_types import RAW_ITEM
 
-from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.agent.models import LiteLLMAgent
-from litellm.core.exporters.agent.options import ListAgentOptions, SingleAgentOptions
+from litellm.core.exporters.agent.options import ListAgentOptions
 from litellm.core.exporters.mcp_server.exporter import (
     MCP_SERVERS_ENDPOINT,
     public_mcp_server,
 )
 from litellm.helpers.exceptions import LitellmRecordError, MissingScopeError
 from litellm.helpers.redaction import strip_secret_fields
-from litellm.helpers.utils import IgnoredError
 
 AGENTS_ENDPOINT = "v1/agents"
-AGENT_ENDPOINT = "v1/agents/{agent_id}"
-_MISSING = [IgnoredError(status=404, message="agent not found")]
 
 
 def _string_ids(value: object) -> list[str]:
@@ -57,17 +51,8 @@ def public_agent(item: RAW_ITEM) -> RAW_ITEM:
     return parsed.model_dump(exclude_none=True)
 
 
-class AgentExporter(AbstractExporter[LiteLLMClient]):
-    async def _get_resource(self, options: SingleAgentOptions) -> RAW_ITEM:  # type: ignore[override]
-        item = await self.client.send_api_request(
-            AGENT_ENDPOINT.format(agent_id=quote(options.agent_id, safe="")),
-            ignored_errors=_MISSING,
-        )
-        if not isinstance(item, dict) or not item:
-            return {}
-        return public_agent(item)
-
-    async def _get_resources(  # type: ignore[override]
+class AgentExporter(AbstractExporter[ListAgentOptions]):
+    async def get_resources(
         self, options: ListAgentOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
         server_ids = await self._mcp_server_ids()
@@ -81,20 +66,19 @@ class AgentExporter(AbstractExporter[LiteLLMClient]):
             yield [item for item in visible if item.get("enabled") is not False]
 
     async def _mcp_server_ids(self) -> dict[str, str] | None:
+        """Map MCP server ids, aliases, and names to server ids.
+
+        A key that can read agents but not MCP servers gets None, and agents keep
+        the MCP references the proxy sent. Any other failure stops the sync.
+        """
         lookup: dict[str, str] = {}
         try:
             async for batch in self.client.send_paginated_request(MCP_SERVERS_ENDPOINT):
                 for item in batch:
                     _remember_server(lookup, item)
-        except (MissingScopeError, httpx.HTTPStatusError) as error:
-            status = (
-                error.response.status_code
-                if isinstance(error, httpx.HTTPStatusError)
-                else 403
-            )
+        except MissingScopeError:
             logger.warning(
-                "Cannot resolve LiteLLM agent MCP relations because listing MCP servers failed: status={}",
-                status,
+                "Cannot resolve LiteLLM agent MCP relations: the key cannot list MCP servers"
             )
             return None
         return lookup

@@ -18,6 +18,9 @@ resources:
             url: >-
               .url | if type == "string" and test("^https?://") then . else null end
             approvalStatus: .approval_status
+            healthStatus: .status
+            createdAt: .created_at
+            updatedAt: .updated_at
   - kind: skill
     selector:
       query: 'true'
@@ -42,7 +45,7 @@ resources:
       entity:
         mappings:
           identifier: .agent_id
-          title: .agent_name
+          title: .agent_name // .agent_id
           blueprint: '"litellmAgent"'
           properties:
             enabled: .enabled
@@ -53,18 +56,9 @@ resources:
             url: >-
               .agent_card_params.url
               | if type == "string" and test("^https?://") then . else null end
+            createdAt: .created_at
+            updatedAt: .updated_at
           relations:
-            skills: >-
-              (
-                [(.agent_card_params.skills // [])[] | .id]
-                + [(.litellm_params.skill_ids // [])[]]
-              )
-              | map(select(type == "string" and . != ""))
-              | unique
-            mcpServers: >-
-              (.object_permission.mcp_servers // [])
-              | map(
-                  if type == "object" then (.server_id // .id // empty)
-                  elif type == "string" and . != "" then .
-                  else empty end
-                )
+            # Agent-card skill ids are A2A capability names, not LiteLLM skill ids.
+            skills: .litellm_params.skill_ids // []
+            mcpServers: .object_permission.mcp_servers // []

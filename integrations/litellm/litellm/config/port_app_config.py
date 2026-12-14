@@ -15,5 +15,7 @@ class LitellmPortAppConfig(PortAppConfig):
         | LitellmMcpServerResourceConfig
         | LitellmSkillResourceConfig
     ] = Field(
-        default_factory=list
+        title="Resources",
+        description="LiteLLM kinds to sync into Port",
+        default_factory=list,
     )  # type: ignore[assignment]

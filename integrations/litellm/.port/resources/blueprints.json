@@ -29,6 +29,16 @@
           "type": "string",
           "title": "Agent URL",
           "format": "url"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
         }
       },
       "required": []
@@ -78,6 +88,21 @@
         "approvalStatus": {
           "type": "string",
           "title": "Approval Status"
+        },
+        "healthStatus": {
+          "type": "string",
+          "title": "Health Status",
+          "description": "Last proxy health check: healthy, reachable, unhealthy, or unknown."
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
         }
       },
       "required": []

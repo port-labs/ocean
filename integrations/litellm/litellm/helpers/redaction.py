@@ -5,6 +5,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from port_ocean.core.ocean_types import RAW_ITEM
 
 # Field names from the LiteLLM 1.113.1 OpenAPI schemas that carry credentials.
+# `args` is an MCP stdio launch command line, which can hold tokens.
 # Matched exactly so names such as token_url are kept.
 SECRET_FIELDS = frozenset(
     {
@@ -13,6 +14,7 @@ SECRET_FIELDS = frozenset(
         "aws_access_key_id",
         "aws_secret_access_key",
         "aws_session_token",
+        "args",
         "body",
         "client_private_key",
         "client_private_key_id",
@@ -26,6 +28,7 @@ SECRET_FIELDS = frozenset(
         "securitySchemes",
         "signatures",
         "static_headers",
+        "verification_tokens",
     }
 )
 

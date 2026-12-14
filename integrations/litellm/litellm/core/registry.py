@@ -4,7 +4,6 @@ from typing import Any
 
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 
-from litellm.clients.client_factory import ClientType
 from litellm.config.resources import (
     LitellmAgentResourceConfig,
     LitellmSkillResourceConfig,
@@ -23,16 +22,14 @@ from litellm.kinds import ObjectKind
 class KindSpec:
     exporter: type[AbstractExporter[Any]]
     build_options: Callable[[ResourceConfig], BaseOptions]
-    client_type: ClientType = ClientType.HTTP
-    incremental: bool = False
-    enabled_when: Callable[[], bool] | None = None
 
 
 def _agent_options(resource_config: ResourceConfig) -> ListAgentOptions:
-    include_disabled = False
     if isinstance(resource_config, LitellmAgentResourceConfig):
-        include_disabled = resource_config.selector.include_disabled
-    return ListAgentOptions(include_disabled=include_disabled)
+        return ListAgentOptions(
+            include_disabled=resource_config.selector.include_disabled
+        )
+    return ListAgentOptions()
 
 
 def _mcp_server_options(_resource_config: ResourceConfig) -> ListMcpServerOptions:
@@ -40,27 +37,20 @@ def _mcp_server_options(_resource_config: ResourceConfig) -> ListMcpServerOption
 
 
 def _skill_options(resource_config: ResourceConfig) -> ListSkillOptions:
-    page_size = 100
     if isinstance(resource_config, LitellmSkillResourceConfig):
-        page_size = resource_config.selector.page_size
-    return ListSkillOptions(page_size=page_size)
+        return ListSkillOptions(page_size=resource_config.selector.page_size)
+    return ListSkillOptions()
 
 
-KIND_REGISTRY: dict[ObjectKind, KindSpec] = {
+# Keyed by ObjectKind members, which are strings, so a raw kind looks up directly.
+KIND_REGISTRY: dict[str, KindSpec] = {
     ObjectKind.AGENT: KindSpec(exporter=AgentExporter, build_options=_agent_options),
     ObjectKind.MCP_SERVER: KindSpec(
         exporter=McpServerExporter, build_options=_mcp_server_options
     ),
     ObjectKind.SKILL: KindSpec(exporter=SkillExporter, build_options=_skill_options),
 }
-FALLBACK_SPEC: KindSpec | None = None
 
 
 def resolve_spec(kind: str) -> KindSpec | None:
-    if not ObjectKind.__members__:
-        return FALLBACK_SPEC
-    try:
-        object_kind = ObjectKind(kind)
-    except ValueError:
-        return FALLBACK_SPEC
-    return KIND_REGISTRY.get(object_kind, FALLBACK_SPEC)
+    return KIND_REGISTRY.get(kind)
