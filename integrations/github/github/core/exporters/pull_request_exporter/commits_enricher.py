@@ -53,6 +53,12 @@ def _should_split_chunk(error: Exception) -> bool:
     ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
+def _smaller_page_size(page_size: int) -> int | None:
+    """The next page size down in ``_COMMITS_PAGE_SIZE_BACKOFF``, or None at the smallest."""
+    smaller = [size for size in _COMMITS_PAGE_SIZE_BACKOFF if size < page_size]
+    return smaller[0] if smaller else None
+
+
 def _rest_user(actor: dict[str, Any] | None) -> dict[str, Any] | None:
     """Map a GitActor's linked ``User`` into the REST ``author``/``committer`` shape."""
     user = actor.get("user") if isinstance(actor, dict) else None
@@ -236,27 +242,27 @@ class GraphQLPullRequestCommitsEnricher:
         return complete
 
     async def _query(self, cursors: Mapping[int, str | None]) -> dict[str, Any]:
-        """One query. A single pull request is retried with smaller pages of commits
-        when GitHub rejects it as too heavy.
+        """One query. For a single pull request, a ``GraphQLErrorGroup`` is retried
+        with smaller pages of commits until none is left.
 
         A query for several pull requests is not: it is split by the caller anyway,
         and walking the page sizes at every level of the split multiplies the requests.
         """
         query = generate_pull_requests_commits_gql(cursors)
-        page_sizes = (
-            _COMMITS_PAGE_SIZE_BACKOFF
-            if len(cursors) == 1
-            else (PULL_REQUEST_COMMITS_PAGE_SIZE,)
-        )
-        for page_size in page_sizes[:-1]:
+        page_size = PULL_REQUEST_COMMITS_PAGE_SIZE
+        while True:
             try:
                 return await self._send(query, cursors, page_size)
             except GraphQLErrorGroup:
+                smaller = _smaller_page_size(page_size) if len(cursors) == 1 else None
+                if smaller is None:
+                    raise
                 logger.warning(
-                    f"[GraphQL] Pull request commits query failed at first={page_size} "
-                    f"for {self._organization}/{self._repo_name}#{list(cursors)}"
+                    f"[GraphQL] Pull request commits query failed at first={page_size}; "
+                    f"retrying with first={smaller} for "
+                    f"{self._organization}/{self._repo_name}#{list(cursors)}"
                 )
-        return await self._send(query, cursors, page_sizes[-1])
+                page_size = smaller
 
     async def _send(
         self, query: str, cursors: Mapping[int, str | None], page_size: int

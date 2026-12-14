@@ -505,6 +505,27 @@ class TestGraphQLPullRequestCommitsEnricher:
         ]
         assert page_sizes == [100, 50]
 
+    async def test_single_pull_request_gives_up_after_smallest_page(
+        self, graphql_client: GithubGraphQLClient
+    ) -> None:
+        pull_requests: list[dict[str, Any]] = [{"number": 7}]
+
+        with patch.object(
+            graphql_client,
+            "send_api_request",
+            new=AsyncMock(side_effect=GraphQLErrorGroup([GraphQLClientError("x")])),
+        ) as mock_request:
+            await GraphQLPullRequestCommitsEnricher(
+                graphql_client, "test-org", "repo1"
+            ).enrich(pull_requests)
+
+        assert "__commits" not in pull_requests[0]
+        page_sizes = [
+            call.kwargs["json_data"]["variables"]["first"]
+            for call in mock_request.await_args_list
+        ]
+        assert page_sizes == [100, 50, 25, 10]
+
     async def test_leaves_commits_unset_on_forbidden_field(
         self, graphql_client: GithubGraphQLClient
     ) -> None:
