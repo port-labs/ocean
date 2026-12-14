@@ -226,6 +226,57 @@ async def test_work_item_handle_event_created(
 
 
 @pytest.mark.asyncio
+async def test_work_item_handle_event_updated_uses_work_item_id_not_update_record_id(
+    work_item_processor: WorkItemWebhookProcessor,
+    mock_event_context: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADO workitem.updated payloads use resource.id for the update id, not the WI id."""
+    mock_client = MagicMock()
+    mock_client.get_work_item = AsyncMock(
+        return_value={
+            "id": 11,
+            "fields": {"System.Title": "Live repro 1797250317 - Hello"},
+        }
+    )
+    mock_client.get_single_project = AsyncMock(
+        return_value={"id": "09133071-189a-457f-aee5-509b78d0db7f", "name": "syncer-seed-project-1"}
+    )
+    mock_client.excluded_tags = None
+    _mgr = MagicMock()
+    _mgr.get_client_for_org.return_value = mock_client
+    mock_client._organization_base_url = "https://dev.azure.com/ocean-sandbox"
+    _mgr.get_clients.return_value = [mock_client]
+    monkeypatch.setattr(
+        "azure_devops.webhooks.webhook_processors.base_processor.AzureDevopsClientManager.create_from_ocean_config",
+        lambda: _mgr,
+    )
+
+    payload = {
+        "eventType": WorkItemEvents.WORK_ITEM_UPDATED,
+        "publisherId": "tfs",
+        "resource": {
+            "id": 5,
+            "workItemId": 11,
+            "revision": {"id": 11, "rev": 4, "fields": {"System.Title": "Live repro"}},
+        },
+        "resourceContainers": {
+            "account": {"baseUrl": "https://dev.azure.com/ocean-sandbox/"},
+            "project": {
+                "id": "09133071-189a-457f-aee5-509b78d0db7f",
+                "baseUrl": "https://dev.azure.com/ocean-sandbox/",
+            },
+        },
+    }
+    result = await work_item_processor.handle_event(payload, MagicMock())
+    assert len(result.updated_raw_results) == 1
+    assert result.updated_raw_results[0]["id"] == 11
+    mock_client.get_work_item.assert_called_once_with(
+        "09133071-189a-457f-aee5-509b78d0db7f", 11
+    )
+
+
+@pytest.mark.asyncio
 async def test_work_item_handle_event_updated(
     work_item_processor: WorkItemWebhookProcessor,
     mock_event_context: None,

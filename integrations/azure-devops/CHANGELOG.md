@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.21.36 (2026-12-14)
+
+
+### Bug Fixes
+
+- Fixed work item updated live events to resolve the work item id from workItemId (or revision.id) instead of resource.id, which is the update record id on workitem.updated.
+
+
 ## 0.21.35 (2026-12-13)
 
 
