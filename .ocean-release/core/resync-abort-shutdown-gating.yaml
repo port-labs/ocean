@@ -1,0 +1,6 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Register resync-abort shutdown handling only on pods with resync enabled,
+  so live-events and actions-processor pods no longer mark an in-flight resync as
+  aborted when they shut down.
