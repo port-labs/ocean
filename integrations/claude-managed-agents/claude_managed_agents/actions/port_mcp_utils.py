@@ -99,13 +99,6 @@ def _is_port_family_mcp_name(name: str) -> bool:
     return name == PORT_MCP_SERVER_NAME or name.startswith("port-virtual-mcp-")
 
 
-def _merge_mcp_servers_by_url(
-    list1: list[BetaManagedAgentsMCPServerURLDefinition],
-    list2: list[BetaManagedAgentsMCPServerURLDefinition],
-) -> list[BetaManagedAgentsMCPServerURLDefinition]:
-    return list({_normalize_port_mcp_url(d.url): d for d in list1 + list2}.values())
-
-
 def _is_vault_name_matching(vault: BetaManagedAgentsVault, name: str) -> bool:
     return vault.display_name == name
 
@@ -124,6 +117,10 @@ def _required_port_mcp_url() -> str:
     if not port_mcp_url:
         raise RuntimeError("Port MCP URL is not configured for this integration")
     return port_mcp_url
+
+
+def port_mcp_base_url() -> str:
+    return _normalize_port_mcp_url(_required_port_mcp_url())
 
 
 def _port_mcp_toolset(port_mcp_server_name: str) -> dict[str, Any]:
@@ -148,30 +145,9 @@ def _tool_mcp_server_name(tool: Tool | dict[str, Any]) -> str | None:
     return tool.mcp_server_name
 
 
-def _agent_has_mcp_url(
-    mcp_url: str,
-    mcp_servers: list[BetaManagedAgentsMCPServerURLDefinition],
-) -> bool:
-    target = _normalize_port_mcp_url(mcp_url)
-    return any(_normalize_port_mcp_url(s.url) == target for s in mcp_servers)
-
-
-def _swap_stale_port_mcp_config(
-    port_mcp_server_name: str,
-    mcp_servers: list[BetaManagedAgentsMCPServerURLDefinition],
-    tools: list[Tool],
-) -> tuple[list[BetaManagedAgentsMCPServerURLDefinition], list[Tool]]:
-    servers = [s for s in mcp_servers if s.name != port_mcp_server_name]
-    refreshed_tools = [
-        t for t in tools if _tool_mcp_server_name(t) != port_mcp_server_name
-    ]
-    return servers, refreshed_tools
-
-
 def _credential_display_name(url: str) -> str:
-    port_mcp_url = _normalize_port_mcp_url(_required_port_mcp_url())
     normalized = _normalize_port_mcp_url(url)
-    if normalized == port_mcp_url:
+    if normalized == port_mcp_base_url():
         return PORT_MCP_CREDENTIAL_NAME
     return f"port-virtual-{normalized.rsplit('/', maxsplit=1)[-1]}"
 
@@ -204,11 +180,11 @@ def build_session_agent_overrides(
         if not _is_port_family_mcp_name(server.name)
         and _normalize_port_mcp_url(server.url) not in target_urls
     ]
+    kept_names = {server["name"] for server in mcp_servers}
     for url in mcp_urls:
         normalized = _normalize_port_mcp_url(url)
         server_name = mcp_server_name_for_url(normalized)
         mcp_servers.append({"type": "url", "name": server_name, "url": normalized})
-    kept_names = {server["name"] for server in mcp_servers}
     tools = [
         _dump_tool(tool)
         for tool in agent.tools or []
@@ -225,66 +201,6 @@ def build_session_agent_overrides(
         "mcp_servers": mcp_servers,
         "tools": tools,
     }
-
-
-def attach_port_mcp_settings_to_agent_config(
-    proposed_config: dict[str, Any],
-    existing_agent: BetaManagedAgentsAgent | None = None,
-    *,
-    enable_port_mcp: bool,
-    replace: bool = False,
-) -> tuple[dict[str, Any], bool]:
-    """Attach Port MCP + toolset on the agent resource (create/update/trigger legacy path).
-
-    ``replace=False`` (trigger): ensure/merge onto the existing agent.
-    ``replace=True`` (update): drop existing Port/virtual MCP bindings first, then
-    set ``enable_port_mcp``. Non-Port MCP servers/tools are always kept.
-    """
-    agent_servers = (existing_agent.mcp_servers or []) if existing_agent else []
-    agent_tools = (existing_agent.tools or []) if existing_agent else []
-    proposed_servers = cast(
-        list[BetaManagedAgentsMCPServerURLDefinition],
-        proposed_config.get("mcp_servers") or [],
-    )
-    if replace:
-        agent_servers = [
-            s for s in agent_servers if not _is_port_family_mcp_name(s.name)
-        ]
-        agent_tools = [
-            t
-            for t in agent_tools
-            if not (
-                (name := _tool_mcp_server_name(t)) is not None
-                and _is_port_family_mcp_name(name)
-            )
-        ]
-        proposed_servers = [
-            s for s in proposed_servers if not _is_port_family_mcp_name(s.name)
-        ]
-
-    mcp_servers = _merge_mcp_servers_by_url(agent_servers, proposed_servers)
-    tools = list(agent_tools)
-    changed = replace
-
-    targets: list[tuple[str, str]] = []
-    if enable_port_mcp:
-        targets.append((_required_port_mcp_url(), PORT_MCP_SERVER_NAME))
-
-    for url, name in targets:
-        if _agent_has_mcp_url(url, mcp_servers):
-            continue
-        changed = True
-        mcp_servers, tools = _swap_stale_port_mcp_config(name, mcp_servers, tools)
-        mcp_servers.append(
-            BetaManagedAgentsMCPServerURLDefinition(type="url", name=name, url=url)
-        )
-        tools.append(cast(Tool, _port_mcp_toolset(name)))
-
-    return {
-        **proposed_config,
-        "mcp_servers": mcp_servers,
-        "tools": tools,
-    }, changed
 
 
 async def get_or_create_mcp_vault(

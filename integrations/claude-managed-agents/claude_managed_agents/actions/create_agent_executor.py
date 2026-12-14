@@ -8,9 +8,6 @@ from pydantic import ConfigDict, Field
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
-from claude_managed_agents.actions.port_mcp_utils import (
-    attach_port_mcp_settings_to_agent_config,
-)
 from claude_managed_agents.integration import ObjectKind
 
 CREATING_STATUS_LABEL = "Creating agent"
@@ -25,7 +22,6 @@ class CreateAgentInputs(AbstractActionInput):
     model: str = Field(min_length=1)
     systemPrompt: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
-    enablePortMcp: bool = True
 
 
 class CreateAgentExecutor(AbstractAnthropicExecutor):
@@ -40,12 +36,6 @@ class CreateAgentExecutor(AbstractAnthropicExecutor):
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = CreateAgentInputs.from_execution_properties(run.execution_properties)
-        extra = inputs.config
-        if inputs.enablePortMcp:
-            extra, _ = attach_port_mcp_settings_to_agent_config(
-                inputs.config,
-                enable_port_mcp=inputs.enablePortMcp,
-            )
 
         await ocean.port_client.post_run_log(
             run,
@@ -59,7 +49,7 @@ class CreateAgentExecutor(AbstractAnthropicExecutor):
                 name=inputs.name,
                 model=inputs.model,
                 system=inputs.systemPrompt,
-                extra=extra,
+                extra=inputs.config,
             )
         except Exception as error:
             raise ActionExecutionError(
