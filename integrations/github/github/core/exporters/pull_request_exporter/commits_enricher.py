@@ -135,21 +135,15 @@ class GraphQLPullRequestCommitsEnricher:
 
     async def enrich(self, pull_requests: list[dict[str, Any]]) -> None:
         """Set ``__commits`` (oldest first) on each pull request, in place."""
-        numbers = [pr["number"] for pr in pull_requests if pr.get("number") is not None]
-        if not numbers:
-            return
-
+        prs_by_number = {
+            pr["number"]: pr for pr in pull_requests if pr.get("number") is not None
+        }
         # Chunks are read one at a time, as in ``GraphQLPullRequestCommentsEnricher``:
         # the queries are heavy, and a whole page of them at once (times the repos
         # being resynced) trips GitHub's secondary rate limits.
-        commits_by_number: dict[int, list[dict[str, Any]]] = {}
-        for chunk in batched(numbers, GRAPHQL_PRS_PER_COMMITS_QUERY):
-            commits_by_number.update(await self._fetch_chunk(list(chunk)))
-
-        for pull_request in pull_requests:
-            number = pull_request.get("number")
-            if number in commits_by_number:
-                pull_request["__commits"] = commits_by_number[number]
+        for chunk in batched(prs_by_number, GRAPHQL_PRS_PER_COMMITS_QUERY):
+            for number, commits in (await self._fetch_chunk(list(chunk))).items():
+                prs_by_number[number]["__commits"] = commits
 
     async def _fetch_chunk(self, numbers: list[int]) -> dict[int, list[dict[str, Any]]]:
         try:
