@@ -176,6 +176,37 @@ async def test_probe_fails_when_the_token_request_is_rejected(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (
+            HTTPStatus.NOT_FOUND,
+            "Could not find the ServiceNow instance at the configured URL, "
+            "please ensure the instance URL is correct.",
+        ),
+        (
+            HTTPStatus.INTERNAL_SERVER_ERROR,
+            "Could not verify the connection to ServiceNow. "
+            "Ensure the instance URL is correct and that ServiceNow is reachable.",
+        ),
+    ],
+)
+async def test_probe_explains_other_token_request_failures(
+    probe_client: MagicMock,
+    probe_context: ProbeContext,
+    status: HTTPStatus,
+    message: str,
+) -> None:
+    probe_client.send_probe_request.side_effect = http_status_error(status)
+    probe_context.available_kinds = [ObjectKind.INCIDENT]
+
+    await ServiceNowPermissionProbe(probe_context).run()
+
+    assert probe_context.status is ProbeStatus.FAILED
+    assert probe_context.message == message
+
+
+@pytest.mark.asyncio
 async def test_probe_fails_when_servicenow_is_unreachable(
     probe_client: MagicMock, probe_context: ProbeContext
 ) -> None:
@@ -190,6 +221,7 @@ async def test_probe_fails_when_servicenow_is_unreachable(
         "ServiceNow could not be reached while verifying authentication: "
         "connection refused"
     )
+    assert probe_context.checks == []
 
 
 @pytest.mark.asyncio
@@ -350,3 +382,4 @@ async def test_probe_fails_when_credentials_are_missing(
 
     assert probe_context.status is ProbeStatus.FAILED
     assert probe_context.message == "missing credentials"
+    assert probe_context.checks == []

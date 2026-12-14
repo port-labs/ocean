@@ -66,8 +66,6 @@ class ServiceNowPermissionProbe:
         self.context = context
 
     async def run(self) -> None:
-        checks = await self.context.setup_unscoped_checks()
-
         try:
             client = initialize_client(
                 servicenow_url=ocean.integration_config.get("servicenow_url", ""),
@@ -86,6 +84,7 @@ class ServiceNowPermissionProbe:
             await self.context.fail(error.message)
             return
 
+        checks = await self.context.setup_unscoped_checks()
         for check in checks:
             outcome = outcomes.get(check.kind)
             if outcome is None:
@@ -227,12 +226,12 @@ def _auth_status_message(status_code: int) -> str:
         return _AUTHENTICATION_FAILURE
     if status_code == HTTPStatus.NOT_FOUND:
         return (
-            "Could not find the ServiceNow instance at the configured URL. "
-            "Ensure the instance URL is correct."
+            "Could not find the ServiceNow instance at the configured URL, "
+            "please ensure the instance URL is correct."
         )
     return (
-        f"ServiceNow returned HTTP {status_code} while verifying the connection, "
-        "so access could not be verified."
+        "Could not verify the connection to ServiceNow. "
+        "Ensure the instance URL is correct and that ServiceNow is reachable."
     )
 
 
