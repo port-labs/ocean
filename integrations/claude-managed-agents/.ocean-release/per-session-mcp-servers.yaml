@@ -1,0 +1,8 @@
+bump: minor
+changelog-type: breaking
+changelog: >-
+  Removed virtualMcpServerIds and enablePortMcp from create, update, and trigger_agent;
+  Port MCP is no longer written to the agent resource. trigger_agent accepts mcpServers
+  (full URLs) for per-session MCP via agent overrides; when omitted, sessions whose
+  workflow node has executionIdentity get Port MCP by default (pass an empty list to
+  opt out). Port URLs require executionIdentity on the workflow node.
