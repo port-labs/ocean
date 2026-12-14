@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: feature
-changelog: Add installationDocs and context-lake docs URLs for install modal embedded documentation.
