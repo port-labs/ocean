@@ -332,6 +332,23 @@ def test_map_graphql_commit_skips_null_parents() -> None:
     assert map_graphql_commit(node)["parents"] == [{"sha": "p2"}]
 
 
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("VALID", "valid"),
+        ("MALFORMED_SIG", "malformed_signature"),
+        ("UNKNOWN_SIG_TYPE", "unknown_signature_type"),
+    ],
+)
+def test_map_graphql_commit_signature_reason_matches_rest(
+    state: str, reason: str
+) -> None:
+    node = _graphql_commit_node("a1")["commit"]
+    node["signature"] = {"isValid": state == "VALID", "state": state}
+
+    assert map_graphql_commit(node)["commit"]["verification"]["reason"] == reason
+
+
 def test_map_graphql_commit_unsigned_and_linked_committer() -> None:
     node = _graphql_commit_node("a1")["commit"]
     node["signature"] = None

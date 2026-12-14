@@ -61,14 +61,25 @@ def _rest_user(actor: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+# GraphQL ``GitSignatureState`` values whose lowercase differs from REST's
+# ``verification.reason``; the others match once lowercased.
+_REST_SIGNATURE_REASONS = {
+    "MALFORMED_SIG": "malformed_signature",
+    "UNKNOWN_SIG_TYPE": "unknown_signature_type",
+}
+
+
 def _verification(signature: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(signature, dict):
         return {"verified": False, "reason": "unsigned"}
     state = signature.get("state")
-    return {
-        "verified": bool(signature.get("isValid")),
-        "reason": state.lower() if isinstance(state, str) else None,
-    }
+    # Lowercased to match REST's ``verification.reason`` (GraphQL is uppercase).
+    reason = (
+        _REST_SIGNATURE_REASONS.get(state, state.lower())
+        if isinstance(state, str)
+        else None
+    )
+    return {"verified": bool(signature.get("isValid")), "reason": reason}
 
 
 def map_graphql_commit(commit: dict[str, Any]) -> dict[str, Any]:
