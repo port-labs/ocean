@@ -2,6 +2,8 @@ resources:
   - kind: copilot-studio-agent-component
     selector:
       query: 'true'
+      # Optional: only sync these Dataverse componenttype values (empty syncs all).
+      # componentTypes: [16]
     port:
       entity:
         mappings:
