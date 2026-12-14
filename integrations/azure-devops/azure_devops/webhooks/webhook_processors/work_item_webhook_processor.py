@@ -10,22 +10,6 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 from azure_devops.misc import Kind
 from azure_devops.webhooks.events import WorkItemEvents
-from typing import Any
-
-
-def _work_item_id_from_resource(resource: dict[str, Any]) -> int | str | None:
-    """Resolve work item id from a service-hook resource payload.
-
-    For workitem.updated, resource.id is the *update record* id, not the work item id.
-    ADO also sends workItemId and revision.id for the actual work item.
-    """
-    work_item_id = resource.get("workItemId")
-    if work_item_id is not None:
-        return work_item_id
-    revision = resource.get("revision")
-    if isinstance(revision, dict) and revision.get("id") is not None:
-        return revision["id"]
-    return resource.get("id")
 
 
 class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
@@ -37,7 +21,8 @@ class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
             return False
 
         resource = payload["resource"]
-        if _work_item_id_from_resource(resource) is None:
+        if resource.get("workItemId", resource.get("id")) is None:
+            logger.warning(f"Work item ID not found in resource: {resource}")
             return False
 
         try:
@@ -58,11 +43,7 @@ class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     ) -> WebhookEventRawResults:
         client = self._get_client_for_webhook(payload)
         resource = payload["resource"]
-        work_item_id = _work_item_id_from_resource(resource)
-        if work_item_id is None:
-            return WebhookEventRawResults(
-                updated_raw_results=[], deleted_raw_results=[]
-            )
+        work_item_id = resource.get("workItemId") or resource["id"]
         project_id = payload["resourceContainers"]["project"]["id"]
         event_type = payload["eventType"]
 
