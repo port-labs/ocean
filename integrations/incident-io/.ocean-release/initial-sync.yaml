@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Sync incident.io alerts, incidents, users, teams, and on-call schedules. Incidents refresh incrementally from the last cursor.
