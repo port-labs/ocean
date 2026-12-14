@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: improvement
-changelog: Enrich Copilot Studio agents with model series, web search, channels, template and publish status, and parse agent component definitions to expose tool, MCP server, skill, capability and knowledge source details.
