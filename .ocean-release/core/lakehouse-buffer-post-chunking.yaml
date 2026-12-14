@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Split lakehouse buffer flushes into multiple ingest POSTs when the serialized body would exceed the ingest size limit. Configure max POST body via OCEAN__LAKEHOUSE_BUFFER_MAX_POST_BODY_BYTES (default 140 MiB).

@@ -513,6 +513,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     event_type=LakehouseEventType.RESYNC,
                     flush_interval_seconds=ocean.config.lakehouse_buffer_interval_seconds,
                     max_buffer_count=ocean.config.lakehouse_buffer_max_count,
+                    max_size_bytes=ocean.config.lakehouse_buffer_max_post_body_bytes,
                     fatal=dsp_enabled,
                 )
                 if lakehouse_data_enabled
