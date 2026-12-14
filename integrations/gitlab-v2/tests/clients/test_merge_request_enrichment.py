@@ -388,9 +388,7 @@ class TestEnrichMergeRequests:
             ),
             patch.object(client, "enrich_merge_requests", AsyncMock()) as mock_enrich,
         ):
-            result = await client.get_merge_request(
-                123, 2, selector=_mr_selector()
-            )
+            result = await client.get_merge_request(123, 2, selector=_mr_selector())
 
         assert result == fetched
         mock_enrich.assert_not_called()

@@ -1,6 +1,6 @@
 import asyncio
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
