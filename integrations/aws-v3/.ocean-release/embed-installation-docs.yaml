@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: feature
+changelog: Enable self-hosted CloudFormation installationDocs for install modal embedded documentation.
