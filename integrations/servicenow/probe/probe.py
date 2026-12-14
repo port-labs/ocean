@@ -1,5 +1,4 @@
 from http import HTTPStatus
-from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -10,6 +9,7 @@ from port_ocean.core.handlers.port_app_config.validators import (
     get_kind_probe_permissions,
 )
 from port_ocean.core.probe import ProbeCheckStatus, ProbeContext
+from pydantic import BaseModel, Field, StrictInt, StrictStr, ValidationError
 
 from client import ServicenowClient
 from exceptions import MissingCredentialsError
@@ -47,6 +47,47 @@ class BatchApiUnavailable(Exception):
 
 def _table_path(table: str) -> str:
     return f"/api/now/table/{table}?{urlencode(_PROBE_PARAMS)}"
+
+
+class BatchRestHeader(BaseModel):
+    name: str
+    value: str
+
+
+class BatchRestRequest(BaseModel):
+    id: str
+    method: str
+    url: str
+    exclude_response_headers: bool = True
+    headers: list[BatchRestHeader] = Field(default_factory=list)
+
+
+class BatchRequest(BaseModel):
+    batch_request_id: str
+    rest_requests: list[BatchRestRequest]
+
+
+class ServicedRequest(BaseModel):
+    id: StrictStr
+    status_code: StrictInt
+
+
+class UnservicedRequest(BaseModel):
+    id: StrictStr
+
+
+class BatchResponse(BaseModel):
+    serviced_requests: list[ServicedRequest]
+    unserviced_requests: list[StrictStr | UnservicedRequest] = Field(
+        default_factory=list
+    )
+
+    @property
+    def unserviced_ids(self) -> list[str]:
+        return [
+            item if isinstance(item, str) else item.id
+            for item in self.unserviced_requests
+        ]
 
 
 class ServiceNowPermissionProbe:
@@ -166,21 +207,7 @@ class ServiceNowPermissionProbe:
             response = await client.send_probe_request(
                 "POST",
                 f"{base_url}{_BATCH_PATH}",
-                json_data={
-                    "batch_request_id": "port-ocean-probe",
-                    "rest_requests": [
-                        {
-                            "id": table,
-                            "method": "GET",
-                            "url": _table_path(table),
-                            "exclude_response_headers": True,
-                            "headers": [
-                                {"name": "Accept", "value": "application/json"}
-                            ],
-                        }
-                        for table in tables
-                    ],
-                },
+                json_data=_build_batch_request(tables).model_dump(),
             )
         except httpx.HTTPStatusError as error:
             raise ProbeRequestFailed(
@@ -282,58 +309,38 @@ def _login_rejected(statuses: dict[str, _Status], tables: list[str]) -> bool:
     )
 
 
+def _build_batch_request(tables: list[str]) -> BatchRequest:
+    return BatchRequest(
+        batch_request_id="port-ocean-probe",
+        rest_requests=[
+            BatchRestRequest(
+                id=table,
+                method="GET",
+                url=_table_path(table),
+                headers=[BatchRestHeader(name="Accept", value="application/json")],
+            )
+            for table in tables
+        ],
+    )
+
+
 def _parse_batch_response(
     response: httpx.Response, requested: list[str]
 ) -> tuple[dict[str, _Status], list[str]]:
     try:
-        payload = response.json()
-    except ValueError:
-        return {table: None for table in requested}, []
-    if not isinstance(payload, dict):
+        batch = BatchResponse.model_validate_json(response.content)
+    except ValidationError:
         return {table: None for table in requested}, []
 
-    serviced_raw = payload.get("serviced_requests")
-    if not isinstance(serviced_raw, list):
-        return {table: None for table in requested}, []
-
-    serviced: dict[str, _Status] = {}
-    for item in serviced_raw:
-        parsed = _serviced_item(item)
-        if parsed is None:
-            continue
-        table, status_code = parsed
-        serviced[table] = status_code
-
+    serviced: dict[str, _Status] = {
+        item.id: item.status_code for item in batch.serviced_requests
+    }
     unserviced = [
         table
-        for table in _unserviced_ids(payload.get("unserviced_requests"))
+        for table in batch.unserviced_ids
         if table in requested and table not in serviced
     ]
     for table in requested:
         if table not in serviced and table not in unserviced:
             unserviced.append(table)
     return serviced, unserviced
-
-
-def _serviced_item(item: Any) -> tuple[str, int] | None:
-    if not isinstance(item, dict):
-        return None
-    table = item.get("id")
-    status_code = item.get("status_code")
-    if not isinstance(table, str) or isinstance(status_code, bool):
-        return None
-    if not isinstance(status_code, int):
-        return None
-    return table, status_code
-
-
-def _unserviced_ids(raw: Any) -> list[str]:
-    if not isinstance(raw, list):
-        return []
-    ids: list[str] = []
-    for item in raw:
-        if isinstance(item, str):
-            ids.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("id"), str):
-            ids.append(item["id"])
-    return ids
