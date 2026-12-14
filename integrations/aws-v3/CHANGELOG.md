@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 3.6.10 (2026-12-14)
+
+
+### Features
+
+- Enable self-hosted CloudFormation installationDocs for install modal embedded documentation.
+
+
+## 3.6.9 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
 ## 3.6.8 (2026-12-10)
 
 

@@ -287,3 +287,36 @@ async def test_project_handle_event_skips_empty_project(
         )
 
         assert result.updated_raw_results == []
+
+
+@pytest.mark.asyncio
+async def test_project_handle_event_exposes_tags_from_components_show(
+    mock_ocean_context: Any,
+    project_processor: ProjectWebhookProcessor,
+    project_resource_config: SonarQubeProjectResourceConfig,
+) -> None:
+    from client import SonarQubeClient
+
+    client = SonarQubeClient("https://sonarqube.com", "token", None, "app_host", True)
+
+    async def fake_request(endpoint: str, **_: Any) -> dict[str, Any]:
+        if endpoint == "components/show":
+            return {"component": {"key": "test", "tags": ["a", "b"]}}
+        if endpoint == "measures/component":
+            return {"component": {"measures": []}}
+        return {"branches": [{"isMain": True, "name": "main"}]}
+
+    project_resource_config.selector.metrics = ["bugs"]
+
+    with (
+        patch(
+            "webhook_processors.project_webhook_processor.init_sonar_client",
+            return_value=client,
+        ),
+        patch.object(client, "_send_api_request", side_effect=fake_request),
+    ):
+        result = await project_processor.handle_event(
+            {"project": {"key": "test"}}, project_resource_config
+        )
+
+    assert result.updated_raw_results[0]["__tags"] == ["a", "b"]
