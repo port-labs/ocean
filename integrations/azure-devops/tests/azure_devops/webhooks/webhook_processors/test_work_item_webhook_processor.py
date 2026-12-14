@@ -240,7 +240,10 @@ async def test_work_item_handle_event_updated_uses_work_item_id_not_update_recor
         }
     )
     mock_client.get_single_project = AsyncMock(
-        return_value={"id": "09133071-189a-457f-aee5-509b78d0db7f", "name": "syncer-seed-project-1"}
+        return_value={
+            "id": "09133071-189a-457f-aee5-509b78d0db7f",
+            "name": "syncer-seed-project-1",
+        }
     )
     mock_client.excluded_tags = None
     _mgr = MagicMock()
