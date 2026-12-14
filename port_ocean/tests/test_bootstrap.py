@@ -16,10 +16,10 @@ from unittest.mock import patch
 import pytest
 from pydantic import BaseModel
 
-from port_ocean import bootstrap
-from port_ocean.bootstrap import (
+from port_ocean.bootstrap import create_default_app
+from port_ocean.integration_settings import resolve as settings_resolve
+from port_ocean.integration_settings.resolve import (
     _assert_model_belongs_to,
-    create_default_app,
     resolve_settings_model,
 )
 from port_ocean.utils.misc import load_module
@@ -53,9 +53,9 @@ class _Config(IntegrationSettingsModel):
 
 @pytest.fixture(autouse=True)
 def _clear_resolver_cache() -> Any:
-    bootstrap._config_factory_cache.clear()
+    settings_resolve._settings_model_cache.clear()
     yield
-    bootstrap._config_factory_cache.clear()
+    settings_resolve._settings_model_cache.clear()
 
 
 def _integration(tmp_path: Path, integration_py: str | None = "") -> str:
@@ -107,7 +107,8 @@ def _model_beside(path: str, class_name: str = "Config") -> Any:
 def _resolve(path: str, config_class: Any) -> Any:
     integration_class = type("Integration", (), {"SettingsModel": config_class})
     with patch(
-        "port_ocean.bootstrap.get_integration_class", return_value=integration_class
+        "port_ocean.integration_settings.resolve.get_integration_class",
+        return_value=integration_class,
     ):
         return resolve_settings_model(path)
 
@@ -270,7 +271,8 @@ def test_an_integration_module_that_raises_is_fatal(tmp_path: Path) -> None:
 
     # Act / Assert
     with patch(
-        "port_ocean.bootstrap.get_integration_class", side_effect=ImportError("boom")
+        "port_ocean.integration_settings.resolve.get_integration_class",
+        side_effect=ImportError("boom"),
     ):
         with pytest.raises(TypeError, match="could not be imported"):
             resolve_settings_model(path)
@@ -298,7 +300,10 @@ def test_resolve_is_cached_so_a_model_is_never_built_twice(tmp_path: Path) -> No
     path = _integration(tmp_path)
 
     # Act
-    with patch("port_ocean.bootstrap.get_integration_class", return_value=None):
+    with patch(
+        "port_ocean.integration_settings.resolve.get_integration_class",
+        return_value=None,
+    ):
         first = resolve_settings_model(path)
         second = resolve_settings_model(path)
 
@@ -318,7 +323,7 @@ def test_the_typed_model_and_the_spec_derived_one_are_not_interchangeable(
     # Arrange
     path = _integration(tmp_path)
     typed = _resolve(path, _model_beside(path))
-    bootstrap._config_factory_cache.clear()
+    settings_resolve._settings_model_cache.clear()
     spec_derived = _resolve(path, None)
 
     # Act
