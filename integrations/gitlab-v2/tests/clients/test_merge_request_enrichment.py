@@ -277,6 +277,38 @@ class TestEnrichMergeRequests:
         assert result[0]["__commits"] is None
         assert result[1]["__commits"] == commits
 
+    async def test_head_detail_failure_does_not_skip_commits(
+        self, client: GitLabClient
+    ) -> None:
+        batch = [{**_merge_request(), "state": "opened"}]
+        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+
+        with (
+            patch.object(
+                client,
+                "_merge_head_detail_from_api",
+                AsyncMock(side_effect=RuntimeError("timeout")),
+            ),
+            patch.object(
+                client,
+                "get_merge_request_commits",
+                AsyncMock(return_value=commits),
+            ) as mock_commits,
+            patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
+        ):
+            result = await client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithHeadChecks=True,
+                ),
+                resync=True,
+            )
+
+        assert result[0]["__commits"] == commits
+        mock_commits.assert_awaited_once()
+        mock_notes.assert_not_called()
+
     async def test_notes_failure_does_not_drop_commits(
         self, client: GitLabClient
     ) -> None:

@@ -1127,9 +1127,15 @@ class GitLabClient:
         try:
             if resync and selector.enrich_with_head_checks:
                 if should_fetch_head_detail_on_resync(merge_request, selector):
-                    await self._merge_head_detail_from_api(
-                        merge_request, project_id, iid
-                    )
+                    try:
+                        await self._merge_head_detail_from_api(
+                            merge_request, project_id, iid
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            f"Head pipeline enrichment failed for merge request "
+                            f"{project_id}!{iid}: {e}"
+                        )
             elif selector.enrich_with_head_checks:
                 attach_checks_summary(merge_request)
 
