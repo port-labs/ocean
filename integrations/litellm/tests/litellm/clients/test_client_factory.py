@@ -21,3 +21,12 @@ def test_factory_requires_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(LitellmConfigError, match="litellmAccessToken"):
         create_litellm_client()
+
+
+def test_factory_requires_a_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    from port_ocean.context.ocean import ocean
+
+    monkeypatch.setitem(ocean.integration_config, "litellm_host_url", "")
+
+    with pytest.raises(LitellmConfigError, match="litellmHostUrl"):
+        create_litellm_client()

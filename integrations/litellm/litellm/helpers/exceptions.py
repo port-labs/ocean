@@ -1,8 +1,8 @@
-from litellm.helpers.constants import PERMISSIONS_DOCS_URL
+PERMISSIONS_DOCS_URL = "https://docs.litellm.ai/docs/proxy/virtual_keys"
 
 
 class LitellmConfigError(Exception):
-    """The proxy URL, token, or client type cannot be used."""
+    """The proxy URL or token cannot be used."""
 
 
 class LitellmRequestError(Exception):
@@ -10,12 +10,7 @@ class LitellmRequestError(Exception):
 
 
 class LitellmResponseError(Exception):
-    def __init__(self, endpoint: str) -> None:
-        super().__init__(
-            f"LiteLLM returned a list page from {endpoint} that did not match "
-            "the expected data, has_more, and next_page shape. Check the proxy "
-            "version and the endpoint."
-        )
+    """The proxy answered with a body the client cannot read."""
 
 
 class MissingScopeError(Exception):

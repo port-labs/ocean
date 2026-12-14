@@ -27,8 +27,8 @@ def mock_ocean_context() -> None:
 
 @pytest.fixture(autouse=True)
 def reset_client_cache() -> Generator[None, None, None]:
-    from litellm.clients import client_factory
+    from litellm.clients.client_factory import create_litellm_client
 
-    client_factory._clients.clear()
+    create_litellm_client.cache_clear()
     yield
-    client_factory._clients.clear()
+    create_litellm_client.cache_clear()
