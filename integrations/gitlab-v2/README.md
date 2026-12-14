@@ -38,4 +38,4 @@ Limit that block with `states` and `updatedAfter`. The integration applies both 
           mergeRequest: .id | tostring
 ```
 
-Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review` for a DiffNote and `comment` otherwise.
+Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review_comment` for a `DiffNote`, `review` for system approval or change-request notes, and `comment` otherwise.
