@@ -29,16 +29,16 @@ class _Pages:
         self.batches = batches
         self.calls: list[tuple[str, dict[str, object] | None]] = []
 
-    def send_paginated_request(
+    async def send_list_request(
         self, endpoint: str, params: dict[str, object] | None = None
-    ) -> AsyncIterator[list[RAW_ITEM]]:
+    ) -> list[RAW_ITEM]:
         self.calls.append((endpoint, params))
 
         async def _pages() -> AsyncIterator[list[RAW_ITEM]]:
             for batch in self.batches:
                 yield batch
 
-        return _pages()
+        return [item async for batch in _pages() for item in batch]
 
 
 async def test_disabled_agents_are_skipped_unless_requested() -> None:
@@ -172,9 +172,9 @@ async def test_agent_mcp_relations_use_server_ids() -> None:
         def __init__(self) -> None:
             self.calls: list[str] = []
 
-        def send_paginated_request(
+        async def send_list_request(
             self, endpoint: str, params: dict[str, object] | None = None
-        ) -> AsyncIterator[list[RAW_ITEM]]:
+        ) -> list[RAW_ITEM]:
             del params
             self.calls.append(endpoint)
 
@@ -202,7 +202,7 @@ async def test_agent_mcp_relations_use_server_ids() -> None:
                     }
                 ]
 
-            return _pages()
+            return [item async for batch in _pages() for item in batch]
 
     client = _Routes()
     exporter = AgentExporter(cast(LiteLLMClient, client))
@@ -225,9 +225,9 @@ class _McpForbidden:
     def __init__(self, error: Exception) -> None:
         self.error = error
 
-    def send_paginated_request(
+    async def send_list_request(
         self, endpoint: str, params: dict[str, object] | None = None
-    ) -> AsyncIterator[list[RAW_ITEM]]:
+    ) -> list[RAW_ITEM]:
         del params
         error = self.error
 
@@ -241,7 +241,7 @@ class _McpForbidden:
                 }
             ]
 
-        return _pages()
+        return [item async for batch in _pages() for item in batch]
 
 
 async def test_agents_keep_mcp_references_when_mcp_listing_is_forbidden() -> None:
@@ -358,9 +358,9 @@ async def test_mcp_references_resolve_like_the_proxy() -> None:
     """server_id wins over alias, and alias wins over another server's name."""
 
     class _Routes:
-        def send_paginated_request(
+        async def send_list_request(
             self, endpoint: str, params: dict[str, object] | None = None
-        ) -> AsyncIterator[list[RAW_ITEM]]:
+        ) -> list[RAW_ITEM]:
             del params
 
             async def _pages() -> AsyncIterator[list[RAW_ITEM]]:
@@ -378,7 +378,7 @@ async def test_mcp_references_resolve_like_the_proxy() -> None:
                     }
                 ]
 
-            return _pages()
+            return [item async for batch in _pages() for item in batch]
 
     exporter = AgentExporter(cast(LiteLLMClient, _Routes()))
 

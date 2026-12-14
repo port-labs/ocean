@@ -23,11 +23,11 @@ class SkillExporter(AbstractExporter[ListSkillOptions]):
     ) -> AsyncIterator[list[RAW_ITEM]]:
         # The proxy ignores after_id and offset on this provider and always sends
         # next_page null, so every skill must fit in one page of `limit`.
-        async for batch in self.client.send_paginated_request(
+        items = await self.client.send_list_request(
             SKILLS_ENDPOINT,
             params={
                 "custom_llm_provider": SKILL_PROVIDER,
                 "limit": options.page_size,
             },
-        ):
-            yield [skill for item in batch if (skill := public_skill(item)) is not None]
+        )
+        yield [skill for item in items if (skill := public_skill(item)) is not None]

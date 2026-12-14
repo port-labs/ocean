@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "coralogix"
-version = "0.1.21-beta"
+version = "0.1.22-beta"
 description = "Coralogix ocean integration"
 authors = ["Isaac Coffie <isaac@getport.io>"]
 

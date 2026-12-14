@@ -26,9 +26,7 @@ class McpServerExporter(AbstractExporter[ListMcpServerOptions]):
     async def get_resources(
         self, options: ListMcpServerOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
-        async for batch in self.client.send_paginated_request(MCP_SERVERS_ENDPOINT):
-            yield [
-                server
-                for item in batch
-                if (server := public_mcp_server(item)) is not None
-            ]
+        items = await self.client.send_list_request(MCP_SERVERS_ENDPOINT)
+        yield [
+            server for item in items if (server := public_mcp_server(item)) is not None
+        ]

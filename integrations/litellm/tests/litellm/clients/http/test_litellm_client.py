@@ -8,7 +8,6 @@ from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.helpers.exceptions import (
     InvalidTokenError,
     LitellmConfigError,
-    LitellmRequestError,
     LitellmResponseError,
     MissingScopeError,
 )
@@ -120,41 +119,41 @@ async def test_server_error_is_raised(client: LiteLLMClient) -> None:
             await client.send_api_request("v1/agents")
 
 
-async def test_array_response_is_one_page(client: LiteLLMClient) -> None:
+async def test_array_response_is_returned_as_a_list(client: LiteLLMClient) -> None:
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, [{"agent_id": "a"}])),
     ):
-        batches = [batch async for batch in client.send_paginated_request("v1/agents")]
+        items = await client.send_list_request("v1/agents")
 
-    assert batches == [[{"agent_id": "a"}]]
+    assert items == [{"agent_id": "a"}]
 
 
-async def test_empty_page_stops(client: LiteLLMClient) -> None:
+async def test_empty_list_returns_nothing(client: LiteLLMClient) -> None:
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, [])),
     ):
-        batches = [batch async for batch in client.send_paginated_request("v1/agents")]
+        items = await client.send_list_request("v1/agents")
 
-    assert batches == []
+    assert items == []
 
 
-async def test_has_more_without_cursor_fails_the_sync(client: LiteLLMClient) -> None:
+async def test_has_more_fails_the_sync(client: LiteLLMClient) -> None:
     payload = {"data": [{"id": "skill-1"}], "has_more": True, "next_page": None}
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, payload)),
     ) as request:
         with pytest.raises(LitellmResponseError, match="page size"):
-            _batches = [
-                batch async for batch in client.send_paginated_request("v1/skills")
-            ]
+            await client.send_list_request("v1/skills")
 
     assert request.await_count == 1
 
 
-async def test_has_more_false_stops_even_with_next_page(client: LiteLLMClient) -> None:
+async def test_has_more_false_returns_the_page_and_ignores_next_page(
+    client: LiteLLMClient,
+) -> None:
     payload = {
         "data": [{"id": "skill-1"}],
         "has_more": False,
@@ -164,57 +163,20 @@ async def test_has_more_false_stops_even_with_next_page(client: LiteLLMClient) -
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, payload)),
     ) as request:
-        batches = [batch async for batch in client.send_paginated_request("v1/skills")]
+        items = await client.send_list_request("v1/skills")
 
-    assert batches == [[{"id": "skill-1"}]]
+    assert items == [{"id": "skill-1"}]
     assert request.await_count == 1
 
 
-async def test_next_page_on_the_same_host_is_followed(client: LiteLLMClient) -> None:
-    first = {
-        "data": [{"id": "skill-1"}],
-        "has_more": True,
-        "next_page": "http://litellm.test/v1/skills?limit=1&page=2",
-    }
-    second = {"data": [{"id": "skill-2"}], "has_more": False, "next_page": None}
-    with patch(
-        "litellm.clients.http.litellm_client.http_async_client.request",
-        AsyncMock(side_effect=[_response(200, first), _response(200, second)]),
-    ) as request:
-        batches = [batch async for batch in client.send_paginated_request("v1/skills")]
-
-    assert batches == [[{"id": "skill-1"}], [{"id": "skill-2"}]]
-    assert request.await_args_list[1].kwargs["url"] == first["next_page"]
-
-
-async def test_repeated_next_page_fails_the_sync(client: LiteLLMClient) -> None:
-    page = {
-        "data": [{"id": "skill-1"}],
-        "has_more": True,
-        "next_page": "http://litellm.test/v1/skills?page=2",
-    }
-    with patch(
-        "litellm.clients.http.litellm_client.http_async_client.request",
-        AsyncMock(side_effect=[_response(200, page), _response(200, page)]),
-    ) as request:
-        with pytest.raises(LitellmResponseError, match="next_page"):
-            _batches = [
-                batch async for batch in client.send_paginated_request("v1/skills")
-            ]
-
-    assert request.await_count == 2
-
-
 async def test_malformed_page_is_rejected(client: LiteLLMClient) -> None:
-    payload = {"data": [{"id": "skill-1"}], "has_more": True, "next_page": {"page": 2}}
+    payload = {"data": "not-a-list", "has_more": False}
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(200, payload)),
     ):
         with pytest.raises(LitellmResponseError, match="v1/skills"):
-            _batches = [
-                batch async for batch in client.send_paginated_request("v1/skills")
-            ]
+            await client.send_list_request("v1/skills")
 
 
 async def test_unknown_list_shape_is_rejected(client: LiteLLMClient) -> None:
@@ -223,27 +185,7 @@ async def test_unknown_list_shape_is_rejected(client: LiteLLMClient) -> None:
         AsyncMock(return_value=_response(200, {"items": [{"id": "x"}]})),
     ):
         with pytest.raises(LitellmResponseError, match="v1/skills"):
-            _batches = [
-                batch async for batch in client.send_paginated_request("v1/skills")
-            ]
-
-
-async def test_off_host_cursor_is_refused(client: LiteLLMClient) -> None:
-    payload = {
-        "data": [{"id": "skill-1"}],
-        "has_more": True,
-        "next_page": "https://evil.example/steal",
-    }
-    with patch(
-        "litellm.clients.http.litellm_client.http_async_client.request",
-        AsyncMock(return_value=_response(200, payload)),
-    ) as request:
-        with pytest.raises(LitellmRequestError, match="litellmHostUrl"):
-            _batches = [
-                batch async for batch in client.send_paginated_request("v1/skills")
-            ]
-
-    assert request.await_count == 1
+            await client.send_list_request("v1/skills")
 
 
 async def test_non_json_body_raises_a_litellm_error(client: LiteLLMClient) -> None:

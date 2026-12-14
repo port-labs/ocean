@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "confluence"
-version = "0.1.16-beta"
+version = "0.1.17-beta"
 description = "Sync Confluence Cloud spaces, pages, and blog posts into Port"
 authors = ["Pages Coffie <isaac.p.coffie@gmail.com>"]
 

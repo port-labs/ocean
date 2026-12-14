@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: feature
-changelog: Add docs URL, SaaS flag, and hosted or helm installationDocs for install modal embedded documentation.

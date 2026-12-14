@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "incident-io"
-version = "0.1.16-beta"
+version = "0.1.17-beta"
 description = "Incident.IO ocean integration"
 authors = ["Isaac Coffie <isaac@getport.io>"]
 

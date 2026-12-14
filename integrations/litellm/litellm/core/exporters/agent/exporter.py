@@ -29,17 +29,14 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         self, options: ListAgentOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
         server_ids = await self._mcp_server_ids()
-        async for batch in self.client.send_paginated_request(AGENTS_ENDPOINT):
-            agents = [
-                _resolve_mcp_servers(agent, server_ids)
-                for item in batch
-                if (agent := public_agent(item)) is not None
-            ]
-            if not options.include_disabled:
-                agents = [
-                    agent for agent in agents if agent.get("enabled") is not False
-                ]
-            yield agents
+        agents = [
+            _resolve_mcp_servers(agent, server_ids)
+            for item in await self.client.send_list_request(AGENTS_ENDPOINT)
+            if (agent := public_agent(item)) is not None
+        ]
+        if not options.include_disabled:
+            agents = [agent for agent in agents if agent.get("enabled") is not False]
+        yield agents
 
     async def _mcp_server_ids(self) -> dict[str, str] | None:
         """Map every way an agent can name an MCP server to its server_id.
@@ -53,19 +50,16 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         A key that can read agents but not MCP servers gets None, and agents
         keep the references the proxy sent. Any other failure stops the sync.
         """
-        servers: list[RAW_ITEM] = []
         try:
-            async for batch in self.client.send_paginated_request(MCP_SERVERS_ENDPOINT):
-                servers.extend(
-                    server
-                    for item in batch
-                    if (server := public_mcp_server(item)) is not None
-                )
+            items = await self.client.send_list_request(MCP_SERVERS_ENDPOINT)
         except MissingScopeError:
             logger.warning(
                 "Cannot resolve LiteLLM agent MCP relations: the key cannot list MCP servers"
             )
             return None
+        servers = [
+            server for item in items if (server := public_mcp_server(item)) is not None
+        ]
         lookup: dict[str, str] = {}
         for field in ("server_id", "alias", "server_name"):
             for server in servers:

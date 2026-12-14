@@ -14,14 +14,14 @@ class LiteLLMRequest(BaseModel):
 
 
 class LiteLLMPage(BaseModel):
-    """List page. ``has_more`` says whether to continue; ``next_page`` says where.
+    """List response. ``has_more`` true means items are missing.
 
-    Envelope routes such as GET /v1/skills send all three fields. Array routes
-    such as GET /v1/agents are read as ``data`` with ``has_more`` false.
+    Envelope routes such as GET /v1/skills send ``data`` and ``has_more``.
+    Array routes such as GET /v1/agents are read as ``data`` with ``has_more``
+    false. ``next_page`` is ignored: LiteLLM 1.113.1 always sends it as null.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     data: list[dict[str, Any]]
     has_more: bool = False
-    next_page: str | None = None
