@@ -237,7 +237,7 @@ def test_query_params_select_includes_data() -> None:
     assert "data" in build_query_params([])["$select"].split(",")
 
 
-def test_enrich_component_parses_yaml_and_drops_raw_data() -> None:
+def test_enrich_component_parses_yaml_and_keeps_raw_data() -> None:
     item = enrich_component(
         {
             "botcomponentid": "c1",
@@ -245,7 +245,7 @@ def test_enrich_component_parses_yaml_and_drops_raw_data() -> None:
         },
         {"id": "env-a"},
     )
-    assert "data" not in item
+    assert item["data"].startswith("kind: GptComponentMetadata")
     assert item["__data"] == {
         "kind": "GptComponentMetadata",
         "instructions": "Be helpful",

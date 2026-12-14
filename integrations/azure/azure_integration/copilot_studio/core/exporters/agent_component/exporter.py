@@ -32,7 +32,7 @@ BOT_COMPONENTS_PATH = "botcomponents"
 MAX_CONCURRENT_ENVIRONMENTS = 10
 
 # Everything except `content`. `data` holds the YAML definition (instructions, model,
-# tool/trigger/knowledge settings); it is parsed into `__data` and the raw text dropped.
+# tool/trigger/knowledge settings); it is parsed into `__data` and the raw text is kept too.
 SELECTED_FIELDS = (
     "botcomponentid",
     "name",
@@ -56,12 +56,10 @@ SELECT_QUERY_PARAM = ",".join(SELECTED_FIELDS)
 def enrich_component(
     component: dict[str, Any], environment: dict[str, Any]
 ) -> dict[str, Any]:
-    """Replace the raw YAML `data` with its parsed form under `__data`."""
-
-    raw_data = component.pop("data", None)
+    """Add the parsed YAML `data` as `__data`, keeping the raw `data` text as is."""
     return {
         **component,
-        "__data": parse_component_data(raw_data),
+        "__data": parse_component_data(component.get("data")),
         "__environment": environment,
     }
 
