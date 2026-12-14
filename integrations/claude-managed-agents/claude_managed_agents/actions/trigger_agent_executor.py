@@ -3,6 +3,7 @@ from typing import Any, Self
 
 from anthropic import APIStatusError
 from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
+from anthropic.types.beta.session_create_params import Agent as SessionAgentParam
 from anthropic.types.beta.sessions.beta_managed_agents_user_message_event import (
     BetaManagedAgentsUserMessageEvent,
 )
@@ -283,7 +284,7 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
             mount_token=inputs.gitAccessToken,
         )
         mcp_urls = session_mcp_urls(inputs, run)
-        session_agent: str | dict[str, Any] = inputs.agentId
+        session_agent: SessionAgentParam = inputs.agentId
         if mcp_urls is not None:
             agent = await self.client.get_agent(inputs.agentId)
             session_agent = build_session_agent_overrides(agent, mcp_urls)

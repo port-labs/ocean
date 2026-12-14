@@ -16,6 +16,7 @@ from anthropic.types.beta.beta_managed_agents_memory_store import (
 )
 from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
 from anthropic.types.beta.beta_managed_agents_vault import BetaManagedAgentsVault
+from anthropic.types.beta.session_create_params import Agent as SessionAgentParam
 from anthropic.types.beta.sessions.beta_managed_agents_session_event import (
     BetaManagedAgentsSessionEvent,
 )
@@ -412,7 +413,7 @@ class AnthropicClient:
 
     async def create_session(
         self,
-        agent: str | dict[str, Any],
+        agent: SessionAgentParam,
         environment_id: str,
         extra: dict[str, Any] | None = None,
     ) -> BetaManagedAgentsSession:
@@ -423,9 +424,7 @@ class AnthropicClient:
         payload["environment_id"] = environment_id
 
         agent_label = (
-            agent
-            if isinstance(agent, str)
-            else f"{agent.get('id', '?')} (session overrides)"
+            agent if isinstance(agent, str) else f"{agent['id']} ({agent['type']})"
         )
         logger.info(
             f"Creating Claude session for agent '{agent_label}' in environment '{environment_id}'"

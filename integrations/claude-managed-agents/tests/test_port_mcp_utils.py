@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from collections.abc import AsyncIterator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -30,6 +30,10 @@ from tests.action_test_helpers import (
     workflow_run_with_port_mcp,
 )
 from datetime import UTC
+
+
+def _overrides(agent: Any, mcp_urls: list[str]) -> dict[str, Any]:
+    return cast(dict[str, Any], build_session_agent_overrides(agent, mcp_urls))
 
 
 def test_is_port_mcp_url_under_configured_base_with_getport_alias() -> None:
@@ -159,7 +163,7 @@ def test_build_session_agent_overrides_replaces_stale_port_named_server() -> Non
     agent.mcp_servers = [stale]
     agent.tools = [stale_toolset]
 
-    result = build_session_agent_overrides(agent, [port_mcp_base_url()])
+    result = _overrides(agent, [port_mcp_base_url()])
 
     assert len(result["mcp_servers"]) == 1
     assert result["mcp_servers"][0]["url"] == "https://mcp.getport.io/v1"
@@ -320,7 +324,7 @@ def test_build_session_agent_overrides_replaces_port_family() -> None:
             )
         ),
     ):
-        overrides = build_session_agent_overrides(
+        overrides = _overrides(
             agent,
             ["https://mcp.port.io/v1/virtual-server/_factory_executer"],
         )
@@ -357,7 +361,7 @@ def test_build_session_agent_overrides_drops_toolset_when_session_url_replaces_a
         {"type": "mcp_toolset", "mcp_server_name": "other", "default_config": {}},
     ]
 
-    overrides = build_session_agent_overrides(agent, [shared_url])
+    overrides = _overrides(agent, [shared_url])
 
     assert len(overrides["mcp_servers"]) == 1
     session_name = overrides["mcp_servers"][0]["name"]

@@ -12,7 +12,6 @@ from anthropic import APIStatusError
 
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.trigger_agent_executor import (
-    MANAGED_MCP_REQUIRES_IDENTITY,
     PORT_IDENTITY_ID_KEY,
     PortMcpWorkflowContext,
     SESSION_NOT_CONTINUABLE_STATUS_LABEL,
@@ -520,7 +519,7 @@ async def test_trigger_agent_mcp_servers_port_url_requires_execution_identity() 
     with patch(
         "claude_managed_agents.actions.trigger_agent_executor.ocean", build_mock_ocean()
     ):
-        with pytest.raises(ActionExecutionError, match=MANAGED_MCP_REQUIRES_IDENTITY):
+        with pytest.raises(ActionExecutionError, match="require executionIdentity"):
             await executor.execute(run)
 
 

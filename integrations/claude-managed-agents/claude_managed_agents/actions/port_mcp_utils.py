@@ -9,6 +9,16 @@ from anthropic.types.beta import (
     BetaManagedAgentsAgent,
 )
 from anthropic.types.beta.beta_managed_agents_agent import Tool
+from anthropic.types.beta.beta_managed_agents_agent_with_overrides_params import (
+    BetaManagedAgentsAgentWithOverridesParams,
+    Tool as OverrideToolParams,
+)
+from anthropic.types.beta.beta_managed_agents_mcp_toolset_params import (
+    BetaManagedAgentsMCPToolsetParams,
+)
+from anthropic.types.beta.beta_managed_agents_url_mcp_server_params import (
+    BetaManagedAgentsURLMCPServerParams,
+)
 from anthropic.types.beta.beta_managed_agents_vault import BetaManagedAgentsVault
 from anthropic.types.beta.vaults.beta_managed_agents_credential import (
     BetaManagedAgentsCredential,
@@ -123,7 +133,7 @@ def port_mcp_base_url() -> str:
     return _normalize_port_mcp_url(_required_port_mcp_url())
 
 
-def _port_mcp_toolset(port_mcp_server_name: str) -> dict[str, Any]:
+def _port_mcp_toolset(port_mcp_server_name: str) -> BetaManagedAgentsMCPToolsetParams:
     return {
         "type": "mcp_toolset",
         "mcp_server_name": port_mcp_server_name,
@@ -153,28 +163,26 @@ def _credential_display_name(url: str) -> str:
 
 
 def _dump_mcp_server(
-    server: BetaManagedAgentsMCPServerURLDefinition | dict[str, Any],
-) -> dict[str, Any]:
-    if isinstance(server, dict):
-        return dict(server)
+    server: BetaManagedAgentsMCPServerURLDefinition,
+) -> BetaManagedAgentsURLMCPServerParams:
     return {"type": server.type, "name": server.name, "url": server.url}
 
 
-def _dump_tool(tool: Tool | dict[str, Any]) -> dict[str, Any]:
+def _dump_tool(tool: Tool | dict[str, Any]) -> OverrideToolParams:
     if isinstance(tool, dict):
-        return dict(tool)
+        return cast(OverrideToolParams, dict(tool))
     if hasattr(tool, "model_dump"):
-        return tool.model_dump(mode="json", exclude_none=True)
+        return cast(OverrideToolParams, tool.model_dump(mode="json", exclude_none=True))
     raise TypeError(f"unsupported tool type: {type(tool)!r}")
 
 
 def build_session_agent_overrides(
     agent: BetaManagedAgentsAgent,
     mcp_urls: list[str],
-) -> dict[str, Any]:
+) -> BetaManagedAgentsAgentWithOverridesParams:
     """Per-session MCP list: drop Port-family bindings, keep customer MCP, add ``mcp_urls``."""
     target_urls = {_normalize_port_mcp_url(url) for url in mcp_urls}
-    mcp_servers = [
+    mcp_servers: list[BetaManagedAgentsURLMCPServerParams] = [
         _dump_mcp_server(server)
         for server in agent.mcp_servers or []
         if not _is_port_family_mcp_name(server.name)
@@ -185,7 +193,7 @@ def build_session_agent_overrides(
         normalized = _normalize_port_mcp_url(url)
         server_name = mcp_server_name_for_url(normalized)
         mcp_servers.append({"type": "url", "name": server_name, "url": normalized})
-    tools = [
+    tools: list[OverrideToolParams] = [
         _dump_tool(tool)
         for tool in agent.tools or []
         if (mcp_name := _tool_mcp_server_name(tool)) is None or mcp_name in kept_names
