@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: feature
+changelog: Add docs URL and hosted or helm installationDocs with client-credentials deploy deep links for install modal embedded documentation.
