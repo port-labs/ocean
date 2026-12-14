@@ -7,13 +7,11 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from litellm.clients.client_factory import create_litellm_client
 from litellm.core.resync import resync_kind
 
-READINESS_ENDPOINT = "health/readiness"
-
 
 @ocean.on_start()
 async def on_start() -> None:
     client = create_litellm_client()
-    await client.send_api_request(READINESS_ENDPOINT)
+    await client.check_connection()
     logger.info("Connected to LiteLLM at {}", client.base_url)
 
 

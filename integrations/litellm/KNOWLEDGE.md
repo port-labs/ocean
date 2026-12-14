@@ -16,7 +16,7 @@ Verified against a local LiteLLM proxy **1.113.1** (`GET /openapi.json`) and the
 - Pagination: `GET /v1/agents` and `GET /v1/mcp/server` return a JSON array and have no page parameters (OpenAPI 1.113.1). `GET /v1/skills` returns `ListSkillsResponse` (`data`, `has_more`, `next_page`) and accepts `limit`, `after_id`, `before_id`. On `custom_llm_provider=litellm_proxy`, `limit=2` set `has_more: true` with `next_page: null`, and repeating the request with `after_id` set to the last id returned the same page. `limit=100` returned all 11 skills with `has_more: false`. `has_more` decides whether to continue and `next_page` is the URL to fetch next. When `has_more` is true and there is no new `next_page`, the sync fails instead of returning a partial list, so the skill kind must request a `limit` that holds every skill. A `next_page` that is not on the configured host is refused.
 - Rate limits: `UNKNOWN` for these admin list routes. Virtual keys have `rpm_limit` and `tpm_limit` for model calls, not for catalog reads. Ocean's HTTP retry handles 429. No integration limiter is configured.
 - Webhooks: resync only. `UNKNOWN` whether the proxy emits a signed catalog webhook for agent, MCP server, or skill changes. Live events stay off.
-- Error envelope: HTTP status plus a JSON body. 401 is an authentication failure. 403 means the key cannot use that resource. A 403 always raises, even if the caller lists it in `ignored_errors`. A 404 fails the request unless the caller passes `ignored_errors` for a missing get-one resource. A body that is not JSON (for example the `/ui` HTML page) fails with the content type and endpoint. Do not log response bodies.
+- Error envelope: HTTP status plus a JSON body. 401 is an authentication failure. 403 means the key cannot use that resource. 401 raises `InvalidTokenError` and 403 raises `MissingScopeError`. Any other error status, including 404, fails the request. A body that is not JSON (for example the `/ui` HTML page) fails with the content type and endpoint. Do not log response bodies.
 
 ### Resources (sync kinds)
 
@@ -32,7 +32,8 @@ These kinds are documented here so the client matches the API. Exporters land in
 
 | Kind / feature | Scope | Required? |
 |---|---|---|
-| startup readiness | none (`GET /health/readiness` is unauthenticated) | yes, to confirm the host |
+| startup readiness | none (`GET /health/readiness` is unauthenticated and accepts a wrong token) | yes, to confirm the host |
+| startup token check | any valid master or virtual key (`GET /v1/models`) | yes, so a wrong token fails at startup |
 | agent | proxy admin, or a virtual key allowed to read agents | yes |
 | mcp-server | proxy admin, or a virtual key allowed to read MCP servers | yes |
 | skill | proxy admin. `custom_llm_provider=litellm_proxy` also requires at least one model so the router exists | yes |

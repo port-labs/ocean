@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from typing import Any, NamedTuple
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from litellm.clients.auth.bearer_authenticator import BearerAuthenticator
 from litellm.clients.http.models import LiteLLMPage, LiteLLMRequest
 from litellm.helpers.exceptions import (
+    InvalidTokenError,
     LitellmConfigError,
     LitellmRequestError,
     LitellmResponseError,
@@ -16,10 +17,10 @@ from litellm.helpers.exceptions import (
 )
 from port_ocean.utils import http_async_client
 
-
-class IgnoredError(NamedTuple):
-    status: int
-    message: str
+READINESS_ENDPOINT = "health/readiness"
+# /health/readiness accepts any token, so the token is checked on a route that
+# any valid master or virtual key can call.
+TOKEN_CHECK_ENDPOINT = "v1/models"
 
 
 class LiteLLMClient:
@@ -38,15 +39,18 @@ class LiteLLMClient:
     def base_url(self) -> str:
         return self._base_url
 
+    async def check_connection(self) -> None:
+        """Fail unless the proxy is up and accepts litellmAccessToken."""
+        await self.send_api_request(READINESS_ENDPOINT)
+        await self.send_api_request(TOKEN_CHECK_ENDPOINT)
+
     async def send_api_request(
         self,
         endpoint: str,
         params: dict[str, str | int | float | bool] | None = None,
         method: str = "GET",
         json_data: dict[str, Any] | None = None,
-        ignored_errors: list[IgnoredError] | None = None,
     ) -> Any:
-        """Send one request. ``ignored_errors`` never applies to 403, which always raises."""
         request = LiteLLMRequest(method=method, params=params, body=json_data)
         try:
             response = await http_async_client.request(
@@ -59,25 +63,14 @@ class LiteLLMClient:
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
-            ignored = next(
-                (item for item in ignored_errors or [] if item.status == status),
-                None,
-            )
-            if ignored is not None and status != 403:
-                logger.warning(
-                    "Ignoring LiteLLM response: method={} endpoint={} status={} reason={}",
-                    request.method,
-                    endpoint,
-                    status,
-                    ignored.message,
-                )
-                return {}
             logger.error(
                 "LiteLLM request failed: method={} endpoint={} status={}",
                 request.method,
                 endpoint,
                 status,
             )
+            if status == 401:
+                raise InvalidTokenError(endpoint) from error
             if status == 403:
                 raise MissingScopeError(endpoint) from error
             raise

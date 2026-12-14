@@ -8,11 +8,8 @@ from litellm.core.registry import KindSpec, resolve_spec
 from litellm.core.resync import resync_kind
 
 
-class _RecordingExporter(AbstractExporter[object]):
-    async def _get_resource(self, options: BaseOptions) -> RAW_ITEM:
-        return {"id": "one"}
-
-    async def _get_resources(
+class _RecordingExporter(AbstractExporter[BaseOptions]):
+    async def get_resources(
         self, options: BaseOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
         yield [{"id": "one"}]
@@ -35,7 +32,7 @@ async def test_registered_kind_uses_the_exporter() -> None:
     )
     with (
         patch("litellm.core.resync.resolve_spec", return_value=spec),
-        patch("litellm.core.resync.create_litellm_client", return_value=object()),
+        patch("litellm.core.resync.create_litellm_client", return_value=MagicMock()),
     ):
         batches = [batch async for batch in resync_kind("agent", MagicMock())]
 

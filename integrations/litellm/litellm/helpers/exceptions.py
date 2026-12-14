@@ -13,6 +13,15 @@ class LitellmResponseError(Exception):
     """The proxy answered with a body the client cannot read."""
 
 
+class InvalidTokenError(Exception):
+    def __init__(self, endpoint: str) -> None:
+        super().__init__(
+            f"LiteLLM rejected litellmAccessToken on {endpoint}. Check that it is the "
+            "proxy master key or an active virtual key for this proxy. "
+            f"See {PERMISSIONS_DOCS_URL}."
+        )
+
+
 class MissingScopeError(Exception):
     def __init__(self, endpoint: str) -> None:
         super().__init__(

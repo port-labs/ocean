@@ -4,8 +4,9 @@ import httpx
 import pytest
 
 from litellm.clients.auth.bearer_authenticator import BearerAuthenticator
-from litellm.clients.http.litellm_client import IgnoredError, LiteLLMClient
+from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.helpers.exceptions import (
+    InvalidTokenError,
     LitellmConfigError,
     LitellmRequestError,
     LitellmResponseError,
@@ -46,6 +47,43 @@ async def test_send_api_request_returns_json(client: LiteLLMClient) -> None:
     assert await_args.kwargs["headers"]["Authorization"] == "Bearer test-token"
 
 
+async def test_check_connection_checks_readiness_and_the_token(
+    client: LiteLLMClient,
+) -> None:
+    with patch(
+        "litellm.clients.http.litellm_client.http_async_client.request",
+        AsyncMock(
+            side_effect=[
+                _response(200, {"status": "healthy"}),
+                _response(200, {"data": []}),
+            ]
+        ),
+    ) as request:
+        await client.check_connection()
+
+    urls = [call.kwargs["url"] for call in request.await_args_list]
+    assert urls == [
+        "http://litellm.test/health/readiness",
+        "http://litellm.test/v1/models",
+    ]
+
+
+async def test_check_connection_fails_on_a_rejected_token(
+    client: LiteLLMClient,
+) -> None:
+    with patch(
+        "litellm.clients.http.litellm_client.http_async_client.request",
+        AsyncMock(
+            side_effect=[
+                _response(200, {"status": "healthy"}),
+                _response(401, {"error": "invalid token"}),
+            ]
+        ),
+    ):
+        with pytest.raises(InvalidTokenError, match="v1/models"):
+            await client.check_connection()
+
+
 async def test_404_is_raised(client: LiteLLMClient) -> None:
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
@@ -53,20 +91,6 @@ async def test_404_is_raised(client: LiteLLMClient) -> None:
     ):
         with pytest.raises(httpx.HTTPStatusError):
             await client.send_api_request("health/readiness")
-
-
-async def test_404_can_be_ignored_for_a_missing_resource(client: LiteLLMClient) -> None:
-    with patch(
-        "litellm.clients.http.litellm_client.http_async_client.request",
-        AsyncMock(return_value=_response(404, {"error": "missing"})),
-    ):
-        assert (
-            await client.send_api_request(
-                "v1/agents/missing",
-                ignored_errors=[IgnoredError(status=404, message="missing agent")],
-            )
-            == {}
-        )
 
 
 async def test_403_raises_missing_scope(client: LiteLLMClient) -> None:
@@ -78,12 +102,12 @@ async def test_403_raises_missing_scope(client: LiteLLMClient) -> None:
             await client.send_api_request("v1/agents")
 
 
-async def test_401_is_raised(client: LiteLLMClient) -> None:
+async def test_401_raises_invalid_token(client: LiteLLMClient) -> None:
     with patch(
         "litellm.clients.http.litellm_client.http_async_client.request",
         AsyncMock(return_value=_response(401, {"error": "no token provided"})),
     ):
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(InvalidTokenError, match="litellmAccessToken"):
             await client.send_api_request("v1/agents")
 
 
@@ -220,18 +244,6 @@ async def test_off_host_cursor_is_refused(client: LiteLLMClient) -> None:
             ]
 
     assert request.await_count == 1
-
-
-async def test_403_is_raised_even_when_ignored(client: LiteLLMClient) -> None:
-    with patch(
-        "litellm.clients.http.litellm_client.http_async_client.request",
-        AsyncMock(return_value=_response(403, {"error": "forbidden"})),
-    ):
-        with pytest.raises(MissingScopeError, match="v1/agents"):
-            await client.send_api_request(
-                "v1/agents",
-                ignored_errors=[IgnoredError(status=403, message="forbidden")],
-            )
 
 
 async def test_non_json_body_raises_a_litellm_error(client: LiteLLMClient) -> None:
