@@ -388,7 +388,6 @@ async def test_trigger_agent_default_port_mcp_on_agent_without_mcp_never_updates
             "agentId": "agent_wire_mcp",
             "environmentId": "env_1",
             "prompt": "go",
-            "enablePortMcp": False,
             "reportSessionStatus": True,
         }
     )
