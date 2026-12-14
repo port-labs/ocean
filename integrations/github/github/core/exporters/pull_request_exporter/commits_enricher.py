@@ -40,7 +40,14 @@ _FETCH_ERRORS = (
 )
 
 
-def _is_too_heavy(error: Exception) -> bool:
+def _should_split_chunk(error: Exception) -> bool:
+    """Whether the error may come from the query's size, so a query for fewer pull
+    requests may succeed.
+
+    Either a ``GraphQLErrorGroup`` (errors in the response body, often timeouts or
+    resource limits on big queries) or a 502/504/499 gateway timeout (the query ran
+    past GitHub's execution limit, after the transport already shrank the page).
+    """
     return isinstance(
         error, GraphQLErrorGroup
     ) or GithubGraphQLClient.is_query_too_expensive(error)
@@ -149,7 +156,7 @@ class GraphQLPullRequestCommitsEnricher:
         try:
             return await self._read_chunk(numbers)
         except _FETCH_ERRORS as error:
-            if _is_too_heavy(error) and len(numbers) > 1:
+            if _should_split_chunk(error) and len(numbers) > 1:
                 middle = len(numbers) // 2
                 logger.warning(
                     f"[GraphQL] Pull request commits query for {self._organization}/"
