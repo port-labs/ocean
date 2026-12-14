@@ -360,6 +360,7 @@ class TestEnrichMergeRequests:
             [fetched],
             enrich_with_commits=False,
             enrich_with_review_discussion=True,
+            coding_agent_usernames=(),
             max_concurrent=1,
         )
 

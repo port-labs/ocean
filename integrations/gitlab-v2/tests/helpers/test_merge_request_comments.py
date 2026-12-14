@@ -6,8 +6,8 @@ import pytest
 
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_comments import (
+    GitlabMergeRequestNote,
     has_merge_request_note_body,
-    merge_request_note_body,
     normalize_merge_request_note,
 )
 from gitlab.helpers.utils import ObjectKind
@@ -55,15 +55,52 @@ DIFF_NOTE = {
     "id": 303,
     "type": "DiffNote",
     "body": "Rename this variable.",
+    "position": {
+        "new_path": "src/main.py",
+        "head_sha": "abc123def456",
+    },
+}
+
+APPROVAL_NOTE = {
+    **NOTE,
+    "id": 306,
+    "system": True,
+    "body": "approved this merge request",
+    "author": {"username": "reviewer", "bot": False},
+}
+
+CHANGES_REQUESTED_NOTE = {
+    **NOTE,
+    "id": 307,
+    "system": True,
+    "body": "requested changes",
+    "author": {"username": "reviewer", "bot": False},
+}
+
+BOT_NOTE = {
+    **NOTE,
+    "id": 308,
+    "author": {"username": "ci-bot", "bot": True},
+}
+
+AGENT_NOTE = {
+    **NOTE,
+    "id": 309,
+    "author": {"username": "cursoragent", "bot": False},
+    "body": "Applied the fix.",
 }
 
 SYSTEM_NOTE = {**NOTE, "id": 304, "system": True, "body": "changed the description"}
 
 
-def test_merge_request_note_body_prefers_body_then_note() -> None:
-    assert merge_request_note_body(NOTE) == "Please split this change."
+def test_resolved_body_prefers_body_then_note() -> None:
+    assert GitlabMergeRequestNote.from_mapping(NOTE).resolved_body() == (
+        "Please split this change."
+    )
     assert (
-        merge_request_note_body({**NOTE, "body": None, "note": "From webhook"})
+        GitlabMergeRequestNote.from_mapping(
+            {**NOTE, "body": None, "note": "From webhook"}
+        ).resolved_body()
         == "From webhook"
     )
 
@@ -83,8 +120,11 @@ def test_normalize_discussion_and_diff_notes() -> None:
     assert "__createdAt" not in discussion
     assert "__updatedAt" not in discussion
     assert "__mergeRequestId" not in discussion
-    assert review["__commentType"] == "review"
+    assert review["__commentType"] == "review_comment"
     assert review["body"] == "Rename this variable."
+    assert review["path"] == "src/main.py"
+    assert review["commit_sha"] == "abc123def456"
+    assert review["__authorRole"] == "human"
 
 
 def test_normalize_uses_webhook_note_field() -> None:
@@ -104,6 +144,39 @@ def test_normalize_uses_webhook_note_field() -> None:
     assert "__url" not in normalized
     assert "__body" not in normalized
     assert "__author" not in normalized
+
+
+def test_normalize_system_approval_and_changes_requested() -> None:
+    approval = normalize_merge_request_note(APPROVAL_NOTE, MERGE_REQUEST)
+    assert approval["__commentType"] == "review"
+    assert approval["__reviewState"] == "approved"
+    assert approval["__authorRole"] == "human"
+
+    changes = normalize_merge_request_note(CHANGES_REQUESTED_NOTE, MERGE_REQUEST)
+    assert changes["__commentType"] == "review"
+    assert changes["__reviewState"] == "changes_requested"
+
+
+@pytest.mark.parametrize(
+    ("note", "expected_role", "coding_agent_usernames"),
+    [
+        (BOT_NOTE, "bot", ()),
+        (AGENT_NOTE, "agent", ("cursoragent",)),
+        ({**NOTE, "author": {"username": "alice"}}, "human", ()),
+        ({**NOTE, "id": 310, "author": None}, "unknown", ()),
+    ],
+)
+def test_merge_request_note_author_role(
+    note: dict[str, Any],
+    expected_role: str,
+    coding_agent_usernames: tuple[str, ...],
+) -> None:
+    normalized = normalize_merge_request_note(
+        note,
+        MERGE_REQUEST,
+        coding_agent_usernames=coding_agent_usernames,
+    )
+    assert normalized["__authorRole"] == expected_role
 
 
 def test_empty_body_notes_are_skipped() -> None:
@@ -130,7 +203,7 @@ async def test_attaches_all_notes_including_system() -> None:
         "99/304",
     ]
     assert comments[0]["__commentType"] == "comment"
-    assert comments[1]["__commentType"] == "review"
+    assert comments[1]["__commentType"] == "review_comment"
     assert comments[2]["__commentType"] == "comment"
     assert comments[2]["system"] is True
     client.get_merge_request_notes.assert_awaited_once()

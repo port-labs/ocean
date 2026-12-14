@@ -68,6 +68,7 @@ def _apply_merge_request_notes_enrichment(
     *,
     project_id: Any,
     iid: Any,
+    coding_agent_usernames: tuple[str, ...] = (),
 ) -> None:
     if not isinstance(result, list):
         logger.warning(
@@ -78,7 +79,11 @@ def _apply_merge_request_notes_enrichment(
 
     merge_request["__notes"] = result
     merge_request["__comments"] = [
-        normalize_merge_request_note(note, merge_request)
+        normalize_merge_request_note(
+            note,
+            merge_request,
+            coding_agent_usernames=coding_agent_usernames,
+        )
         for note in result
         if has_merge_request_note_body(note)
     ]
@@ -261,6 +266,7 @@ class GitLabClient:
         *,
         enrich_with_commits: bool = False,
         enrich_with_review_discussion: bool = False,
+        coding_agent_usernames: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         merge_request = await self.rest.send_api_request(
             "GET", f"projects/{project_id}/merge_requests/{merge_request_id}"
@@ -274,6 +280,7 @@ class GitLabClient:
             [merge_request],
             enrich_with_commits=enrich_with_commits,
             enrich_with_review_discussion=enrich_with_review_discussion,
+            coding_agent_usernames=coding_agent_usernames,
             max_concurrent=1,
         )
         return enriched[0] if enriched else merge_request
@@ -1060,6 +1067,7 @@ class GitLabClient:
         *,
         enrich_with_commits: bool = False,
         enrich_with_review_discussion: bool = False,
+        coding_agent_usernames: tuple[str, ...] = (),
         max_concurrent: int = 10,
     ) -> list[dict[str, Any]]:
         """Attach opt-in commits, notes, and normalized comments onto a batch.
@@ -1081,6 +1089,7 @@ class GitLabClient:
                 self._attach_merge_request_enrichment,
                 enrich_with_commits=enrich_with_commits,
                 enrich_with_review_discussion=enrich_with_review_discussion,
+                coding_agent_usernames=coding_agent_usernames,
             ),
             max_concurrent,
         )
@@ -1091,6 +1100,7 @@ class GitLabClient:
         *,
         enrich_with_commits: bool,
         enrich_with_review_discussion: bool,
+        coding_agent_usernames: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         project_id = merge_request.get("project_id")
         iid = merge_request.get("iid")
@@ -1118,12 +1128,21 @@ class GitLabClient:
             )
 
             for (label, _), result in zip(fetchers, results):
-                _MR_ENRICHMENT_MAPPERS[label](
-                    merge_request,
-                    result,
-                    project_id=project_id,
-                    iid=iid,
-                )
+                if label == "notes":
+                    _apply_merge_request_notes_enrichment(
+                        merge_request,
+                        result,
+                        project_id=project_id,
+                        iid=iid,
+                        coding_agent_usernames=coding_agent_usernames,
+                    )
+                else:
+                    _MR_ENRICHMENT_MAPPERS[label](
+                        merge_request,
+                        result,
+                        project_id=project_id,
+                        iid=iid,
+                    )
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "

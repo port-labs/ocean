@@ -326,6 +326,7 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     include_only_active_groups = selector.include_only_active_groups
     enrich_with_commits = selector.enrich_with_commits
     enrich_with_review_discussion = selector.enrich_with_review_discussion
+    coding_agent_usernames = tuple(selector.coding_agent_usernames)
     needs_enrichment = enrich_with_commits or enrich_with_review_discussion
 
     async for groups_batch in client.get_groups(
@@ -347,6 +348,7 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                         merge_requests_batch,
                         enrich_with_commits=enrich_with_commits,
                         enrich_with_review_discussion=enrich_with_review_discussion,
+                        coding_agent_usernames=coding_agent_usernames,
                         max_concurrent=DEFAULT_MAX_CONCURRENT,
                     )
                 yield merge_requests_batch

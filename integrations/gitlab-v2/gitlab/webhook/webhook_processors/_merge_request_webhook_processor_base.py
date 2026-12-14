@@ -111,6 +111,7 @@ class _MergeRequestWebhookProcessorBase(_GitlabAbstractWebhookProcessor):
             context.merge_request_iid,
             enrich_with_commits=selector.enrich_with_commits,
             enrich_with_review_discussion=selector.enrich_with_review_discussion,
+            coding_agent_usernames=tuple(selector.coding_agent_usernames),
         )
         if not merge_request:
             logger.warning(

@@ -178,5 +178,6 @@ class TestMergeRequestWebhookProcessor:
             mr_payload["object_attributes"]["iid"],
             enrich_with_commits=True,
             enrich_with_review_discussion=True,
+            coding_agent_usernames=(),
         )
         assert result.updated_raw_results == [enriched_mr]
