@@ -57,10 +57,11 @@ def enrich_component(
     component: dict[str, Any], environment: dict[str, Any]
 ) -> dict[str, Any]:
     """Replace the raw YAML `data` with its parsed form under `__data`."""
-    raw = {key: value for key, value in component.items() if key != "data"}
+
+    raw_data = component.pop("data", None)
     return {
-        **raw,
-        "__data": parse_component_data(component.get("data")),
+        **component,
+        "__data": parse_component_data(raw_data),
         "__environment": environment,
     }
 
