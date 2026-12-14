@@ -50,9 +50,9 @@ def _pipeline_to_checks_status(status: str) -> str:
     canceling, canceled, skipped, manual, scheduled (see Pipelines API).
     """
     match status:
-        case "success":
+        case "success" | "skipped":
             return "success"
-        case "failed" | "canceled" | "skipped":
+        case "failed" | "canceled":
             return "failure"
         case (
             "created"
