@@ -1,11 +1,11 @@
 from port_ocean.config.dynamic import (
-    IntegrationConfigModel,
+    IntegrationSettingsModel,
     NoTrailingSlashUrl,
     config_field,
 )
 
 
-class FixtureConfig(IntegrationConfigModel):
+class FixtureConfig(IntegrationSettingsModel):
     fixture_token: str = config_field(
         name="fixtureToken",
         required=True,

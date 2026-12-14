@@ -66,7 +66,7 @@ def _assert_model_belongs_to(model: type[BaseModel], path: str) -> None:
         return
 
     raise TypeError(
-        f"{model.__name__} is the IntegrationConfigClass for {path}, but it was "
+        f"{model.__name__} is the SettingsModel for {path}, but it was "
         f"defined in {source or 'integration.py'}, not beside it. Declare the model "
         f"in {path}/settings.py and import it from there: a model defined in "
         "integration.py is reloaded as a different class, and a model imported from "
@@ -74,13 +74,13 @@ def _assert_model_belongs_to(model: type[BaseModel], path: str) -> None:
     )
 
 
-def resolve_config_factory(
+def resolve_settings_model(
     path: str,
     loaded: LoadedIntegration | None = None,
 ) -> type[BaseModel] | None:
     """The settings model for the integration at *path*.
 
-    Prefers the integration's ``IntegrationConfigClass``, else builds one from
+    Prefers the integration's ``SettingsModel``, else builds one from
     the committed spec. *loaded* is passed in so the integration is loaded once.
     """
     cache_key = str(Path(path).resolve())
@@ -92,8 +92,8 @@ def resolve_config_factory(
 
     factory: type[BaseModel] | None = None
     integration_class = loaded.integration_class
-    if integration_class is not None and integration_class.IntegrationConfigClass:
-        factory = integration_class.IntegrationConfigClass
+    if integration_class is not None and integration_class.SettingsModel:
+        factory = integration_class.SettingsModel
         _assert_model_belongs_to(factory, path)
     elif loaded.module_raised:
         raise TypeError(
@@ -128,7 +128,7 @@ def create_default_app(
     return Ocean(
         integration_class=loaded.integration_class,
         config_factory=(
-            resolve_config_factory(path, loaded) if validate_settings else None
+            resolve_settings_model(path, loaded) if validate_settings else None
         ),
         config_override=config_override,
     )

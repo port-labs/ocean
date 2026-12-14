@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 from loguru import logger
 
-SettingsModel = TypeVar("SettingsModel", bound=BaseModel)
+SettingsT = TypeVar("SettingsT", bound=BaseModel)
 
 
 class PortOceanContext:
@@ -76,7 +76,7 @@ class PortOceanContext:
             return self.app.config.integration.config.model_dump(mode="json")
         return self.app.config.integration.config
 
-    def settings_as(self, model: type[SettingsModel]) -> SettingsModel:
+    def settings_as(self, model: type[SettingsT]) -> SettingsT:
         """The integration's settings as *model*, the instance Ocean parsed.
 
         This is the validated instance, not a fresh dict: mutating it mutates
@@ -87,7 +87,7 @@ class PortOceanContext:
             raise TypeError(
                 f"integration settings are {type(config).__name__}, not "
                 f"{model.__name__}. The model is the integration's "
-                "IntegrationConfigClass, or one built from .port/spec.json when "
+                "SettingsModel, or one built from .port/spec.json when "
                 "that class does not resolve."
             )
         return config

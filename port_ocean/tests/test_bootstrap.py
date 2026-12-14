@@ -20,11 +20,11 @@ from port_ocean import bootstrap
 from port_ocean.bootstrap import (
     _assert_model_belongs_to,
     create_default_app,
-    resolve_config_factory,
+    resolve_settings_model,
 )
 from port_ocean.utils.misc import load_module
 from port_ocean.config.dynamic import (
-    IntegrationConfigModel,
+    IntegrationSettingsModel,
     NoTrailingSlashUrl,
     config_field,
 )
@@ -42,7 +42,7 @@ SPEC = {
 }
 
 
-class _Config(IntegrationConfigModel):
+class _Config(IntegrationSettingsModel):
     gitlab_host: NoTrailingSlashUrl = config_field(
         name="gitlabHost",
         required=False,
@@ -75,16 +75,16 @@ def _model_beside(path: str, class_name: str = "Config") -> Any:
     """Write and load a settings.py next to the integration.
 
     A model defined in this test module belongs to this test module, which is
-    exactly what `resolve_config_factory` now rejects, so the fixtures build the
+    exactly what `resolve_settings_model` now rejects, so the fixtures build the
     real shape instead of a stand-in.
     """
     source = (
         "from port_ocean.config.dynamic import (\n"
-        "    IntegrationConfigModel,\n"
+        "    IntegrationSettingsModel,\n"
         "    NoTrailingSlashUrl,\n"
         "    config_field,\n"
         ")\n\n\n"
-        f"class {class_name}(IntegrationConfigModel):\n"
+        f"class {class_name}(IntegrationSettingsModel):\n"
         "    gitlab_host: NoTrailingSlashUrl = config_field(\n"
         "        name='gitlabHost',\n"
         "        required=False,\n"
@@ -105,13 +105,11 @@ def _model_beside(path: str, class_name: str = "Config") -> Any:
 
 
 def _resolve(path: str, config_class: Any) -> Any:
-    integration_class = type(
-        "Integration", (), {"IntegrationConfigClass": config_class}
-    )
+    integration_class = type("Integration", (), {"SettingsModel": config_class})
     with patch(
         "port_ocean.bootstrap.get_integration_class", return_value=integration_class
     ):
-        return resolve_config_factory(path)
+        return resolve_settings_model(path)
 
 
 def test_no_caller_can_supply_a_config_factory() -> None:
@@ -200,9 +198,9 @@ def test_a_model_defined_in_integration_py_is_rejected(tmp_path: Path) -> None:
     # Arrange
     path = _integration(tmp_path)
     Path(path, "integration.py").write_text(
-        "from port_ocean.config.dynamic import IntegrationConfigModel, config_field\n"
+        "from port_ocean.config.dynamic import IntegrationSettingsModel, config_field\n"
         "\n\n"
-        "class Inline(IntegrationConfigModel):\n"
+        "class Inline(IntegrationSettingsModel):\n"
         "    gitlab_host: str = config_field(\n"
         "        name='gitlabHost', required=False, description='d', default='x'\n"
         "    )\n"
@@ -238,7 +236,7 @@ def test_a_module_raising_FileNotFoundError_is_fatal_too(tmp_path: Path) -> None
 
     # Act / Assert
     with pytest.raises(TypeError, match="could not be imported"):
-        resolve_config_factory(path)
+        resolve_settings_model(path)
 
 
 def test_the_model_location_error_names_a_real_origin(tmp_path: Path) -> None:
@@ -275,7 +273,7 @@ def test_an_integration_module_that_raises_is_fatal(tmp_path: Path) -> None:
         "port_ocean.bootstrap.get_integration_class", side_effect=ImportError("boom")
     ):
         with pytest.raises(TypeError, match="could not be imported"):
-            resolve_config_factory(path)
+            resolve_settings_model(path)
 
 
 def test_an_integration_with_no_module_still_falls_back(tmp_path: Path) -> None:
@@ -288,7 +286,7 @@ def test_an_integration_with_no_module_still_falls_back(tmp_path: Path) -> None:
     path = _integration(tmp_path, integration_py=None)
 
     # Act
-    factory = resolve_config_factory(path)
+    factory = resolve_settings_model(path)
 
     # Assert
     assert factory is not None and "gitlab_host" in factory.model_fields
@@ -301,8 +299,8 @@ def test_resolve_is_cached_so_a_model_is_never_built_twice(tmp_path: Path) -> No
 
     # Act
     with patch("port_ocean.bootstrap.get_integration_class", return_value=None):
-        first = resolve_config_factory(path)
-        second = resolve_config_factory(path)
+        first = resolve_settings_model(path)
+        second = resolve_settings_model(path)
 
     # Assert
     assert first is second
@@ -348,11 +346,11 @@ def test_resolution_loads_an_integration_that_imports_a_sibling_module(
     (tmp_path / ".port" / "spec.json").write_text(json.dumps(SPEC, indent=2) + "\n")
     (tmp_path / "settings.py").write_text(
         "from port_ocean.config.dynamic import (\n"
-        "    IntegrationConfigModel,\n"
+        "    IntegrationSettingsModel,\n"
         "    NoTrailingSlashUrl,\n"
         "    config_field,\n"
         ")\n\n\n"
-        "class SiblingConfig(IntegrationConfigModel):\n"
+        "class SiblingConfig(IntegrationSettingsModel):\n"
         "    gitlab_host: NoTrailingSlashUrl = config_field(\n"
         '        name="gitlabHost",\n'
         "        \n"
@@ -365,11 +363,11 @@ def test_resolution_loads_an_integration_that_imports_a_sibling_module(
         "from settings import SiblingConfig\n\n"
         "from port_ocean.core.integrations.base import BaseIntegration\n\n\n"
         "class SiblingIntegration(BaseIntegration):\n"
-        "    IntegrationConfigClass = SiblingConfig\n"
+        "    SettingsModel = SiblingConfig\n"
     )
 
     # Act: resolved by path, with the cwd elsewhere, as the harness does
-    factory = resolve_config_factory(str(tmp_path))
+    factory = resolve_settings_model(str(tmp_path))
 
     # Assert
     assert factory is not None

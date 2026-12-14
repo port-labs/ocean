@@ -18,12 +18,12 @@ except ImportError:  # pragma: no cover - black is a dev dependency
     black = None  # type: ignore[assignment]
 
 
-PASS_THROUGH = tuple(key.name for key in SPEC_KEYS if key.kwarg)
+KWARG_KEYS = tuple(key.name for key in SPEC_KEYS if key.kwarg)
 
 
 def _render_header(class_name: str, body: str) -> str:
     """Only the imports the rendered body actually uses, so it is lint-clean."""
-    names = ["IntegrationConfigModel", "config_field"]
+    names = ["IntegrationSettingsModel", "config_field"]
     for name in (
         "NoTrailingSlashUrl",
         "SettingDependency",
@@ -41,7 +41,7 @@ def _render_header(class_name: str, body: str) -> str:
     typing_import = "from typing import Any\n\n" if needs_any else ""
     return (
         f"{typing_import}from port_ocean.config.dynamic import (\n{imports},\n)\n"
-        f"\n\nclass {class_name}(IntegrationConfigModel):\n"
+        f"\n\nclass {class_name}(IntegrationSettingsModel):\n"
     )
 
 
@@ -93,7 +93,7 @@ def render_model_source(class_name: str, entries: list[dict[str, Any]]) -> str:
             f"required={required!r}",
             f"description={entry['description']!r}",
         ]
-        for key in PASS_THROUGH:
+        for key in KWARG_KEYS:
             if key in entry:
                 args.append(f"{key}={entry[key]!r}")
         if "sensitive" in entry:

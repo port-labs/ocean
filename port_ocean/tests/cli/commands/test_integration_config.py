@@ -27,7 +27,7 @@ from port_ocean.integration_settings import (
     render_model_source,
 )
 from port_ocean.config.dynamic import (
-    IntegrationConfigModel,
+    IntegrationSettingsModel,
     NoTrailingSlashUrl,
     config_field,
     default_config_factory,
@@ -67,7 +67,7 @@ COMMITTED = [
 ]
 
 
-class _Config(IntegrationConfigModel):
+class _Config(IntegrationSettingsModel):
     gitlab_token: str = config_field(
         name="gitlabToken",
         required=True,
@@ -95,9 +95,7 @@ def _integration(tmp_path: Path, configurations: Any, **extra: Any) -> str:
 
 
 def _run(path: str, config_class: Any, *args: str) -> Any:
-    integration_class = type(
-        "Integration", (), {"IntegrationConfigClass": config_class}
-    )
+    integration_class = type("Integration", (), {"SettingsModel": config_class})
     with patch(
         "port_ocean.cli.commands.integration_config._load_integration_class",
         return_value=integration_class,
@@ -459,7 +457,7 @@ def test_a_declared_runtimes_round_trips(tmp_path: Path) -> None:
     """No committed spec declares runtimes, so the corpus cannot cover it."""
 
     # Arrange
-    class _WithRuntimes(IntegrationConfigModel):
+    class _WithRuntimes(IntegrationSettingsModel):
         gitlab_token: str = config_field(
             name="gitlabToken",
             required=True,
@@ -535,7 +533,7 @@ def test_check_fails_when_there_is_no_model_to_compare_against(
 
     # Assert
     assert result.exit_code == 1
-    assert "no IntegrationConfigClass" in result.output
+    assert "no SettingsModel" in result.output
 
 
 def test_write_replaces_only_the_configurations_array(tmp_path: Path) -> None:
@@ -628,7 +626,7 @@ def test_write_round_trips_non_ascii_under_a_non_utf8_locale(tmp_path: Path) -> 
             "import sys; from unittest.mock import patch;"
             "from port_ocean.cli.commands.integration_config import integration_config;"
             "from click.testing import CliRunner;"
-            "cls = type('I', (), {'IntegrationConfigClass': None});"
+            "cls = type('I', (), {'SettingsModel': None});"
             "r = CliRunner().invoke(integration_config, ['schema', sys.argv[1], '--write']);"
             "sys.exit(0)",
             path,
@@ -677,7 +675,7 @@ def test_init_writes_a_model_that_regenerates_the_spec(tmp_path: Path) -> None:
     # Assert: the file, because a model pasted into integration.py never matches
     assert result.exit_code == 0, result.output
     written = (tmp_path / "settings.py").read_text()
-    assert "class Config(IntegrationConfigModel):" in written
+    assert "class Config(IntegrationSettingsModel):" in written
     assert 'name="gitlabToken"' in written
     assert (
         generate_configurations(build_model_from_source(written, "Config")) == COMMITTED
@@ -711,6 +709,6 @@ def test_init_overwrites_with_force(tmp_path: Path) -> None:
     # Assert
     assert result.exit_code == 0, result.output
     assert (
-        "class Config(IntegrationConfigModel):"
+        "class Config(IntegrationSettingsModel):"
         in (tmp_path / "settings.py").read_text()
     )

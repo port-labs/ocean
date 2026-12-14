@@ -69,7 +69,7 @@ def integration_config_init(path: str, class_name: str, force: bool) -> None:
     PATH: Path to the integration directory (default: current directory).
 
     Writes settings.py, verified to regenerate the committed array. Import it in
-    integration.py as IntegrationConfigClass; it must stay in its own module.
+    integration.py as SettingsModel; it must stay in its own module.
     """
     entries = _read_spec(path).get("configurations", [])
     if not entries:
@@ -142,12 +142,12 @@ def integration_config_schema(
         click.echo("--write and --check are mutually exclusive", err=True)
         sys.exit(1)
 
-    config_class = _load_integration_class(path).IntegrationConfigClass
+    config_class = _load_integration_class(path).SettingsModel
     if config_class is None:
         # Non-zero, because nothing was compared: a zero here reads as a pass
         # to anything that only looks at the exit code.
         click.echo(
-            f"{path}/integration.py declares no IntegrationConfigClass, so there is "
+            f"{path}/integration.py declares no SettingsModel, so there is "
             "no model to compare the committed spec against. Run "
             "`ocean integration-config init` to scaffold one.",
             err=True,

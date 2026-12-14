@@ -4,4 +4,4 @@ from settings import FixtureConfig
 
 
 class FixtureIntegration(BaseIntegration):
-    IntegrationConfigClass = FixtureConfig
+    SettingsModel = FixtureConfig

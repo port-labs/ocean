@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from port_ocean.config.dynamic import IntegrationConfigModel, generate_configurations
+from port_ocean.config.dynamic import IntegrationSettingsModel, generate_configurations
 
 REPO_ROOT = Path(__file__).parents[2]
 INTEGRATIONS = REPO_ROOT / "integrations"
@@ -30,7 +30,7 @@ ALLOWED_IMPORT_ROOTS = {"port_ocean"} | set(sys.stdlib_module_names)
 
 
 def migrated_integrations() -> list[Path]:
-    """Every integration whose integration.py names an IntegrationConfigClass.
+    """Every integration whose integration.py names an SettingsModel.
 
     Read as text, the same way the CI matrix selected them, so an integration
     that declares a model but cannot be imported still has to answer for it.
@@ -38,7 +38,7 @@ def migrated_integrations() -> list[Path]:
     paths = [
         integration_py.parent
         for integration_py in sorted(INTEGRATIONS.glob("*/integration.py"))
-        if "IntegrationConfigClass" in integration_py.read_text(encoding="utf-8")
+        if "SettingsModel" in integration_py.read_text(encoding="utf-8")
     ]
     return [*paths, FIXTURE]
 
@@ -59,13 +59,13 @@ def _load_settings_module(integration: Path) -> Any:
     return module
 
 
-def _models_in(module: Any) -> list[type[IntegrationConfigModel]]:
+def _models_in(module: Any) -> list[type[IntegrationSettingsModel]]:
     return [
         value
         for value in vars(module).values()
         if isinstance(value, type)
-        and issubclass(value, IntegrationConfigModel)
-        and value is not IntegrationConfigModel
+        and issubclass(value, IntegrationSettingsModel)
+        and value is not IntegrationSettingsModel
     ]
 
 
@@ -79,9 +79,7 @@ def test_a_migrated_integration_has_a_settings_module(integration: Path) -> None
     # Assert
     assert (
         integration / "settings.py"
-    ).exists(), (
-        f"{integration.name} declares an IntegrationConfigClass but has no settings.py"
-    )
+    ).exists(), f"{integration.name} declares an SettingsModel but has no settings.py"
 
 
 @pytest.mark.parametrize("integration", migrated_integrations(), ids=lambda p: p.name)

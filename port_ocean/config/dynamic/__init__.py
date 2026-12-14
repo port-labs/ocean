@@ -7,7 +7,7 @@ this package gets all three.
 
 from port_ocean.config.dynamic.model import (
     DynamicIntegrationConfig,
-    IntegrationConfigModel,
+    IntegrationSettingsModel,
     config_field,
     default_config_factory,
     dynamic_parse,
@@ -38,7 +38,7 @@ __all__ = [
     "DependencyThen",
     "DependencyWhen",
     "DynamicIntegrationConfig",
-    "IntegrationConfigModel",
+    "IntegrationSettingsModel",
     "NoTrailingSlashUrl",
     "PASS_THROUGH_KEYS",
     "SPEC_KEYS",

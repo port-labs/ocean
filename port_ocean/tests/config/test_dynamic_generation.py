@@ -26,7 +26,7 @@ from port_ocean.config.dynamic import (
     SPEC_TYPES,
     DependencyThen,
     DependencyWhen,
-    IntegrationConfigModel,
+    IntegrationSettingsModel,
     NoTrailingSlashUrl,
     SettingDependency,
     config_field,
@@ -118,7 +118,7 @@ def test_a_plain_str_cannot_publish_the_url_type() -> None:
     is unexpressible rather than rejected."""
 
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         host: str | None = config_field(
             name="host", required=False, description="d", default=None
         )
@@ -129,7 +129,7 @@ def test_a_plain_str_cannot_publish_the_url_type() -> None:
 
 def test_an_annotation_outside_the_registry_is_rejected_when_generating() -> None:
     # Arrange
-    class Bad(IntegrationConfigModel):
+    class Bad(IntegrationSettingsModel):
         ratio: float = config_field(name="ratio", required=True, description="d")
 
     # Act / Assert
@@ -157,7 +157,7 @@ def test_a_field_carrying_its_own_constraints_still_resolves(
     # Arrange
     model = create_model(
         "Model",
-        __base__=IntegrationConfigModel,
+        __base__=IntegrationSettingsModel,
         thing=(
             annotation,
             config_field(name="thing", required=True, description="d", **constraint),
@@ -172,7 +172,7 @@ def test_a_field_not_declared_through_config_field_is_rejected() -> None:
     # Act / Assert
     with pytest.raises(TypeError, match="must be declared with config_field"):
 
-        class Raw(IntegrationConfigModel):
+        class Raw(IntegrationSettingsModel):
             token: str = "x"
 
 
@@ -180,13 +180,13 @@ def test_required_false_without_a_default_is_rejected() -> None:
     # Act / Assert: the spec would publish it optional while the model demands it
     with pytest.raises(TypeError, match="declares required=False but has no default"):
 
-        class Incoherent(IntegrationConfigModel):
+        class Incoherent(IntegrationSettingsModel):
             token: str = config_field(name="token", required=False, description="d")
 
 
 def test_a_setting_may_be_required_and_still_carry_a_default() -> None:
     # Arrange: 7 committed settings do this, and Pydantic cannot express it
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         base_url: str = config_field(
             name="baseUrl",
             required=True,
@@ -205,7 +205,7 @@ def test_a_setting_may_be_required_and_still_carry_a_default() -> None:
 
 def test_the_published_name_is_never_computed_from_the_field_name() -> None:
     # Arrange: camelize does not reproduce 10 of the 263 committed names
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         aws_access_key_id: str | None = config_field(
             name="aws_access_key_id",
             required=False,
@@ -231,7 +231,7 @@ def test_the_published_name_is_never_computed_from_the_field_name() -> None:
 
 def test_a_default_factory_is_called_rather_than_published_as_its_sentinel() -> None:
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         tags: list[Any] = config_field(
             name="tags",
             required=False,
@@ -249,7 +249,7 @@ def test_a_default_factory_is_called_rather_than_published_as_its_sentinel() -> 
 
 def test_title_and_sensitive_and_default_are_omitted_when_absent() -> None:
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         token: str = config_field(name="token", required=True, description="d")
 
     # Act
@@ -261,7 +261,7 @@ def test_title_and_sensitive_and_default_are_omitted_when_absent() -> None:
 
 def test_field_declaration_order_is_preserved_because_it_is_the_form_order() -> None:
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         second: str = config_field(name="second", required=True, description="d")
         first: str = config_field(name="first", required=True, description="d")
 
@@ -274,7 +274,7 @@ def test_field_declaration_order_is_preserved_because_it_is_the_form_order() -> 
 
 def test_dependencies_are_emitted_in_the_two_committed_shapes() -> None:
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         token: str | None = config_field(
             name="token",
             required=False,
@@ -361,7 +361,7 @@ def test_derivation_grid_never_contradicts_the_runtime(
 
     model = create_model(
         "Model",
-        __base__=IntegrationConfigModel,
+        __base__=IntegrationSettingsModel,
         thing=(annotation, config_field(**declared)),
     )
 
@@ -408,7 +408,7 @@ def test_a_json_string_reaches_a_container_through_every_wrapper() -> None:
     for annotation in (list[Any], list[str], dict[str, Any], list[Any] | None):
         model = create_model(
             "Model",
-            __base__=IntegrationConfigModel,
+            __base__=IntegrationSettingsModel,
             thing=(
                 annotation,
                 config_field(
@@ -428,7 +428,7 @@ def test_a_json_string_reaches_a_container_through_every_wrapper() -> None:
 
 def test_a_value_the_declared_type_rejects_raises_rather_than_passing_through() -> None:
     # Arrange
-    class Model(IntegrationConfigModel):
+    class Model(IntegrationSettingsModel):
         host: NoTrailingSlashUrl = config_field(
             name="host", required=True, description="d"
         )

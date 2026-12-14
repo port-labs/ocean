@@ -46,7 +46,7 @@ class DynamicIntegrationConfig(BaseOceanModel):
     def _dynamic_parse(cls, value: Any, info: Any) -> Any:
         """One copy of the rule, inherited by both models built on this base.
 
-        The spec-derived model and a declared IntegrationConfigModel coerce
+        The spec-derived model and a declared IntegrationSettingsModel coerce
         values identically, so neither carries its own.
         """
         return dynamic_parse(value, cls.model_fields[info.field_name])
@@ -145,7 +145,7 @@ def config_field(
     )
 
 
-class IntegrationConfigModel(DynamicIntegrationConfig):
+class IntegrationSettingsModel(DynamicIntegrationConfig):
     """Base class for an integration's typed settings model.
 
     Field declaration order is the install form's field order, because
@@ -196,7 +196,9 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
     committed settings write.
     """
     extra = field.json_schema_extra
-    assert isinstance(extra, dict)  # IntegrationConfigModel rejects a field without it
+    assert isinstance(
+        extra, dict
+    )  # IntegrationSettingsModel rejects a field without it
 
     entry: dict[str, Any] = {
         "name": extra["name"],
@@ -218,7 +220,7 @@ def spec_entry(field: FieldInfo) -> dict[str, Any]:
 
 
 def generate_configurations(
-    model: type[IntegrationConfigModel],
+    model: type[IntegrationSettingsModel],
 ) -> list[dict[str, Any]]:
     """The ``configurations`` array of ``.port/spec.json`` from *model*."""
     return [spec_entry(field) for field in model.model_fields.values()]
