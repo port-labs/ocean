@@ -548,6 +548,17 @@ class GitlabMergeRequestSelector(GroupSelector):
             "page). Defaults to false."
         ),
     )
+    coding_agent_usernames: list[str] = Field(
+        default_factory=list,
+        alias="codingAgentUsernames",
+        title="Coding Agent Usernames",
+        description=(
+            "GitLab usernames to mark as coding agents on normalized merge request "
+            "comments (__authorRole). GitLab does not expose agent identity on notes; "
+            "list accounts your agents use when you need factory autonomy heuristics. "
+            "Defaults to empty."
+        ),
+    )
 
     @property
     def updated_after_datetime(self) -> datetime:
