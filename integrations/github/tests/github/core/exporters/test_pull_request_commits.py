@@ -300,11 +300,13 @@ def test_map_graphql_commit_matches_rest_shape() -> None:
                 "name": "Dev",
                 "email": "dev@example.com",
                 "date": "2026-10-01T00:00:00Z",
+                "user": _graphql_user("dev"),
             },
             "committer": {
                 "name": "GitHub",
                 "email": "noreply@github.com",
                 "date": "2026-10-01T00:00:01Z",
+                "user": None,
             },
             "message": "commit a1",
             "tree": {"sha": "t_a1"},

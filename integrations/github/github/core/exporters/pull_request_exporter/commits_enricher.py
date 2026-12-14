@@ -46,16 +46,6 @@ def _is_too_heavy(error: Exception) -> bool:
     ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
-def _git_actor(actor: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not isinstance(actor, dict):
-        return None
-    return {
-        "name": actor.get("name"),
-        "email": actor.get("email"),
-        "date": actor.get("date"),
-    }
-
-
 def _rest_user(actor: dict[str, Any] | None) -> dict[str, Any] | None:
     """Map a GitActor's linked ``User`` into the REST ``author``/``committer`` shape."""
     user = actor.get("user") if isinstance(actor, dict) else None
@@ -84,12 +74,13 @@ def _verification(signature: dict[str, Any] | None) -> dict[str, Any]:
 def map_graphql_commit(commit: dict[str, Any]) -> dict[str, Any]:
     """Map a GraphQL ``Commit`` into the REST list pull request commits item shape.
 
-    The result is a subset of the REST item: there is no API ``url``, and
-    ``commit.verification`` carries only ``verified`` and ``reason``. GraphQL only
+    The result is close to the REST item: there is no API ``url``,
+    ``commit.verification`` carries only ``verified`` and ``reason``, and
+    ``commit.author``/``commit.committer`` keep GraphQL's extra ``user``. GraphQL only
     links commit authors and committers to ``User`` accounts, so ones that are bots
     or not linked to any GitHub user get ``null``.
     """
-    author = commit.get("author") or {}
+    author = commit.get("author")
     committer = commit.get("committer")
     tree = commit.get("tree")
     return {
@@ -97,8 +88,8 @@ def map_graphql_commit(commit: dict[str, Any]) -> dict[str, Any]:
         "node_id": commit.get("id"),
         "html_url": commit.get("url"),
         "commit": {
-            "author": _git_actor(author),
-            "committer": _git_actor(committer),
+            "author": author,
+            "committer": committer,
             "message": commit.get("message"),
             "tree": {"sha": tree.get("oid")} if isinstance(tree, dict) else None,
             "verification": _verification(commit.get("signature")),
