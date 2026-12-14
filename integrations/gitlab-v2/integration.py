@@ -560,6 +560,14 @@ class GitlabMergeRequestSelector(GroupSelector):
     )
 
     @property
+    def needs_enrichment(self) -> bool:
+        return (
+            self.enrich_with_commits
+            or self.enrich_with_review_discussion
+            or self.enrich_with_head_checks
+        )
+
+    @property
     def updated_after_datetime(self) -> datetime:
         """Convert the created_after days to a timezone-aware datetime object."""
         return datetime.now(UTC) - timedelta(days=self.updated_after)

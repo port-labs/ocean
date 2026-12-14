@@ -17,7 +17,6 @@ from wcmatch import glob
 
 from gitlab.helpers.merge_request_checks import (
     attach_checks_summary,
-    merge_request_enrichment_enabled,
     should_fetch_head_detail_on_resync,
 )
 from gitlab.helpers.merge_request_comments import (
@@ -275,7 +274,7 @@ class GitLabClient:
         if not merge_request:
             return merge_request
 
-        if not merge_request_enrichment_enabled(selector):
+        if not selector.needs_enrichment:
             attach_checks_summary(merge_request)
             return merge_request
 
@@ -1088,7 +1087,7 @@ class GitLabClient:
         resync: bool = False,
     ) -> list[dict[str, Any]]:
         """Attach opt-in commits, notes, and head CI onto a batch."""
-        if not batch or not merge_request_enrichment_enabled(selector):
+        if not batch or not selector.needs_enrichment:
             return batch
 
         logger.info(

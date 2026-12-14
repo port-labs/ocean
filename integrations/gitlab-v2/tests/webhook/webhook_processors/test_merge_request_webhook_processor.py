@@ -26,6 +26,11 @@ def _resource_config(
     config.selector.enrich_with_commits = enrich_with_commits
     config.selector.enrich_with_review_discussion = enrich_with_review_discussion
     config.selector.enrich_with_head_checks = enrich_with_head_checks
+    config.selector.needs_enrichment = (
+        enrich_with_commits
+        or enrich_with_review_discussion
+        or enrich_with_head_checks
+    )
     return config
 
 

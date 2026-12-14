@@ -2,13 +2,12 @@ import pytest
 
 from gitlab.helpers.merge_request_checks import (
     _pipeline_to_checks_status,
-    merge_request_enrichment_enabled,
     should_fetch_head_detail_on_resync,
 )
 from integration import GitlabMergeRequestSelector
 
 
-def test_merge_request_enrichment_enabled_from_selector_flags() -> None:
+def test_selector_needs_enrichment_from_flags() -> None:
     selector = GitlabMergeRequestSelector.parse_obj(
         {
             "query": "true",
@@ -16,7 +15,7 @@ def test_merge_request_enrichment_enabled_from_selector_flags() -> None:
             "enrichWithHeadChecks": True,
         }
     )
-    assert merge_request_enrichment_enabled(selector) is True
+    assert selector.needs_enrichment is True
 
 
 @pytest.mark.parametrize(

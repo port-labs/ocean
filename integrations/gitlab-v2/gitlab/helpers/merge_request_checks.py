@@ -4,14 +4,6 @@ if TYPE_CHECKING:
     from integration import GitlabMergeRequestSelector
 
 
-def merge_request_enrichment_enabled(selector: "GitlabMergeRequestSelector") -> bool:
-    return (
-        selector.enrich_with_commits
-        or selector.enrich_with_review_discussion
-        or selector.enrich_with_head_checks
-    )
-
-
 def should_fetch_head_detail_on_resync(
     merge_request: dict[str, object],
     selector: "GitlabMergeRequestSelector",

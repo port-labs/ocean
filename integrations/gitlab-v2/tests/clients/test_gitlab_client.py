@@ -346,6 +346,7 @@ class TestGitLabClient:
                     enrich_with_commits=False,
                     enrich_with_review_discussion=False,
                     enrich_with_head_checks=False,
+                    needs_enrichment=False,
                 ),
             )
 
