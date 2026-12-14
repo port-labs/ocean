@@ -4,6 +4,7 @@ from loguru import logger
 
 from port_ocean.core.ocean_types import RAW_ITEM
 
+from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.agent.models import LiteLLMAgent
 from litellm.core.exporters.agent.options import ListAgentOptions
@@ -30,7 +31,7 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
     ) -> AsyncIterator[list[RAW_ITEM]]:
         server_ids = await self._mcp_server_ids()
         agents = [
-            _resolve_mcp_servers(agent, server_ids)
+            resolve_mcp_servers(agent, server_ids)
             for item in await self.client.send_list_request(AGENTS_ENDPOINT)
             if (agent := public_agent(item)) is not None
         ]
@@ -39,37 +40,43 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         yield agents
 
     async def _mcp_server_ids(self) -> dict[str, str] | None:
-        """Map every way an agent can name an MCP server to its server_id.
-
-        `object_permission.mcp_servers` may hold a server_id or a name such as
-        `github`; the proxy resolves it by server_id, then alias, then
-        server_name (`resolve_mcp_server` and `get_mcp_server_by_name` on
-        1.113.1). The lookup applies the same priority, so the Port relation
-        always points at the server_id that identifies the MCP entity.
+        """Return the MCP server lookup, or None when the key cannot list servers.
 
         A key that can read agents but not MCP servers gets None, and agents
         keep the references the proxy sent. Any other failure stops the sync.
         """
         try:
-            items = await self.client.send_list_request(MCP_SERVERS_ENDPOINT)
+            return await mcp_server_lookup(self.client)
         except MissingScopeError:
             logger.warning(
                 "Cannot resolve LiteLLM agent MCP relations: the key cannot list MCP servers"
             )
             return None
-        servers = [
-            server for item in items if (server := public_mcp_server(item)) is not None
-        ]
-        lookup: dict[str, str] = {}
-        for field in ("server_id", "alias", "server_name"):
-            for server in servers:
-                key = server.get(field)
-                if isinstance(key, str) and key:
-                    lookup.setdefault(key, server["server_id"])
-        return lookup
 
 
-def _resolve_mcp_servers(agent: RAW_ITEM, lookup: dict[str, str] | None) -> RAW_ITEM:
+async def mcp_server_lookup(client: LiteLLMClient) -> dict[str, str]:
+    """Map every way an agent can name an MCP server to its server_id.
+
+    `object_permission.mcp_servers` may hold a server_id or a name such as
+    `github`; the proxy resolves it by server_id, then alias, then
+    server_name (`resolve_mcp_server` and `get_mcp_server_by_name` on
+    1.113.1). The lookup applies the same priority, so the Port relation
+    always points at the server_id that identifies the MCP entity.
+    """
+    items = await client.send_list_request(MCP_SERVERS_ENDPOINT)
+    servers = [
+        server for item in items if (server := public_mcp_server(item)) is not None
+    ]
+    lookup: dict[str, str] = {}
+    for field in ("server_id", "alias", "server_name"):
+        for server in servers:
+            key = server.get(field)
+            if isinstance(key, str) and key:
+                lookup.setdefault(key, server["server_id"])
+    return lookup
+
+
+def resolve_mcp_servers(agent: RAW_ITEM, lookup: dict[str, str] | None) -> RAW_ITEM:
     permission = agent.get("object_permission")
     if lookup is None or not isinstance(permission, dict):
         return agent

@@ -1,0 +1,221 @@
+from typing import Any
+from urllib.parse import quote
+from uuid import uuid4
+
+from loguru import logger
+from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+
+from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
+from litellm.actions.utils import NonEmptyStr
+from litellm.helpers.exceptions import LitellmActionError
+
+SENDING_STATUS_LABEL = "Sending message"
+TRIGGER_FAILED_STATUS_LABEL = "Trigger failed"
+AGENT_FAILED_STATUS_LABEL = "Agent failed"
+REPLIED_STATUS_LABEL = "Agent replied"
+TASK_RUNNING_STATUS_LABEL = "Task running"
+
+# A2A task states that end a task. The proxy forwards whichever protocol
+# version the agent server speaks: 0.3 sends `completed`, 1.0 sends
+# `TASK_STATE_COMPLETED`, so states are normalized before comparing.
+SUCCEEDED_STATES = frozenset({"completed"})
+FAILED_STATES = frozenset({"failed", "canceled", "cancelled", "rejected"})
+
+# An agent reply has no size limit, and Port stores it in the run. The
+# completion message shows the start of it; the run log and the workflow
+# output carry more, capped so an oversized reply cannot make Port reject the
+# update that completes the run.
+MAX_REPLY_IN_MESSAGE = 2000
+MAX_REPLY_IN_LOG = 10_000
+MAX_REPLY_IN_OUTPUT = 50_000
+
+
+def _cap(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}\n[reply cut at {limit} of {len(text)} characters]"
+
+
+def message_send_endpoint(agent_id: str) -> str:
+    return f"v1/a2a/{quote(agent_id, safe='')}/message/send"
+
+
+class TriggerAgentInputs(AbstractActionInput):
+    agentId: NonEmptyStr
+    prompt: NonEmptyStr
+    contextId: str | None = None
+
+
+def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str, Any]:
+    message: dict[str, Any] = {
+        "role": "user",
+        "messageId": str(uuid4()),
+        "parts": [{"kind": "text", "text": inputs.prompt}],
+    }
+    if inputs.contextId and inputs.contextId.strip():
+        message["contextId"] = inputs.contextId.strip()
+    return {
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": "message/send",
+        "params": {"message": message},
+    }
+
+
+def _text(parts: object) -> list[str]:
+    if not isinstance(parts, list):
+        return []
+    return [
+        part["text"]
+        for part in parts
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    ]
+
+
+def _state(task: dict[str, Any]) -> str:
+    status = task.get("status")
+    state = status.get("state") if isinstance(status, dict) else None
+    if not isinstance(state, str):
+        return "unknown"
+    return state.lower().removeprefix("task_state_").replace("_", "-")
+
+
+def read_reply(result: dict[str, Any]) -> tuple[str, str | None, str | None, str]:
+    """Return (reply text, context id, task id, state) from a message/send result.
+
+    The agent answers either with a Message, which is a finished turn, or with
+    a Task, whose status says whether it finished. A2A 1.0 wraps either one in
+    a `message` or `task` key; 0.3, which this request uses, sends it bare.
+    """
+    for key in ("task", "message"):
+        wrapped = result.get(key)
+        if isinstance(wrapped, dict) and "parts" not in result:
+            result = wrapped
+            break
+    if "status" not in result:
+        text = "\n".join(_text(result.get("parts")))
+        return text, result.get("contextId"), None, "completed"
+    status = result.get("status")
+    status_message = status.get("message") if isinstance(status, dict) else None
+    texts = [
+        text
+        for artifact in result.get("artifacts") or []
+        if isinstance(artifact, dict)
+        for text in _text(artifact.get("parts"))
+    ]
+    if isinstance(status_message, dict):
+        texts.extend(_text(status_message.get("parts")))
+    return "\n".join(texts), result.get("contextId"), result.get("id"), _state(result)
+
+
+class TriggerAgentExecutor(AbstractLitellmExecutor):
+    """Send a message to a LiteLLM agent over A2A and report its reply.
+
+    `message/send` waits for the agent's answer, so the run finishes here.
+    LiteLLM keeps no session of its own: the reply's contextId is the A2A
+    conversation id, and passing it back continues the conversation when the
+    agent server supports that.
+    """
+
+    ACTION_NAME = "trigger_agent"
+
+    async def _get_partition_key(self, run: IntegrationRun) -> str | None:
+        # Messages in one conversation are sent in order; new conversations
+        # run in parallel.
+        context_id = run.execution_properties.get("contextId")
+        if not isinstance(context_id, str) or not context_id.strip():
+            return None
+        return context_id.strip()
+
+    async def execute(self, run: IntegrationRun) -> None:
+        inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
+
+        await ocean.port_client.post_run_log(
+            run,
+            f"Sending a message to LiteLLM agent {inputs.agentId}",
+            status_label=SENDING_STATUS_LABEL,
+            should_raise=False,
+        )
+
+        with litellm_errors(
+            f"Could not send the message to LiteLLM agent {inputs.agentId}",
+            TRIGGER_FAILED_STATUS_LABEL,
+        ):
+            response = await self.client.send_api_request(
+                message_send_endpoint(inputs.agentId),
+                method="POST",
+                json_data=build_message_send(inputs, run.id),
+            )
+
+        if not isinstance(response, dict):
+            raise LitellmActionError(
+                f"LiteLLM agent {inputs.agentId} returned a response that is not a "
+                "JSON-RPC object.",
+                status_label=TRIGGER_FAILED_STATUS_LABEL,
+            )
+        error = response.get("error")
+        if error is not None:
+            # The agent server's own JSON-RPC error, forwarded with HTTP 200.
+            detail = error.get("message") if isinstance(error, dict) else error
+            raise LitellmActionError(
+                f"LiteLLM agent {inputs.agentId} returned an error: {detail}",
+                status_label=AGENT_FAILED_STATUS_LABEL,
+            )
+        result = response.get("result")
+        if not isinstance(result, dict):
+            raise LitellmActionError(
+                f"LiteLLM agent {inputs.agentId} returned no result.",
+                status_label=TRIGGER_FAILED_STATUS_LABEL,
+            )
+
+        reply, context_id, task_id, state = read_reply(result)
+        logger.info(
+            "LiteLLM agent {} answered run {} with state {}",
+            inputs.agentId,
+            run.id,
+            state,
+        )
+        if reply:
+            await ocean.port_client.post_run_log(
+                run,
+                f"Agent reply:\n{_cap(reply, MAX_REPLY_IN_LOG)}",
+                should_raise=False,
+            )
+        if isinstance(run, WorkflowNodeRun):
+            run.output.update(
+                {
+                    "agentId": inputs.agentId,
+                    "contextId": context_id,
+                    "taskId": task_id,
+                    "state": state,
+                    "reply": _cap(reply, MAX_REPLY_IN_OUTPUT),
+                }
+            )
+
+        ids = f"contextId {context_id}" + (f", taskId {task_id}" if task_id else "")
+        if state in FAILED_STATES:
+            raise LitellmActionError(
+                f"LiteLLM agent {inputs.agentId} ended the task as {state} ({ids})."
+                + (f" {_cap(reply, MAX_REPLY_IN_MESSAGE)}" if reply else ""),
+                status_label=AGENT_FAILED_STATUS_LABEL,
+            )
+        if state in SUCCEEDED_STATES:
+            shown = _cap(reply, MAX_REPLY_IN_MESSAGE) or "(no text in the reply)"
+            await ocean.port_client.report_run_completed(
+                run,
+                True,
+                f"LiteLLM agent {inputs.agentId} replied ({ids}): {shown}",
+                status_label=REPLIED_STATUS_LABEL,
+            )
+            return
+        # The agent accepted the task but has not finished it. LiteLLM sends no
+        # webhook for its outcome, so the run ends here with the task state.
+        await ocean.port_client.report_run_completed(
+            run,
+            True,
+            f"LiteLLM agent {inputs.agentId} accepted the message and the task is "
+            f"{state} ({ids}). LiteLLM does not report when the task finishes.",
+            status_label=TASK_RUNNING_STATUS_LABEL,
+        )

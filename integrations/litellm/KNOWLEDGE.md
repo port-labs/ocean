@@ -57,6 +57,21 @@ Skill content is not synced because no authenticated route returns it on 1.113.1
 
 Source: virtual keys docs, plus 401/403 behavior on 1.113.1. LiteLLM does not use OAuth scopes for these routes. A 403 names the endpoint and points at the virtual-key docs.
 
+### Actions
+
+Each action finishes inside `execute` and reports its own result: LiteLLM sends no webhooks, so `WEBHOOK_PROCESSOR_CLASS` is `None` and live events stay off. Verified with the master key on 1.113.1; not verified with a virtual key. Ocean does not retry POST or PATCH, so a failed create or message is never sent twice.
+
+| Action | Route | Notes |
+|---|---|---|
+| `create_agent` | `POST /v1/agents` | Only `agent_name` is required. Given `agent_card_params` `name`, `url`, and `description`, the proxy fills in the rest of the card (version, protocol, input modes, a default `chat` skill). A duplicate name returns 400 `Agent with name ... already exists`. `config` passes other AgentConfig fields through. |
+| `trigger_agent` | `POST /v1/a2a/{agent_id}/message/send` | JSON-RPC `message/send`. The proxy forwards it to the card `url` and waits for the answer, so the run ends with the reply. The result is a Message (a finished turn) or a Task with `status.state`. LiteLLM has no session resource: `contextId` is the A2A conversation id, and sending it back continues the conversation if the agent server supports that. An unknown agent returns HTTP 404 with a JSON-RPC error; an agent server's own JSON-RPC error comes back with HTTP 200. The wait is bounded by `OCEAN__CLIENT_TIMEOUT` (default 60 seconds). |
+| `assign_mcp_servers` | `GET` then `PATCH /v1/agents/{agent_id}` | PATCH merges `object_permission` field by field, but `mcp_servers` itself is replaced as a whole list, so the action sends the current list plus the new servers. The proxy stores any string in `mcp_servers`, including one that matches no server, so each requested server is checked against `/v1/mcp/server` first. Runs for one agent are partitioned by `agentId` so two runs cannot overwrite each other. |
+
+Not offered because 1.113.1 has no route for them:
+
+- Assign a skill: no LiteLLM code reads `litellm_params.skill_ids` or links an agent to a `/v1/skills` record. `agent_card_params.skills` is descriptive A2A card metadata, and `object_permission` drops a `skills` field.
+- Pause or terminate a session: there is no session resource. `tasks/cancel` is forwarded to the agent server as is (the test runtime answers `Method not found`), `POST /v1/agents/{agent_id}/kill_switch` only calls a webhook an admin configured beforehand, and `enabled: false` does not stop the A2A route from accepting messages.
+
 ### Data formats
 
 - Timestamps: ISO 8601 strings on skills (`created_at`, `updated_at`). Agent timestamps were not required for the client.

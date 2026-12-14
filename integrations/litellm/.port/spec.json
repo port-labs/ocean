@@ -5,6 +5,7 @@
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
   "recommendedInstallationMethod": "Saas",
   "formMappingEnabled": true,
+  "actionsProcessingEnabled": true,
   "features": [
     {
       "type": "exporter",
@@ -45,6 +46,99 @@
       "required": true,
       "sensitive": false,
       "description": "Base URL of the LiteLLM proxy, without a path. Example: http://localhost:4000. Set as OCEAN__INTEGRATION__CONFIG__LITELLM_HOST_URL."
+    }
+  ],
+  "actions": [
+    {
+      "name": "create_agent",
+      "icon": "Cookiecutter",
+      "description": "Create a LiteLLM agent that fronts an A2A agent server",
+      "inputs": [
+        {
+          "name": "name",
+          "title": "Name",
+          "type": "string",
+          "description": "Unique agent name in LiteLLM",
+          "required": true
+        },
+        {
+          "name": "url",
+          "title": "Agent server URL",
+          "type": "string",
+          "description": "URL of the A2A agent server that LiteLLM forwards messages to. Optional when config sets litellm_params for a provider-backed agent.",
+          "required": false
+        },
+        {
+          "name": "description",
+          "title": "Description",
+          "type": "string",
+          "description": "What the agent does, shown on its agent card",
+          "required": false
+        },
+        {
+          "name": "mcpServers",
+          "title": "MCP servers",
+          "type": "array",
+          "description": "MCP servers the agent may use, by server id, alias, or name. Each must exist in LiteLLM.",
+          "required": false
+        },
+        {
+          "name": "config",
+          "title": "Additional configuration",
+          "type": "jqObject",
+          "description": "Optional AgentConfig fields passed through to LiteLLM (for example litellm_params, execution_mode, tpm_limit, rpm_limit, object_permission). Name, URL, description, and MCP servers above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "trigger_agent",
+      "icon": "Cookiecutter",
+      "description": "Send a message to a LiteLLM agent over A2A and report its reply",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id to message",
+          "required": true
+        },
+        {
+          "name": "prompt",
+          "title": "Prompt",
+          "type": "string",
+          "description": "The user message sent to the agent",
+          "required": true
+        },
+        {
+          "name": "contextId",
+          "title": "Context ID",
+          "type": "string",
+          "description": "Optional A2A contextId from an earlier reply, to continue that conversation. Whether the conversation continues depends on the agent server.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "assign_mcp_servers",
+      "icon": "Cookiecutter",
+      "description": "Give a LiteLLM agent access to more MCP servers, keeping the servers it already has",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id to update",
+          "required": true
+        },
+        {
+          "name": "mcpServers",
+          "title": "MCP servers",
+          "type": "array",
+          "description": "MCP servers to add, by server id, alias, or name. Each must exist in LiteLLM.",
+          "required": true
+        }
+      ]
     }
   ]
 }
