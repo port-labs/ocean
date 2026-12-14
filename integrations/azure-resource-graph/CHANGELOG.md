@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.281-beta (2026-12-14)
+
+
+### Features
+
+- Add docs URL and hosted or helm installationDocs with client-credentials deploy deep links for install modal embedded documentation.
+
+
 ## 0.2.280-beta (2026-12-13)
 
 
