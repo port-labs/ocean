@@ -1,4 +1,3 @@
-from collections.abc import AsyncGenerator
 from typing import Any
 from urllib.parse import urlparse
 
@@ -11,7 +10,6 @@ from litellm.clients.http.models import LiteLLMPage, LiteLLMRequest
 from litellm.helpers.exceptions import (
     InvalidTokenError,
     LitellmConfigError,
-    LitellmRequestError,
     LitellmResponseError,
     MissingScopeError,
 )
@@ -32,7 +30,6 @@ class LiteLLMClient:
                 "Set it to the LiteLLM proxy root, for example http://localhost:4000."
             )
         self._base_url = base_url.rstrip("/")
-        self._origin = (parsed.scheme, parsed.netloc)
         self._authenticator = authenticator
 
     @property
@@ -55,7 +52,7 @@ class LiteLLMClient:
         try:
             response = await http_async_client.request(
                 method=request.method,
-                url=self._url(endpoint),
+                url=f"{self._base_url}/{endpoint.lstrip('/')}",
                 params=request.params,
                 json=request.body,
                 headers=await self._authenticator.get_headers(),
@@ -93,57 +90,36 @@ class LiteLLMClient:
                 "reverse proxy page."
             ) from error
 
-    async def send_paginated_request(
+    async def send_list_request(
         self,
         endpoint: str,
         params: dict[str, str | int | float | bool] | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Yield one batch per page.
+    ) -> list[dict[str, Any]]:
+        """Return every item of a list route in one request.
 
-        Array routes such as GET /v1/agents are one page. Envelope routes such as
-        GET /v1/skills continue while ``has_more`` is true, by following
-        ``next_page``. When ``has_more`` is true and there is no new ``next_page``,
-        the sync fails instead of returning a partial list, because Ocean would
-        delete the entities it did not see. LiteLLM 1.113.1 sends
-        ``next_page: null`` on skills, so callers must request a page size that
+        Array routes such as GET /v1/agents return the full list. Envelope routes
+        such as GET /v1/skills return ``{"data", "has_more", ...}``. LiteLLM
+        1.113.1 never sends a usable cursor (``next_page`` is always null and
+        ``after_id`` is ignored), so ``has_more`` is the only signal: when it is
+        true the list is incomplete and the sync fails, because Ocean would
+        delete the entities it did not see. Callers request a page size that
         holds every item.
         """
         payload = await self.send_api_request(endpoint, params=params)
-        seen: set[str] = set()
-        while True:
-            page = self._read_page(payload, endpoint)
-            if page.data:
-                yield page.data
-            if not page.has_more:
-                return
-            if not page.next_page or page.next_page in seen:
-                raise LitellmResponseError(
-                    f"LiteLLM reported more results from {endpoint} but gave no new "
-                    "next_page to follow. Raise the page size for this kind so one "
-                    "page holds every item."
-                )
-            seen.add(page.next_page)
-            payload = await self.send_api_request(page.next_page)
-
-    def _url(self, endpoint: str) -> str:
-        parsed = urlparse(endpoint)
-        if not parsed.scheme:
-            return f"{self._base_url}/{endpoint.lstrip('/')}"
-        if (parsed.scheme, parsed.netloc) != self._origin:
-            raise LitellmRequestError(
-                "Refusing a LiteLLM request whose URL is not on the configured litellmHostUrl."
-            )
-        return endpoint
-
-    @staticmethod
-    def _read_page(payload: Any, endpoint: str) -> LiteLLMPage:
         if isinstance(payload, list):
             payload = {"data": payload}
         try:
-            return LiteLLMPage.model_validate(payload)
+            page = LiteLLMPage.model_validate(payload)
         except ValidationError as error:
             raise LitellmResponseError(
                 f"LiteLLM returned a list from {endpoint} that is neither a JSON array "
-                "nor a data, has_more, and next_page page. Check the proxy version "
-                "and the endpoint."
+                "nor a data and has_more object. Check the proxy version and the "
+                "endpoint."
             ) from error
+        if page.has_more:
+            raise LitellmResponseError(
+                f"LiteLLM reported more results from {endpoint} than one page holds "
+                "and cannot page further. Raise the page size for this kind so one "
+                "page holds every item."
+            )
+        return page.data

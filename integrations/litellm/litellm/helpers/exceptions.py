@@ -5,10 +5,6 @@ class LitellmConfigError(Exception):
     """The proxy URL or token cannot be used."""
 
 
-class LitellmRequestError(Exception):
-    """A request was refused before it was sent."""
-
-
 class LitellmResponseError(Exception):
     """The proxy answered with a body the client cannot read."""
 
