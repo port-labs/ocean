@@ -35,6 +35,61 @@
         "title": "Language (LCID)",
         "type": "number"
       },
+      "dataKind": {
+        "title": "Definition Kind",
+        "description": "Kind of the component definition (for example ConnectorTool, McpTool, InlineAgentSkill, IQCapability, KnowledgeSourceConfiguration, AdaptiveDialog)",
+        "type": "string"
+      },
+      "skillContent": {
+        "title": "Skill Content",
+        "description": "Markdown definition of an inline agent skill (name, description and instructions)",
+        "type": "string"
+      },
+      "authMode": {
+        "title": "Auth Mode",
+        "description": "How a tool authenticates (for example Invoker)",
+        "type": "string"
+      },
+      "connectorId": {
+        "title": "Connector ID",
+        "description": "Power Platform connector a tool or MCP server calls",
+        "type": "string"
+      },
+      "connectionReference": {
+        "title": "Connection Reference",
+        "description": "Connection reference a tool or MCP server calls through",
+        "type": "string"
+      },
+      "operationId": {
+        "title": "Operation ID",
+        "description": "Connector operation a tool or MCP server invokes",
+        "type": "string"
+      },
+      "capability": {
+        "title": "Capability",
+        "description": "Work IQ capability (for example calendar, mail, files, teams, sites, people)",
+        "type": "string"
+      },
+      "capabilityAccess": {
+        "title": "Capability Access",
+        "description": "Access level granted to the capability (for example Read, Write)",
+        "type": "string"
+      },
+      "knowledgeSourceKind": {
+        "title": "Knowledge Source Kind",
+        "description": "Kind of knowledge source (for example WebsiteKnowledgeSource)",
+        "type": "string"
+      },
+      "knowledgeSourceUrl": {
+        "title": "Knowledge Source URL",
+        "description": "Site URL of a website knowledge source",
+        "type": "string"
+      },
+      "triggerKind": {
+        "title": "Trigger Kind",
+        "description": "What starts a topic (for example OnEventActivity, OnRecognizedIntent)",
+        "type": "string"
+      },
       "createdOn": {
         "title": "Created On",
         "type": "string",
