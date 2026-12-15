@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.0 (2026-12-15)
+
+
+### Features
+
+- >-
+    Add enrichWithHeadChecks on merge-request to attach head_pipeline detail on
+    resync and derive factory-oriented __checksSummary.
+
+
 ## 0.18.28 (2026-12-13)
 
 
