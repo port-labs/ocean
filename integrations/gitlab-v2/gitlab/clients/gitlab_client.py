@@ -75,7 +75,7 @@ def _apply_merge_request_notes_enrichment(
     *,
     project_id: Any,
     iid: Any,
-    coding_agent_usernames: tuple[str, ...] = (),
+    coding_agent_usernames: list[str],
 ) -> None:
     if not isinstance(result, list):
         logger.warning(
