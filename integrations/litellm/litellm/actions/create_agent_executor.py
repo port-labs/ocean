@@ -7,6 +7,7 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
 from litellm.actions.utils import (
+    EntityId,
     NonEmptyStr,
     config_object,
     resolve_requested_mcp_servers,
@@ -24,7 +25,7 @@ class CreateAgentInputs(AbstractActionInput):
     url: str | None = None
     description: str | None = None
     # Port can send null for an optional input that was left empty.
-    mcpServers: list[NonEmptyStr] | None = None
+    mcpServers: list[EntityId] | None = None
     config: dict[str, Any] | None = None
 
     @property
@@ -124,7 +125,15 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
 
         if isinstance(run, WorkflowNodeRun):
             # Lets a later workflow node, such as trigger_agent, use the new agent.
-            run.output["agentId"] = agent_id
+            agent_name = agent.get("agent_name")
+            run.output.update(
+                {
+                    "agentId": agent_id,
+                    "agentName": (
+                        agent_name if isinstance(agent_name, str) else inputs.name
+                    ),
+                }
+            )
 
         await ocean.port_client.report_run_completed(
             run,

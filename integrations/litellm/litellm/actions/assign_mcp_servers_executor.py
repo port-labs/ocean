@@ -3,11 +3,11 @@ from urllib.parse import quote
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
-from port_ocean.core.models import IntegrationRun
+from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from pydantic import Field
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
-from litellm.actions.utils import NonEmptyStr, resolve_requested_mcp_servers
+from litellm.actions.utils import EntityId, resolve_requested_mcp_servers
 from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT
 from litellm.helpers.exceptions import LitellmActionError
 
@@ -22,8 +22,8 @@ def agent_endpoint(agent_id: str) -> str:
 
 
 class AssignMcpServersInputs(AbstractActionInput):
-    agentId: NonEmptyStr
-    mcpServers: list[NonEmptyStr] = Field(min_length=1)
+    agentId: EntityId
+    mcpServers: list[EntityId] = Field(min_length=1)
 
 
 def current_mcp_servers(agent: object) -> list[str]:
@@ -40,6 +40,26 @@ def current_mcp_servers(agent: object) -> list[str]:
             status_label=ASSIGN_FAILED_STATUS_LABEL,
         )
     return servers
+
+
+def set_output(
+    run: IntegrationRun,
+    agent_id: str,
+    requested: list[str],
+    assigned_before: list[str],
+    added: list[str],
+) -> None:
+    """Give later workflow nodes the outcome; every server is a server_id."""
+    if not isinstance(run, WorkflowNodeRun):
+        return
+    run.output.update(
+        {
+            "agentId": agent_id,
+            "added": added,
+            "alreadyAssigned": [s for s in requested if s in assigned_before],
+            "mcpServers": list(dict.fromkeys([*assigned_before, *added])),
+        }
+    )
 
 
 class AssignMcpServersExecutor(AbstractLitellmExecutor):
@@ -84,10 +104,11 @@ class AssignMcpServersExecutor(AbstractLitellmExecutor):
             agent = await self.client.send_api_request(endpoint)
         current = current_mcp_servers(agent)
         # A stored reference can be an alias or name, so compare by server_id.
-        assigned = {lookup.get(reference, reference) for reference in current}
+        assigned = [lookup.get(reference, reference) for reference in current]
         added = [server_id for server_id in requested if server_id not in assigned]
 
         if not added:
+            set_output(run, inputs.agentId, requested, assigned, added)
             await ocean.port_client.report_run_completed(
                 run,
                 True,
@@ -115,6 +136,7 @@ class AssignMcpServersExecutor(AbstractLitellmExecutor):
 
         if isinstance(updated, dict):
             await self.register_agent(updated, lookup, run)
+        set_output(run, inputs.agentId, requested, assigned, added)
 
         await ocean.port_client.report_run_completed(
             run,

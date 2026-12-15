@@ -1,12 +1,34 @@
 from typing import Annotated, Any
 
-from pydantic import StringConstraints
+from pydantic import BeforeValidator, StringConstraints
+from pydantic_core import PydanticCustomError
 
 from litellm.helpers.exceptions import LitellmActionError
 
 # A required text input. Surrounding whitespace, which Port templates can
 # leave behind, is stripped, and a blank value is rejected before any call.
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def _entity_identifier(value: object) -> object:
+    """Accept a Port entity where an id is expected, and name a missing value.
+
+    A workflow entity input can pass the whole entity instead of its
+    identifier. The LiteLLM mappings use agent_id and server_id as the entity
+    identifiers, so the identifier is the id the proxy expects.
+    """
+    if value is None:
+        raise PydanticCustomError(
+            "missing_value",
+            "no value was sent; check the workflow expression that fills it",
+        )
+    if isinstance(value, dict) and isinstance(value.get("identifier"), str):
+        return value["identifier"]
+    return value
+
+
+# A LiteLLM id given as text or as the Port entity that represents it.
+EntityId = Annotated[NonEmptyStr, BeforeValidator(_entity_identifier)]
 
 
 def config_object(config: dict[str, Any], key: str) -> dict[str, Any]:

@@ -8,7 +8,7 @@ from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
-from litellm.actions.utils import NonEmptyStr
+from litellm.actions.utils import EntityId, NonEmptyStr
 from litellm.helpers.exceptions import LitellmActionError
 
 SENDING_STATUS_LABEL = "Sending message"
@@ -43,7 +43,7 @@ def message_send_endpoint(agent_id: str) -> str:
 
 
 class TriggerAgentInputs(AbstractActionInput):
-    agentId: NonEmptyStr
+    agentId: EntityId
     prompt: NonEmptyStr
     contextId: str | None = None
 

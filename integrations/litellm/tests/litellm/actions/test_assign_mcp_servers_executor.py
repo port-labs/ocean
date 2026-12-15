@@ -6,7 +6,7 @@ from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from litellm.actions.assign_mcp_servers_executor import AssignMcpServersExecutor
 from litellm.helpers.exceptions import LitellmActionError, MissingScopeError
-from tests.litellm.actions.conftest import make_run
+from tests.litellm.actions.conftest import make_action_run, make_run
 
 
 def _agent(*servers: str) -> dict[str, object]:
@@ -49,6 +49,12 @@ async def test_adds_new_servers_and_keeps_existing_ones(
     }
     registered = ocean_mocks.register_raw.await_args.args[1][0]
     assert registered["object_permission"]["mcp_servers"] == ["srv-jira", "srv-slack"]
+    assert run.output == {
+        "agentId": "agent-1",
+        "added": ["srv-slack"],
+        "alreadyAssigned": ["srv-jira"],
+        "mcpServers": ["srv-jira", "srv-slack"],
+    }
     port_client.report_run_completed.assert_awaited_once_with(
         run,
         True,
@@ -64,12 +70,17 @@ async def test_already_assigned_servers_change_nothing(
     ocean_mocks: MagicMock,
 ) -> None:
     client.send_api_request.return_value = _agent("srv-jira")
+    run = make_run("assign_mcp_servers", {"agentId": "agent-1", "mcpServers": ["jira"]})
 
-    await executor.execute(
-        make_run("assign_mcp_servers", {"agentId": "agent-1", "mcpServers": ["jira"]})
-    )
+    await executor.execute(run)
 
     assert client.send_api_request.await_count == 1
+    assert run.output == {
+        "agentId": "agent-1",
+        "added": [],
+        "alreadyAssigned": ["srv-jira"],
+        "mcpServers": ["srv-jira"],
+    }
     assert port_client.report_run_completed.await_args.kwargs == {
         "status_label": "Already assigned"
     }
@@ -202,3 +213,44 @@ async def test_forbidden_patch_reports_the_missing_permission(
         "Could not update the MCP servers of LiteLLM agent agent-1: Permission denied"
     )
     assert error.value.status_label == "Assign failed"
+
+
+async def test_entities_from_workflow_inputs_are_accepted(
+    executor: AssignMcpServersExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.side_effect = [_agent(), _agent("srv-slack")]
+
+    await executor.execute(
+        make_run(
+            "assign_mcp_servers",
+            {
+                "agentId": {"identifier": "agent-1", "title": "Helpdesk"},
+                "mcpServers": [{"identifier": "srv-slack", "title": "Slack"}],
+            },
+        )
+    )
+
+    read, update = client.send_api_request.await_args_list
+    assert read.args == ("v1/agents/agent-1",)
+    assert update.kwargs["json_data"] == {
+        "object_permission": {"mcp_servers": ["srv-slack"]}
+    }
+
+
+async def test_self_service_run_completes_without_workflow_output(
+    executor: AssignMcpServersExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    client.send_api_request.side_effect = [_agent(), _agent("srv-jira")]
+
+    await executor.execute(
+        make_action_run(
+            "assign_mcp_servers", {"agentId": "agent-1", "mcpServers": ["jira"]}
+        )
+    )
+
+    assert port_client.report_run_completed.await_args.kwargs == {
+        "status_label": "Servers assigned"
+    }

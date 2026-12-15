@@ -283,3 +283,29 @@ async def test_blank_prompt_is_rejected(
         )
 
     client.send_api_request.assert_not_awaited()
+
+
+async def test_agent_entity_from_a_workflow_input_is_accepted(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = _message("hi")
+    entity = {"identifier": "agent-1", "title": "Helpdesk", "properties": {}}
+
+    await executor.execute(
+        make_run("trigger_agent", {"agentId": entity, "prompt": "hello"})
+    )
+
+    assert client.send_api_request.await_args.args == ("v1/a2a/agent-1/message/send",)
+
+
+async def test_missing_agent_id_names_the_workflow_expression(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    with pytest.raises(
+        InvalidActionParametersError, match="agentId: no value was sent"
+    ):
+        await executor.execute(
+            make_run("trigger_agent", {"agentId": None, "prompt": "hello"})
+        )
+
+    client.send_api_request.assert_not_awaited()

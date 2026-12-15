@@ -58,7 +58,7 @@ async def test_creates_agent_registers_it_and_completes(
     registered = ocean_mocks.register_raw.await_args.args[1][0]
     assert registered["agent_id"] == "agent-1"
     assert "static_headers" not in registered
-    assert run.output["agentId"] == "agent-1"
+    assert run.output == {"agentId": "agent-1", "agentName": "helpdesk"}
     port_client.report_run_completed.assert_awaited_once_with(
         run,
         True,
