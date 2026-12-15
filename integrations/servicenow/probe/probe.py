@@ -2,19 +2,18 @@ from http import HTTPStatus
 from urllib.parse import urlencode
 
 import httpx
-from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.handlers.port_app_config.models import CUSTOM_KIND
-from port_ocean.core.handlers.port_app_config.validators import (
-    get_kind_probe_permissions,
-)
 from port_ocean.core.probe import ProbeCheckStatus, ProbeContext
 from pydantic import BaseModel, Field, StrictInt, StrictStr, ValidationError
 
 from client import ServicenowClient
 from exceptions import MissingCredentialsError
 from initialize_client import initialize_client
-from integration import ServiceNowPortAppConfig
+from probe.permissions import (
+    AUTHENTICATION_FAILURE,
+    ServiceNowKindPermissionVerdict,
+    authentication_failure_message,
+)
 
 # One batch stays well inside the Batch API's 30 second transaction quota.
 # https://www.servicenow.com/docs/r/api-reference/rest-apis/batch-api.html
@@ -25,24 +24,17 @@ _PROBE_PARAMS = {
     "sysparm_exclude_reference_link": "true",
 }
 _BATCH_PATH = "/api/now/v1/batch"
-_AUTHENTICATION_FAILURE = (
-    "Failed to verify ServiceNow authentication. "
-    "Ensure the instance URL and credentials are valid."
-)
+# Core table used for the single request that validates the credentials.
+_AUTH_CHECK_TABLE = "sys_user"
 
 # status code, or None when the batch reported the request as unserviced
 _Status = int | None
-Outcome = tuple[ProbeCheckStatus, str]
 
 
 class ProbeRequestFailed(Exception):
     def __init__(self, message: str) -> None:
         super().__init__(message)
         self.message = message
-
-
-class BatchApiUnavailable(Exception):
-    """The Batch API itself is missing or forbidden. Table reads may still work."""
 
 
 def _table_path(table: str) -> str:
@@ -72,22 +64,8 @@ class ServicedRequest(BaseModel):
     status_code: StrictInt
 
 
-class UnservicedRequest(BaseModel):
-    id: StrictStr
-
-
 class BatchResponse(BaseModel):
     serviced_requests: list[ServicedRequest]
-    unserviced_requests: list[StrictStr | UnservicedRequest] = Field(
-        default_factory=list
-    )
-
-    @property
-    def unserviced_ids(self) -> list[str]:
-        return [
-            item if isinstance(item, str) else item.id
-            for item in self.unserviced_requests
-        ]
 
 
 class ServiceNowPermissionProbe:
@@ -95,16 +73,16 @@ class ServiceNowPermissionProbe:
 
     ServiceNow has no permissions API that answers every table at once. The
     probe sends one Table API read per kind (``sysparm_limit=1``, ``sys_id``
-    only) inside a single Batch API call, and does not retry. A rejected
+    only) inside a Batch API call, and does not retry. A rejected
     token, an unreachable instance, or a login rejected for every table fails
     the probe. One table's status never does: ``401`` on a single table is
-    unknown, and ``403`` or ``404`` fails only that kind. The Batch API is
-    skipped, and each table is read on its own, only when the batch endpoint
-    itself is unavailable.
+    unknown, and ``403`` or ``404`` fails only that kind. If the batch call
+    itself fails or leaves a table unserviced, that kind is unknown.
     """
 
     def __init__(self, context: ProbeContext) -> None:
         self.context = context
+        self.permission_verdict = ServiceNowKindPermissionVerdict()
 
     async def run(self) -> None:
         try:
@@ -120,47 +98,56 @@ class ServiceNowPermissionProbe:
             return
 
         try:
-            outcomes = await self._probe_kinds(client)
+            await self._verify_authentication(client)
         except ProbeRequestFailed as error:
             await self.context.fail(error.message)
             return
 
         checks = await self.context.setup_unscoped_checks()
+        required = list(
+            dict.fromkeys(
+                table
+                for kind in self.context.available_kinds
+                for table in self.permission_verdict.kind_permissions.get(kind, ())
+            )
+        )
+        try:
+            statuses = await self._probe_tables(client, required) if required else {}
+        except ProbeRequestFailed as error:
+            await self.context.fail(error.message)
+            return
+
+        permissions: dict[str, bool] = {}
+        unverified: dict[str, str] = {}
+        for table in required:
+            granted, reason = _read_access(table, statuses.get(table))
+            if granted is None:
+                unverified[table] = reason
+            else:
+                permissions[table] = granted
+
         for check in checks:
-            outcome = outcomes.get(check.kind)
-            if outcome is None:
+            needed = self.permission_verdict.kind_permissions.get(check.kind, ())
+            reasons = [unverified[table] for table in needed if table in unverified]
+            if reasons:
                 check.status = ProbeCheckStatus.UNKNOWN
-                check.message = f"No access check is defined for {check.kind}."
-                continue
-            check.status, check.message = outcome
+                check.message = " ".join(reasons)
+            else:
+                check.status, check.message = self.permission_verdict.verdict(
+                    check.kind, permissions
+                )
         await self.context.update_progress()
 
-    async def _probe_kinds(self, client: ServicenowClient) -> dict[str, Outcome]:
-        outcomes: dict[str, Outcome] = {}
-        tables_by_kind: dict[str, str] = {}
-        kind_tables = get_kind_probe_permissions(ServiceNowPortAppConfig)
-        for kind in self.context.available_kinds:
-            if kind == CUSTOM_KIND:
-                continue
-            tables = kind_tables.get(kind, ())
-            if len(tables) != 1:
-                outcomes[kind] = (
-                    ProbeCheckStatus.UNKNOWN,
-                    f"No access check is defined for {kind}.",
-                )
-                continue
-            table = tables[0]
-            tables_by_kind[kind] = table
+    async def _verify_authentication(self, client: ServicenowClient) -> None:
+        """Reads one row from a core table. Only a rejected login fails it.
 
-        if not tables_by_kind:
-            return outcomes
-
-        statuses = await self._probe_tables(
-            client, list(dict.fromkeys(tables_by_kind.values()))
-        )
-        for kind, table in tables_by_kind.items():
-            outcomes[kind] = _outcome_for_status(table, statuses.get(table))
-        return outcomes
+        Fetching the token (OAuth) or sending the credentials (basic) happens
+        here. Any status other than 401, even 403, means the login was accepted;
+        per-table access is checked later.
+        """
+        status = await self._probe_table(client, _AUTH_CHECK_TABLE)
+        if status == HTTPStatus.UNAUTHORIZED:
+            raise ProbeRequestFailed(AUTHENTICATION_FAILURE)
 
     async def _probe_tables(
         self, client: ServicenowClient, tables: list[str]
@@ -168,40 +155,14 @@ class ServiceNowPermissionProbe:
         statuses: dict[str, _Status] = {}
         for offset in range(0, len(tables), _BATCH_SIZE):
             chunk = tables[offset : offset + _BATCH_SIZE]
-            try:
-                serviced, unserviced = await self._send_batch(client, chunk)
-            except BatchApiUnavailable:
-                logger.info(
-                    "ServiceNow Batch API is unavailable; "
-                    "checking each table separately"
-                )
-                for table in chunk:
-                    statuses[table] = await self._probe_table(client, table)
-                continue
-
-            statuses.update(serviced)
-            if not unserviced:
-                continue
-            logger.info(
-                f"Retrying {len(unserviced)} ServiceNow table checks "
-                "that the batch did not finish"
-            )
-            try:
-                retried, still_unserviced = await self._send_batch(client, unserviced)
-            except BatchApiUnavailable:
-                for table in unserviced:
-                    statuses[table] = await self._probe_table(client, table)
-                continue
-            statuses.update(retried)
-            for table in still_unserviced:
-                statuses[table] = None
+            statuses.update(await self._send_batch(client, chunk))
         if _login_rejected(statuses, tables):
-            raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
+            raise ProbeRequestFailed(AUTHENTICATION_FAILURE)
         return statuses
 
     async def _send_batch(
         self, client: ServicenowClient, tables: list[str]
-    ) -> tuple[dict[str, _Status], list[str]]:
+    ) -> dict[str, _Status]:
         base_url = client.servicenow_url.rstrip("/")
         try:
             response = await client.send_probe_request(
@@ -211,7 +172,7 @@ class ServiceNowPermissionProbe:
             )
         except httpx.HTTPStatusError as error:
             raise ProbeRequestFailed(
-                _auth_status_message(error.response.status_code)
+                authentication_failure_message(error.response.status_code)
             ) from error
         except httpx.RequestError as error:
             raise ProbeRequestFailed(
@@ -219,12 +180,11 @@ class ServiceNowPermissionProbe:
                 f"{error}"
             ) from error
 
-        if response.status_code in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND):
-            raise BatchApiUnavailable()
         if response.status_code == HTTPStatus.UNAUTHORIZED:
-            raise ProbeRequestFailed(_AUTHENTICATION_FAILURE)
+            raise ProbeRequestFailed(AUTHENTICATION_FAILURE)
         if response.status_code >= HTTPStatus.BAD_REQUEST:
-            return {table: response.status_code for table in tables}, []
+            # The batch itself failed, so no table was actually checked.
+            return {table: None for table in tables}
         return _parse_batch_response(response, tables)
 
     async def _probe_table(self, client: ServicenowClient, table: str) -> int:
@@ -237,7 +197,7 @@ class ServiceNowPermissionProbe:
             )
         except httpx.HTTPStatusError as error:
             raise ProbeRequestFailed(
-                _auth_status_message(error.response.status_code)
+                authentication_failure_message(error.response.status_code)
             ) from error
         except httpx.RequestError as error:
             raise ProbeRequestFailed(
@@ -248,53 +208,29 @@ class ServiceNowPermissionProbe:
         return response.status_code
 
 
-def _auth_status_message(status_code: int) -> str:
-    if status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
-        return _AUTHENTICATION_FAILURE
-    if status_code == HTTPStatus.NOT_FOUND:
-        return (
-            "Could not find the ServiceNow instance at the configured URL, "
-            "please ensure the instance URL is correct."
-        )
-    return (
-        "Could not verify the connection to ServiceNow. "
-        "Ensure the instance URL is correct and that ServiceNow is reachable."
-    )
-
-
-def _outcome_for_status(table: str, status_code: _Status) -> Outcome:
+def _read_access(table: str, status_code: _Status) -> tuple[bool | None, str]:
+    """Whether the table is readable, or None and why that couldn't be verified."""
+    if status_code == HTTPStatus.OK:
+        return True, ""
+    if status_code in (
+        HTTPStatus.FORBIDDEN,
+        HTTPStatus.BAD_REQUEST,
+        HTTPStatus.NOT_FOUND,
+    ):
+        return False, ""
     if status_code is None:
-        return (
-            ProbeCheckStatus.UNKNOWN,
+        return None, (
             f"ServiceNow did not finish the access check for the {table} table, "
-            "so access could not be verified.",
+            "so access couldn't be verified."
         )
     if status_code == HTTPStatus.UNAUTHORIZED:
-        return (
-            ProbeCheckStatus.UNKNOWN,
-            f"ServiceNow rejected authentication while checking the {table} table, "
-            "so access could not be verified.",
+        return None, (
+            f"ServiceNow rejected authentication while checking the {table} "
+            "table, so access couldn't be verified."
         )
-    if status_code == HTTPStatus.OK:
-        return (
-            ProbeCheckStatus.SUCCESS,
-            f"Read access to the {table} table verified.",
-        )
-    if status_code == HTTPStatus.FORBIDDEN:
-        return (
-            ProbeCheckStatus.FAILURE,
-            f"Cannot read the {table} table. The user needs read access to this "
-            "table, and web service access must be allowed for it.",
-        )
-    if status_code in (HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND):
-        return (
-            ProbeCheckStatus.FAILURE,
-            f"The {table} table was not found or is not exposed to the Table API.",
-        )
-    return (
-        ProbeCheckStatus.UNKNOWN,
+    return None, (
         f"GET /api/now/table/{table} returned HTTP {status_code}, "
-        "so access could not be verified.",
+        "so access couldn't be verified."
     )
 
 
@@ -326,21 +262,12 @@ def _build_batch_request(tables: list[str]) -> BatchRequest:
 
 def _parse_batch_response(
     response: httpx.Response, requested: list[str]
-) -> tuple[dict[str, _Status], list[str]]:
+) -> dict[str, _Status]:
     try:
         batch = BatchResponse.model_validate_json(response.content)
     except ValidationError:
-        return {table: None for table in requested}, []
+        return {table: None for table in requested}
 
-    serviced: dict[str, _Status] = {
-        item.id: item.status_code for item in batch.serviced_requests
-    }
-    unserviced = [
-        table
-        for table in batch.unserviced_ids
-        if table in requested and table not in serviced
-    ]
-    for table in requested:
-        if table not in serviced and table not in unserviced:
-            unserviced.append(table)
-    return serviced, unserviced
+    # Requests the batch left unserviced are absent from the response.
+    serviced = {item.id: item.status_code for item in batch.serviced_requests}
+    return {table: serviced.get(table) for table in requested}
