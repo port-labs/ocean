@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Resolve work item id from workItemId on workitem.updated webhooks so live events fetch and upsert the correct item instead of the update record id in resource.id
