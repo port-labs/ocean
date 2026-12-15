@@ -130,10 +130,6 @@ class ReleaseProjectResourceConfig(ResourceConfig):
 
 
 class CustomResourceConfig(ResourceConfig):
-    probe_description: ClassVar[str] = (
-        "Test connection does not verify custom tables. Each table has its own "
-        "access control, and the table name is chosen in the mapping."
-    )
     selector: ResourceSelector = Field(
         title="Custom Resource Selector",
         description="Selector for filtering records from a custom ServiceNow table",

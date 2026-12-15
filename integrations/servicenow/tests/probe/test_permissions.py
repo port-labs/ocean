@@ -4,7 +4,6 @@ from port_ocean.core.handlers.port_app_config.validators import (
 )
 
 from integration import (
-    CustomResourceConfig,
     ObjectKind,
     ServiceNowPortAppConfig,
 )
@@ -21,7 +20,3 @@ def test_each_kind_maps_to_its_table_read() -> None:
         ObjectKind.RELEASE_PROJECT: (ObjectKind.RELEASE_PROJECT,),
     }
     assert set(get_port_app_config_kinds(ServiceNowPortAppConfig)) == set(permissions)
-
-
-def test_custom_kind_states_it_is_not_verified() -> None:
-    assert "not verify custom tables" in CustomResourceConfig.probe_description
