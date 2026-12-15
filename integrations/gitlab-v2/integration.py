@@ -548,6 +548,24 @@ class GitlabMergeRequestSelector(GroupSelector):
             "page). Defaults to false."
         ),
     )
+    enrich_with_head_checks: bool = Field(
+        default=False,
+        alias="enrichWithHeadChecks",
+        title="Enrich With Head Checks",
+        description=(
+            "On full resync, re-fetch each open merge request via GET to attach "
+            "head_pipeline and __checksSummary (the list endpoint omits head_pipeline). "
+            "Adds one GET per open merge request when enabled. Defaults to false."
+        ),
+    )
+
+    @property
+    def needs_enrichment(self) -> bool:
+        return (
+            self.enrich_with_commits
+            or self.enrich_with_review_discussion
+            or self.enrich_with_head_checks
+        )
 
     @property
     def updated_after_datetime(self) -> datetime:
