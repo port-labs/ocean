@@ -1,5 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: >-
-  Debian-based integration images run apt upgrades at build time so published
-  images pick up OS security fixes (PORT-18969).
