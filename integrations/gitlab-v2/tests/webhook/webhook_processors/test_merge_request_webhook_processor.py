@@ -18,12 +18,17 @@ def _resource_config(
     states: list[str] | None = None,
     enrich_with_commits: bool = False,
     enrich_with_review_discussion: bool = False,
+    enrich_with_head_checks: bool = False,
 ) -> MagicMock:
     config = MagicMock()
     config.selector.states = states or ["opened"]
     config.selector.updated_after_datetime = datetime(2022, 1, 1, tzinfo=UTC)
     config.selector.enrich_with_commits = enrich_with_commits
     config.selector.enrich_with_review_discussion = enrich_with_review_discussion
+    config.selector.enrich_with_head_checks = enrich_with_head_checks
+    config.selector.needs_enrichment = (
+        enrich_with_commits or enrich_with_review_discussion or enrich_with_head_checks
+    )
     return config
 
 
@@ -176,8 +181,6 @@ class TestMergeRequestWebhookProcessor:
         processor._gitlab_webhook_client.get_merge_request.assert_called_once_with(
             mr_payload["project"]["id"],
             mr_payload["object_attributes"]["iid"],
-            enrich_with_commits=True,
-            enrich_with_review_discussion=True,
-            coding_agent_usernames=(),
+            selector=resource_config.selector,
         )
         assert result.updated_raw_results == [enriched_mr]

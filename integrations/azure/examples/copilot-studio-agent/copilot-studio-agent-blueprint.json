@@ -34,6 +34,54 @@
         "title": "Language (LCID)",
         "type": "number"
       },
+      "template": {
+        "title": "Template",
+        "description": "Template the agent was created from (for example cliagent-1.0.0)",
+        "type": "string"
+      },
+      "modelSeries": {
+        "title": "Model Series",
+        "description": "Model series selected in the agent settings (for example Auto)",
+        "type": "string"
+      },
+      "webSearchEnabled": {
+        "title": "Web Search Enabled",
+        "description": "Whether the agent may search the web",
+        "type": "boolean"
+      },
+      "channels": {
+        "title": "Channels",
+        "description": "Channels the agent is published to (for example MsTeams, Microsoft365Copilot)",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "lastPublishStatus": {
+        "title": "Last Publish Status",
+        "description": "Result of the most recent publish operation (for example Succeeded)",
+        "type": "string"
+      },
+      "statusCode": {
+        "title": "Status Code",
+        "description": "Dataverse statuscode option value (1 is Provisioned)",
+        "type": "number"
+      },
+      "authenticationMode": {
+        "title": "Authentication Mode",
+        "description": "Dataverse authenticationmode option value (how end users authenticate to the agent)",
+        "type": "number"
+      },
+      "accessControlPolicy": {
+        "title": "Access Control Policy",
+        "description": "Dataverse accesscontrolpolicy option value (who can chat with the agent)",
+        "type": "number"
+      },
+      "agentLifecycle": {
+        "title": "Agent Lifecycle",
+        "description": "Dataverse agentlifecycle option value",
+        "type": "number"
+      },
       "publishedOn": {
         "title": "Published On",
         "type": "string",

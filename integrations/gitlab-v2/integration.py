@@ -525,6 +525,17 @@ class GitlabMergeRequestSelector(GroupSelector):
         ),
         default=90,
     )
+    coding_agent_usernames: list[str] = Field(
+        default_factory=list,
+        alias="codingAgentUsernames",
+        title="Coding Agent Usernames",
+        description=(
+            "GitLab usernames to mark as coding agents on normalized merge request "
+            "comments (__authorRole). GitLab does not expose agent identity on notes; "
+            "list accounts your agents use when you need factory autonomy heuristics. "
+            "Defaults to empty."
+        ),
+    )
     enrich_with_commits: bool = Field(
         default=False,
         alias="enrichWithCommits",
@@ -548,17 +559,24 @@ class GitlabMergeRequestSelector(GroupSelector):
             "page). Defaults to false."
         ),
     )
-    coding_agent_usernames: list[str] = Field(
-        default_factory=list,
-        alias="codingAgentUsernames",
-        title="Coding Agent Usernames",
+    enrich_with_head_checks: bool = Field(
+        default=False,
+        alias="enrichWithHeadChecks",
+        title="Enrich With Head Checks",
         description=(
-            "GitLab usernames to mark as coding agents on normalized merge request "
-            "comments (__authorRole). GitLab does not expose agent identity on notes; "
-            "list accounts your agents use when you need factory autonomy heuristics. "
-            "Defaults to empty."
+            "On full resync, re-fetch each open merge request via GET to attach "
+            "head_pipeline and __checksSummary (the list endpoint omits head_pipeline). "
+            "Adds one GET per open merge request when enabled. Defaults to false."
         ),
     )
+
+    @property
+    def needs_enrichment(self) -> bool:
+        return (
+            self.enrich_with_commits
+            or self.enrich_with_review_discussion
+            or self.enrich_with_head_checks
+        )
 
     @property
     def updated_after_datetime(self) -> datetime:

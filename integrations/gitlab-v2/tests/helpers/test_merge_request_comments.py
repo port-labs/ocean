@@ -193,7 +193,9 @@ async def test_attaches_all_notes_including_system() -> None:
     )
     result = await client.enrich_merge_requests(
         [MERGE_REQUEST.copy()],
-        enrich_with_review_discussion=True,
+        selector=GitlabMergeRequestSelector.parse_obj(
+            {"query": "true", "enrichWithReviewDiscussion": True}
+        ),
         max_concurrent=1,
     )
     comments = result[0]["__comments"]
@@ -228,7 +230,9 @@ async def test_comments_load_for_old_missing_or_unparseable_updated_at(
     )
     result = await client.enrich_merge_requests(
         [merge_request.copy()],
-        enrich_with_review_discussion=True,
+        selector=GitlabMergeRequestSelector.parse_obj(
+            {"query": "true", "enrichWithReviewDiscussion": True}
+        ),
         max_concurrent=1,
     )
     assert result[0]["__comments"][0]["__commentId"] == "99/302"
@@ -308,8 +312,8 @@ async def test_webhook_returns_merge_request_kind_with_comments() -> None:
     processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
     assert (
         processor._gitlab_webhook_client.get_merge_request.await_args.kwargs[
-            "enrich_with_review_discussion"
-        ]
+            "selector"
+        ].enrich_with_review_discussion
         is True
     )
 
@@ -367,8 +371,8 @@ async def test_webhook_system_note_upserts_when_review_discussion_true() -> None
     processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
     assert (
         processor._gitlab_webhook_client.get_merge_request.await_args.kwargs[
-            "enrich_with_review_discussion"
-        ]
+            "selector"
+        ].enrich_with_review_discussion
         is True
     )
 

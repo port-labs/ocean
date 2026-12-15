@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.10.2 (2026-12-15)
+
+
+### Improvements
+
+- Copilot Studio agent components expose raw Dataverse definition YAML on the rawData catalog property
+
+
+## 0.10.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.10.0 (2026-12-14)
+
+
+### Improvements
+
+- Enrich Copilot Studio agents with model series, web search, channels, template and publish status, and parse agent component definitions to expose tool, MCP server, skill, capability and knowledge source details.
+
+
 ## 0.9.0 (2026-12-13)
 
 

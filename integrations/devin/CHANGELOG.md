@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.19 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.2.18 (2026-12-14)
+
+
+### Features
+
+- Add installationDocs for install modal embedded documentation.
+
+
 ## 0.2.17 (2026-12-13)
 
 

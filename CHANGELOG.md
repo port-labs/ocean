@@ -7,6 +7,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.1 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Register resync-abort shutdown handling only on pods with resync enabled,
+    so live-events and actions-processor pods no longer mark an in-flight resync as
+    aborted when they shut down. (#78782337)
+
+
 ## 0.67.0 (2026-12-13)
 
 
