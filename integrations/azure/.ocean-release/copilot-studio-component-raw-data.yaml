@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: improvement
-changelog: Copilot Studio agent components expose raw Dataverse definition YAML on the rawData catalog property
