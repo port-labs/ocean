@@ -339,7 +339,16 @@ class TestGitLabClient:
             client.rest, "send_api_request", AsyncMock(return_value=mock_merge_request)
         ) as mock_send_request:
             # Act
-            result = await client.get_merge_request(project_id, merge_request_id)
+            result = await client.get_merge_request(
+                project_id,
+                merge_request_id,
+                selector=MagicMock(
+                    enrich_with_commits=False,
+                    enrich_with_review_discussion=False,
+                    enrich_with_head_checks=False,
+                    needs_enrichment=False,
+                ),
+            )
 
             # Assert
             assert result == mock_merge_request
