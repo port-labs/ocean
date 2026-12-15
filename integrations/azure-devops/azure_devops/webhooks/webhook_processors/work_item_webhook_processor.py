@@ -35,11 +35,12 @@ class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
         try:
             self._get_work_item_id(event_type, resource)
             project_id = payload["resourceContainers"]["project"]["id"]
-        except (KeyError, TypeError):
+        except (KeyError, TypeError) as e:
             logger.warning(
-                "Invalid work item webhook payload: missing required "
-                "work item or project ID (event_type=%s)",
+                "Invalid work item webhook payload for event %s: "
+                "required field missing or invalid (%s)",
                 event_type,
+                e,
             )
             return False
 
