@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added test connection that verifies read access to each ServiceNow table in one batch request
