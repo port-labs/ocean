@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -8,6 +10,66 @@ from azure_devops.webhooks.webhook_processors.work_item_webhook_processor import
     WorkItemWebhookProcessor,
 )
 from azure_devops.webhooks.events import WorkItemEvents
+
+# Resource shapes from ocean-sandbox WI #512264 service-hook payloads (ids only).
+WORK_ITEM_512264_ID = 512264
+WORK_ITEM_UPDATE_RECORD_ID = 3
+OCEAN_SANDBOX_PROJECT_ID = "09133071-189a-457f-aee5-509b78d0db7f"
+
+OCEAN_SANDBOX_RESOURCE_CONTAINERS = {
+    "collection": {
+        "id": "3fc468ee-d713-462c-8107-99bf563fc851",
+        "baseUrl": "https://dev.azure.com/ocean-sandbox/",
+    },
+    "account": {
+        "id": "488ae311-674a-464c-9365-4747331bb936",
+        "baseUrl": "https://dev.azure.com/ocean-sandbox/",
+    },
+    "project": {
+        "id": OCEAN_SANDBOX_PROJECT_ID,
+        "baseUrl": "https://dev.azure.com/ocean-sandbox/",
+    },
+}
+
+# Resource bodies from ocean-sandbox WI #512264 service-hook captures (Dec 2026).
+WORK_ITEM_RESOURCE_BY_EVENT: dict[WorkItemEvents, dict[str, Any]] = {
+    WorkItemEvents.WORK_ITEM_CREATED: {"id": WORK_ITEM_512264_ID, "rev": 1},
+    WorkItemEvents.WORK_ITEM_COMMENTED: {"id": WORK_ITEM_512264_ID, "rev": 2},
+    WorkItemEvents.WORK_ITEM_DELETED: {"id": WORK_ITEM_512264_ID, "rev": 4},
+    WorkItemEvents.WORK_ITEM_UPDATED: {
+        "id": WORK_ITEM_UPDATE_RECORD_ID,
+        "workItemId": WORK_ITEM_512264_ID,
+        "rev": 3,
+        "revision": {"id": WORK_ITEM_512264_ID, "rev": 3},
+    },
+}
+
+
+def _ocean_sandbox_webhook_payload(event_type: WorkItemEvents) -> dict[str, Any]:
+    return {
+        "subscriptionId": "test-subscription",
+        "notificationId": 1,
+        "id": "test-notification-id",
+        "eventType": event_type,
+        "publisherId": "tfs",
+        "resource": WORK_ITEM_RESOURCE_BY_EVENT[event_type],
+        "resourceVersion": "1.0",
+        "resourceContainers": OCEAN_SANDBOX_RESOURCE_CONTAINERS,
+        "createdDate": "2026-12-14T15:30:08.9729781Z",
+    }
+
+
+def _patch_ocean_sandbox_client(
+    monkeypatch: pytest.MonkeyPatch, mock_client: MagicMock
+) -> None:
+    mock_client._organization_base_url = "https://dev.azure.com/ocean-sandbox"
+    _mgr = MagicMock()
+    _mgr.get_client_for_org.return_value = mock_client
+    _mgr.get_clients.return_value = [mock_client]
+    monkeypatch.setattr(
+        "azure_devops.webhooks.webhook_processors.base_processor.AzureDevopsClientManager.create_from_ocean_config",
+        lambda: _mgr,
+    )
 
 
 @pytest.fixture
@@ -311,7 +373,7 @@ async def test_work_item_handle_event_updated(
     payload = {
         "eventType": WorkItemEvents.WORK_ITEM_UPDATED,
         "publisherId": "tfs",
-        "resource": {"id": 456},
+        "resource": {"id": 99, "workItemId": 456},
         "resourceContainers": {
             "account": {"baseUrl": "https://dev.azure.com/test/"},
             "project": {"id": "project-456", "baseUrl": "https://dev.azure.com/test/"},
@@ -330,6 +392,7 @@ async def test_work_item_handle_event_updated(
         "name": "Test Project",
     }
     assert len(result.deleted_raw_results) == 0
+    mock_client.get_work_item.assert_called_once_with("project-456", 456)
 
 
 @pytest.mark.asyncio
@@ -440,6 +503,33 @@ async def test_work_item_validate_payload_missing_work_item_id(
 
 
 @pytest.mark.asyncio
+async def test_work_item_validate_payload_updated_missing_work_item_id(
+    work_item_processor: WorkItemWebhookProcessor,
+    mock_event_context: None,
+) -> None:
+    payload = {
+        "eventType": WorkItemEvents.WORK_ITEM_UPDATED,
+        "publisherId": "tfs",
+        "resource": {"id": 3},
+        "resourceContainers": {
+            "account": {"baseUrl": "https://dev.azure.com/test/"},
+            "project": {"id": "project-123", "baseUrl": "https://dev.azure.com/test/"},
+        },
+    }
+    assert await work_item_processor.validate_payload(payload) is False
+
+
+@pytest.mark.asyncio
+async def test_work_item_validate_ocean_sandbox_512264_payloads(
+    work_item_processor: WorkItemWebhookProcessor,
+    mock_event_context: None,
+) -> None:
+    for event_type in WORK_ITEM_RESOURCE_BY_EVENT:
+        payload = _ocean_sandbox_webhook_payload(event_type)
+        assert await work_item_processor.validate_payload(payload) is True
+
+
+@pytest.mark.asyncio
 async def test_work_item_validate_payload_missing_project_id(
     work_item_processor: WorkItemWebhookProcessor,
     mock_event_context: None,
@@ -511,7 +601,7 @@ async def test_work_item_handle_event_not_found(
     payload = {
         "eventType": WorkItemEvents.WORK_ITEM_UPDATED,
         "publisherId": "tfs",
-        "resource": {"id": 404},
+        "resource": {"id": 1, "workItemId": 404},
         "resourceContainers": {
             "account": {"baseUrl": "https://dev.azure.com/test/"},
             "project": {"id": "project-404", "baseUrl": "https://dev.azure.com/test/"},
@@ -524,6 +614,7 @@ async def test_work_item_handle_event_not_found(
     assert isinstance(result, WebhookEventRawResults)
     assert len(result.updated_raw_results) == 0
     assert len(result.deleted_raw_results) == 0
+    mock_client.get_work_item.assert_called_once_with("project-404", 404)
 
 
 @pytest.mark.asyncio
@@ -597,7 +688,7 @@ async def test_work_item_handle_event_allowed_when_project_does_not_match_exclud
     payload = {
         "eventType": WorkItemEvents.WORK_ITEM_UPDATED,
         "publisherId": "tfs",
-        "resource": {"id": 2},
+        "resource": {"id": 17, "workItemId": 2},
         "resourceContainers": {
             "account": {"baseUrl": "https://dev.azure.com/test/"},
             "project": {
@@ -699,3 +790,70 @@ async def test_work_item_handle_event_exception(
     assert isinstance(result, WebhookEventRawResults)
     assert len(result.updated_raw_results) == 0
     assert len(result.deleted_raw_results) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "event_type",
+    [
+        WorkItemEvents.WORK_ITEM_CREATED,
+        WorkItemEvents.WORK_ITEM_COMMENTED,
+        WorkItemEvents.WORK_ITEM_UPDATED,
+    ],
+)
+async def test_work_item_handle_ocean_sandbox_512264_upsert_events(
+    work_item_processor: WorkItemWebhookProcessor,
+    mock_event_context: None,
+    monkeypatch: pytest.MonkeyPatch,
+    event_type: WorkItemEvents,
+) -> None:
+    mock_client = MagicMock()
+    mock_client.excluded_tags = None
+    mock_client.get_single_project = AsyncMock(
+        return_value={
+            "id": OCEAN_SANDBOX_PROJECT_ID,
+            "name": "syncer-seed-project-1",
+        }
+    )
+    mock_client.get_work_item = AsyncMock(
+        return_value={"id": WORK_ITEM_512264_ID, "fields": {"System.Title": "Check"}}
+    )
+    _patch_ocean_sandbox_client(monkeypatch, mock_client)
+
+    payload = _ocean_sandbox_webhook_payload(event_type)
+    result = await work_item_processor.handle_event(payload, MagicMock())
+
+    assert len(result.updated_raw_results) == 1
+    assert result.updated_raw_results[0]["id"] == WORK_ITEM_512264_ID
+    mock_client.get_work_item.assert_called_once_with(
+        OCEAN_SANDBOX_PROJECT_ID, WORK_ITEM_512264_ID
+    )
+    if event_type == WorkItemEvents.WORK_ITEM_UPDATED:
+        assert payload["resource"]["id"] == WORK_ITEM_UPDATE_RECORD_ID
+        assert payload["resource"]["id"] != WORK_ITEM_512264_ID
+
+
+@pytest.mark.asyncio
+async def test_work_item_handle_ocean_sandbox_512264_deleted(
+    work_item_processor: WorkItemWebhookProcessor,
+    mock_event_context: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_client = MagicMock()
+    mock_client.excluded_tags = None
+    mock_client.get_single_project = AsyncMock(
+        return_value={
+            "id": OCEAN_SANDBOX_PROJECT_ID,
+            "name": "syncer-seed-project-1",
+        }
+    )
+    mock_client.get_work_item = AsyncMock()
+    _patch_ocean_sandbox_client(monkeypatch, mock_client)
+
+    payload = _ocean_sandbox_webhook_payload(WorkItemEvents.WORK_ITEM_DELETED)
+    result = await work_item_processor.handle_event(payload, MagicMock())
+
+    assert result.updated_raw_results == []
+    assert len(result.deleted_raw_results) == 1
+    assert result.deleted_raw_results[0]["id"] == WORK_ITEM_512264_ID
+    mock_client.get_work_item.assert_not_called()

@@ -1,3 +1,5 @@
+from typing import Any
+
 from loguru import logger
 from azure_devops.webhooks.webhook_processors.base_processor import (
     AzureDevOpsBaseWebhookProcessor,
@@ -13,6 +15,13 @@ from azure_devops.webhooks.events import WorkItemEvents
 
 
 class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
+
+    @staticmethod
+    def _get_work_item_id(event_type: str, resource: dict[str, Any]) -> Any:
+        """Return the work item ID for the given event type."""
+        key = "workItemId" if event_type == WorkItemEvents.WORK_ITEM_UPDATED else "id"
+        return resource[key]
+
     async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
         return [Kind.WORK_ITEM]
 
@@ -20,16 +29,21 @@ class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
         if not await super().validate_payload(payload):
             return False
 
+        event_type = payload["eventType"]
         resource = payload["resource"]
-        if resource.get("workItemId", resource.get("id")) is None:
-            logger.warning(f"Work item ID not found in resource: {resource}")
-            return False
 
         try:
+            self._get_work_item_id(event_type, resource)
             project_id = payload["resourceContainers"]["project"]["id"]
-            return project_id is not None
         except (KeyError, TypeError):
+            logger.warning(
+                "Invalid work item webhook payload: missing required "
+                "work item or project ID (event_type=%s)",
+                event_type,
+            )
             return False
+
+        return project_id is not None
 
     async def should_process_event(self, event: WebhookEvent) -> bool:
         try:
@@ -43,9 +57,9 @@ class WorkItemWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     ) -> WebhookEventRawResults:
         client = self._get_client_for_webhook(payload)
         resource = payload["resource"]
-        work_item_id = resource.get("workItemId") or resource["id"]
-        project_id = payload["resourceContainers"]["project"]["id"]
         event_type = payload["eventType"]
+        work_item_id = self._get_work_item_id(event_type, resource)
+        project_id = payload["resourceContainers"]["project"]["id"]
 
         if await self._is_project_excluded(project_id):
             logger.info(
