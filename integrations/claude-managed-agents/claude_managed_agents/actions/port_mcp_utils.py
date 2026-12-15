@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
+from urllib.parse import urlsplit, urlunsplit
 from anthropic import APIStatusError
 from anthropic.types.beta import (
     BetaManagedAgentsAgent,
@@ -37,6 +40,11 @@ from port_ocean.core.models import WorkflowNodeRun
 PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
 _REMINT_ATTEMPTS = 3
+# Older than any run access token they hold, so no live session can still be using them.
+_STALE_QUERY_CREDENTIAL_AGE = timedelta(days=1)
+_PORT_MCP_SERVER_NAME_PATTERN = re.compile(
+    rf"^{PORT_MCP_SERVER_NAME}(-[0-9a-f]{{8}})?$"
+)
 _vault_locks: dict[str, asyncio.Lock] = {}
 _vault_locks_guard = asyncio.Lock()
 
@@ -53,26 +61,41 @@ class PortMcpBinding(BaseModel):
 
 
 def _normalize_port_mcp_url(url: str) -> str:
-    # Claude matches vault credentials by exact MCP URL — keep host as-is.
-    return url.rstrip("/")
+    # Claude matches vault credentials by exact MCP URL — keep host and query as-is.
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path=parts.path.rstrip("/"), fragment=""))
 
 
-def _canonical_url(url: str) -> str:
-    return _normalize_port_mcp_url(url).replace(".getport.io/", ".port.io/", 1)
+def _canonical_location(url: str) -> tuple[str, str]:
+    """(origin, path) identifying the endpoint; the query doesn't change which endpoint it is."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host.endswith(".getport.io"):
+        host = f"{host.removesuffix('.getport.io')}.port.io"
+    port = f":{parts.port}" if parts.port else ""
+    return f"{parts.scheme.lower()}://{host}{port}", parts.path.rstrip("/")
+
+
+def _query_suffix(url: str) -> str:
+    query = urlsplit(url).query
+    if not query:
+        return ""
+    return f"-{hashlib.sha256(query.encode()).hexdigest()[:8]}"
 
 
 def _port_mcp_relative_path(url: str) -> str | None:
     """Path after the configured Port MCP base, or None if ``url`` isn't under it."""
     try:
-        base = _canonical_url(_required_port_mcp_url())
+        base_origin, base_path = _canonical_location(_required_port_mcp_url())
     except RuntimeError:
         return None
-    candidate = _canonical_url(url)
-    if candidate == base:
+    origin, path = _canonical_location(url)
+    if origin != base_origin:
+        return None
+    if path == base_path:
         return ""
-    prefix = f"{base}/"
-    if candidate.startswith(prefix):
-        return candidate[len(base) :]
+    if path.startswith(f"{base_path}/"):
+        return path[len(base_path) :]
     return None
 
 
@@ -96,17 +119,19 @@ def port_family_mcp_urls_on_agent(
 def mcp_server_name_for_url(url: str) -> str:
     rel = _port_mcp_relative_path(url)
     if rel == "":
-        return PORT_MCP_SERVER_NAME
+        return f"{PORT_MCP_SERVER_NAME}{_query_suffix(url)}"
     if rel is not None and rel.startswith("/virtual-server/"):
-        identifier = rel.removeprefix("/virtual-server/").split("/")[0].split("?")[0]
-        return f"port-virtual-mcp-{identifier}"
+        identifier = rel.removeprefix("/virtual-server/").split("/")[0]
+        return f"port-virtual-mcp-{identifier}{_query_suffix(url)}"
     normalized = _normalize_port_mcp_url(url)
     digest = hashlib.sha256(normalized.encode()).hexdigest()[:8]
     return f"mcp-{digest}"
 
 
 def _is_port_family_mcp_name(name: str) -> bool:
-    return name == PORT_MCP_SERVER_NAME or name.startswith("port-virtual-mcp-")
+    return bool(_PORT_MCP_SERVER_NAME_PATTERN.match(name)) or name.startswith(
+        "port-virtual-mcp-"
+    )
 
 
 def _is_vault_name_matching(vault: BetaManagedAgentsVault, name: str) -> bool:
@@ -156,10 +181,12 @@ def _tool_mcp_server_name(tool: Tool | dict[str, Any]) -> str | None:
 
 
 def _credential_display_name(url: str) -> str:
-    normalized = _normalize_port_mcp_url(url)
-    if normalized == port_mcp_base_url():
-        return PORT_MCP_CREDENTIAL_NAME
-    return f"port-virtual-{normalized.rsplit('/', maxsplit=1)[-1]}"
+    rel = _port_mcp_relative_path(url)
+    if rel == "":
+        return f"{PORT_MCP_CREDENTIAL_NAME}{_query_suffix(url)}"
+    path = rel if rel is not None else urlsplit(url).path
+    identifier = path.rstrip("/").rsplit("/", maxsplit=1)[-1]
+    return f"port-virtual-{identifier}{_query_suffix(url)}"
 
 
 def _dump_mcp_server(
@@ -228,6 +255,57 @@ async def get_or_create_mcp_vault(
     return vault_match
 
 
+def _is_stale_query_sibling(
+    credential: BetaManagedAgentsCredential, url: str, now: datetime
+) -> bool:
+    """Same endpoint as ``url`` with a different query, not reminted recently."""
+    auth = credential.auth
+    if auth.type != "static_bearer":
+        return False
+    other = _normalize_port_mcp_url(auth.mcp_server_url)
+    return (
+        other != url
+        and bool(urlsplit(other).query)
+        and _canonical_location(other) == _canonical_location(url)
+        and now - credential.updated_at > _STALE_QUERY_CREDENTIAL_AGE
+    )
+
+
+async def _find_credential_and_delete_stale_siblings(
+    client: AnthropicClient, vault_id: str, url: str
+) -> BetaManagedAgentsCredential | None:
+    """Match ``url`` exactly; delete old credentials for the same endpoint with other queries.
+
+    Every distinct query (e.g. one per factory line) gets its own credential, since Claude
+    matches credentials by exact URL, so without this they pile up in the vault.
+    """
+    now = datetime.now(UTC)
+    match: BetaManagedAgentsCredential | None = None
+    stale: list[BetaManagedAgentsCredential] = []
+    async for page in client.paginate(
+        client.beta.vaults.credentials.list(vault_id=vault_id)
+    ):
+        for credential in cast(list[BetaManagedAgentsCredential], page):
+            if match is None and _is_vault_credential_url_matching(credential, url):
+                match = credential
+            elif _is_stale_query_sibling(credential, url, now):
+                stale.append(credential)
+    for credential in stale:
+        try:
+            await client.beta.vaults.credentials.delete(
+                credential.id, vault_id=vault_id
+            )
+            logger.info(
+                f"Deleted stale Port MCP credential '{credential.display_name}'"
+            )
+        except APIStatusError as error:
+            logger.warning(
+                f"Failed to delete stale Port MCP credential {credential.id} "
+                f"({error.status_code})"
+            )
+    return match
+
+
 async def ensure_port_mcp_credential(
     client: AnthropicClient,
     run: WorkflowNodeRun,
@@ -242,10 +320,16 @@ async def ensure_port_mcp_credential(
         )
 
     url = _normalize_port_mcp_url(mcp_server_url)
-    credential_match = await find_first_match_in_generator(
-        client.paginate(client.beta.vaults.credentials.list(vault_id=vault_id)),
-        functools.partial(_is_vault_credential_url_matching, url=url),
-    )
+    credential_match: Any
+    if urlsplit(url).query:
+        credential_match = await _find_credential_and_delete_stale_siblings(
+            client, vault_id, url
+        )
+    else:
+        credential_match = await find_first_match_in_generator(
+            client.paginate(client.beta.vaults.credentials.list(vault_id=vault_id)),
+            functools.partial(_is_vault_credential_url_matching, url=url),
+        )
     display_name = _credential_display_name(url)
     if credential_match is None:
         logger.info(f"Creating Port MCP credential '{display_name}'")

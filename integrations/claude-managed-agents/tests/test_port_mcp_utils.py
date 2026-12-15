@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 from typing import Any, cast
 from collections.abc import AsyncIterator, Iterator
@@ -13,7 +14,10 @@ import httpx
 from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
+    _credential_display_name,
+    _is_port_family_mcp_name,
     _is_vault_credential_url_matching,
+    _normalize_port_mcp_url,
     build_session_agent_overrides,
     ensure_port_mcp_credential,
     get_or_create_mcp_vault,
@@ -520,3 +524,243 @@ async def test_remint_raises_after_exhausted_409_retries() -> None:
 
     assert raised.value.status_code == 409
     assert client.beta.vaults.credentials.update.await_count == 3
+
+
+def _with_mcp_base(url: str = "https://mcp.getport.io/v1") -> Any:
+    return patch(
+        "claude_managed_agents.actions.port_mcp_utils.ocean",
+        SimpleNamespace(config=SimpleNamespace(port=SimpleNamespace(mcp_url=url))),
+    )
+
+
+def _static_bearer_credential(credential_id: str, url: str, updated_at: Any) -> Any:
+    from datetime import datetime
+
+    from anthropic.types.beta.vaults.beta_managed_agents_credential import (
+        BetaManagedAgentsCredential,
+    )
+    from anthropic.types.beta.vaults.beta_managed_agents_static_bearer_auth_response import (
+        BetaManagedAgentsStaticBearerAuthResponse,
+    )
+
+    return BetaManagedAgentsCredential(
+        id=credential_id,
+        display_name=credential_id,
+        type="vault_credential",
+        vault_id="vault_1",
+        metadata={},
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=updated_at,
+        auth=BetaManagedAgentsStaticBearerAuthResponse(
+            type="static_bearer", mcp_server_url=url
+        ),
+    )
+
+
+def test_is_port_mcp_url_ignores_query_and_trailing_slash() -> None:
+    with _with_mcp_base():
+        assert is_port_mcp_url("https://mcp.port.io/v1?x=1")
+        assert is_port_mcp_url("https://mcp.getport.io/v1/?x=1")
+        assert is_port_mcp_url(
+            "https://mcp.getport.io/v1/virtual-server/_factory_executer/?factory_line=a"
+        )
+        assert not is_port_mcp_url("https://mcp.getport.io/v10?x=1")
+        assert not is_port_mcp_url("https://example.com/mcp?u=https://mcp.port.io/v1")
+
+
+def test_normalize_keeps_query_and_strips_only_path_slash() -> None:
+    assert (
+        _normalize_port_mcp_url("https://mcp.port.io/v1/virtual-server/x/?a=1")
+        == "https://mcp.port.io/v1/virtual-server/x?a=1"
+    )
+    assert (
+        _normalize_port_mcp_url("https://mcp.port.io/v1?path=foo/")
+        == "https://mcp.port.io/v1?path=foo/"
+    )
+    assert (
+        _normalize_port_mcp_url("https://mcp.port.io/v1?u=a.getport.io/b")
+        == "https://mcp.port.io/v1?u=a.getport.io/b"
+    )
+    assert _normalize_port_mcp_url("https://mcp.port.io/v1/#frag") == (
+        "https://mcp.port.io/v1"
+    )
+
+
+def test_names_without_query_are_unchanged() -> None:
+    with _with_mcp_base():
+        assert mcp_server_name_for_url("https://mcp.port.io/v1/") == "port"
+        assert (
+            mcp_server_name_for_url("https://mcp.getport.io/v1/virtual-server/x")
+            == "port-virtual-mcp-x"
+        )
+        assert _credential_display_name("https://mcp.getport.io/v1") == "port-mcp"
+        assert _credential_display_name("https://mcp.port.io/v1") == "port-mcp"
+        assert (
+            _credential_display_name("https://mcp.getport.io/v1/virtual-server/x")
+            == "port-virtual-x"
+        )
+
+
+def test_names_with_query_get_a_stable_per_query_suffix() -> None:
+    line_a = "https://mcp.getport.io/v1/virtual-server/_factory_executer?factory_line=a"
+    line_b = "https://mcp.getport.io/v1/virtual-server/_factory_executer?factory_line=b"
+    with _with_mcp_base():
+        name_a = mcp_server_name_for_url(line_a)
+        name_b = mcp_server_name_for_url(line_b)
+        assert re.fullmatch(r"port-virtual-mcp-_factory_executer-[0-9a-f]{8}", name_a)
+        assert name_a != name_b
+        assert name_a == mcp_server_name_for_url(line_a)
+        assert re.fullmatch(
+            r"port-[0-9a-f]{8}", mcp_server_name_for_url("https://mcp.port.io/v1?x=1")
+        )
+        display = _credential_display_name(line_a)
+        assert re.fullmatch(r"port-virtual-_factory_executer-[0-9a-f]{8}", display)
+        assert "?" not in display
+
+
+def test_port_family_name_detection() -> None:
+    assert _is_port_family_mcp_name("port")
+    assert _is_port_family_mcp_name("port-1a2b3c4d")
+    assert _is_port_family_mcp_name("port-virtual-mcp-x-1a2b3c4d")
+    assert not _is_port_family_mcp_name("port-customer-tools")
+    assert not _is_port_family_mcp_name("portal")
+
+
+def test_build_session_agent_overrides_with_two_queries_of_same_vmcp() -> None:
+    agent = MagicMock()
+    agent.id = "agent_1"
+    agent.version = 1
+    agent.mcp_servers = []
+    agent.tools = []
+    urls = [
+        "https://mcp.getport.io/v1/virtual-server/_factory_executer?factory_line=a",
+        "https://mcp.getport.io/v1/virtual-server/_factory_executer?factory_line=b",
+    ]
+    with _with_mcp_base():
+        result = _overrides(agent, urls)
+
+    assert [server["url"] for server in result["mcp_servers"]] == urls
+    names = [server["name"] for server in result["mcp_servers"]]
+    assert len(set(names)) == 2
+    assert [tool["mcp_server_name"] for tool in result["tools"]] == names
+
+
+@pytest.mark.asyncio
+async def test_ensure_credential_with_query_deletes_only_stale_siblings() -> None:
+    from datetime import datetime, timedelta
+
+    now = datetime.now(UTC)
+    old = now - timedelta(days=2)
+    base = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+    target = f"{base}?factory_line=a"
+    credentials = [
+        _static_bearer_credential("cred_target", target, old),
+        _static_bearer_credential("cred_stale", f"{base}?factory_line=b", old),
+        _static_bearer_credential("cred_recent", f"{base}?factory_line=c", now),
+        _static_bearer_credential("cred_plain", base, old),
+        _static_bearer_credential(
+            "cred_other_vmcp", "https://mcp.getport.io/v1/virtual-server/y?q=1", old
+        ),
+        _static_bearer_credential("cred_port", "https://mcp.getport.io/v1", old),
+    ]
+
+    async def _paginate(*_a: Any, **_k: Any) -> AsyncIterator[list[Any]]:
+        yield credentials
+
+    client = MagicMock()
+    client.paginate = _paginate
+    client.beta.vaults.credentials.create = AsyncMock()
+    client.beta.vaults.credentials.update = AsyncMock()
+    client.beta.vaults.credentials.delete = AsyncMock()
+
+    with (
+        _with_mcp_base(),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        binding = await ensure_port_mcp_credential(
+            client, workflow_run_with_port_mcp(), "vault_1", target
+        )
+
+    assert binding.credential_id == "cred_target"
+    client.beta.vaults.credentials.create.assert_not_awaited()
+    client.beta.vaults.credentials.delete.assert_awaited_once_with(
+        "cred_stale", vault_id="vault_1"
+    )
+
+
+@pytest.mark.asyncio
+async def test_ensure_credential_without_query_never_deletes() -> None:
+    from datetime import datetime, timedelta
+
+    old = datetime.now(UTC) - timedelta(days=2)
+    base = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+    credentials = [
+        _static_bearer_credential("cred_stale_query", f"{base}?factory_line=b", old),
+    ]
+
+    async def _paginate(*_a: Any, **_k: Any) -> AsyncIterator[list[Any]]:
+        yield credentials
+
+    client = MagicMock()
+    client.paginate = _paginate
+    client.beta.vaults.credentials.create = AsyncMock(
+        return_value=SimpleNamespace(id="cred_new")
+    )
+    client.beta.vaults.credentials.delete = AsyncMock()
+
+    with (
+        _with_mcp_base(),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        binding = await ensure_port_mcp_credential(
+            client, workflow_run_with_port_mcp(), "vault_1", base
+        )
+
+    assert binding.credential_id == "cred_new"
+    client.beta.vaults.credentials.delete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_failed_stale_delete_does_not_fail_the_run() -> None:
+    from datetime import datetime, timedelta
+
+    old = datetime.now(UTC) - timedelta(days=2)
+    base = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+    credentials = [
+        _static_bearer_credential("cred_stale", f"{base}?factory_line=b", old),
+    ]
+
+    async def _paginate(*_a: Any, **_k: Any) -> AsyncIterator[list[Any]]:
+        yield credentials
+
+    client = MagicMock()
+    client.paginate = _paginate
+    client.beta.vaults.credentials.create = AsyncMock(
+        return_value=SimpleNamespace(id="cred_new")
+    )
+    client.beta.vaults.credentials.delete = AsyncMock(
+        side_effect=APIStatusError(
+            "not found",
+            response=httpx.Response(404, request=httpx.Request("DELETE", "https://x")),
+            body=None,
+        )
+    )
+
+    with (
+        _with_mcp_base(),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        binding = await ensure_port_mcp_credential(
+            client, workflow_run_with_port_mcp(), "vault_1", f"{base}?factory_line=a"
+        )
+
+    assert binding.credential_id == "cred_new"

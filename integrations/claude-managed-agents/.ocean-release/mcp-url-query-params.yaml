@@ -1,0 +1,10 @@
+bump: patch
+changelog-type: improvement
+changelog: |
+  Port MCP and virtual MCP server URLs passed in trigger_agent mcpServers can carry query
+  params (e.g. `/v1/virtual-server/_factory_executer?factory_line=abc`). Port URLs are now
+  detected by host and path only, so a query no longer turns them into customer MCP servers.
+  Session server names and vault credential names get a short query hash, so the same virtual
+  MCP server with different params doesn't collide. Credentials left over from other queries of
+  the same endpoint are deleted once they're older than a day. URLs without a query keep their
+  existing names and credentials.
