@@ -36,12 +36,12 @@ RUN mkdir -p ${OAUTH_CONFIG_DIR}
 RUN chmod -R 777 /tmp/ocean
 
 RUN apt-get update \
-    && apt-get upgrade -y \
     && apt-get install -y \
         ca-certificates \
         openssl \
         acl \
         libyaml-dev \
+    && apt-get upgrade -y \
     && apt-get clean
 
 LABEL INTEGRATION_VERSION=${INTEGRATION_VERSION}

@@ -13,7 +13,6 @@ ENV LIBRDKAFKA_VERSION=2.8.2 \
     POETRY_PYTHON=/usr/local/bin/python3.13
 
 RUN apt-get update \
-    && apt-get upgrade -y \
     && apt-get install -y \
         --no-install-recommends \
         wget \
@@ -24,5 +23,6 @@ RUN apt-get update \
         libtool \
         curl \
         librdkafka-dev \
+    && apt-get upgrade -y \
     && apt-get clean \
     && /usr/local/bin/python3.13 -m pip install --no-cache-dir 'poetry>=2.0.0,<3.0.0'
