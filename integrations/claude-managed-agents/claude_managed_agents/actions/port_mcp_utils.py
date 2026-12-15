@@ -7,7 +7,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
-from anthropic import APIStatusError
+from anthropic import APIError, APIStatusError
 from anthropic.types.beta import (
     BetaManagedAgentsAgent,
 )
@@ -62,17 +62,26 @@ class PortMcpBinding(BaseModel):
 
 def _normalize_port_mcp_url(url: str) -> str:
     # Claude matches vault credentials by exact MCP URL — keep host and query as-is.
+    if _port_mcp_relative_path(url) is None:
+        # Customer servers may treat `/mcp` and `/mcp/` differently; keep their URL as given.
+        return url.rstrip("/")
     parts = urlsplit(url)
     return urlunsplit(parts._replace(path=parts.path.rstrip("/"), fragment=""))
 
 
-def _canonical_location(url: str) -> tuple[str, str]:
-    """(origin, path) identifying the endpoint; the query doesn't change which endpoint it is."""
-    parts = urlsplit(url)
+def _canonical_location(url: str) -> tuple[str, str] | None:
+    """(origin, path) identifying the endpoint, or None if the URL can't be parsed.
+
+    The query doesn't change which endpoint it is.
+    """
+    try:
+        parts = urlsplit(url)
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return None
     host = (parts.hostname or "").lower()
     if host.endswith(".getport.io"):
         host = f"{host.removesuffix('.getport.io')}.port.io"
-    port = f":{parts.port}" if parts.port else ""
     return f"{parts.scheme.lower()}://{host}{port}", parts.path.rstrip("/")
 
 
@@ -86,10 +95,14 @@ def _query_suffix(url: str) -> str:
 def _port_mcp_relative_path(url: str) -> str | None:
     """Path after the configured Port MCP base, or None if ``url`` isn't under it."""
     try:
-        base_origin, base_path = _canonical_location(_required_port_mcp_url())
+        base = _canonical_location(_required_port_mcp_url())
     except RuntimeError:
         return None
-    origin, path = _canonical_location(url)
+    candidate = _canonical_location(url)
+    if base is None or candidate is None:
+        return None
+    base_origin, base_path = base
+    origin, path = candidate
     if origin != base_origin:
         return None
     if path == base_path:
@@ -263,9 +276,10 @@ def _is_stale_query_sibling(
     if auth.type != "static_bearer":
         return False
     other = _normalize_port_mcp_url(auth.mcp_server_url)
+    other_query = urlsplit(other).query
     return (
-        other != url
-        and bool(urlsplit(other).query)
+        bool(other_query)
+        and other_query != urlsplit(url).query
         and _canonical_location(other) == _canonical_location(url)
         and now - credential.updated_at > _STALE_QUERY_CREDENTIAL_AGE
     )
@@ -298,10 +312,10 @@ async def _find_credential_and_delete_stale_siblings(
             logger.info(
                 f"Deleted stale Port MCP credential '{credential.display_name}'"
             )
-        except APIStatusError as error:
+        except APIError as error:
             logger.warning(
                 f"Failed to delete stale Port MCP credential {credential.id} "
-                f"({error.status_code})"
+                f"({type(error).__name__})"
             )
     return match
 

@@ -96,7 +96,12 @@ class TriggerAgentInputs(AbstractActionInput):
             if not isinstance(item, str) or not item.strip():
                 raise ValueError("each mcpServers entry must be a non-empty URL string")
             parsed = urlparse(item.strip())
-            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            try:
+                _ = parsed.port  # raises on a non-numeric or out-of-range port
+                has_host = bool(parsed.hostname)
+            except ValueError:
+                has_host = False
+            if parsed.scheme not in ("http", "https") or not has_host:
                 raise ValueError(f"invalid MCP server URL: {item!r}")
             url = _normalize_port_mcp_url(item.strip())
             if url not in seen:

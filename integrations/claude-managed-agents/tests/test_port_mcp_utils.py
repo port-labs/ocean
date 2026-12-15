@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from anthropic import APIStatusError
+from anthropic import APIConnectionError, APIStatusError, APITimeoutError
 import httpx
 
 from claude_managed_agents.actions.port_mcp_utils import (
@@ -569,21 +569,45 @@ def test_is_port_mcp_url_ignores_query_and_trailing_slash() -> None:
 
 
 def test_normalize_keeps_query_and_strips_only_path_slash() -> None:
-    assert (
-        _normalize_port_mcp_url("https://mcp.port.io/v1/virtual-server/x/?a=1")
-        == "https://mcp.port.io/v1/virtual-server/x?a=1"
-    )
-    assert (
-        _normalize_port_mcp_url("https://mcp.port.io/v1?path=foo/")
-        == "https://mcp.port.io/v1?path=foo/"
-    )
-    assert (
-        _normalize_port_mcp_url("https://mcp.port.io/v1?u=a.getport.io/b")
-        == "https://mcp.port.io/v1?u=a.getport.io/b"
-    )
-    assert _normalize_port_mcp_url("https://mcp.port.io/v1/#frag") == (
-        "https://mcp.port.io/v1"
-    )
+    with _with_mcp_base():
+        assert (
+            _normalize_port_mcp_url("https://mcp.port.io/v1/virtual-server/x/?a=1")
+            == "https://mcp.port.io/v1/virtual-server/x?a=1"
+        )
+        assert (
+            _normalize_port_mcp_url("https://mcp.port.io/v1?path=foo/")
+            == "https://mcp.port.io/v1?path=foo/"
+        )
+        assert (
+            _normalize_port_mcp_url("https://mcp.port.io/v1?u=a.getport.io/b")
+            == "https://mcp.port.io/v1?u=a.getport.io/b"
+        )
+        assert _normalize_port_mcp_url("https://mcp.port.io/v1/#frag") == (
+            "https://mcp.port.io/v1"
+        )
+
+
+def test_normalize_leaves_customer_urls_as_before() -> None:
+    with _with_mcp_base():
+        assert (
+            _normalize_port_mcp_url("https://customer.example/mcp/?k=v")
+            == "https://customer.example/mcp/?k=v"
+        )
+        assert (
+            _normalize_port_mcp_url("https://customer.example/mcp/")
+            == "https://customer.example/mcp"
+        )
+
+
+def test_malformed_urls_are_not_port_urls() -> None:
+    with _with_mcp_base():
+        assert not is_port_mcp_url("https://mcp.port.io:abc/v1")
+        assert not is_port_mcp_url("https://mcp.port.io:99999/v1")
+        assert mcp_server_name_for_url("https://mcp.port.io:abc/v1").startswith("mcp-")
+        assert (
+            _normalize_port_mcp_url("https://customer.example:abc/mcp/")
+            == "https://customer.example:abc/mcp"
+        )
 
 
 def test_names_without_query_are_unchanged() -> None:
@@ -727,7 +751,57 @@ async def test_ensure_credential_without_query_never_deletes() -> None:
 
 
 @pytest.mark.asyncio
-async def test_failed_stale_delete_does_not_fail_the_run() -> None:
+async def test_alias_host_credential_with_same_query_is_kept() -> None:
+    from datetime import datetime, timedelta
+
+    old = datetime.now(UTC) - timedelta(days=2)
+    path = "/v1/virtual-server/_factory_executer?factory_line=a"
+    credentials = [
+        _static_bearer_credential("cred_alias", f"https://mcp.port.io{path}", old),
+    ]
+
+    async def _paginate(*_a: Any, **_k: Any) -> AsyncIterator[list[Any]]:
+        yield credentials
+
+    client = MagicMock()
+    client.paginate = _paginate
+    client.beta.vaults.credentials.create = AsyncMock(
+        return_value=SimpleNamespace(id="cred_new")
+    )
+    client.beta.vaults.credentials.delete = AsyncMock()
+
+    with (
+        _with_mcp_base(),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        binding = await ensure_port_mcp_credential(
+            client,
+            workflow_run_with_port_mcp(),
+            "vault_1",
+            f"https://mcp.getport.io{path}",
+        )
+
+    assert binding.credential_id == "cred_new"
+    client.beta.vaults.credentials.delete.assert_not_awaited()
+
+
+def _delete_errors() -> list[Exception]:
+    request = httpx.Request("DELETE", "https://x")
+    return [
+        APIStatusError(
+            "not found", response=httpx.Response(404, request=request), body=None
+        ),
+        APIConnectionError(request=request),
+        APITimeoutError(request=request),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", _delete_errors(), ids=lambda e: type(e).__name__)
+async def test_failed_stale_delete_does_not_fail_the_run(error: Exception) -> None:
     from datetime import datetime, timedelta
 
     old = datetime.now(UTC) - timedelta(days=2)
@@ -744,13 +818,7 @@ async def test_failed_stale_delete_does_not_fail_the_run() -> None:
     client.beta.vaults.credentials.create = AsyncMock(
         return_value=SimpleNamespace(id="cred_new")
     )
-    client.beta.vaults.credentials.delete = AsyncMock(
-        side_effect=APIStatusError(
-            "not found",
-            response=httpx.Response(404, request=httpx.Request("DELETE", "https://x")),
-            body=None,
-        )
-    )
+    client.beta.vaults.credentials.delete = AsyncMock(side_effect=error)
 
     with (
         _with_mcp_base(),

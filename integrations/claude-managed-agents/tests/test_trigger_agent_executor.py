@@ -147,6 +147,19 @@ def _trigger_inputs(**kwargs: Any) -> TriggerAgentInputs:
     )
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://mcp.port.io:abc/v1",
+        "https://mcp.port.io:99999/v1",
+        "https://:443/v1",
+    ],
+)
+def test_mcp_servers_rejects_malformed_authority(url: str) -> None:
+    with pytest.raises(ValueError, match="invalid MCP server URL"):
+        _trigger_inputs(mcpServers=[url])
+
+
 def test_session_mcp_urls_defaults_to_port_mcp_with_execution_identity() -> None:
     urls = session_mcp_urls(_trigger_inputs(), workflow_run_with_port_mcp())
 
