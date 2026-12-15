@@ -13,6 +13,7 @@ ENV LIBRDKAFKA_VERSION=2.8.2 \
     POETRY_PYTHON=/usr/local/bin/python3.13
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y \
         --no-install-recommends \
         wget \

@@ -10,5 +10,6 @@ ENV LIBRDKAFKA_VERSION=2.8.2
 ENV PIP_ROOT_USER_ACTION=ignore
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends librdkafka-dev \
     && apt-get clean

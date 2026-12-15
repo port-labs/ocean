@@ -36,6 +36,7 @@ RUN mkdir -p ${OAUTH_CONFIG_DIR}
 RUN chmod -R 777 /tmp/ocean
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y \
         ca-certificates \
         openssl \
