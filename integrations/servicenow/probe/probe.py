@@ -104,7 +104,7 @@ class ServiceNowPermissionProbe:
             return
 
         checks = await self.context.setup_unscoped_checks()
-        required = list(
+        tables = list(
             dict.fromkeys(
                 table
                 for kind in self.context.available_kinds
@@ -112,14 +112,14 @@ class ServiceNowPermissionProbe:
             )
         )
         try:
-            statuses = await self._probe_tables(client, required) if required else {}
+            statuses = await self._probe_tables(client, tables)
         except ProbeRequestFailed as error:
             await self.context.fail(error.message)
             return
 
         permissions: dict[str, bool] = {}
         unverified: dict[str, str] = {}
-        for table in required:
+        for table in tables:
             granted, reason = _read_access(table, statuses.get(table))
             if granted is None:
                 unverified[table] = reason
