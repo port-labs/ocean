@@ -1,5 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Add enrichWithHeadChecks on merge-request to attach head_pipeline detail on
-  resync and derive factory-oriented __checksSummary.
