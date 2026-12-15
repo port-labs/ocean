@@ -5,10 +5,10 @@
   "shortName": "Ada",
   "email": {"email": "ada@example.com", "isVerified": true},
   "company": {"id": "co_1"},
-  "tenantMemberships": {
+  "accountMemberships": {
     "edges": [
-      {"node": {"tenant": {"id": "te_1"}}},
-      {"node": {"tenant": {"id": "te_2"}}}
+      {"node": {"account": {"id": "te_1"}}},
+      {"node": {"account": {"id": "te_2"}}}
     ]
   },
   "createdAt": {"iso8601": "2026-01-01T00:00:00Z"},

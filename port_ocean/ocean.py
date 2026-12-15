@@ -158,7 +158,8 @@ class Ocean:
         self.app_initialized = False
         self._status_heartbeat_task: asyncio.Task[None] | None = None
 
-        signal_handler.register(self._report_resync_aborted, priority=100)
+        if self.config.event_listener.should_resync:
+            signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
 
     def _warn_non_default_ssl_settings(self) -> None:

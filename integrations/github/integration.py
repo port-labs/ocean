@@ -44,6 +44,10 @@ from github.core.exporters.plugin_exporter.utils import (
 )
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
 from github.webhook.live_event_group_selector import get_primary_id
+from github.helpers.pull_request_comments import (
+    DEFAULT_PULL_REQUEST_COMMENT_TYPES,
+    CommentType,
+)
 from github.helpers.port_app_config import (
     is_repo_managed_mapping,
     load_org_port_app_config,
@@ -562,6 +566,32 @@ class GithubFolderResourceConfig(ResourceConfig):
     )
 
 
+class GithubIncludeCommentsSelector(BaseModel):
+    """Which pull request comment kinds to sync when includeComments is enabled."""
+
+    types: list[CommentType] = Field(
+        title="Comment types",
+        default=DEFAULT_PULL_REQUEST_COMMENT_TYPES,
+        min_items=1,
+        description=(
+            "Comment kinds to attach under __comments. Each kind is a separate fetch "
+            "(REST list APIs for api: rest; GraphQL last-N connections for api: graphql)."
+        ),
+    )
+    max_comments: int = Field(
+        title="Max comments per kind",
+        alias="maxComments",
+        default=50,
+        ge=1,
+        description=(
+            "Maximum number of items to load per comment kind on each pull request. "
+            "GraphQL mappings use comments(last: N), reviews(last: N), and the last N "
+            "review threads (inline comments are capped to N by created time). "
+            "Ignored for REST api (full paginated lists)."
+        ),
+    )
+
+
 class GithubPullRequestSelector(RepoSearchSelector):
     states: list[Literal["open", "closed"]] = Field(
         title="Pull requests states",
@@ -645,6 +675,38 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "queue check that stays pending. Only used with includeRequiredChecksStatus."
         ),
     )
+    include_comments: GithubIncludeCommentsSelector | None = Field(
+        title="Include Comments",
+        alias="includeComments",
+        default=None,
+        description=(
+            "When set, attach pull request comments under __comments for itemsToParse. "
+            "Configure types and maxComments on the object. Omit to skip comment APIs."
+        ),
+    )
+
+    @validator("include_comments", pre=True)
+    def _normalize_include_comments(cls, value: Any) -> Any:
+        if value is False or value is None:
+            return None
+        return value
+
+    @property
+    def include_comments_enabled(self) -> bool:
+        return self.include_comments is not None
+
+    def enabled_comment_types(self) -> tuple[str, ...]:
+        if self.include_comments is None:
+            return ()
+        return tuple(self.include_comments.types)
+
+    def includes_comment_type(self, comment_type: str) -> bool:
+        return comment_type in self.enabled_comment_types()
+
+    def max_comments_per_kind(self) -> int:
+        if self.include_comments is None:
+            return 50
+        return self.include_comments.max_comments
 
     @property
     def updated_after(self) -> datetime | None:
