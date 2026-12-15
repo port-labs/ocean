@@ -17,6 +17,7 @@ resources:
             state: if .statecode == 0 then "Active" elif .statecode == 1 then "Inactive" else null end
             description: .description
             language: .language
+            rawData: .data
             dataKind: .__data.kind
             skillContent: .__data.content
             authMode: .__data.authMode
