@@ -14,7 +14,7 @@ def flatten_graphql_review_and_checks(pr_node: dict[str, Any]) -> None:
         )
     if "statusCheckRollup" in pr_node:
         rollup = pr_node.get("statusCheckRollup") or {}
-        state = rollup.get("state") if isinstance(rollup, dict) else None
+        state = rollup.get("state")
         pr_node["checks_status"] = str(state).lower() if state is not None else None
 
 

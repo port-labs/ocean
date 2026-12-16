@@ -51,7 +51,6 @@ resources:
       query: 'true'
       states:
         - "open"
-      includeReviewAndCheckStatus: true
     port:
       entity:
         mappings:
