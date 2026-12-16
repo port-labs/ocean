@@ -390,7 +390,7 @@ async def _probe_ingest_endpoint() -> None:
     try:
         attributes = await ocean.port_client.get_ingest_attributes()
         response = await ocean.port_client.client.get(attributes["ingestUrl"])
-        if response.status_code >= 400:
+        if response.status_code in (401, 403) or response.status_code >= 500:
             logger.error(
                 f"Ingest endpoint rejected the request (HTTP {response.status_code}); "
                 "data delivery may fail"

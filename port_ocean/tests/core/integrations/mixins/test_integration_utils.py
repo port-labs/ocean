@@ -1257,6 +1257,22 @@ class TestProcessingModes:
         assert "DNS" in mock_logger.error.call_args.args[0]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_code", [404, 405])
+    async def test_startup_probe_ignores_method_or_path_not_allowed(
+        self, status_code: int
+    ) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context, status_code=status_code)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_startup_probe_logs_error_on_http_server_error(self) -> None:
         with patch(
             "port_ocean.core.integrations.mixins.utils.ocean"
