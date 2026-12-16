@@ -53,12 +53,6 @@ def _should_split_chunk(error: Exception) -> bool:
     ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
-def _smaller_page_size(page_size: int) -> int | None:
-    """The next page size down in ``_COMMITS_PAGE_SIZE_BACKOFF``, or None at the smallest."""
-    smaller = [size for size in _COMMITS_PAGE_SIZE_BACKOFF if size < page_size]
-    return smaller[0] if smaller else None
-
-
 def _rest_user(actor: dict[str, Any] | None) -> dict[str, Any] | None:
     """Map a GitActor's linked ``User`` into the REST ``author``/``committer`` shape."""
     user = actor.get("user") if isinstance(actor, dict) else None
@@ -254,9 +248,11 @@ class GraphQLPullRequestCommitsEnricher:
             try:
                 return await self._send(query, cursors, page_size)
             except GraphQLErrorGroup:
-                smaller = _smaller_page_size(page_size) if len(cursors) == 1 else None
-                if smaller is None:
+                # Several pull requests: the caller splits them instead.
+                # One pull request at the smallest page: nothing left to try.
+                if len(cursors) > 1 or page_size == _COMMITS_PAGE_SIZE_BACKOFF[-1]:
                     raise
+                smaller = next(s for s in _COMMITS_PAGE_SIZE_BACKOFF if s < page_size)
                 logger.warning(
                     f"[GraphQL] Pull request commits query failed at first={page_size}; "
                     f"retrying with first={smaller} for "
