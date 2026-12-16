@@ -7,7 +7,6 @@ import pytest
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_comments import (
     GitlabMergeRequestNote,
-    has_merge_request_note_body,
     normalize_merge_request_note,
     should_include_merge_request_note_in_comments,
 )
@@ -180,12 +179,6 @@ def test_merge_request_note_author_role(
     assert normalized["__authorRole"] == expected_role
 
 
-def test_empty_body_notes_are_skipped() -> None:
-    assert has_merge_request_note_body(SYSTEM_NOTE) is True
-    assert has_merge_request_note_body({**NOTE, "body": "  "}) is False
-    assert has_merge_request_note_body({**NOTE, "body": None, "note": ""}) is False
-
-
 @pytest.mark.parametrize(
     ("note", "expected"),
     [
@@ -195,6 +188,7 @@ def test_empty_body_notes_are_skipped() -> None:
         (CHANGES_REQUESTED_NOTE, True),
         (SYSTEM_NOTE, False),
         ({**NOTE, "body": "  "}, False),
+        ({**NOTE, "body": None, "note": ""}, False),
     ],
 )
 def test_should_include_merge_request_note_in_comments(

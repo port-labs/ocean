@@ -193,11 +193,6 @@ def normalize_merge_request_note(
     return normalized
 
 
-def has_merge_request_note_body(note: NoteInput) -> bool:
-    """Return True when the note has non-empty body or note text."""
-    return GitlabMergeRequestNote.from_mapping(note).has_non_empty_body()
-
-
 def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
     """Return True when a note should appear under merge-request ``__comments``.
 
