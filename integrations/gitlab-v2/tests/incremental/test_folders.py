@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncGenerator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -12,7 +13,7 @@ from gitlab.incremental import folders
 
 pytestmark = pytest.mark.asyncio
 
-SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=UTC)
 PROJECT: dict[str, Any] = {
     "id": 1,
     "path_with_namespace": "group/repo",

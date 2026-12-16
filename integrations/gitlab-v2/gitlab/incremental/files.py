@@ -6,7 +6,8 @@ import asyncio
 from datetime import datetime
 from functools import partial
 from itertools import batched
-from typing import Any, AsyncIterator, Optional
+from typing import Any
+from collections.abc import AsyncIterator
 
 from port_ocean.utils.async_iterators import (
     semaphore_async_iterator,
@@ -26,7 +27,7 @@ async def search_changed_files(
     since: datetime,
     skip_parsing: bool = False,
     repositories: list[str] | None = None,
-    params: Optional[dict[str, Any]] = None,
+    params: dict[str, Any] | None = None,
     max_concurrent: int = 10,
 ) -> AsyncIterator[list[dict[str, Any]]]:
     """Files matching ``query`` that changed since ``since``, via the repository tree.

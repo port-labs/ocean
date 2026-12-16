@@ -1,5 +1,6 @@
-from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncGenerator, Iterator
+from datetime import datetime, timedelta, UTC
+from typing import Any
+from collections.abc import AsyncGenerator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -13,7 +14,7 @@ from gitlab.incremental import diff
 
 pytestmark = pytest.mark.asyncio
 
-SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=UTC)
 PROJECT: dict[str, Any] = {
     "id": 1,
     "path_with_namespace": "group/repo",
@@ -146,7 +147,7 @@ async def test_pushes_to_other_refs_are_ignored(client: GitLabClient) -> None:
 
 async def test_pushes_are_read_across_pages_until_cursor(client: GitLabClient) -> None:
     """Events are newest first; paging stops at the page holding the cursor."""
-    base = datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc)
+    base = datetime(2026, 10, 19, 12, 0, tzinfo=UTC)
     # More than one page (100) of pushes to main, all after the cursor, newest first.
     pushes = [
         _push((base - timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ"), f"C{i}")

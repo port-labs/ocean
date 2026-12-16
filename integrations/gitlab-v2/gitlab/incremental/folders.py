@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, AsyncIterator, Optional
+from typing import Any
+from collections.abc import AsyncIterator
 
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.incremental import diff
@@ -15,7 +16,7 @@ async def get_changed_repository_folders(
     path: str,
     repository: str,
     since: datetime,
-    branch: Optional[str] = None,
+    branch: str | None = None,
 ) -> AsyncIterator[list[dict[str, Any]]]:
     """Folders under ``path`` that contain a change since ``since``.
 

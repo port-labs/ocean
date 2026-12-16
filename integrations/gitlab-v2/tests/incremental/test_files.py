@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import asyncio
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
@@ -14,7 +15,7 @@ from gitlab.helpers.utils import build_search_query
 
 pytestmark = pytest.mark.asyncio
 
-SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 10, 18, 9, 0, tzinfo=UTC)
 PROJECT: dict[str, Any] = {
     "id": 1,
     "path_with_namespace": "group/repo",
@@ -158,7 +159,7 @@ async def test_full_project_search_does_not_read_the_diff(
 async def test_search_changed_files_searches_each_repository(
     client: GitLabClient,
 ) -> None:
-    since = datetime(2026, 10, 18, tzinfo=timezone.utc)
+    since = datetime(2026, 10, 18, tzinfo=UTC)
     query = build_search_query("**/*.json")
     changed = [{"path": "a.json", "project_id": "123"}]
     project_a = {
@@ -200,7 +201,7 @@ async def test_search_changed_files_searches_each_repository(
 async def test_changed_files_search_respects_max_concurrent(
     client: GitLabClient,
 ) -> None:
-    since = datetime(2026, 10, 18, tzinfo=timezone.utc)
+    since = datetime(2026, 10, 18, tzinfo=UTC)
     query = build_search_query("**/*.json")
     projects = [
         {"id": i, "path_with_namespace": f"group/p{i}", "default_branch": "main"}

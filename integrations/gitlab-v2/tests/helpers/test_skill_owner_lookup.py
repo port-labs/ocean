@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterator, Optional
+from typing import Any
+from collections.abc import AsyncIterator
 
 from gitlab.helpers.skill_folder import find_owning_skill_md_paths
 
@@ -15,7 +16,7 @@ class FakeFolderListingClient:
 
     def __init__(self, tree: list[dict[str, Any]]) -> None:
         self.tree = tree
-        self.tree_calls: list[tuple[str, Optional[bool]]] = []
+        self.tree_calls: list[tuple[str, bool | None]] = []
 
     async def get_repository_tree(
         self,
@@ -23,7 +24,7 @@ class FakeFolderListingClient:
         path: str,
         ref: str = "main",
         *,
-        recursive: Optional[bool] = None,
+        recursive: bool | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         self.tree_calls.append((path, recursive))
         prefix = f"{path}/" if path else ""
