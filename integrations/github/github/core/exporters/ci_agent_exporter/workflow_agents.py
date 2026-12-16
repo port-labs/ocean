@@ -19,7 +19,6 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     truncate,
 )
 
-
 _SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z0-9_]+)")
 _SKILL_REFERENCE = re.compile(r"(?<!\S)/([A-Za-z0-9][A-Za-z0-9_:.-]*)(?=\s|$)")
 _RAW_USES_REFERENCE = re.compile(r"""\buses\s*:\s*["']?([^\s"'#,\]}]+)""")

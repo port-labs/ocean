@@ -61,7 +61,7 @@ def detect_copilot_profile(
         model=str(model) if model else None,
         prompt=truncate(body) if body.strip() else None,
         allowed_tools=string_list(frontmatter.get("tools")),
-        declared_mcp_servers=sorted(mcp_servers)
-        if isinstance(mcp_servers, dict)
-        else [],
+        declared_mcp_servers=(
+            sorted(mcp_servers) if isinstance(mcp_servers, dict) else []
+        ),
     )

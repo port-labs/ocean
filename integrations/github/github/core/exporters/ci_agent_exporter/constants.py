@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from typing import Literal
 
-
 DEFAULT_CI_AGENT_PATHS: list[str] = [
     ".github/workflows/*.yml",
     ".github/workflows/*.yaml",

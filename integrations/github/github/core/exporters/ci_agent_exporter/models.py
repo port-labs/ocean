@@ -6,8 +6,7 @@ from github.core.exporters.ci_agent_exporter.constants import AgentRole, Detecti
 
 
 class CiAgent(BaseModel):
-    """Normalized CI agent parsed out of a workflow file or Copilot agent profile.
-    """
+    """Normalized CI agent parsed out of a workflow file or Copilot agent profile."""
 
     identifier: str
     name: str
