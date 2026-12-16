@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -8,6 +9,7 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 from pydantic import BaseModel, ConfigDict, Field
 
+from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT, PAGE_SIZE
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, _get_oauth_token
 
@@ -125,6 +127,7 @@ async def paginated_agent_registry_query(
     data_key: str,
     token: AgentRegistryToken,
     query: CollectionQuery | None = None,
+    rate_limiter: FixedWindowLimiter | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Pages a JSON collection on either API.
 
@@ -139,6 +142,10 @@ async def paginated_agent_registry_query(
     :param token: a token holder for `CLOUD_PLATFORM_SCOPE`, re-read every request so a
         run longer than the token's hour keeps working.
     :param query: query parameters other than paging.
+    :param rate_limiter: paces requests against the project's published quota, as
+        `paginated_query` does for the SDK-backed kinds. `nullcontext` rather than that
+        function's branch, because the request here is six lines and duplicating it to
+        avoid a context manager is the worse trade.
     """
     page = 0
     page_token: str | None = None
@@ -149,12 +156,13 @@ async def paginated_agent_registry_query(
         if page_token:
             request_params["pageToken"] = page_token
 
-        response = await http_async_client.get(
-            url,
-            params=request_params,
-            headers={"Authorization": f"Bearer {await token()}"},
-            timeout=DEFAULT_REQUEST_TIMEOUT,
-        )
+        async with rate_limiter or nullcontext():
+            response = await http_async_client.get(
+                url,
+                params=request_params,
+                headers={"Authorization": f"Bearer {await token()}"},
+                timeout=DEFAULT_REQUEST_TIMEOUT,
+            )
         response.raise_for_status()
         body = CollectionPage.model_validate(response.json())
 

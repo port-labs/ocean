@@ -369,6 +369,7 @@ async def list_agent_registry_collection_per_project(
     asset_type: str,
     query: CollectionQuery | None = None,
     host: str = AGENT_REGISTRY_HOST,
+    rate_limiter: FixedWindowLimiter | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Lists one collection, against whichever API `host` names.
 
@@ -389,7 +390,7 @@ async def list_agent_registry_collection_per_project(
     logger.info(f"Searching all {asset_type}'s in project {project_name}")
     try:
         async for items in paginated_agent_registry_query(
-            url, collection, token, query
+            url, collection, token, query, rate_limiter=rate_limiter
         ):
             for item in items:
                 item[EXTRA_PROJECT_FIELD] = project

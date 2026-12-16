@@ -286,6 +286,11 @@ async def test_agent_registry_kinds_route_to_their_own_listing(gcp_main: Any) ->
         iterator = MagicMock(return_value=single_page([{"name": "record"}])())
 
         with (
+            patch.object(
+                gcp_main,
+                "resolve_request_controllers",
+                AsyncMock(return_value=("paced", None)),
+            ),
             patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
             patch.object(gcp_main, "iterate_per_project", iterator),
             patch.object(
@@ -305,6 +310,9 @@ async def test_agent_registry_kinds_route_to_their_own_listing(gcp_main: Any) ->
         assert (
             iterator.call_args.kwargs.get("host", AGENT_REGISTRY_HOST) == host
         ), f"{kind} is read from the wrong API host"
+        assert (
+            iterator.call_args.kwargs["rate_limiter"] == "paced"
+        ), f"{kind} fans out without the quota pacing every sibling kind has"
 
 
 @pytest.mark.asyncio
@@ -324,6 +332,11 @@ async def test_the_skill_filter_reaches_the_api_and_is_omitted_when_unset(
     iterator = MagicMock(return_value=single_page([])())
 
     with (
+        patch.object(
+            gcp_main,
+            "resolve_request_controllers",
+            AsyncMock(return_value=(None, None)),
+        ),
         patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(gcp_main, "iterate_per_project", iterator),
         patch.object(
@@ -348,6 +361,11 @@ async def test_the_agent_registry_token_is_minted_once_per_run(gcp_main: Any) ->
 
     with (
         patch.object(
+            gcp_main,
+            "resolve_request_controllers",
+            AsyncMock(return_value=(None, None)),
+        ),
+        patch.object(
             gcp_main, "get_projects_in_scope", single_page([CHANGED, ALSO_CHANGED])
         ),
         patch.object(gcp_main, "resolve_agent_registry_token", mint),
@@ -368,6 +386,11 @@ async def test_a_missing_token_aborts_before_any_request(gcp_main: Any) -> None:
 
     iterator = MagicMock()
     with (
+        patch.object(
+            gcp_main,
+            "resolve_request_controllers",
+            AsyncMock(return_value=(None, None)),
+        ),
         patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
         patch.object(
             gcp_main,

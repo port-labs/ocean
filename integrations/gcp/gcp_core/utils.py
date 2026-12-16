@@ -19,6 +19,9 @@ from gcp_core.helpers.ratelimiter.overrides import (
     SearchAllResourcesQpmPerProject,
     PubSubAdministratorPerMinutePerProject,
     ProjectGetRequestsPerMinutePerProject,
+    AgentRegistryGlobalRequestsPerMinute,
+    AgentRegistryGlobalSkillReadsPerMinute,
+    AiPlatformNonRegionalResourceManagementRequests,
 )
 from google.auth import default as google_auth_default
 from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -29,6 +32,11 @@ from httpx import HTTPError
 search_all_resources_qpm_per_project = SearchAllResourcesQpmPerProject()
 pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerProject()
 project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProject()
+agent_registry_global_requests_per_minute = AgentRegistryGlobalRequestsPerMinute()
+agent_registry_skill_reads_per_minute = AgentRegistryGlobalSkillReadsPerMinute()
+aiplatform_resource_management_requests = (
+    AiPlatformNonRegionalResourceManagementRequests()
+)
 
 EXTRA_PROJECT_FIELD = "__project"
 DEFAULT_CREDENTIALS_FILE_PATH = (
@@ -224,6 +232,35 @@ async def get_quotas_for_project(
                     )
                 )
                 return (topic_rate_limiter, topic_semaphore)
+            case (
+                AssetTypesWithSpecialHandling.MCP_SERVER
+                | AssetTypesWithSpecialHandling.REGISTRY_AGENT
+            ):
+                registry_rate_limiter = (
+                    await agent_registry_global_requests_per_minute.limiter(project_id)
+                )
+                registry_semaphore = (
+                    await agent_registry_global_requests_per_minute.semaphore(
+                        project_id
+                    )
+                )
+                return (registry_rate_limiter, registry_semaphore)
+            case AssetTypesWithSpecialHandling.AGENT_SKILL:
+                skill_rate_limiter = (
+                    await agent_registry_skill_reads_per_minute.limiter(project_id)
+                )
+                skill_semaphore = await agent_registry_skill_reads_per_minute.semaphore(
+                    project_id
+                )
+                return (skill_rate_limiter, skill_semaphore)
+            case AssetTypesWithSpecialHandling.AGENT:
+                agent_rate_limiter = (
+                    await aiplatform_resource_management_requests.limiter(project_id)
+                )
+                agent_semaphore = (
+                    await aiplatform_resource_management_requests.semaphore(project_id)
+                )
+                return (agent_rate_limiter, agent_semaphore)
             case _:
                 asset_rate_limiter = await search_all_resources_qpm_per_project.limiter(
                     project_id

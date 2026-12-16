@@ -169,6 +169,7 @@ async def resync_subscriptions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
 async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    rate_limiter, _ = await resolve_request_controllers(kind)
     token = await resolve_agent_registry_token()
     async for batch in iterate_per_project(
         list_agent_registry_collection_per_project,
@@ -176,12 +177,14 @@ async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asset_type=kind,
         collection="agents",
         token=token,
+        rate_limiter=rate_limiter,
     ):
         yield batch
 
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT)
 async def resync_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    rate_limiter, _ = await resolve_request_controllers(kind)
     token = await resolve_agent_registry_token()
     async for batch in iterate_per_project(
         list_agent_registry_collection_per_project,
@@ -190,12 +193,14 @@ async def resync_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         collection="agents",
         token=token,
         host=AIPLATFORM_HOST,
+        rate_limiter=rate_limiter,
     ):
         yield batch
 
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.MCP_SERVER)
 async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    rate_limiter, _ = await resolve_request_controllers(kind)
     token = await resolve_agent_registry_token()
     async for batch in iterate_per_project(
         list_agent_registry_collection_per_project,
@@ -203,6 +208,7 @@ async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asset_type=kind,
         collection="mcpServers",
         token=token,
+        rate_limiter=rate_limiter,
     ):
         yield batch
 
@@ -212,6 +218,7 @@ async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentSkillSelector, get_current_resource_config().selector
     )
+    rate_limiter, _ = await resolve_request_controllers(kind)
     token = await resolve_agent_registry_token()
     async for batch in iterate_per_project(
         list_agent_registry_collection_per_project,
@@ -220,6 +227,7 @@ async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         collection="skills",
         token=token,
         query=CollectionQuery(filter=selector.filter),
+        rate_limiter=rate_limiter,
     ):
         yield batch
 

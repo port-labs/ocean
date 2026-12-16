@@ -251,3 +251,36 @@ def test_a_blank_filter_is_sent_as_no_filter(
     """`filter=%20` is a 400 the listers do not catch and Ocean does not retry, so a
     customer who leaves the field blank would lose the kind in every project."""
     assert query_module.CollectionQuery(filter=value).as_params() == expected
+
+
+@pytest.mark.asyncio
+async def test_the_rate_limiter_wraps_every_request(query_module: Any) -> None:
+    """Pacing is a context manager around the request, so dropping it leaves the
+    limiter constructed, resolved and inert - every other test still passes and the
+    only symptom is a 429 in someone's org. Later pages count too: paging is where the
+    volume is."""
+    entered = 0
+
+    class CountingLimiter:
+        async def __aenter__(self) -> None:
+            nonlocal entered
+            entered += 1
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+    get = AsyncMock(
+        side_effect=[
+            response({"mcpServers": [{"name": "a/1"}], "nextPageToken": "t1"}),
+            response({"mcpServers": [{"name": "a/2"}]}),
+        ]
+    )
+
+    with patch.object(query_module.http_async_client, "get", get):
+        await collect(
+            query_module.paginated_agent_registry_query(
+                URL, "mcpServers", token(query_module), rate_limiter=CountingLimiter()
+            )
+        )
+
+    assert entered == 2, "every page must pass through the limiter, not just the first"
