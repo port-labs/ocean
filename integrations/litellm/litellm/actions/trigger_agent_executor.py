@@ -57,8 +57,14 @@ def _cap(text: str, limit: int) -> str:
     return f"{text[:limit]}\n[reply cut at {limit} of {len(text)} characters]"
 
 
-def message_send_endpoint(agent_id: str) -> str:
-    return f"v1/a2a/{quote(agent_id, safe='')}/message/send"
+def a2a_endpoint(agent_id: str) -> str:
+    """Return the agent's A2A JSON-RPC endpoint on the proxy.
+
+    The proxy picks the call from the JSON-RPC `method`, so `message/send`
+    and `tasks/get` both go here. It is the `url` of the agent card the
+    proxy serves.
+    """
+    return f"a2a/{quote(agent_id, safe='')}"
 
 
 class TriggerAgentInputs(AbstractActionInput):
@@ -242,7 +248,7 @@ class TriggerAgentExecutor(AbstractLitellmExecutor):
         """Send one JSON-RPC request through the proxy and read the agent's answer."""
         try:
             response = await self.client.send_api_request(
-                message_send_endpoint(agent_id),
+                a2a_endpoint(agent_id),
                 method="POST",
                 json_data=body,
                 timeout=timeout,

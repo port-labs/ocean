@@ -84,7 +84,7 @@ async def test_sends_message_and_reports_the_reply(
     await executor.execute(run)
 
     call = client.send_api_request.await_args
-    assert call.args == ("v1/a2a/agent%2F1/message/send",)
+    assert call.args == ("a2a/agent%2F1",)
     body = call.kwargs["json_data"]
     assert body["method"] == "message/send"
     assert body["id"] == "run-1"
@@ -180,7 +180,7 @@ async def test_agent_server_error_fails_the_run(
 async def test_unknown_agent_reports_the_proxy_reason(
     executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
 ) -> None:
-    request = httpx.Request("POST", "http://litellm.test/v1/a2a/nope/message/send")
+    request = httpx.Request("POST", "http://litellm.test/a2a/nope")
     response = httpx.Response(
         404,
         json={
@@ -290,7 +290,7 @@ async def test_inputs_are_trimmed(
     await executor.execute(run)
 
     call = client.send_api_request.await_args
-    assert call.args == ("v1/a2a/a/message/send",)
+    assert call.args == ("a2a/a",)
     message = call.kwargs["json_data"]["params"]["message"]
     assert message["parts"] == [{"kind": "text", "text": "hello"}]
     assert message["contextId"] == "c"
@@ -322,7 +322,7 @@ async def test_agent_entity_from_a_workflow_input_is_accepted(
         make_run("trigger_agent", {"agentId": entity, "prompt": "hello"})
     )
 
-    assert client.send_api_request.await_args.args == ("v1/a2a/agent-1/message/send",)
+    assert client.send_api_request.await_args.args == ("a2a/agent-1",)
 
 
 async def test_missing_agent_id_names_the_workflow_expression(
