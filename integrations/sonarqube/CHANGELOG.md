@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.528 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.1.527 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.1.526 (2026-12-14)
+
+
+### Bug Fixes
+
+- Fixed projects_ga resync dropping project tags by fetching them via components/show when missing, and added a tags property to the default blueprint and mapping
+
+
+## 0.1.525 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.1.524 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
 ## 0.1.523 (2026-12-09)
 
 
