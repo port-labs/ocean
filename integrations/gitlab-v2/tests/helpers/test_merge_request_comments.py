@@ -26,7 +26,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 
 NOW = datetime.now(UTC)
 
-NO_CODING_AGENT_LOGINS = frozenset()
+NO_CODING_AGENT_LOGINS: frozenset[str] = frozenset()
 
 MERGE_REQUEST = {
     "id": 99,
@@ -236,9 +236,7 @@ def test_merge_request_note_author_role(
     normalized = normalize_merge_request_note(
         note,
         MERGE_REQUEST,
-        coding_agent_logins=frozenset(
-            name.lower() for name in coding_agent_usernames
-        ),
+        coding_agent_logins=frozenset(name.lower() for name in coding_agent_usernames),
     )
     assert normalized["__authorRole"] == expected_role
 

@@ -586,11 +586,7 @@ class GitlabMergeRequestSelector(GroupSelector):
 
     @validator("coding_agent_usernames")
     def _normalize_coding_agent_usernames(cls, value: list[str]) -> list[str]:
-        return [
-            stripped
-            for item in value
-            if (stripped := item.strip().lower())
-        ]
+        return [stripped for item in value if (stripped := item.strip().lower())]
 
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):

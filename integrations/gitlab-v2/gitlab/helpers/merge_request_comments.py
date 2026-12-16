@@ -67,9 +67,7 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
     class Config:
         extra = Extra.allow
 
-    def author_role(
-        self, *, coding_agent_logins: frozenset[str]
-    ) -> AuthorRole:
+    def author_role(self, *, coding_agent_logins: frozenset[str]) -> AuthorRole:
         member = {
             "bot": self.bot,
             "username": self.username,
@@ -78,10 +76,7 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
             self.user_type is not None and self.user_type in GitlabUserType
         ):
             return AuthorRole.BOT
-        if (
-            self.username is not None
-            and self.username.lower() in coding_agent_logins
-        ):
+        if self.username is not None and self.username.lower() in coding_agent_logins:
             return AuthorRole.AGENT
         if self.username or self.name:
             return AuthorRole.HUMAN
