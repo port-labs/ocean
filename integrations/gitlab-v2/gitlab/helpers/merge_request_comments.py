@@ -30,6 +30,7 @@ class ReviewState(StrEnum):
 
 class GitlabNoteType(StrEnum):
     DIFF_NOTE = "DiffNote"
+    LEGACY_DIFF_NOTE = "LegacyDiffNote"
 
 
 class GitlabUserType(StrEnum):
@@ -124,8 +125,13 @@ class GitlabMergeRequestNote(BaseModel):
     def has_non_empty_body(self) -> bool:
         return bool(str(self.resolved_body()).strip())
 
+    def is_inline_review_comment(self) -> bool:
+        if self.type in (GitlabNoteType.DIFF_NOTE, GitlabNoteType.LEGACY_DIFF_NOTE):
+            return True
+        return self.position is not None
+
     def comment_type(self) -> CommentType:
-        if self.type == GitlabNoteType.DIFF_NOTE:
+        if self.is_inline_review_comment():
             return CommentType.REVIEW_COMMENT
         if (
             self.system

@@ -61,6 +61,12 @@ DIFF_NOTE = {
     },
 }
 
+LEGACY_DIFF_NOTE = {
+    **DIFF_NOTE,
+    "id": 310,
+    "type": "LegacyDiffNote",
+}
+
 APPROVAL_NOTE = {
     **NOTE,
     "id": 306,
@@ -133,6 +139,13 @@ def test_normalize_discussion_and_diff_notes() -> None:
     assert review["path"] == "src/main.py"
     assert review["commit_sha"] == "abc123def456"
     assert review["__authorRole"] == "human"
+
+
+def test_normalize_legacy_diff_note_as_review_comment() -> None:
+    normalized = normalize_merge_request_note(LEGACY_DIFF_NOTE, MERGE_REQUEST)
+    assert normalized["__commentType"] == "review_comment"
+    assert normalized["path"] == "src/main.py"
+    assert normalized["commit_sha"] == "abc123def456"
 
 
 def test_normalize_uses_webhook_note_field() -> None:
