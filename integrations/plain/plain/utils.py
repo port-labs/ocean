@@ -5,7 +5,6 @@ from loguru import logger
 
 
 class ObjectKind(StrEnum):
-    COMPANY = "company"
     ACCOUNT = "account"
     USER = "user"
     MACHINE_USER = "machine-user"

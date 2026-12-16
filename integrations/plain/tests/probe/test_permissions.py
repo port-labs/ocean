@@ -13,7 +13,7 @@ def test_plain_kind_permission_verdict_loads_kind_probe_permissions() -> None:
     verdict = PlainKindPermissionVerdict()
 
     assert verdict.kind_permissions == get_kind_probe_permissions(PlainPortAppConfig)
-    assert verdict.kind_permissions["company"] == ("company:read",)
+    assert verdict.kind_permissions["machine-user"] == ("machineUser:read",)
     assert verdict.kind_permissions["user"] == ("user:read", "roles:read")
     assert verdict.kind_permissions["thread-message"] == (
         "thread:read",
@@ -92,11 +92,11 @@ def test_plain_kind_permission_verdict_success_and_failure() -> None:
     verdict = PlainKindPermissionVerdict()
 
     status, message = verdict.verdict(
-        "company",
-        {"company:read": True},
+        "machine-user",
+        {"machineUser:read": True},
     )
     assert status is ProbeCheckStatus.SUCCESS
-    assert "company:read" in message
+    assert "machineUser:read" in message
 
     status, message = verdict.verdict(
         "user",
