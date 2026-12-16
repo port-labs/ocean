@@ -116,6 +116,13 @@
           "type": "string",
           "description": "Optional A2A contextId from an earlier reply, to continue that conversation. Whether the conversation continues depends on the agent server.",
           "required": false
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "Optional A2A taskId from an earlier reply whose state was input-required, to answer that task instead of starting a new one. Send it with the same contextId.",
+          "required": false
         }
       ]
     },
