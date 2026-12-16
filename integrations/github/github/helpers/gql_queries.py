@@ -495,6 +495,8 @@ def resolve_excluded_pr_fields(
     user_excluded = set(options.exclude_graphql_fields)
     if options.include_required_checks_status:
         user_excluded.discard(PR_DRAFT_FIELD_NAME)
+    if not options.include_review_and_check_status:
+        user_excluded.update({"reviewDecision", "statusCheckRollup"})
     return user_excluded | set(extra_excluded_fields or [])
 
 
@@ -688,6 +690,26 @@ def _pr_comments_selection(
         }}
       }}""")
     return "\n".join(lines)
+
+
+def generate_pull_requests_review_and_checks_gql(pr_numbers: Iterable[int]) -> str:
+    """Aliased pullRequest selections for reviewDecision and statusCheckRollup only."""
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+      reviewDecision
+      statusCheckRollup {{ state }}
+    }}""" for number in pr_numbers
+    )
+    return f"""
+query PullRequestsReviewAndChecks(
+  $organization: String!,
+  $repo: String!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
 
 
 def generate_pull_requests_comments_gql(
