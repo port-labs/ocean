@@ -93,6 +93,14 @@ REVIEW_SUBMITTED_NOTE = {
     "author": {"username": "reviewer", "bot": False},
 }
 
+UNAPPROVAL_NOTE = {
+    **NOTE,
+    "id": 312,
+    "system": True,
+    "body": "unapproved this merge request",
+    "author": {"username": "reviewer", "bot": False},
+}
+
 BOT_NOTE = {
     **NOTE,
     "id": 308,
@@ -200,6 +208,14 @@ def test_normalize_system_approval_and_changes_requested() -> None:
     )
     assert submitted["__commentType"] == "review"
     assert submitted["__reviewState"] == "commented"
+
+    unapproved = normalize_merge_request_note(
+        UNAPPROVAL_NOTE,
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
+    )
+    assert unapproved["__commentType"] == "review"
+    assert unapproved["__reviewState"] == "unapproved"
 
 
 @pytest.mark.parametrize(
