@@ -108,7 +108,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number = params["pr_number"]
 
@@ -136,7 +135,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 organization=organization,
                 comment_types=comment_types,
             )
-        if include_commits:
+        if options.get("include_commits"):
             pull_request = await attach_commits_to_pull_request(
                 self.client, pull_request, organization=organization
             )
@@ -158,7 +157,6 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
         max_results = extras["max_results"]
@@ -184,7 +182,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         organization=organization,
                         comment_types=comment_types,
                     )
-                if include_commits:
+                if options.get("include_commits"):
                     open_batch = await enrich_pull_requests_with_commits(
                         self.client, open_batch, organization=organization
                     )
@@ -208,7 +206,7 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         organization=organization,
                         comment_types=comment_types,
                     )
-                if include_commits:
+                if options.get("include_commits"):
                     closed_batch = await enrich_pull_requests_with_commits(
                         self.client, closed_batch, organization=organization
                     )
@@ -299,7 +297,6 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         include_comments, comment_types, max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_commits = bool(options_dict.pop("include_commits", False))
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number: int = params["pr_number"]
         repo = params["repo"]
@@ -362,7 +359,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 comment_types=comment_types,
                 max_per_kind=max_comments,
             )
-        if include_commits:
+        if options.get("include_commits"):
             await GraphQLPullRequestCommitsEnricher(
                 self.client, organization, cast(str, repo_name)
             ).enrich([pull_request])
@@ -375,7 +372,6 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
         include_comments, comment_types, max_comments = _pop_comment_attach_options(
             options_dict
         )
-        include_commits = bool(options_dict.pop("include_commits", False))
         _, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
         max_results = extras["max_results"]
@@ -411,7 +407,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                         comment_types=comment_types,
                         max_per_kind=max_comments,
                     )
-                if include_commits:
+                if options.get("include_commits"):
                     await GraphQLPullRequestCommitsEnricher(
                         self.client, organization, repo_name
                     ).enrich(batch)
@@ -437,7 +433,7 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                         comment_types=comment_types,
                         max_per_kind=max_comments,
                     )
-                if include_commits:
+                if options.get("include_commits"):
                     await GraphQLPullRequestCommitsEnricher(
                         self.client, organization, repo_name
                     ).enrich(batch)
