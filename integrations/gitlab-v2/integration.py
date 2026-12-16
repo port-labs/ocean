@@ -533,7 +533,8 @@ class GitlabMergeRequestSelector(GroupSelector):
             "GitLab usernames to mark as coding agents on normalized merge request "
             "comments (__authorRole). GitLab does not expose agent identity on notes; "
             "list accounts your agents use when you need factory autonomy heuristics. "
-            "Defaults to empty."
+            "GitLab bot accounts (including project bots and service accounts) are "
+            "classified as bot before this list is checked. Defaults to empty."
         ),
     )
     enrich_with_commits: bool = Field(
