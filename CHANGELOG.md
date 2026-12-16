@@ -7,6 +7,43 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.2 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Debian-based integration images run apt upgrades at build time so published
+    images pick up OS security fixes (PORT-18969).
+
+
+## 0.67.1 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Register resync-abort shutdown handling only on pods with resync enabled,
+    so live-events and actions-processor pods no longer mark an in-flight resync as
+    aborted when they shut down. (#78782337)
+
+
+## 0.67.0 (2026-12-13)
+
+
+### Features
+
+- Added `UniqueList`, a pydantic list type in `port_ocean.utils.pydantic_types` that removes duplicates while preserving order
+
+
+## 0.66.6 (2026-12-10)
+
+
+### Bug Fixes
+
+- Optimized bump all time
+
+
 ## 0.66.5 (2026-12-09)
 
 
