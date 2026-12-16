@@ -79,6 +79,7 @@ async def test_fetch_single_pull_request_uses_graphql_exporter() -> None:
             include_comments=False,
             comment_types=(),
             max_comments=50,
+            include_review_and_check_status=False,
         )
     )
 
@@ -123,6 +124,7 @@ async def test_fetch_single_pull_request_uses_rest_exporter() -> None:
             include_comments=False,
             comment_types=(),
             max_comments=50,
+            include_review_and_check_status=False,
         )
     )
 
