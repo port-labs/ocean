@@ -47,26 +47,21 @@ PARSEABLE_EXTENSIONS = (".json", ".yaml", ".yml")
 MergeRequestEnrichmentFetchResult = list[dict[str, Any]] | BaseException
 
 
-def _make_merge_request_list_field_mapper(
-    field: str, label: str
-) -> Callable[..., None]:
-    def apply(
-        merge_request: dict[str, Any],
-        result: MergeRequestEnrichmentFetchResult,
-        *,
-        project_id: Any,
-        iid: Any,
-    ) -> None:
-        if not isinstance(result, list):
-            logger.warning(
-                f"{label} enrichment failed for merge request "
-                f"{project_id}!{iid}: {result}"
-            )
-            merge_request[field] = None
-            return
-        merge_request[field] = result
-
-    return apply
+def _apply_merge_request_commits_enrichment(
+    merge_request: dict[str, Any],
+    result: MergeRequestEnrichmentFetchResult,
+    *,
+    project_id: Any,
+    iid: Any,
+) -> None:
+    if not isinstance(result, list):
+        logger.warning(
+            f"commits enrichment failed for merge request "
+            f"{project_id}!{iid}: {result}"
+        )
+        merge_request["__commits"] = None
+        return
+    merge_request["__commits"] = result
 
 
 def _apply_merge_request_notes_enrichment(
@@ -94,12 +89,6 @@ def _apply_merge_request_notes_enrichment(
         for note in result
         if has_merge_request_note_body(note)
     ]
-
-
-_MR_ENRICHMENT_MAPPERS: dict[str, Callable[..., None]] = {
-    "commits": _make_merge_request_list_field_mapper("__commits", "commits"),
-    "notes": _apply_merge_request_notes_enrichment,
-}
 
 
 def _member_row_for_port(member: dict[str, Any], context: str) -> dict[str, Any] | None:
@@ -1159,20 +1148,20 @@ class GitLabClient:
             )
 
             for (label, _), result in zip(fetchers, results):
-                if label == "notes":
+                if label == "commits":
+                    _apply_merge_request_commits_enrichment(
+                        merge_request,
+                        result,
+                        project_id=project_id,
+                        iid=iid,
+                    )
+                else:
                     _apply_merge_request_notes_enrichment(
                         merge_request,
                         result,
                         project_id=project_id,
                         iid=iid,
                         coding_agent_usernames=selector.coding_agent_usernames,
-                    )
-                else:
-                    _MR_ENRICHMENT_MAPPERS[label](
-                        merge_request,
-                        result,
-                        project_id=project_id,
-                        iid=iid,
                     )
 
             attach_checks_summary(merge_request)
