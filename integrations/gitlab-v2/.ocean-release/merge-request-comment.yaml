@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Attach normalized merge request comments under __comments when enrichWithReviewDiscussion is enabled, for itemsToParse mapping

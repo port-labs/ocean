@@ -4,12 +4,23 @@ from loguru import logger
 from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.core.probe import ProbeContext
 
 from initialize_client import initialize_client
+from probe import ServiceNowPermissionProbe
 from webhook.initialize_client import initialize_webhook_client
 from webhook.webhook_client import WEBHOOK_ENDPOINT
 from webhook.processors.generic_processor import GenericWebhookProcessor
 from integration import ResourceSelector
+
+
+@ocean.on_probe()
+async def probe(context: ProbeContext) -> ProbeContext:
+    logger.info(
+        f"Probing ServiceNow access for {len(context.available_kinds)} resource kinds"
+    )
+    await ServiceNowPermissionProbe(context).run()
+    return context
 
 
 @ocean.on_resync()
