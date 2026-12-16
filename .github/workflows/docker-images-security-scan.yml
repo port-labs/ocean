@@ -127,6 +127,10 @@ jobs:
               echo '```'
               echo "</details>"
             } >> $GITHUB_STEP_SUMMARY
+            # Also print the findings to the job log, so tools that read job logs (not step summaries) can see them.
+            echo "::group::Trivy findings for ${{ steps.enrich-version.outputs.integration }}"
+            cat trivy-${{ steps.enrich-version.outputs.integration }}.txt
+            echo "::endgroup::"
           fi
 
       - name: Set output for trivy results
