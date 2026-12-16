@@ -583,6 +583,14 @@ class GitlabMergeRequestSelector(GroupSelector):
         """Convert the created_after days to a timezone-aware datetime object."""
         return datetime.now(UTC) - timedelta(days=self.updated_after)
 
+    @validator("coding_agent_usernames")
+    def _normalize_coding_agent_usernames(cls, value: list[str]) -> list[str]:
+        return [
+            stripped
+            for item in value
+            if (stripped := item.strip().lower())
+        ]
+
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):
     kind: Literal["merge-request"] = Field(
