@@ -1,6 +1,7 @@
 import asyncio
 from functools import partial
-from typing import Any, AsyncIterator, Callable, Optional, Awaitable, Sequence, Union
+from typing import TYPE_CHECKING, Any
+from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
 import httpx
@@ -14,6 +15,14 @@ from port_ocean.utils.cache import cache_iterator_result
 from urllib.parse import quote
 from wcmatch import glob
 
+from gitlab.helpers.merge_request_checks import (
+    attach_checks_summary,
+    should_fetch_head_detail_on_resync,
+)
+from gitlab.helpers.merge_request_comments import (
+    has_merge_request_note_body,
+    normalize_merge_request_note,
+)
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
     build_search_query,
@@ -25,6 +34,9 @@ from gitlab.helpers.utils import (
 )
 
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
+
+if TYPE_CHECKING:
+    from integration import GitlabMergeRequestSelector
 from gitlab.clients.rest_client import RestClient
 
 
@@ -34,9 +46,57 @@ class AwardEmoji(BaseModel):
 
 
 PARSEABLE_EXTENSIONS = (".json", ".yaml", ".yml")
-_MR_ENRICHMENT_FIELDS = {
-    "commits": "__commits",
-    "notes": "__notes",
+
+MergeRequestEnrichmentFetchResult = list[dict[str, Any]] | BaseException
+
+
+def _make_merge_request_list_field_mapper(
+    field: str, label: str
+) -> Callable[..., None]:
+    def apply(
+        merge_request: dict[str, Any],
+        result: MergeRequestEnrichmentFetchResult,
+        *,
+        project_id: Any,
+        iid: Any,
+    ) -> None:
+        if not isinstance(result, list):
+            logger.warning(
+                f"{label} enrichment failed for merge request "
+                f"{project_id}!{iid}: {result}"
+            )
+            merge_request[field] = None
+            return
+        merge_request[field] = result
+
+    return apply
+
+
+def _apply_merge_request_notes_enrichment(
+    merge_request: dict[str, Any],
+    result: MergeRequestEnrichmentFetchResult,
+    *,
+    project_id: Any,
+    iid: Any,
+) -> None:
+    if not isinstance(result, list):
+        logger.warning(
+            f"notes enrichment failed for merge request "
+            f"{project_id}!{iid}: {result}"
+        )
+        return
+
+    merge_request["__notes"] = result
+    merge_request["__comments"] = [
+        normalize_merge_request_note(note, merge_request)
+        for note in result
+        if has_merge_request_note_body(note)
+    ]
+
+
+_MR_ENRICHMENT_MAPPERS: dict[str, Callable[..., None]] = {
+    "commits": _make_merge_request_list_field_mapper("__commits", "commits"),
+    "notes": _apply_merge_request_notes_enrichment,
 }
 
 
@@ -105,6 +165,10 @@ def _minimize_tree_roots(roots: set[str]) -> list[str]:
     return kept
 
 
+async def _as_project(project: dict[str, Any]) -> dict[str, Any]:
+    return project
+
+
 class GitLabClient:
     DEFAULT_PARAMS: dict[str, Any] = {
         "all_available": True,  # Fetch all resources accessible to the user
@@ -167,8 +231,8 @@ class GitLabClient:
         self,
         project_path: str | int,
         include_languages: bool = False,
-        search_queries: Optional[list[dict[str, Any]]] = None,
-        included_files: Optional[list[str]] = None,
+        search_queries: list[dict[str, Any]] | None = None,
+        included_files: list[str] | None = None,
     ) -> dict[str, Any]:
         encoded_path = quote(str(project_path), safe="")
         project = await self.rest.send_api_request("GET", f"projects/{encoded_path}")
@@ -195,11 +259,45 @@ class GitLabClient:
         return await self.rest.send_api_request("GET", f"groups/{group_id}")
 
     async def get_merge_request(
-        self, project_id: int, merge_request_id: int
+        self,
+        project_id: int,
+        merge_request_id: int,
+        *,
+        selector: "GitlabMergeRequestSelector",
     ) -> dict[str, Any]:
-        return await self.rest.send_api_request(
+        merge_request = await self.rest.send_api_request(
             "GET", f"projects/{project_id}/merge_requests/{merge_request_id}"
         )
+        if not merge_request:
+            return merge_request
+
+        if not selector.needs_enrichment:
+            attach_checks_summary(merge_request)
+            return merge_request
+
+        enriched = await self.enrich_merge_requests(
+            [merge_request],
+            selector=selector,
+            max_concurrent=1,
+            resync=False,
+        )
+        result = enriched[0] if enriched else merge_request
+        attach_checks_summary(result)
+        return result
+
+    async def _merge_head_detail_from_api(
+        self,
+        merge_request: dict[str, Any],
+        project_id: int,
+        iid: int,
+    ) -> None:
+        detail = await self.rest.send_api_request(
+            "GET", f"projects/{project_id}/merge_requests/{iid}"
+        )
+        if not isinstance(detail, dict):
+            return
+        if "head_pipeline" in detail:
+            merge_request["head_pipeline"] = detail["head_pipeline"]
 
     async def get_merge_request_commits(
         self, project_id: str | int, merge_request_iid: str | int
@@ -253,11 +351,11 @@ class GitLabClient:
 
     async def get_projects(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
         include_languages: bool = False,
-        search_queries: Optional[list[dict[str, Any]]] = None,
-        included_files: Optional[list[str]] = None,
+        search_queries: list[dict[str, Any]] | None = None,
+        included_files: list[str] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch all projects accessible to the user.
 
@@ -309,7 +407,7 @@ class GitLabClient:
     @cache_iterator_result()
     async def _fetch_projects(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Cached ``GET /projects`` pages (no per-kind enrichment)."""
         request_params = {**self.DEFAULT_PARAMS}
@@ -336,7 +434,7 @@ class GitLabClient:
 
     async def get_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch all groups accessible to the user.
 
@@ -352,7 +450,7 @@ class GitLabClient:
     @cache_iterator_result()
     async def _fetch_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Cached ``GET /groups`` pages."""
         request_params = {**self.DEFAULT_PARAMS}
@@ -467,7 +565,7 @@ class GitLabClient:
     async def _projects_to_search(
         self,
         repositories: list[str] | None,
-        params: Optional[dict[str, Any]],
+        params: dict[str, Any] | None,
         *,
         require_tree_ref: bool,
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -546,7 +644,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         max_concurrent: int = 10,
         default_branches_only: bool = True,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         if default_branches_only:
             async for branches in self._get_default_branches(
@@ -612,7 +710,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         full_project_enrichment: bool = False,
         skip_http_errors: frozenset[int] = frozenset(),
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -641,7 +739,7 @@ class GitLabClient:
         projects_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         semaphore = asyncio.Semaphore(max_concurrent)
         tasks = [
@@ -662,7 +760,7 @@ class GitLabClient:
                 yield batch
 
     async def _get_pipeline_jobs(
-        self, project_id: int | str, pipeline_params: Optional[dict[str, Any]] = None
+        self, project_id: int | str, pipeline_params: dict[str, Any] | None = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         # First get pipelines
         async for pipeline_batch in self.rest.get_paginated_project_resource(
@@ -682,7 +780,7 @@ class GitLabClient:
         self,
         project_batch: list[dict[str, Any]],
         max_concurrent: int = 10,
-        pipeline_params: Optional[dict[str, Any]] = None,
+        pipeline_params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Fetch jobs for each project in the batch, limited to first page (<=100 jobs per pipeline)."""
 
@@ -709,7 +807,7 @@ class GitLabClient:
         groups_batch: list[dict[str, Any]],
         resource_type: str,
         max_concurrent: int = 10,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         semaphore = asyncio.Semaphore(max_concurrent)
         tasks = [
@@ -730,7 +828,7 @@ class GitLabClient:
 
     async def get_file_content(
         self, project_id: str, file_path: str, ref: str
-    ) -> Optional[str]:
+    ) -> str | None:
         return await self.rest.get_file_content(project_id, file_path, ref)
 
     async def file_exists(self, project_id: str, scope: str, query: str) -> bool:
@@ -742,7 +840,7 @@ class GitLabClient:
 
     async def get_parent_groups(
         self,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         all_group_ids = set()
         groups_by_id = {}
@@ -769,7 +867,7 @@ class GitLabClient:
         query: SearchQuery,
         skip_parsing: bool = False,
         repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
         strategy: str = "repositoryTree",
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -835,7 +933,7 @@ class GitLabClient:
         query: SearchQuery,
         repositories: list[str] | None = None,
         skip_parsing: bool = False,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search files by groups or repositories (internal helper)."""
@@ -893,7 +991,7 @@ class GitLabClient:
         query: SearchQuery,
         skip_parsing: bool = False,
         repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         should_use_tree: bool = False,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -964,10 +1062,7 @@ class GitLabClient:
                 yield batch
 
     async def get_repository_folders(
-        self,
-        path: str,
-        repository: str,
-        branch: Optional[str] = None,
+        self, path: str, repository: str, branch: str | None = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Search for folders in specified repositories only."""
         project_and_branch = await self._project_and_branch(repository, branch)
@@ -978,7 +1073,7 @@ class GitLabClient:
             yield folders_batch
 
     async def _project_and_branch(
-        self, repository: str, branch: Optional[str]
+        self, repository: str, branch: str | None
     ) -> tuple[dict[str, Any], str] | None:
         """The project and the branch to read, or ``None`` for an unreadable or empty project."""
         project = await self.get_project(repository)
@@ -1009,25 +1104,27 @@ class GitLabClient:
         self,
         batch: list[dict[str, Any]],
         *,
-        enrich_with_commits: bool = False,
-        enrich_with_review_discussion: bool = False,
+        selector: "GitlabMergeRequestSelector",
         max_concurrent: int = 10,
+        resync: bool = False,
     ) -> list[dict[str, Any]]:
-        """Attach opt-in raw commits and notes from GitLab onto a merge-request batch."""
-        if not batch or not (enrich_with_commits or enrich_with_review_discussion):
+        """Attach opt-in commits, notes, and head CI onto a batch."""
+        if not batch or not selector.needs_enrichment:
             return batch
 
         logger.info(
             f"Enriching {len(batch)} merge requests "
-            f"(commits={enrich_with_commits}, "
-            f"reviewDiscussion={enrich_with_review_discussion})"
+            f"(commits={selector.enrich_with_commits}, "
+            f"discussion={selector.enrich_with_review_discussion}, "
+            f"headChecks={selector.enrich_with_head_checks}, "
+            f"resync={resync})"
         )
         return await self._enrich_batch(
             batch,
             partial(
                 self._attach_merge_request_enrichment,
-                enrich_with_commits=enrich_with_commits,
-                enrich_with_review_discussion=enrich_with_review_discussion,
+                selector=selector,
+                resync=resync,
             ),
             max_concurrent,
         )
@@ -1036,11 +1133,11 @@ class GitLabClient:
         self,
         merge_request: dict[str, Any],
         *,
-        enrich_with_commits: bool,
-        enrich_with_review_discussion: bool,
+        selector: "GitlabMergeRequestSelector",
+        resync: bool,
     ) -> dict[str, Any]:
-        project_id = merge_request.get("project_id")
-        iid = merge_request.get("iid")
+        project_id: int | None = merge_request.get("project_id")
+        iid: int | None = merge_request.get("iid")
         if project_id is None or iid is None:
             logger.warning(
                 "Skipping merge request enrichment; missing project_id or iid "
@@ -1049,12 +1146,26 @@ class GitLabClient:
             return merge_request
 
         try:
+            if resync and selector.enrich_with_head_checks:
+                if should_fetch_head_detail_on_resync(merge_request, selector):
+                    try:
+                        await self._merge_head_detail_from_api(
+                            merge_request, project_id, iid
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            f"Head pipeline enrichment failed for merge request "
+                            f"{project_id}!{iid}: {e}"
+                        )
+            elif selector.enrich_with_head_checks:
+                attach_checks_summary(merge_request)
+
             fetchers: list[tuple[str, Awaitable[list[dict[str, Any]]]]] = []
-            if enrich_with_commits:
+            if selector.enrich_with_commits:
                 fetchers.append(
                     ("commits", self.get_merge_request_commits(project_id, iid))
                 )
-            if enrich_with_review_discussion:
+            if selector.enrich_with_review_discussion:
                 fetchers.append(
                     ("notes", self.get_merge_request_notes(project_id, iid))
                 )
@@ -1065,15 +1176,14 @@ class GitLabClient:
             )
 
             for (label, _), result in zip(fetchers, results):
-                field = _MR_ENRICHMENT_FIELDS[label]
-                if not isinstance(result, list):
-                    logger.warning(
-                        f"{label} enrichment failed for merge request "
-                        f"{project_id}!{iid}: {result}"
-                    )
-                    merge_request[field] = None
-                    continue
-                merge_request[field] = result
+                _MR_ENRICHMENT_MAPPERS[label](
+                    merge_request,
+                    result,
+                    project_id=project_id,
+                    iid=iid,
+                )
+
+            attach_checks_summary(merge_request)
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "
@@ -1453,13 +1563,25 @@ class GitLabClient:
                 if files_batch:
                     yield files_batch
 
+    async def _resolve_repositories(
+        self, repositories: Sequence[str | dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Project dicts for a mix of project dicts and path/id strings; unreadable ones are skipped."""
+        resolved = await asyncio.gather(
+            *(
+                self.get_project(repo) if isinstance(repo, str) else _as_project(repo)
+                for repo in repositories
+            )
+        )
+        return [project for project in resolved if project]
+
     async def search_files_matching_patterns(
         self,
         path_patterns: list[str],
         *,
         skip_parsing: bool = False,
-        repositories: Sequence[dict[str, Any]] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        repositories: Sequence[str | dict[str, Any]] | None = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         """Discover files matching any path pattern via scoped repository tree walks.
@@ -1488,9 +1610,8 @@ class GitLabClient:
                     yield processed_batch
 
         if repositories:
-            searchable, skipped = self._partition_projects_with_tree_ref(
-                list(repositories)
-            )
+            projects = await self._resolve_repositories(repositories)
+            searchable, skipped = self._partition_projects_with_tree_ref(projects)
             self._log_skipped_projects_without_default_branch(skipped)
             if not searchable:
                 return
@@ -1622,8 +1743,8 @@ class GitLabClient:
         )
 
     async def _resolve_file_references(
-        self, data: Union[dict[str, Any], list[Any], Any], project_id: str, ref: str
-    ) -> Union[dict[str, Any], list[Any], Any]:
+        self, data: dict[str, Any] | list[Any] | Any, project_id: str, ref: str
+    ) -> dict[str, Any] | list[Any] | Any:
         """Find and replace file:// references with their content."""
         if isinstance(data, dict):
             for key, value in data.items():
@@ -1642,7 +1763,7 @@ class GitLabClient:
                         )
                         continue
                     data[key] = content
-                elif isinstance(value, (dict, list)):
+                elif isinstance(value, dict | list):
                     data[key] = await self._resolve_file_references(
                         value, project_id, ref
                     )
@@ -1795,6 +1916,6 @@ class GitLabClient:
         )
         return await self.rest.send_api_request("DELETE", path)
 
-    def get_rate_limit_status(self) -> Optional[RateLimitInfo]:
+    def get_rate_limit_status(self) -> RateLimitInfo | None:
         """Return the most-recently observed rate-limit info, or None if unknown."""
         return self.rest._rate_limiter.rate_limit_info

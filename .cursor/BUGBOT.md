@@ -20,7 +20,7 @@ Area-specific rules live next to the code:
 - Do not flag these, because they are established conventions here:
   - f-strings in `logger.*` calls
   - `from loguru import logger` (this is the logger, not stdlib `logging`)
-  - `.port/spec.json` (not `spec.yaml`) and camelCase configuration names in it
+  - `.port/spec.json` and camelCase configuration names in it
 
 ## Typed models: Pydantic over raw dicts (primary rule, always flag)
 

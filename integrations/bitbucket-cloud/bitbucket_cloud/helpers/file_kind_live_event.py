@@ -258,7 +258,7 @@ async def process_file_changes(
                         raw_data = parse_file(raw_data, file_path)
 
                     full_raw_data: FileObject
-                    if skip_parsing or not isinstance(raw_data, (dict, list)):
+                    if skip_parsing or not isinstance(raw_data, dict | list):
                         full_raw_data = {
                             "content": raw_data,
                             "metadata": diff_stat,

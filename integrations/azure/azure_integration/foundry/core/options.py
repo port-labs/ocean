@@ -19,6 +19,7 @@ class ProjectIdentifier(BaseModel):
 
 class ListAgentsOptions(ProjectIdentifier):
     include_versions: bool = False
+    enrich_toolbox: bool = False
 
 
 class SingleAgentOptions(ProjectIdentifier):
@@ -39,11 +40,14 @@ class EndpointScopedOptions(ProjectIdentifier):
 
 
 class ListConversationsOptions(EndpointScopedOptions):
-    pass
+    include_latest_response: bool = Field(default=True, exclude=True)
 
 
 class ListResponsesOptions(EndpointScopedOptions):
-    pass
+    conversation_id: str | None = None
+    agent_id: str | None = None
+    order: str | None = None
+    limit: int | None = None
 
 
 class SingleEndpointScopedOptions(ProjectIdentifier):
@@ -72,3 +76,7 @@ class ListSkillsOptions(ProjectIdentifier):
 
 class ListToolboxesOptions(ProjectIdentifier):
     pass
+
+
+class SingleToolboxOptions(ProjectIdentifier):
+    toolbox_name: str

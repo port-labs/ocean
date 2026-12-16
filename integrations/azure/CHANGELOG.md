@@ -7,6 +7,185 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.10.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.10.2 (2026-12-15)
+
+
+### Improvements
+
+- Copilot Studio agent components expose raw Dataverse definition YAML on the rawData catalog property
+
+
+## 0.10.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.10.0 (2026-12-14)
+
+
+### Improvements
+
+- Enrich Copilot Studio agents with model series, web search, channels, template and publish status, and parse agent component definitions to expose tool, MCP server, skill, capability and knowledge source details.
+
+
+## 0.9.0 (2026-12-13)
+
+
+### Features
+
+- Add Copilot Studio environment, agent, and agent component kinds to sync Power Platform environments and Copilot Studio agents with their components into Port.
+
+
+## 0.8.9 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.8.8 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.8.7 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.8.6 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.8.5 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.8.4 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.8.3 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.8.2 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.8.1 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 0.8.0 (2026-11-30)
+
+
+### Features
+
+- >-
+    foundry-conversation sync attaches __latestResponse (latest by created_at).
+    Full resync builds it from cached response pagination; incremental uses one
+    filtered GET per conversation. Invoke catalog sync sets it from the run's
+    response body. Toggle with includeLatestResponse.
+
+
+## 0.7.7 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 0.7.6 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.7.5 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.7.4 (2026-11-29)
+
+
+### Improvements
+
+- >
+    Optional foundry-agent selector enrichToolbox (default false) copies toolbox extra
+    fields (__skillNames, __mcpUrls, __a2aSubagents) onto agent rows; agent rows
+    include __foundryPortalAgentUrl for the Foundry portal build UI.
+    cancel_response requires agentId and accepts conversationId or responseId; when
+    conversationId is set, every non-terminal response in that session is cancelled on
+    the agent OpenAI protocol endpoint (responseId still cancels a single run when
+    provided).
+
+
+## 0.7.3 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.7.2 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
 ## 0.7.1 (2026-11-25)
 
 

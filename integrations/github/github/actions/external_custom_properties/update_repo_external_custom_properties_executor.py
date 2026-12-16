@@ -8,7 +8,7 @@ from github.actions.external_custom_properties.utils import (
     external_custom_properties_action_error_message,
 )
 from github.clients.http.base_client import AbstractGithubClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
@@ -39,7 +39,7 @@ class UpdateRepoExternalCustomPropertiesExecutor(
     ) -> list[AbstractGithubClient]:
         organization = run.execution_properties.get("org")
         if not isinstance(organization, str):
-            raise InvalidActionParametersException("org is required")
+            raise InvalidActionParametersError("org is required")
         return [await self._rest_client_for_org(run, organization)]
 
     async def execute(self, run: IntegrationRun) -> None:
@@ -50,11 +50,11 @@ class UpdateRepoExternalCustomPropertiesExecutor(
         )
 
         if not (org and repo):
-            raise InvalidActionParametersException("org and repo are required")
+            raise InvalidActionParametersError("org and repo are required")
 
         if not external_properties_mapping:
             logger.warning("No external properties to update")
-            raise InvalidActionParametersException(
+            raise InvalidActionParametersError(
                 "externalPropertiesMapping is required and must not be empty"
             )
 

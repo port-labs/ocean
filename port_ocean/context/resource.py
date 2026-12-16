@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import AsyncIterator, TYPE_CHECKING
+from typing import TYPE_CHECKING
+from collections.abc import AsyncIterator
 
 from loguru import logger
 from werkzeug.local import LocalStack, LocalProxy
@@ -58,7 +59,9 @@ async def resource_context(
     )
 
     try:
-        with logger.contextualize(resource_kind=resource.kind):
+        # str() so enum kinds (e.g. fake-integration ObjectKind) are pickle-safe
+        # for loguru's multiprocess Port log sink.
+        with logger.contextualize(resource_kind=str(resource.kind)):
             yield resource
 
     finally:

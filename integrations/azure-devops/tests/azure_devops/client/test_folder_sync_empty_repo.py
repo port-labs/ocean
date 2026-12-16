@@ -3,7 +3,8 @@ Repos with no commits/branches have no default branch in the ADO API
 (`defaultBranch` is null). Folder sync must skip those repos and continue.
 """
 
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import patch
 
 import pytest

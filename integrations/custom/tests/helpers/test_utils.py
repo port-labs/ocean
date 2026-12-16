@@ -1,7 +1,8 @@
 """Tests for helper utilities"""
 
 import asyncio
-from typing import Any, AsyncGenerator, Dict, List, Tuple
+from typing import Any
+from collections.abc import AsyncGenerator
 import pytest
 
 from http_server.helpers.utils import (
@@ -23,11 +24,11 @@ class TestProcessEndpointsConcurrently:
         ]
 
         async def mock_fetch(
-            endpoint: str, path_params: Dict[str, str]
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            endpoint: str, path_params: dict[str, str]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"endpoint": endpoint, "params": path_params}]
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in process_endpoints_concurrently(
             endpoints=endpoints,
             fetch_fn=mock_fetch,
@@ -41,11 +42,11 @@ class TestProcessEndpointsConcurrently:
 
     async def test_empty_endpoints_list(self) -> None:
         """Test handling of empty endpoints list"""
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
 
         async def mock_fetch(
-            endpoint: str, path_params: Dict[str, str]
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            endpoint: str, path_params: dict[str, str]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"endpoint": endpoint}]
 
         async for batch in process_endpoints_concurrently(
@@ -63,13 +64,13 @@ class TestProcessEndpointsConcurrently:
         current_concurrent = 0
         lock = asyncio.Lock()
 
-        endpoints: List[Tuple[str, Dict[str, str]]] = [
+        endpoints: list[tuple[str, dict[str, str]]] = [
             (f"/api/items/{i}", {}) for i in range(10)
         ]
 
         async def mock_fetch(
-            endpoint: str, path_params: Dict[str, str]
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            endpoint: str, path_params: dict[str, str]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             nonlocal max_concurrent, current_concurrent
 
             async with lock:
@@ -83,7 +84,7 @@ class TestProcessEndpointsConcurrently:
             async with lock:
                 current_concurrent -= 1
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in process_endpoints_concurrently(
             endpoints=endpoints,
             fetch_fn=mock_fetch,
@@ -98,16 +99,16 @@ class TestProcessEndpointsConcurrently:
 
     async def test_yields_multiple_batches_per_endpoint(self) -> None:
         """Test endpoints that yield multiple batches"""
-        endpoints: List[Tuple[str, Dict[str, str]]] = [("/api/items", {})]
+        endpoints: list[tuple[str, dict[str, str]]] = [("/api/items", {})]
 
         async def mock_fetch(
-            endpoint: str, path_params: Dict[str, str]
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            endpoint: str, path_params: dict[str, str]
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"page": 1}]
             yield [{"page": 2}]
             yield [{"page": 3}]
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in process_endpoints_concurrently(
             endpoints=endpoints,
             fetch_fn=mock_fetch,

@@ -1,4 +1,5 @@
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -9,7 +10,7 @@ from github.actions.review_pull_request_executor import (
 )
 from github.actions.exceptions import ReviewPullRequestError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -134,7 +135,7 @@ class TestReviewPullRequestExecutor:
                 "event": "REQUEST_CHANGES",
             }
         )
-        with pytest.raises(InvalidActionParametersException, match="body is required"):
+        with pytest.raises(InvalidActionParametersError, match="body is required"):
             await executor.execute(run)
 
     @pytest.mark.asyncio
@@ -149,7 +150,7 @@ class TestReviewPullRequestExecutor:
                 "event": "COMMENT",
             }
         )
-        with pytest.raises(InvalidActionParametersException, match="body is required"):
+        with pytest.raises(InvalidActionParametersError, match="body is required"):
             await executor.execute(run)
 
     @pytest.mark.asyncio
@@ -165,7 +166,7 @@ class TestReviewPullRequestExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 await executor.execute(run)
 
     @pytest.mark.asyncio

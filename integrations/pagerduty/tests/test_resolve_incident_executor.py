@@ -9,7 +9,8 @@ from port_ocean.core.models import (
     RunStatus,
 )
 
-from actions.exceptions import MissingExecutionPropertyError, UpdateIncidentError
+from actions.exceptions import UpdateIncidentError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from actions.resolve_incident_executor import (
     ResolveIncidentExecutor,
     ResolveIncidentInput,
@@ -145,14 +146,14 @@ class TestResolveIncidentExecutor:
         self, executor: ResolveIncidentExecutor
     ) -> None:
         run = make_run({"fromEmail": "oncall@example.com"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_missing_from_email_raises(
         self, executor: ResolveIncidentExecutor
     ) -> None:
         run = make_run({"incidentId": "Q1QGYB805SG874"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_api_error_raises_update_error(

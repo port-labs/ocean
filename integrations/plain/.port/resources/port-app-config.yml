@@ -1,7 +1,7 @@
 createMissingRelatedEntities: true
 deleteDependentEntities: true
 resources:
-  - kind: company
+  - kind: account
     selector:
       query: "true"
       pageSize: 100
@@ -10,24 +10,16 @@ resources:
         mappings:
           identifier: .id
           title: .name
-          blueprint: '"plainCompany"'
-          properties:
-            domainName: .domainName
-            createdAt: .createdAt.iso8601
-            updatedAt: .updatedAt.iso8601
-  - kind: tenant
-    selector:
-      query: "true"
-      pageSize: 100
-    port:
-      entity:
-        mappings:
-          identifier: .id
-          title: .name
-          blueprint: '"plainTenant"'
+          blueprint: '"plainAccount"'
           properties:
             externalId: .externalId
             url: 'if .url == null or .url == "" then null elif (.url | startswith("http://") or startswith("https://")) then .url else "https://" + .url end'
+            source: .source
+            primaryDomain: .primaryDomain
+            alternateDomains: .alternateDomains
+            isDomainAutoJoinEnabled: .isDomainAutoJoinEnabled
+            tier: .tier.name
+            fields: .fields
             createdAt: .createdAt.iso8601
             updatedAt: .updatedAt.iso8601
   - kind: user
@@ -82,8 +74,7 @@ resources:
             createdAt: .createdAt.iso8601
             updatedAt: .updatedAt.iso8601
           relations:
-            company: .company.id
-            tenants: "[.tenantMemberships.edges[]?.node.tenant.id]"
+            accounts: "[.accountMemberships.edges[]?.node.account.id]"
   - kind: thread
     selector:
       query: "true"
@@ -100,6 +91,20 @@ resources:
             externalId: .externalId
             description: .description
             status: .status
+            uiStatus: >-
+              (.statusDetail.__typename // "") as $d
+              | if .status == "DONE" then
+                  (if $d == "ThreadStatusDetailIgnored" then "Ignored" else "Done" end)
+                elif .status == "SNOOZED" then
+                  (if $d == "ThreadStatusDetailWaitingForCustomer" then "Waiting for customer" else "Paused for later" end)
+                elif $d == "ThreadStatusDetailInProgress" then "Investigating"
+                elif ($d == "ThreadStatusDetailThreadLinkUpdated" or $d == "ThreadStatusDetailThreadDiscussionResolved" or $d == "ThreadStatusDetailLinearUpdated") then "Close the loop"
+                elif $d == "ThreadStatusDetailCreated" then "Needs first response"
+                elif $d == "ThreadStatusDetailNewReply" then "Needs next response"
+                elif .firstOutboundMessageInfo == null then "Needs first response"
+                else "Needs next response" end
+            statusDetail: .statusDetail.__typename
+            statusChangedAt: .statusChangedAt.iso8601
             priority: .priority
             tier: .tier.name
             assigneeType: .assignedTo.__typename
@@ -110,7 +115,7 @@ resources:
             updatedAt: .updatedAt.iso8601
           relations:
             customer: .customer.id
-            tenant: .tenant.id
+            account: .account.id
             assignee: if .assignedTo.__typename == "User" then .assignedTo.id else null end
             machineAssignee: if .assignedTo.__typename == "MachineUser" then .assignedTo.id else null end
   - kind: thread-message

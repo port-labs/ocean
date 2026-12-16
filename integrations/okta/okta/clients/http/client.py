@@ -1,7 +1,8 @@
 """Okta API client implementation."""
 
 import re
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 from loguru import logger
 
 import httpx
@@ -74,9 +75,9 @@ class OktaClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: Optional[Dict[str, Any]] = None,
-        json_data: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Response:
         """Perform an HTTP request to the Okta API and return the raw response.
 
@@ -95,7 +96,7 @@ class OktaClient:
         """
         url = self._normalize_url(endpoint)
 
-        request_headers: Dict[str, str] = {
+        request_headers: dict[str, str] = {
             "Authorization": f"SSWS {self.api_token}",
             "Content-Type": "application/json",
             "Accept": "application/json",
@@ -133,10 +134,10 @@ class OktaClient:
     async def send_api_request(
         self,
         endpoint: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        json_data: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        json_data: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         """Send a request to the Okta API and return parsed JSON content."""
         response = await self._make_request(
@@ -148,7 +149,7 @@ class OktaClient:
         )
         return response.json()
 
-    def _get_next_link(self, link_header: str) -> Optional[str]:
+    def _get_next_link(self, link_header: str) -> str | None:
         """Extract the URL from the 'next' link in an Okta Link header."""
         match = self.NEXT_PATTERN.search(link_header)
         return match.group(1) if match else None
@@ -156,9 +157,9 @@ class OktaClient:
     async def send_paginated_request(
         self,
         endpoint: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Handle Okta's pagination for API requests.
 
         Args:

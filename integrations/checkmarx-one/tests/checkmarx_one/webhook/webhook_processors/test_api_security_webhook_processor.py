@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterator, Dict, List
+from typing import Any
+from collections.abc import AsyncIterator
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -137,7 +138,7 @@ class TestApiSecurityWebhookProcessor:
     async def test_validate_payload(
         self,
         api_sec_webhook_processor: ApiSecurityWebhookProcessor,
-        payload: Dict[str, str],
+        payload: dict[str, str],
         expected: bool,
     ) -> None:
         result = await api_sec_webhook_processor.validate_payload(payload)
@@ -190,7 +191,7 @@ class TestApiSecurityWebhookProcessor:
         # Create an async generator that yields the batches
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield api_sec_data_batch_1
             yield api_sec_data_batch_2
 
@@ -235,7 +236,7 @@ class TestApiSecurityWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield []  # Empty batch
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -272,7 +273,7 @@ class TestApiSecurityWebhookProcessor:
         # Create an async generator that raises an exception
         async def mock_get_paginated_resources_error(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             raise Exception("API Error")
             if False:  # ensure async generator type
                 yield []
@@ -318,7 +319,7 @@ class TestApiSecurityWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield api_sec_data
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources

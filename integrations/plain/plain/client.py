@@ -1,4 +1,7 @@
-from collections.abc import AsyncGenerator
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextvars import ContextVar
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -8,13 +11,22 @@ from port_ocean.context.resource import resource
 from port_ocean.exceptions.context import ResourceContextNotFoundError
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.helpers.async_client import OceanAsyncClient
+from port_ocean.helpers.retry import RetryConfig
+from pydantic import ValidationError
 
 from plain.exceptions import (
+    PlainEntityNotFoundError,
     PlainGraphQLError,
     PlainHTTPError,
+    PlainRateLimitError,
+    PlainMutationError,
     missing_permission_names,
 )
 from plain.constants import (
+    MAX_MUTATION_RETRY_WAIT_SECONDS,
+    MUTATION_RATE_LIMIT_MAX_RETRIES,
+    MUTATION_RETRY_FALLBACK_WAIT_SECONDS,
+    TIMELINE_NESTED_PAGE_SIZE,
     WEBHOOK_EVENT_TYPES,
     WEBHOOK_NAME,
     WEBHOOK_PATH_SUFFIX,
@@ -23,19 +35,18 @@ from plain.constants import (
 from plain.queries import (
     CREATE_WEBHOOK_TARGET,
     DISCUSSION_MESSAGES,
-    GET_COMPANY,
+    GET_ACCOUNT,
     GET_CUSTOMER,
     GET_DISCUSSION,
-    GET_TENANT,
     GET_THREAD,
     GET_TIMELINE_ENTRY,
     GET_MACHINE_USER,
     GET_USER,
-    LIST_COMPANIES,
+    LIST_ACCOUNTS,
     LIST_CUSTOMERS,
     LIST_MACHINE_USERS,
-    LIST_TENANTS,
     LIST_THREAD_IDS,
+    LIST_THREAD_TIMELINES,
     LIST_THREADS,
     LIST_USERS,
     LIST_WEBHOOK_TARGETS,
@@ -44,8 +55,130 @@ from plain.queries import (
     THREAD_DISCUSSIONS,
     THREAD_TIMELINE,
     UPDATE_WEBHOOK_TARGET,
+    GET_THREAD_CUSTOMER_ID,
+    LIST_THREAD_FIELD_SCHEMAS,
 )
-from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
+from plain.models import ThreadFieldSchema
+from plain.rate_limit import parse_retry_after
+from plain.rate_limit_wrapper import PlainRateLimitWrapper
+from plain.utils import (
+    edges_to_nodes,
+    flatten_account,
+    get_nested,
+    is_ai_discussion,
+)
+
+
+def _nested_connection(
+    thread_id: str, connection: Any
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Extract nodes and next cursor from a nested connection, validating structure."""
+    if not isinstance(connection, dict):
+        raise PlainGraphQLError(
+            [{"message": f"Plain thread '{thread_id}' missing timelineEntries"}]
+        )
+    page_info = connection.get("pageInfo")
+    if not isinstance(page_info, dict):
+        raise PlainGraphQLError(
+            [
+                {
+                    "message": f"Plain thread '{thread_id}' timelineEntries missing pageInfo"
+                }
+            ]
+        )
+    nodes = edges_to_nodes(connection)
+    if page_info.get("hasNextPage"):
+        end_cursor = page_info.get("endCursor")
+        if not isinstance(end_cursor, str) or not end_cursor:
+            raise PlainGraphQLError(
+                [
+                    {
+                        "message": (
+                            f"Plain thread '{thread_id}' reported nested "
+                            "hasNextPage without endCursor"
+                        )
+                    }
+                ]
+            )
+        return nodes, end_cursor
+    return nodes, None
+
+
+def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
+    """Seconds to wait before resending a mutation that got a 429.
+
+    Plain's ``retry-after`` when given, otherwise a doubling fallback (2s, 4s,
+    8s). Capped at ``MAX_MUTATION_RETRY_WAIT_SECONDS``. ``acquire`` also waits for
+    the shared pool's block.
+    """
+    retry_after = parse_retry_after(response.headers)
+    if retry_after is not None:
+        wait = retry_after
+    else:
+        wait = MUTATION_RETRY_FALLBACK_WAIT_SECONDS * 2 ** (retry - 1)
+    return min(wait, MAX_MUTATION_RETRY_WAIT_SECONDS)
+
+
+# Called before each resend of a rate-limited mutation with (wait, retry,
+# max_retries), to report the wait on the action run.
+MutationRetryCallback = Callable[[float, int, int], Awaitable[None]]
+# How long a finishing run waits for its pending resend reports.
+RETRY_REPORT_DRAIN_TIMEOUT_SECONDS = 5.0
+
+
+class MutationRetryReporter:
+    """Reports one action run's mutation resends in the background.
+
+    Each report is a task, so a slow run-log call never delays the resend. The
+    reporter keeps the tasks referenced, sends them in order (each waits for
+    the one before it), and ``drain`` lets the run wait for them before it
+    completes, so no retry log is sent after the run's final result. Reporting
+    never fails the mutation.
+    """
+
+    def __init__(self, callback: MutationRetryCallback) -> None:
+        self._callback = callback
+        self._last: asyncio.Task[None] | None = None
+        self.pending: set[asyncio.Task[None]] = set()
+
+    def report(self, wait: float, retry: int) -> None:
+        task = asyncio.create_task(self._send(self._last, wait, retry))
+        self._last = task
+        self.pending.add(task)
+        task.add_done_callback(self.pending.discard)
+
+    async def _send(
+        self, previous: asyncio.Task[None] | None, wait: float, retry: int
+    ) -> None:
+        if previous is not None:
+            # Keep the run's logs in order. asyncio.wait, not await: a cancelled
+            # previous report must not cancel this one.
+            await asyncio.wait({previous})
+        try:
+            await self._callback(wait, retry, MUTATION_RATE_LIMIT_MAX_RETRIES)
+        except Exception as error:
+            logger.warning("Could not report the mutation retry: {}", error)
+
+    async def drain(self) -> None:
+        """Wait for pending reports; drop any still running after the timeout."""
+        if not self.pending:
+            return
+        _, still_running = await asyncio.wait(
+            set(self.pending), timeout=RETRY_REPORT_DRAIN_TIMEOUT_SECONDS
+        )
+        for task in still_running:
+            task.cancel()
+        if still_running:
+            # Let the cancellations finish (briefly), so nothing new is sent
+            # after the run.
+            await asyncio.wait(still_running, timeout=1)
+
+
+# The current action run's reporter. A context variable, so concurrent runs
+# don't share it; unset outside an action run (resync, live events).
+mutation_retry_listener: ContextVar[MutationRetryReporter | None] = ContextVar(
+    "plain_mutation_retry_listener", default=None
+)
 
 
 class PlainClient:
@@ -61,9 +194,13 @@ class PlainClient:
             )
         self._api_url = str(api_url).rstrip("/")
         self._user_agent = f"port-ocean-plain/{ocean.config.integration.identifier}"
+        self.rate_limiter = PlainRateLimitWrapper()
+        # The retry transport waits on the rate limiter before every attempt and
+        # records the quota headers of every response, including errors.
         self._http_client = http_client or OceanAsyncClient(
             timeout=ocean.config.client_timeout,
             headers={"User-Agent": self._user_agent},
+            retry_config=RetryConfig(rate_limiter=self.rate_limiter),
         )
 
     async def execute(
@@ -73,6 +210,7 @@ class PlainClient:
         operation_name: str | None = None,
         *,
         skip_retry: bool = False,
+        retryable: bool = True,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {"query": query, "variables": variables or {}}
         if operation_name is not None:
@@ -86,22 +224,33 @@ class PlainClient:
         if skip_retry:
             # Test connection/probe: fail fast on auth errors, don't retry
             extensions["skip_retry"] = True
-        else:
+        elif retryable:
             # Normal operations: GraphQL is POST-only; Ocean RetryTransport skips POST unless opted in
             extensions["retryable"] = True
+        # Otherwise (non-idempotent mutations) the transport never retries the POST.
 
-        response = await self._http_client.post(
-            self._api_url,
-            json=body,
-            headers={
-                "Authorization": f"Bearer {self._api_token}",
-                "Content-Type": "application/json",
-                "User-Agent": self._user_agent,
-            },
-            extensions=extensions,
-        )
+        # The retry transport calls the rate limiter only for requests it may
+        # retry. Mutations and probes go straight through it, so wait on and
+        # record the quota here for them, once per attempt. This mirrors core's
+        # routing only while no OAuth retry callback is registered (Plain uses an
+        # API key, so none is).
+        transport_handles_rate_limit = retryable and not skip_retry
+        async with self.rate_limiter:
+            if transport_handles_rate_limit:
+                response = await self._post(body, extensions)
+            else:
+                # Probes fail fast and report the 429; mutations wait and resend.
+                response = await self._send_rate_limited(
+                    body, extensions, retry_on_429=not skip_retry
+                )
         if response.status_code >= 400:
             _abort_when_permission_is_missing(response.text)
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise PlainRateLimitError(
+                    response.status_code,
+                    response.text,
+                    retry_after=parse_retry_after(response.headers),
+                )
             raise PlainHTTPError(response.status_code, response.text)
 
         try:
@@ -130,6 +279,126 @@ class PlainClient:
             )
         return data
 
+    async def _post(
+        self, body: dict[str, Any], extensions: dict[str, Any]
+    ) -> httpx.Response:
+        return await self._http_client.post(
+            self._api_url,
+            json=body,
+            headers={
+                "Authorization": f"Bearer {self._api_token}",
+                "Content-Type": "application/json",
+                "User-Agent": self._user_agent,
+            },
+            extensions=extensions,
+        )
+
+    async def _send_rate_limited(
+        self,
+        body: dict[str, Any],
+        extensions: dict[str, Any],
+        *,
+        retry_on_429: bool,
+    ) -> httpx.Response:
+        """Send a request the retry transport won't retry, through the limiter.
+
+        Plain rejects rate-limited requests before running them (standard
+        gateway rate limiting), so with ``retry_on_429`` a 429 is resent after
+        waiting, at most ``MUTATION_RATE_LIMIT_MAX_RETRIES`` times. Any other
+        failure is returned as is: a mutation that hit a 5xx or a timeout may
+        have run.
+        """
+        retries = 0
+        while True:
+            await self.rate_limiter.acquire()
+            response = await self._post(body, extensions)
+            # Recorded first, so a 429 also holds back the other pods.
+            await self.rate_limiter.record_rate_limit_response(response)
+            if (
+                response.status_code != HTTPStatus.TOO_MANY_REQUESTS
+                or not retry_on_429
+                or retries >= MUTATION_RATE_LIMIT_MAX_RETRIES
+            ):
+                return response
+            retries += 1
+            wait = _mutation_retry_wait(response, retries)
+            logger.warning(
+                "Plain rate limited a mutation; resending in {:.1f}s (retry {} of {})",
+                wait,
+                retries,
+                MUTATION_RATE_LIMIT_MAX_RETRIES,
+            )
+            # Report the wait in the background (only inside an action run),
+            # so a slow run-log call can't delay the resend.
+            reporter = mutation_retry_listener.get()
+            if reporter is not None:
+                reporter.report(wait, retries)
+            await asyncio.sleep(wait)
+
+    async def execute_mutation(
+        self,
+        mutation: str,
+        input_payload: dict[str, Any],
+        operation_name: str,
+        result_key: str,
+    ) -> dict[str, Any]:
+        """Run a mutation and return its payload.
+
+        It is resent only after a 429, after waiting (Plain rejects
+        rate-limited requests before running them, as standard gateway rate
+        limiting); any other failure is raised without resending.
+
+        Raises ``PlainMutationError`` when the payload carries an ``error``.
+        """
+        data = await self.execute(
+            mutation,
+            {"input": input_payload},
+            operation_name,
+            retryable=False,
+        )
+        result = data.get(result_key)
+        if not isinstance(result, dict):
+            raise PlainGraphQLError(
+                [{"message": f"Plain {operation_name} returned no '{result_key}'"}]
+            )
+        error = result.get("error")
+        if error:
+            raise PlainMutationError(
+                error if isinstance(error, dict) else {"message": str(error)}
+            )
+        return result
+
+    async def get_thread_field_schemas(self) -> dict[str, ThreadFieldSchema]:
+        """Return every thread field schema in the workspace, keyed by field key."""
+        schemas: dict[str, ThreadFieldSchema] = {}
+        async for batch in self.paginate_connection(
+            LIST_THREAD_FIELD_SCHEMAS,
+            "ListThreadFieldSchemas",
+            None,
+            "data.threadFieldSchemas",
+        ):
+            for raw_schema in batch:
+                try:
+                    schema = ThreadFieldSchema.model_validate(raw_schema)
+                except ValidationError:
+                    continue
+                schemas[schema.key] = schema
+        return schemas
+
+    async def get_thread_customer_id(self, thread_id: str) -> str:
+        """Return the customer id of a thread; raises when the thread is missing."""
+        data = await self.execute(
+            GET_THREAD_CUSTOMER_ID,
+            {"threadId": thread_id},
+            "GetThreadCustomerId",
+        )
+        customer_id = get_nested(data, "thread.customer.id")
+        if not isinstance(customer_id, str) or not customer_id:
+            raise PlainGraphQLError(
+                [{"message": f"Plain thread '{thread_id}' was not found"}]
+            )
+        return customer_id
+
     async def get_my_permissions(self, *, skip_retry: bool = False) -> dict[str, bool]:
         """Return the permissions granted to the current Plain API key."""
         data = await self.execute(
@@ -153,6 +422,8 @@ class PlainClient:
         operation_name: str,
         variables: dict[str, Any] | None,
         connection_path: str,
+        *,
+        after: str | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Yield each page of nodes from a Relay connection.
 
@@ -160,7 +431,6 @@ class PlainClient:
         by ``execute``. A leading ``data.`` is accepted so callers can pass
         paths such as ``data.companies``.
         """
-        after: str | None = None
         lookup_path = _connection_lookup_path(connection_path)
         while True:
             page_variables = {
@@ -204,23 +474,16 @@ class PlainClient:
                 )
             after = end_cursor
 
-    async def get_companies(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+    async def get_accounts(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+        sources, field_ids = _account_selector_options()
+        variables = {"filters": {"sources": sources}} if sources else None
         async for batch in self.paginate_connection(
-            LIST_COMPANIES,
-            "ListCompanies",
-            None,
-            "data.companies",
+            LIST_ACCOUNTS,
+            "ListAccounts",
+            variables,
+            "data.accounts",
         ):
-            yield batch
-
-    async def get_tenants(self) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for batch in self.paginate_connection(
-            LIST_TENANTS,
-            "ListTenants",
-            None,
-            "data.tenants",
-        ):
-            yield batch
+            yield [flatten_account(account, field_ids) for account in batch]
 
     async def get_users(self) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for batch in self.paginate_connection(
@@ -280,14 +543,34 @@ class PlainClient:
     async def get_thread_messages(
         self, statuses: list[str] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for threads in self.get_thread_ids(statuses):
-            for thread in threads:
+        variables = {
+            **self._thread_list_variables(statuses),
+            "timelineFirst": TIMELINE_NESTED_PAGE_SIZE,
+        }
+        follow_up_queue: list[tuple[str, str]] = []
+        async for batch in self.paginate_connection(
+            LIST_THREAD_TIMELINES,
+            "ListThreadTimelines",
+            variables,
+            "data.threads",
+        ):
+            for thread in batch:
                 thread_id = thread.get("id")
                 if not isinstance(thread_id, str) or not thread_id:
                     continue
-                async for messages in self._timeline_pages(thread_id):
-                    if messages:
-                        yield messages
+                timeline_connection = thread.get("timelineEntries")
+                entries, next_cursor = _nested_connection(
+                    thread_id, timeline_connection
+                )
+                filtered = [entry for entry in entries if _has_message_text(entry)]
+                if next_cursor:
+                    follow_up_queue.append((thread_id, next_cursor))
+                if filtered:
+                    yield filtered
+        for thread_id, cursor in follow_up_queue:
+            async for messages in self._timeline_pages(thread_id, after=cursor):
+                if messages:
+                    yield messages
 
     async def get_discussions(
         self,
@@ -295,20 +578,18 @@ class PlainClient:
         *,
         exclude_ai_discussions: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for threads in self.get_thread_ids(statuses):
-            for thread in threads:
-                thread_id = _entity_id(thread)
-                if thread_id is None:
-                    continue
-                async for discussions in self._discussion_pages(thread_id):
-                    if exclude_ai_discussions:
-                        discussions = [
-                            discussion
-                            for discussion in discussions
-                            if not is_ai_discussion(discussion)
-                        ]
-                    if discussions:
-                        yield discussions
+        async for thread_ids in self._thread_id_chunks(statuses):
+            async for discussions in self._discussions_for_threads(
+                THREAD_DISCUSSIONS, "ThreadDiscussions", thread_ids
+            ):
+                if exclude_ai_discussions:
+                    discussions = [
+                        discussion
+                        for discussion in discussions
+                        if not is_ai_discussion(discussion)
+                    ]
+                if discussions:
+                    yield discussions
 
     async def get_discussion_messages(
         self,
@@ -316,37 +597,75 @@ class PlainClient:
         *,
         exclude_ai_discussions: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for threads in self.get_thread_ids(statuses):
-            for thread in threads:
+        async for thread_ids in self._thread_id_chunks(statuses):
+            async for discussions in self._discussions_for_threads(
+                THREAD_DISCUSSION_IDS, "ThreadDiscussionIds", thread_ids
+            ):
+                for discussion in discussions:
+                    if exclude_ai_discussions and is_ai_discussion(discussion):
+                        continue
+                    discussion_id = _entity_id(discussion)
+                    if discussion_id is None:
+                        continue
+                    thread_id = discussion.get("threadId")
+                    if not isinstance(thread_id, str) or not thread_id:
+                        continue
+                    async for messages in self._discussion_message_pages(discussion_id):
+                        stamped = [
+                            {**message, "threadId": thread_id} for message in messages
+                        ]
+                        if stamped:
+                            yield stamped
+
+    def _thread_list_variables(self, statuses: list[str] | None) -> dict[str, Any]:
+        if not statuses:
+            return {}
+        return {"filters": {"statuses": statuses}}
+
+    async def _thread_id_chunks(
+        self, statuses: list[str] | None = None
+    ) -> AsyncGenerator[list[str], None]:
+        """Yield chunks of thread IDs of size up to _page_size()."""
+        chunk: list[str] = []
+        chunk_size = _page_size()
+        async for batch in self.get_thread_ids(statuses):
+            for thread in batch:
                 thread_id = _entity_id(thread)
                 if thread_id is None:
                     continue
-                async for discussions in self._discussion_id_pages(thread_id):
-                    for discussion in discussions:
-                        if exclude_ai_discussions and is_ai_discussion(discussion):
-                            continue
-                        discussion_id = _entity_id(discussion)
-                        if discussion_id is None:
-                            continue
-                        async for messages in self._discussion_message_pages(
-                            discussion_id
-                        ):
-                            stamped = [
-                                {**message, "threadId": thread_id}
-                                for message in messages
-                            ]
-                            if stamped:
-                                yield stamped
+                chunk.append(thread_id)
+                if len(chunk) >= chunk_size:
+                    yield chunk
+                    chunk = []
+        if chunk:
+            yield chunk
 
-    def _thread_list_variables(
-        self, statuses: list[str] | None
-    ) -> dict[str, Any] | None:
-        if not statuses:
-            return None
-        return {"filters": {"statuses": statuses}}
+    async def _discussions_for_threads(
+        self,
+        query: str,
+        operation_name: str,
+        thread_ids: list[str],
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """Fetch discussions for a chunk of thread IDs, keeping only matching threadIds."""
+        if not thread_ids:
+            return
+        thread_id_set = set(thread_ids)
+        async for batch in self.paginate_connection(
+            query,
+            operation_name,
+            {"threadIds": thread_ids},
+            "discussions",
+        ):
+            filtered = [
+                discussion
+                for discussion in batch
+                if discussion.get("threadId") in thread_id_set
+            ]
+            if filtered:
+                yield filtered
 
     async def _timeline_pages(
-        self, thread_id: str
+        self, thread_id: str, *, after: str | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         try:
             async for batch in self.paginate_connection(
@@ -354,6 +673,7 @@ class PlainClient:
                 "ThreadTimeline",
                 {"threadId": thread_id},
                 "thread.timelineEntries",
+                after=after,
             ):
                 yield [entry for entry in batch if _has_message_text(entry)]
         except PlainGraphQLError as error:
@@ -362,28 +682,6 @@ class PlainClient:
                     [{"message": f"Plain thread '{thread_id}' was not found"}]
                 ) from error
             raise
-
-    async def _discussion_pages(
-        self, thread_id: str
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for batch in self.paginate_connection(
-            THREAD_DISCUSSIONS,
-            "ThreadDiscussions",
-            {"threadId": thread_id},
-            "discussions",
-        ):
-            yield batch
-
-    async def _discussion_id_pages(
-        self, thread_id: str
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for batch in self.paginate_connection(
-            THREAD_DISCUSSION_IDS,
-            "ThreadDiscussionIds",
-            {"threadId": thread_id},
-            "discussions",
-        ):
-            yield batch
 
     async def _discussion_message_pages(
         self, discussion_id: str
@@ -403,25 +701,18 @@ class PlainClient:
                 ) from error
             raise
 
-    async def get_company(self, company_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_COMPANY,
-            {"companyId": company_id},
-            "GetCompany",
-            "company",
-            company_id,
-            "company",
+    async def get_account(
+        self, account_id: str, field_ids: list[str] | None = None
+    ) -> dict[str, Any]:
+        account = await self._get_single_entity(
+            GET_ACCOUNT,
+            {"accountId": account_id},
+            "GetAccount",
+            "account",
+            account_id,
+            "account",
         )
-
-    async def get_tenant(self, tenant_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_TENANT,
-            {"tenantId": tenant_id},
-            "GetTenant",
-            "tenant",
-            tenant_id,
-            "tenant",
-        )
+        return flatten_account(account, field_ids)
 
     async def get_user(self, user_id: str) -> dict[str, Any]:
         return await self._get_single_entity(
@@ -613,9 +904,7 @@ class PlainClient:
         data = await self.execute(query, variables, operation_name)
         entity = data.get(field)
         if not isinstance(entity, dict):
-            raise PlainGraphQLError(
-                [{"message": f"Plain {label} '{entity_id}' was not found"}]
-            )
+            raise PlainEntityNotFoundError(label, entity_id)
         return entity
 
 
@@ -666,6 +955,15 @@ def _page_size() -> int:
         return int(getattr(resource.resource_config.selector, "page_size", 100))
     except ResourceContextNotFoundError:
         return 100
+
+
+def _account_selector_options() -> tuple[list[str] | None, list[str] | None]:
+    """``sources`` and ``fieldIds`` from the account selector, if in resource context."""
+    try:
+        selector = resource.resource_config.selector
+    except ResourceContextNotFoundError:
+        return None, None
+    return getattr(selector, "sources", None), getattr(selector, "field_ids", None)
 
 
 def _connection_lookup_path(connection_path: str) -> str:

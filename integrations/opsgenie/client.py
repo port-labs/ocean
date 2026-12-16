@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 import asyncio
 import httpx
 from loguru import logger
@@ -27,7 +28,7 @@ class OpsGenieClient:
     async def get_resource_api_version(self, resource_type: ObjectKind) -> str:
         return RESOURCE_API_VERSIONS.get(resource_type, "v2")
 
-    def get_resource_offset_limit(self, resource_type: ObjectKind) -> Optional[int]:
+    def get_resource_offset_limit(self, resource_type: ObjectKind) -> int | None:
         resource_types_with_limit = {
             ObjectKind.ALERT,
             ObjectKind.INCIDENT,
@@ -42,7 +43,7 @@ class OpsGenieClient:
     async def _get_single_resource(
         self,
         url: str,
-        query_params: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         async with self.semaphore:
             try:
@@ -65,7 +66,7 @@ class OpsGenieClient:
 
     @cache_iterator_result()
     async def get_paginated_resources(
-        self, resource_type: ObjectKind, query_params: Optional[dict[str, Any]] = None
+        self, resource_type: ObjectKind, query_params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         api_version = await self.get_resource_api_version(resource_type)
         url = f"{self.api_url}/{api_version}/{resource_type.value}s"

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Dict, Any, List, Type
+from typing import Any
 
 from aws.core.exporters.codepipeline.utils.base_pipeline_action import PipelineAction
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
@@ -20,7 +20,7 @@ class GetPipelineStagesAction(PipelineAction[GetPipelineStagesInput]):
     one entry per stage across all pipelines.
     """
 
-    async def _execute(self, resources: GetPipelineStagesInput) -> List[Dict[str, Any]]:
+    async def _execute(self, resources: GetPipelineStagesInput) -> list[dict[str, Any]]:
         pipeline_results = await asyncio.gather(
             *(
                 self._fetch_pipeline_stages(
@@ -33,7 +33,7 @@ class GetPipelineStagesAction(PipelineAction[GetPipelineStagesInput]):
             return_exceptions=True,
         )
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for idx, result in enumerate(pipeline_results):
             if isinstance(result, list):
                 results.extend(result)
@@ -46,7 +46,7 @@ class GetPipelineStagesAction(PipelineAction[GetPipelineStagesInput]):
 
     async def _fetch_pipeline_stages(
         self, pipeline_name: str, region: str, account_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         response = await self._get_pipeline(
             name=pipeline_name, cache_keys={"region": region, "account_id": account_id}
         )
@@ -73,7 +73,7 @@ class GetPipelineStagesAction(PipelineAction[GetPipelineStagesInput]):
 class CodePipelineStageActionsMap(ActionMap[GetPipelineStagesInput]):
     """Groups all actions for CodePipeline Stage resource type."""
 
-    defaults: List[Type[Action[GetPipelineStagesInput]]] = [
+    defaults: list[type[Action[GetPipelineStagesInput]]] = [
         GetPipelineStagesAction,
     ]
-    options: List[Type[Action[GetPipelineStagesInput]]] = []
+    options: list[type[Action[GetPipelineStagesInput]]] = []

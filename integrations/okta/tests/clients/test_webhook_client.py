@@ -1,5 +1,5 @@
 import pytest
-from typing import AsyncGenerator, Dict, List
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from okta.webhook_processors.webhook_client import OktaWebhookClient
@@ -10,7 +10,7 @@ async def test_ensure_event_hook_idempotent_and_verifies() -> None:
     client = OktaWebhookClient(okta_domain="example.okta.com", api_token="t")
 
     async def list_event_hooks_pages() -> (
-        AsyncGenerator[List[Dict[str, Dict[str, Dict[str, str]]]], None]
+        AsyncGenerator[list[dict[str, dict[str, dict[str, str]]]], None]
     ):
         yield [
             {
@@ -28,7 +28,7 @@ async def test_ensure_event_hook_idempotent_and_verifies() -> None:
             # First: exists -> no creation
             await client.ensure_event_hook("https://app.example.com")
 
-    async def empty_pages() -> AsyncGenerator[List[Dict[str, str]], None]:
+    async def empty_pages() -> AsyncGenerator[list[dict[str, str]], None]:
         if False:
             yield []  # pragma: no cover
         return

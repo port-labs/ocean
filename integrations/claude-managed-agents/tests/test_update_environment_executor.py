@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from claude_managed_agents.actions.update_environment_executor import (
     ENVIRONMENT_UPDATED_STATUS_LABEL,
     UpdateEnvironmentExecutor,
@@ -127,7 +127,7 @@ async def test_update_environment_executor_requires_at_least_one_update_field() 
     executor = build_executor(UpdateEnvironmentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"environmentId": "env_1"}
-    with pytest.raises(InvalidActionParametersException, match="at least one"):
+    with pytest.raises(InvalidActionParametersError, match="at least one"):
         await executor.execute(run)
 
 
@@ -136,7 +136,7 @@ async def test_update_environment_executor_requires_environment_id() -> None:
     executor = build_executor(UpdateEnvironmentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {"name": "n"}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)
 
 

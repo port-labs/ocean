@@ -1,6 +1,6 @@
 import asyncio
 from random import randint
-from typing import Any, Dict, Union
+from typing import Any
 
 from faker import Faker
 
@@ -22,11 +22,11 @@ DEFAULT_LATENCY_MS = 0
 
 
 async def generate_fake_persons(
-    department_id: Union[str, None],
+    department_id: str | None,
     amount: int,
     entity_kb_size: int,
     latency: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     departments = [x for x in FAKE_DEPARTMENTS if x.id == department_id]
     department = (
         departments[0]
@@ -64,7 +64,7 @@ async def generate_fake_persons(
     return {"results": results}
 
 
-async def generate_fake_projects(count: int = DEFAULT_PROJECT_COUNT) -> Dict[str, Any]:
+async def generate_fake_projects(count: int = DEFAULT_PROJECT_COUNT) -> dict[str, Any]:
     results = []
     tiers = ["gold", "silver", "bronze", "platinum"]
     for index in range(count if count > 0 else DEFAULT_PROJECT_COUNT):

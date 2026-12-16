@@ -9,8 +9,7 @@ from port_ocean.context.ocean import ocean
 from main import on_start
 
 ALL_KINDS = (
-    "company",
-    "tenant",
+    "account",
     "user",
     "customer",
     "thread",
@@ -18,6 +17,13 @@ ALL_KINDS = (
     "discussion",
     "discussion-message",
 )
+
+
+def test_spec_enables_saas_live_events() -> None:
+    spec = json.loads(Path(".port/spec.json").read_text())
+    assert spec.get("recommendedInstallationMethod") == "Saas"
+    assert spec.get("saas", {}).get("enabled") is True
+    assert spec.get("saas", {}).get("liveEvents", {}).get("enabled") is True
 
 
 def test_spec_accepts_webhook_secret() -> None:

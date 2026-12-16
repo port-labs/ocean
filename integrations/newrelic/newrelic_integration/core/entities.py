@@ -1,4 +1,5 @@
-from typing import Optional, Any, AsyncIterable, Tuple, Dict
+from typing import Any
+from collections.abc import AsyncIterable
 
 import httpx
 from loguru import logger
@@ -58,8 +59,8 @@ class EntitiesHandler:
             )
 
         async def extract_entities(
-            response: Optional[Dict[str, Any]] = None,
-        ) -> Tuple[Optional[str], list[Dict[str, Any]]]:
+            response: dict[str, Any] | None = None,
+        ) -> tuple[str | None, list[dict[str, Any]]]:
             if not response:
                 return None, []
 

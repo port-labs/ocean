@@ -41,6 +41,7 @@ RUN apt-get update \
         openssl \
         acl \
         libyaml-dev \
+    && apt-get upgrade -y \
     && apt-get clean
 
 LABEL INTEGRATION_VERSION=${INTEGRATION_VERSION}

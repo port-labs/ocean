@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from clients.endpoints import V1_AGENTS, v1_agent_runs
-from core.exporters.agents_exporter import AgentsExporter
-from core.exporters.runs_exporter import RunsExporter
-from core.options import GetRunOptions, ListAgentOptions, ListRunOptions
+from cursor_cloud_agents.clients.endpoints import V1_AGENTS, v1_agent_runs
+from cursor_cloud_agents.core.exporters.agents_exporter import AgentsExporter
+from cursor_cloud_agents.core.exporters.runs_exporter import RunsExporter
+from cursor_cloud_agents.core.options import (
+    GetRunOptions,
+    ListAgentOptions,
+    ListRunOptions,
+)
 
 
 async def _aiter(
-    batches: list[list[dict[str, Any]]]
+    batches: list[list[dict[str, Any]]],
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     for batch in batches:
         yield batch
@@ -218,7 +222,7 @@ async def test_runs_exporter_skips_usage_when_disabled() -> None:
 @pytest.mark.asyncio
 async def test_runs_exporter_stops_at_oldest_run_date() -> None:
     client_mock = MagicMock()
-    cutoff = datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc)
+    cutoff = datetime(2025, 6, 1, 12, 0, tzinfo=UTC)
 
     def _paginate(
         path: str, items_key: str, params: dict[str, Any] | None = None, **_: Any

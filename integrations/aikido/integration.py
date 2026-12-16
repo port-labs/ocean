@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Literal
 
 from pydantic.v1 import Field
 from port_ocean.core.integrations.base import BaseIntegration
@@ -66,13 +66,13 @@ class IssueSelector(Selector):
         title="Status",
         description="Filter issues by status.",
     )
-    filter_severities: Optional[List[IssueSeverityLiteral]] = Field(
+    filter_severities: list[IssueSeverityLiteral] | None = Field(
         default=None,
         alias="filterSeverities",
         title="Severities",
         description="Filter issues by one or more severities. Multiple values are combined with OR.",
     )
-    filter_issue_type: Optional[IssueTypeLiteral] = Field(
+    filter_issue_type: IssueTypeLiteral | None = Field(
         default=None,
         alias="filterIssueType",
         title="Issue type",

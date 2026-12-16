@@ -1,4 +1,4 @@
-from typing import Any, Optional, Literal
+from typing import Any, Literal
 
 from misc import ObjectKind, ResourceKindsWithSpecialHandling
 
@@ -14,7 +14,7 @@ from port_ocean.core.integrations.base import BaseIntegration
 
 
 class ApplicationQueryParams(BaseModel):
-    selector: Optional[str] = Field(
+    selector: str | None = Field(
         default=None,
         title="Kubernetes labels",
         description=(
@@ -23,25 +23,25 @@ class ApplicationQueryParams(BaseModel):
         ),
         alias="selector",
     )
-    app_namespace: Optional[str] = Field(
+    app_namespace: str | None = Field(
         default=None,
         title="Application Namespace",
         description="Namespace to filter applications by",
         alias="appNamespace",
     )
-    projects: Optional[list[str]] = Field(
+    projects: list[str] | None = Field(
         default=None,
         title="Projects",
         description="Projects to filter applications by",
         alias="projects",
     )
-    resource_version: Optional[str] = Field(
+    resource_version: str | None = Field(
         default=None,
         title="Resource Version",
         description="Resource version to filter applications by",
         alias="resourceVersion",
     )
-    repo: Optional[str] = Field(
+    repo: str | None = Field(
         default=None,
         title="Repository",
         description="Repository to filter applications by",
@@ -54,7 +54,7 @@ class ApplicationQueryParams(BaseModel):
 
 
 class ApplicationSelector(Selector):
-    query_params: Optional[ApplicationQueryParams] = Field(
+    query_params: ApplicationQueryParams | None = Field(
         default=None,
         alias="queryParams",
         title="Application Query Params",
@@ -74,7 +74,7 @@ class ApplicationResourceConfig(ResourceConfig):
 
 
 class ManagedResourceSelector(Selector):
-    app_filters: Optional[ApplicationQueryParams] = Field(
+    app_filters: ApplicationQueryParams | None = Field(
         default=None,
         alias="appFilters",
         title="Application Query Params",
