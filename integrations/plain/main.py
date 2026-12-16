@@ -11,7 +11,6 @@ from plain.utils import ObjectKind
 from plain.webhook_setup import register_webhook_target
 from webhook_processors import (
     AccountWebhookProcessor,
-    CompanyWebhookProcessor,
     CustomerWebhookProcessor,
     DiscussionMessageWebhookProcessor,
     DiscussionWebhookProcessor,
@@ -51,14 +50,6 @@ def _exclude_ai_discussions() -> bool:
     return bool(
         getattr(resource.resource_config.selector, "exclude_ai_discussions", False)
     )
-
-
-@ocean.on_resync(ObjectKind.COMPANY)
-async def on_resync_companies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    client = PlainClient()
-    async for companies in client.get_companies():
-        logger.info(f"Received company batch with {len(companies)} companies")
-        yield companies
 
 
 @ocean.on_resync(ObjectKind.ACCOUNT)
@@ -161,7 +152,6 @@ async def probe(context: ProbeContext) -> ProbeContext:
     return context
 
 
-ocean.add_webhook_processor("/webhook", CompanyWebhookProcessor)
 ocean.add_webhook_processor("/webhook", AccountWebhookProcessor)
 ocean.add_webhook_processor("/webhook", UserWebhookProcessor)
 ocean.add_webhook_processor("/webhook", MachineUserWebhookProcessor)
