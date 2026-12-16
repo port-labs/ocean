@@ -95,3 +95,19 @@ async def test_malformed_page_fails_the_sync() -> None:
 
     with pytest.raises(LitellmResponseError, match="memories and total"):
         await _collect(client)
+
+
+async def test_unknown_fields_and_secret_metadata_keys_are_dropped() -> None:
+    row = {
+        "memory_id": "m1",
+        "key": "runbook",
+        "value": "note",
+        "metadata": {"source": "slack", "api_key": "sk-live"},
+        "brand_new_field": "secret",
+    }
+
+    batches = await _collect(_MemoryPages([{"memories": [row], "total": 1}]))
+
+    assert batches == [
+        [{"memory_id": "m1", "key": "runbook", "metadata": {"source": "slack"}}]
+    ]

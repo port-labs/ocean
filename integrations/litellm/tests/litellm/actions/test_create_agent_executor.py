@@ -35,7 +35,7 @@ async def test_creates_agent_registers_it_and_completes(
             "url": "http://agents.test/helpdesk",
             "description": "IT helpdesk",
             "mcpServers": ["jira", "srv-jira"],
-            "config": {"litellm_params": {"model": "gpt-4o"}, "agent_name": "ignored"},
+            "config": {"litellm_params": {"model": "gpt-4o"}},
         },
     )
 
@@ -91,7 +91,7 @@ async def test_unknown_mcp_server_fails_before_creating(
 ) -> None:
     run = make_run(
         "create_agent",
-        {"name": "helpdesk", "config": {"object_permission": {"mcp_servers": ["x"]}}},
+        {"name": "helpdesk", "mcpServers": ["x"]},
     )
 
     with pytest.raises(LitellmActionError, match="do not exist in LiteLLM: x"):
@@ -191,7 +191,7 @@ async def test_empty_optional_inputs_sent_as_null_are_accepted(
 @pytest.mark.parametrize(
     ("config", "field"),
     [
-        ({"object_permission": ["mcp_jira"]}, "config.object_permission"),
+        ({"litellm_params": ["gpt-4o"]}, "config.litellm_params"),
         ({"agent_card_params": "card"}, "config.agent_card_params"),
     ],
 )
@@ -295,3 +295,29 @@ async def test_disabled_agent_reaches_port_only_when_the_mapping_syncs_it(
     )
 
     assert ocean_mocks.register_raw.await_count == (1 if include_disabled else 0)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "object_permission",
+        "access_group_ids",
+        "static_headers",
+        "extra_headers",
+        "identity",
+        "kill_switch",
+        "agent_name",
+    ],
+)
+async def test_config_cannot_grant_access_or_set_credentials(
+    executor: CreateAgentExecutor,
+    client: MagicMock,
+    ocean_mocks: MagicMock,
+    field: str,
+) -> None:
+    run = make_run("create_agent", {"name": "helpdesk", "config": {field: {}}})
+
+    with pytest.raises(LitellmActionError, match=f"config cannot set {field}"):
+        await executor.execute(run)
+
+    client.send_api_request.assert_not_awaited()

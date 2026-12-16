@@ -24,7 +24,7 @@ resources:
   - kind: skill
     selector:
       query: 'true'
-      pageSize: 100
+      pageSize: 1000
     port:
       entity:
         mappings:

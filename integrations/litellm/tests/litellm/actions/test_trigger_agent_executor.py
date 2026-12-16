@@ -1,5 +1,6 @@
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -40,6 +41,32 @@ def _task(state: str, text: str = "") -> dict[str, Any]:
 @pytest.fixture
 def executor() -> TriggerAgentExecutor:
     return TriggerAgentExecutor()
+
+
+class _Clock:
+    """Stands in for time.monotonic and asyncio.sleep: sleeping moves time on."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def clock() -> Iterator[_Clock]:
+    fake = _Clock()
+    module = "litellm.actions.trigger_agent_executor"
+    with (
+        patch(f"{module}.time.monotonic", fake.monotonic),
+        patch(f"{module}.asyncio.sleep", fake.sleep),
+    ):
+        yield fake
 
 
 async def test_sends_message_and_reports_the_reply(
@@ -179,7 +206,7 @@ async def test_timeout_explains_how_to_wait_longer(
 ) -> None:
     client.send_api_request.side_effect = httpx.ReadTimeout("slow")
 
-    with pytest.raises(LitellmActionError, match="OCEAN__CLIENT_TIMEOUT"):
+    with pytest.raises(LitellmActionError, match="Raise timeoutSeconds"):
         await executor.execute(
             make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
         )
@@ -388,3 +415,135 @@ async def test_reply_without_context_id_names_no_ids(
     assert port_client.report_run_completed.await_args.args[2] == (
         "LiteLLM agent a replied: ok"
     )
+
+
+def _rpc_calls(client: MagicMock) -> list[tuple[str, dict[str, Any], float]]:
+    return [
+        (
+            call.kwargs["json_data"]["method"],
+            call.kwargs["json_data"]["params"],
+            call.kwargs["timeout"],
+        )
+        for call in client.send_api_request.await_args_list
+    ]
+
+
+async def test_working_task_is_checked_until_it_completes(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+    clock: _Clock,
+) -> None:
+    client.send_api_request.side_effect = [
+        _task("working"),
+        _task("working"),
+        _task("completed", "Report ready"),
+    ]
+    run = make_run(
+        "trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": 120}
+    )
+
+    await executor.execute(run)
+
+    calls = _rpc_calls(client)
+    assert [method for method, _, _ in calls] == [
+        "message/send",
+        "tasks/get",
+        "tasks/get",
+    ]
+    assert calls[0][2] == 120
+    assert calls[1][1] == {"id": "task-1"}
+    # Each check only waits for the time that is left.
+    assert calls[1][2] == 110
+    assert calls[2][2] == 100
+    assert clock.sleeps == [10, 10]
+    assert run.output["state"] == "completed"
+    assert run.output["reply"] == "Report ready"
+    assert port_client.report_run_completed.await_args.kwargs == {
+        "status_label": "Agent replied"
+    }
+
+
+async def test_working_task_stops_being_checked_at_the_timeout(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+    clock: _Clock,
+) -> None:
+    client.send_api_request.return_value = _task("working")
+
+    await executor.execute(
+        make_run("trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": 25})
+    )
+
+    assert sum(clock.sleeps) == 25
+    assert [method for method, _, _ in _rpc_calls(client)] == [
+        "message/send",
+        "tasks/get",
+        "tasks/get",
+    ]
+    message = port_client.report_run_completed.await_args.args[2]
+    assert "still working after 25 seconds" in message
+    assert port_client.report_run_completed.await_args.kwargs == {
+        "status_label": "Task running"
+    }
+
+
+async def test_agent_without_tasks_get_reports_the_running_task(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    client.send_api_request.side_effect = [
+        _task("working"),
+        {
+            "jsonrpc": "2.0",
+            "id": "run-1-1",
+            "error": {"code": -32601, "message": "Method not found: tasks/get"},
+        },
+    ]
+    run = make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
+
+    await executor.execute(run)
+
+    call = port_client.report_run_completed.await_args
+    assert call.args[1] is True
+    assert "could not be checked" in call.args[2]
+    assert "Method not found: tasks/get" in call.args[2]
+    assert call.kwargs == {"status_label": "Task running"}
+    assert run.output["state"] == "working"
+
+
+async def test_default_timeout_is_sent_with_the_message(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = _message("hi")
+
+    await executor.execute(
+        make_run(
+            "trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": None}
+        )
+    )
+
+    assert client.send_api_request.await_args.kwargs["timeout"] == 600
+
+
+@pytest.mark.parametrize("seconds", [0, 6001])
+async def test_timeout_outside_the_proxy_limit_is_rejected(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    ocean_mocks: MagicMock,
+    seconds: int,
+) -> None:
+    with pytest.raises(InvalidActionParametersError, match="timeoutSeconds"):
+        await executor.execute(
+            make_run(
+                "trigger_agent",
+                {"agentId": "a", "prompt": "p", "timeoutSeconds": seconds},
+            )
+        )
+
+    client.send_api_request.assert_not_awaited()

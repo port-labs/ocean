@@ -18,6 +18,8 @@ from litellm.core.exporters.agent.exporter import (
     mcp_server_lookup,
     public_agent,
     resolve_mcp_servers,
+    resolve_skills,
+    skill_ids,
 )
 from litellm.helpers.exceptions import (
     InvalidTokenError,
@@ -102,10 +104,13 @@ class AbstractLitellmExecutor(AbstractExecutor):
                 # The resync leaves disabled agents out under this mapping, so
                 # writing one now would only be deleted again at the next sync.
                 return
+            resolved = resolve_mcp_servers(shaped, lookup)
+            if _has_skill_ids(resolved):
+                # Same check as the resync, so an unknown id creates no empty
+                # skill entity.
+                resolved = resolve_skills(resolved, await skill_ids(self.client))
             async with event_context(EventType.HTTP_REQUEST, trigger_type="machine"):
-                await ocean.register_raw(
-                    ObjectKind.AGENT, [resolve_mcp_servers(shaped, lookup)]
-                )
+                await ocean.register_raw(ObjectKind.AGENT, [resolved])
         except Exception as error:
             message = (
                 "The agent changed in LiteLLM but could not be updated in Port "
@@ -124,3 +129,8 @@ def _syncs_disabled_agents(config: object) -> bool:
         and getattr(resource.selector, "include_disabled", False) is True
         for resource in resources
     )
+
+
+def _has_skill_ids(agent: RAW_ITEM) -> bool:
+    params = agent.get("litellm_params")
+    return isinstance(params, dict) and bool(params.get("skill_ids"))

@@ -19,6 +19,25 @@ CREATING_STATUS_LABEL = "Creating agent"
 CREATE_FAILED_STATUS_LABEL = "Creation failed"
 CREATED_STATUS_LABEL = "Agent created"
 
+# AgentConfig fields `config` may set. The action uses the integration's key,
+# often the master key, so anyone allowed to run it acts with that key. Fields
+# that grant access or carry credentials are left to a LiteLLM admin:
+# object_permission (MCP servers go through the mcpServers input, which checks
+# each one), access_group_ids, static_headers, extra_headers, identity, and
+# kill_switch.
+CONFIG_FIELDS = frozenset(
+    {
+        "litellm_params",
+        "agent_card_params",
+        "execution_mode",
+        "enabled",
+        "tpm_limit",
+        "rpm_limit",
+        "session_tpm_limit",
+        "session_rpm_limit",
+    }
+)
+
 
 class CreateAgentInputs(AbstractActionInput):
     name: NonEmptyStr
@@ -42,9 +61,10 @@ def build_agent_body(
 ) -> dict[str, Any]:
     """Build the `POST /v1/agents` body (AgentConfig on 1.113.1).
 
-    `config` carries any other AgentConfig field, such as litellm_params or
-    execution_mode. The named inputs win over the same keys in `config`. The
-    proxy fills in the rest of the agent card (version, protocol, input modes).
+    `config` carries the AgentConfig fields in CONFIG_FIELDS, such as
+    litellm_params or execution_mode. The named inputs win over the same keys
+    in the card. The proxy fills in the rest of the agent card (version,
+    protocol, input modes).
     """
     body = {**inputs.extra, "agent_name": inputs.name}
     card = {**config_object(inputs.extra, "agent_card_params"), "name": inputs.name}
@@ -54,24 +74,22 @@ def build_agent_body(
         card["description"] = inputs.description.strip()
     body["agent_card_params"] = card
     if mcp_servers is not None:
-        permission = config_object(inputs.extra, "object_permission")
-        body["object_permission"] = {**permission, "mcp_servers": mcp_servers}
+        body["object_permission"] = {"mcp_servers": mcp_servers}
     return body
 
 
-def requested_mcp_servers(inputs: CreateAgentInputs) -> list[str]:
-    """MCP servers from the input plus any set through `config`, so both are checked."""
-    permission = config_object(inputs.extra, "object_permission")
-    from_config = permission.get("mcp_servers") or []
-    if not isinstance(from_config, list) or not all(
-        isinstance(reference, str) and reference.strip() for reference in from_config
-    ):
+def check_config_fields(config: dict[str, Any]) -> None:
+    """Reject `config` fields this action does not set."""
+    other = sorted(key for key in config if key not in CONFIG_FIELDS)
+    if other:
         raise LitellmActionError(
-            "config.object_permission.mcp_servers must be a list of MCP server "
-            "ids, aliases, or names.",
+            f"config cannot set {', '.join(other)}. It accepts "
+            f"{', '.join(sorted(CONFIG_FIELDS))}. Use the mcpServers input for MCP "
+            "servers, and change access or credentials in LiteLLM.",
             status_label="Invalid inputs",
         )
-    return [*(reference.strip() for reference in from_config), *inputs.mcp_servers]
+    config_object(config, "agent_card_params")
+    config_object(config, "litellm_params")
 
 
 class CreateAgentExecutor(AbstractLitellmExecutor):
@@ -85,8 +103,8 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = CreateAgentInputs.from_execution_properties(run.execution_properties)
-        config_object(inputs.extra, "agent_card_params")
-        requested = requested_mcp_servers(inputs)
+        check_config_fields(inputs.extra)
+        requested = inputs.mcp_servers
 
         await ocean.port_client.post_run_log(
             run,
