@@ -40,7 +40,6 @@ def test_edges_to_nodes_returns_empty_list_for_empty_connection() -> None:
 
 
 def test_object_kind_values_match_kind_strings() -> None:
-    assert ObjectKind.COMPANY == "company"
     assert ObjectKind.ACCOUNT == "account"
     assert ObjectKind.USER == "user"
     assert ObjectKind.MACHINE_USER == "machine-user"
@@ -50,7 +49,6 @@ def test_object_kind_values_match_kind_strings() -> None:
     assert ObjectKind.DISCUSSION == "discussion"
     assert ObjectKind.DISCUSSION_MESSAGE == "discussion-message"
     assert [kind.value for kind in ObjectKind] == [
-        "company",
         "account",
         "user",
         "machine-user",

@@ -4,7 +4,6 @@ import pytest
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
 from webhook_processors.account_webhook_processor import AccountWebhookProcessor
-from webhook_processors.company_webhook_processor import CompanyWebhookProcessor
 from webhook_processors.customer_webhook_processor import CustomerWebhookProcessor
 from webhook_processors.discussion_message_webhook_processor import (
     DiscussionMessageWebhookProcessor,
@@ -51,11 +50,6 @@ def _event(event_type: str) -> WebhookEvent:
             MachineUserWebhookProcessor,
             "thread.thread_assignment_transitioned",
             "customer.customer_created",
-        ),
-        (
-            CompanyWebhookProcessor,
-            "customer.customer_updated",
-            "thread.thread_created",
         ),
         (
             AccountWebhookProcessor,
