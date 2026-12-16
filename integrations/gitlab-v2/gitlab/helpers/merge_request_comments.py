@@ -40,13 +40,13 @@ class GitlabUserType(StrEnum):
 class GitlabSystemReviewBody(StrEnum):
     APPROVED = "approved this merge request"
     CHANGES_REQUESTED = "requested changes"
-    COMMENTED = "commented on this merge request"
+    LEFT_REVIEW_COMMENTS = "left review comments"
 
 
 _SYSTEM_REVIEW_STATE_BY_BODY: dict[str, ReviewState] = {
     GitlabSystemReviewBody.APPROVED: ReviewState.APPROVED,
     GitlabSystemReviewBody.CHANGES_REQUESTED: ReviewState.CHANGES_REQUESTED,
-    GitlabSystemReviewBody.COMMENTED: ReviewState.COMMENTED,
+    GitlabSystemReviewBody.LEFT_REVIEW_COMMENTS: ReviewState.COMMENTED,
 }
 
 NoteInput = Union["GitlabMergeRequestNote", Mapping[str, Any]]
