@@ -20,6 +20,6 @@ def parse_component_data(raw: object) -> dict[str, Any] | None:
     try:
         parsed = yaml.safe_load(raw)
     except yaml.YAMLError as error:
-        logger.warning(f"Skipping unparsable Copilot Studio component data: {error}")
+        logger.debug(f"Skipping unparsable Copilot Studio component data: {error}")
         return None
     return parsed if isinstance(parsed, dict) else None
