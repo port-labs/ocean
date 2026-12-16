@@ -80,11 +80,12 @@ def _apply_merge_request_notes_enrichment(
         return
 
     merge_request["__notes"] = result
+    agent_logins = frozenset(name.lower() for name in coding_agent_usernames)
     merge_request["__comments"] = [
         normalize_merge_request_note(
             note,
             merge_request,
-            coding_agent_usernames=coding_agent_usernames,
+            coding_agent_logins=agent_logins,
         )
         for note in result
         if has_merge_request_note_body(note)

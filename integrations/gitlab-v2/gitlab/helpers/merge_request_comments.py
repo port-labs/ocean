@@ -1,6 +1,6 @@
 from enum import StrEnum
 from typing import Any, Union
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 
 from pydantic.v1 import BaseModel, Extra
 
@@ -65,7 +65,7 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
         extra = Extra.allow
 
     def author_role(
-        self, *, coding_agent_usernames: Collection[str] = ()
+        self, *, coding_agent_logins: frozenset[str]
     ) -> AuthorRole:
         member = {
             "bot": self.bot,
@@ -75,9 +75,10 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
             self.user_type is not None and self.user_type in GitlabUserType
         ):
             return AuthorRole.BOT
-        if self.username is not None and self.username.lower() in {
-            name.lower() for name in coding_agent_usernames
-        }:
+        if (
+            self.username is not None
+            and self.username.lower() in coding_agent_logins
+        ):
             return AuthorRole.AGENT
         if self.username or self.name:
             return AuthorRole.HUMAN
@@ -157,7 +158,7 @@ def normalize_merge_request_note(
     note: NoteInput,
     merge_request: dict[str, Any],
     *,
-    coding_agent_usernames: Collection[str] = (),
+    coding_agent_logins: frozenset[str],
 ) -> dict[str, Any]:
     """Normalize a GitLab note for itemsToParse under merge-request.__comments.
 
@@ -177,7 +178,7 @@ def normalize_merge_request_note(
         "__commentId": f"{merge_request['id']}/{parsed.id}",
         "__commentType": comment_type,
         "__authorRole": (
-            parsed.author.author_role(coding_agent_usernames=coding_agent_usernames)
+            parsed.author.author_role(coding_agent_logins=coding_agent_logins)
             if parsed.author is not None
             else AuthorRole.UNKNOWN
         ),
