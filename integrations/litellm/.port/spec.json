@@ -86,7 +86,7 @@
           "name": "config",
           "title": "Additional configuration",
           "type": "jqObject",
-          "description": "Optional AgentConfig fields passed through to LiteLLM (for example litellm_params, execution_mode, tpm_limit, rpm_limit, object_permission). Name, URL, description, and MCP servers above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "description": "Optional AgentConfig fields: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
           "required": false
         }
       ]
@@ -122,6 +122,13 @@
           "title": "Task ID",
           "type": "string",
           "description": "Optional A2A taskId from an earlier reply whose state was input-required, to answer that task instead of starting a new one. Send it with the same contextId.",
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout (seconds)",
+          "type": "number",
+          "description": "How long the run waits for the agent, from 1 to 6000 seconds (default 600). If the agent answers with a task it is still working on, the run checks it with tasks/get until it ends or this time runs out.",
           "required": false
         }
       ]
