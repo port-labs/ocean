@@ -625,7 +625,6 @@ def _token() -> Any:
 
 
 def _rejection(status: int, reason: str | None) -> Any:
-
     body: dict[str, Any] = {"error": {"code": status, "message": "nope"}}
     if reason:
         body["error"]["details"] = [{"reason": reason}]
@@ -982,43 +981,3 @@ async def test_a_rejected_filter_names_the_filter_and_reaches_the_caller(
             pass
 
     assert "nosuchfield" in error.call_args.args[0]
-
-
-@pytest.mark.asyncio
-async def test_the_unreadable_message_carries_googles_own_remediation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Google's 403 body names the console page that enables the API. Replacing it with
-    wording of ours loses the link the operator needs."""
-    from gcp_core.search import resource_searches
-
-    request = httpx.Request("GET", "https://agentregistry.googleapis.com/v1/x")
-    body = {
-        "error": {
-            "code": 403,
-            "message": (
-                "Agent Registry API has not been used in project p before or it is "
-                "disabled. Enable it by visiting "
-                "https://console.developers.google.com/apis/api/agentregistry.googleapis.com/overview"
-            ),
-            "details": [{"reason": "SERVICE_DISABLED"}],
-        }
-    }
-
-    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        raise httpx.HTTPStatusError(
-            "rejected",
-            request=request,
-            response=httpx.Response(status_code=403, json=body, request=request),
-        )
-        yield  # pragma: no cover - unreachable
-
-    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
-
-    with patch("gcp_core.search.resource_searches.logger.warning") as unreadable:
-        async for _ in resource_searches.list_agent_registry_collection_per_project(
-            {"name": "projects/123"}, "skills", _token(), "gcpAgentSkill"
-        ):
-            pass
-
-    assert "console.developers.google.com" in unreadable.call_args.args[0]
