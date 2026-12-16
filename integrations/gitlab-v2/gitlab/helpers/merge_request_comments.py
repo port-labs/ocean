@@ -131,16 +131,16 @@ class GitlabMergeRequestNote(BaseModel):
             return True
         return self.position is not None
 
-    def comment_type(self) -> CommentType:
+    def comment_type(self) -> tuple[CommentType, ReviewState | None]:
         if self.is_inline_review_comment():
-            return CommentType.REVIEW_COMMENT
-        if (
-            self.system
-            and _SYSTEM_REVIEW_STATE_BY_BODY.get(self.resolved_body().strip())
-            is not None
-        ):
-            return CommentType.REVIEW
-        return CommentType.COMMENT
+            return CommentType.REVIEW_COMMENT, None
+        if self.system:
+            review_state = _SYSTEM_REVIEW_STATE_BY_BODY.get(
+                self.resolved_body().strip()
+            )
+            if review_state is not None:
+                return CommentType.REVIEW, review_state
+        return CommentType.COMMENT, None
 
 
 def _inline_diff_metadata(
@@ -171,7 +171,7 @@ def normalize_merge_request_note(
     """
     parsed = GitlabMergeRequestNote.from_mapping(note)
     body = parsed.resolved_body()
-    comment_type = parsed.comment_type()
+    comment_type, review_state = parsed.comment_type()
     normalized: dict[str, Any] = {
         **parsed.dict(exclude_none=True),
         "body": body,
@@ -183,10 +183,8 @@ def normalize_merge_request_note(
             else AuthorRole.UNKNOWN
         ),
     }
-    if comment_type == CommentType.REVIEW:
-        review_state = _SYSTEM_REVIEW_STATE_BY_BODY.get(body.strip())
-        if review_state is not None:
-            normalized["__reviewState"] = review_state
+    if review_state is not None:
+        normalized["__reviewState"] = review_state
     if comment_type == CommentType.REVIEW_COMMENT:
         path, commit_sha = _inline_diff_metadata(parsed)
         if path is not None:
