@@ -254,3 +254,17 @@ async def test_self_service_run_completes_without_workflow_output(
     assert port_client.report_run_completed.await_args.kwargs == {
         "status_label": "Servers assigned"
     }
+
+
+async def test_partition_key_reads_an_agent_entity(
+    executor: AssignMcpServersExecutor,
+) -> None:
+    # A workflow entity input sends the whole entity, and runs on that agent
+    # must still be serialized.
+    run = make_run(
+        "assign_mcp_servers",
+        {"agentId": {"identifier": " agent-1 ", "title": "Helpdesk"}},
+    )
+    assert await executor._get_partition_key(run) == "agent-1"
+    blank = make_run("assign_mcp_servers", {"agentId": {"identifier": " "}})
+    assert await executor._get_partition_key(blank) is None

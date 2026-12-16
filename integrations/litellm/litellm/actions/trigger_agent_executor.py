@@ -1,3 +1,4 @@
+import json
 from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
@@ -9,19 +10,22 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
 from litellm.actions.utils import EntityId, NonEmptyStr
-from litellm.helpers.exceptions import LitellmActionError
+from litellm.helpers.exceptions import MAX_ERROR_DETAIL_LENGTH, LitellmActionError
 
 SENDING_STATUS_LABEL = "Sending message"
 TRIGGER_FAILED_STATUS_LABEL = "Trigger failed"
 AGENT_FAILED_STATUS_LABEL = "Agent failed"
 REPLIED_STATUS_LABEL = "Agent replied"
 TASK_RUNNING_STATUS_LABEL = "Task running"
+INPUT_REQUIRED_STATUS_LABEL = "Input required"
 
 # A2A task states that end a task. The proxy forwards whichever protocol
 # version the agent server speaks: 0.3 sends `completed`, 1.0 sends
 # `TASK_STATE_COMPLETED`, so states are normalized before comparing.
 SUCCEEDED_STATES = frozenset({"completed"})
 FAILED_STATES = frozenset({"failed", "canceled", "cancelled", "rejected"})
+# The agent paused the task until the caller answers it.
+WAITING_STATES = frozenset({"input-required", "auth-required"})
 
 # An agent reply has no size limit, and Port stores it in the run. The
 # completion message shows the start of it; the run log and the workflow
@@ -46,6 +50,7 @@ class TriggerAgentInputs(AbstractActionInput):
     agentId: EntityId
     prompt: NonEmptyStr
     contextId: str | None = None
+    taskId: str | None = None
 
 
 def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str, Any]:
@@ -56,6 +61,9 @@ def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str,
     }
     if inputs.contextId and inputs.contextId.strip():
         message["contextId"] = inputs.contextId.strip()
+    if inputs.taskId and inputs.taskId.strip():
+        # Answers a task that is waiting for input instead of starting a new one.
+        message["taskId"] = inputs.taskId.strip()
     return {
         "jsonrpc": "2.0",
         "id": request_id,
@@ -96,7 +104,12 @@ def read_reply(result: dict[str, Any]) -> tuple[str, str | None, str | None, str
             break
     if "status" not in result:
         text = "\n".join(_text(result.get("parts")))
-        return text, result.get("contextId"), None, "completed"
+        return (
+            text,
+            _str(result.get("contextId")),
+            _str(result.get("taskId")),
+            "completed",
+        )
     status = result.get("status")
     status_message = status.get("message") if isinstance(status, dict) else None
     texts = [
@@ -107,7 +120,34 @@ def read_reply(result: dict[str, Any]) -> tuple[str, str | None, str | None, str
     ]
     if isinstance(status_message, dict):
         texts.extend(_text(status_message.get("parts")))
-    return "\n".join(texts), result.get("contextId"), result.get("id"), _state(result)
+    return (
+        "\n".join(texts),
+        _str(result.get("contextId")),
+        _str(result.get("id")),
+        _state(result),
+    )
+
+
+def _str(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _ids(context_id: str | None, task_id: str | None) -> str:
+    ids = [
+        f"{name} {value}"
+        for name, value in (("contextId", context_id), ("taskId", task_id))
+        if value
+    ]
+    return f" ({', '.join(ids)})" if ids else ""
+
+
+def _error_message(error: object) -> str:
+    """The JSON-RPC error's message, or the whole error when it has none."""
+    if isinstance(error, dict):
+        message = error.get("message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+    return json.dumps(error, default=str)[:MAX_ERROR_DETAIL_LENGTH]
 
 
 class TriggerAgentExecutor(AbstractLitellmExecutor):
@@ -158,9 +198,9 @@ class TriggerAgentExecutor(AbstractLitellmExecutor):
         error = response.get("error")
         if error is not None:
             # The agent server's own JSON-RPC error, forwarded with HTTP 200.
-            detail = error.get("message") if isinstance(error, dict) else error
             raise LitellmActionError(
-                f"LiteLLM agent {inputs.agentId} returned an error: {detail}",
+                f"LiteLLM agent {inputs.agentId} returned an error: "
+                f"{_error_message(error)}",
                 status_label=AGENT_FAILED_STATUS_LABEL,
             )
         result = response.get("result")
@@ -194,10 +234,10 @@ class TriggerAgentExecutor(AbstractLitellmExecutor):
                 }
             )
 
-        ids = f"contextId {context_id}" + (f", taskId {task_id}" if task_id else "")
+        ids = _ids(context_id, task_id)
         if state in FAILED_STATES:
             raise LitellmActionError(
-                f"LiteLLM agent {inputs.agentId} ended the task as {state} ({ids})."
+                f"LiteLLM agent {inputs.agentId} ended the task as {state}{ids}."
                 + (f" {_cap(reply, MAX_REPLY_IN_MESSAGE)}" if reply else ""),
                 status_label=AGENT_FAILED_STATUS_LABEL,
             )
@@ -206,8 +246,19 @@ class TriggerAgentExecutor(AbstractLitellmExecutor):
             await ocean.port_client.report_run_completed(
                 run,
                 True,
-                f"LiteLLM agent {inputs.agentId} replied ({ids}): {shown}",
+                f"LiteLLM agent {inputs.agentId} replied{ids}: {shown}",
                 status_label=REPLIED_STATUS_LABEL,
+            )
+            return
+        if state in WAITING_STATES:
+            shown = f" {_cap(reply, MAX_REPLY_IN_MESSAGE)}" if reply else ""
+            await ocean.port_client.report_run_completed(
+                run,
+                True,
+                f"LiteLLM agent {inputs.agentId} needs more input to continue the "
+                f"task ({state}){ids}.{shown} Run trigger_agent again with this "
+                "contextId and taskId to answer it.",
+                status_label=INPUT_REQUIRED_STATUS_LABEL,
             )
             return
         # The agent accepted the task but has not finished it. LiteLLM sends no
@@ -216,6 +267,6 @@ class TriggerAgentExecutor(AbstractLitellmExecutor):
             run,
             True,
             f"LiteLLM agent {inputs.agentId} accepted the message and the task is "
-            f"{state} ({ids}). LiteLLM does not report when the task finishes.",
+            f"{state}{ids}. LiteLLM does not report when the task finishes.",
             status_label=TASK_RUNNING_STATUS_LABEL,
         )

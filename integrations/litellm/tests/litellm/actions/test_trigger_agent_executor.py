@@ -309,3 +309,82 @@ async def test_missing_agent_id_names_the_workflow_expression(
         )
 
     client.send_api_request.assert_not_awaited()
+
+
+async def test_task_waiting_for_input_says_how_to_answer_it(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    client.send_api_request.return_value = _task("input-required", "Which region?")
+    run = make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
+
+    await executor.execute(run)
+
+    call = port_client.report_run_completed.await_args
+    assert call.args[1] is True
+    assert "needs more input" in call.args[2]
+    assert "(contextId ctx-1, taskId task-1)" in call.args[2]
+    assert "Which region?" in call.args[2]
+    assert call.kwargs["status_label"] == "Input required"
+    assert run.output["taskId"] == "task-1"
+    assert run.output["state"] == "input-required"
+
+
+async def test_task_id_answers_the_waiting_task(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = _task("completed", "eu-west-1 it is")
+
+    await executor.execute(
+        make_run(
+            "trigger_agent",
+            {
+                "agentId": "a",
+                "prompt": "eu-west-1",
+                "contextId": "ctx-1",
+                "taskId": " task-1 ",
+            },
+        )
+    )
+
+    message = client.send_api_request.await_args.kwargs["json_data"]["params"][
+        "message"
+    ]
+    assert message["contextId"] == "ctx-1"
+    assert message["taskId"] == "task-1"
+
+
+async def test_agent_error_without_a_message_shows_the_error(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = {
+        "jsonrpc": "2.0",
+        "id": "run-1",
+        "error": {"code": -32603},
+    }
+
+    with pytest.raises(LitellmActionError, match='returned an error: {"code": -32603}'):
+        await executor.execute(
+            make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
+        )
+
+
+async def test_reply_without_context_id_names_no_ids(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    client.send_api_request.return_value = {
+        "jsonrpc": "2.0",
+        "id": "run-1",
+        "result": {"kind": "message", "parts": [{"kind": "text", "text": "ok"}]},
+    }
+
+    await executor.execute(make_run("trigger_agent", {"agentId": "a", "prompt": "p"}))
+
+    assert port_client.report_run_completed.await_args.args[2] == (
+        "LiteLLM agent a replied: ok"
+    )

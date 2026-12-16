@@ -31,6 +31,19 @@ def _entity_identifier(value: object) -> object:
 EntityId = Annotated[NonEmptyStr, BeforeValidator(_entity_identifier)]
 
 
+def entity_id_or_none(value: object) -> str | None:
+    """Read an EntityId input without validating it, for a partition key.
+
+    Partition keys are computed before `execute`, outside the code that reports
+    failures, so a missing or invalid value gives None and `execute` reports it.
+    """
+    if isinstance(value, dict):
+        value = value.get("identifier")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 def config_object(config: dict[str, Any], key: str) -> dict[str, Any]:
     """Return `config[key]` as an object, or fail the run if it is another type."""
     value = config.get(key)

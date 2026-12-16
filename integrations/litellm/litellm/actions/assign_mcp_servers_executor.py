@@ -7,7 +7,11 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from pydantic import Field
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
-from litellm.actions.utils import EntityId, resolve_requested_mcp_servers
+from litellm.actions.utils import (
+    EntityId,
+    entity_id_or_none,
+    resolve_requested_mcp_servers,
+)
 from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT
 from litellm.helpers.exceptions import LitellmActionError
 
@@ -76,10 +80,9 @@ class AssignMcpServersExecutor(AbstractLitellmExecutor):
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         # Two runs on one agent would each read the list and then overwrite the
         # other's change, so runs for the same agent go one at a time.
-        agent_id = run.execution_properties.get("agentId")
-        if not isinstance(agent_id, str) or not agent_id.strip():
-            return None
-        return agent_id.strip()
+        # A workflow can pass the agent entity, so read its identifier the same
+        # way the input model does.
+        return entity_id_or_none(run.execution_properties.get("agentId"))
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = AssignMcpServersInputs.from_execution_properties(
