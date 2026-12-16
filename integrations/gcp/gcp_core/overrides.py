@@ -140,7 +140,7 @@ class GCPAgentSkillSelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",
-        description="Server-side skill filter, e.g. state=STATE_ACTIVE to leave decommissioned skills out of the catalogue. Only state and targetState with =, and createTime and updateTime with =, < and >, actually narrow the result. The API accepts publisher in the grammar but matches nothing on it, returning an empty list rather than an error, so do not filter on publisher - the default mapping excludes Google's published skills with a selector query instead. See https://docs.cloud.google.com/agent-registry/search-agents-and-tools",
+        description="Server-side skill filter, for example state=STATE_ACTIVE to leave decommissioned skills out of the catalogue. Filtering works on state, targetState, createTime and updateTime; publisher is accepted but matches nothing, so use the mapping's selector query for publisher instead. See https://docs.cloud.google.com/agent-registry/search-agents-and-tools",
     )
 
 

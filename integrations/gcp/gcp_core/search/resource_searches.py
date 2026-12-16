@@ -401,9 +401,9 @@ async def list_agent_registry_collection_per_project(
         api = urlparse(host).hostname
         if status == 403 and reason in ("SERVICE_DISABLED", "BILLING_DISABLED"):
             logger.warning(
-                f"{api} returned {reason} for project {project_name}, so its "
-                f"{asset_type}'s cannot be read and drop out of the catalogue until it "
-                f"is fixed. {detail}"
+                f"{api} returned {reason} for project {project_name}. Its "
+                f"{asset_type}'s cannot be read, so any already in the catalogue are "
+                f"deleted on this resync and stay gone until it is fixed. {detail}"
             )
         elif status == 403:
             logger.error(

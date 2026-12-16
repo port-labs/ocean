@@ -349,7 +349,7 @@
         "owner": {
           "type": "string",
           "title": "Owner",
-          "description": "The principal the agent acts on behalf of, as an internal id rather than an email. Empty for agents owned by the project rather than a person."
+          "description": "The principal the agent acts on behalf of. Google documents the field but has never returned it on any agent observed, including one created by the same caller, so expect it empty."
         }
       },
       "required": []

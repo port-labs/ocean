@@ -115,9 +115,12 @@ async def resolve_agent_registry_token() -> AgentRegistryToken:
 def build_url(host: str, project_name: str, collection: str) -> str:
     """A collection URL, against whichever of the two APIs `host` names.
 
-    `project_name` goes through as the project payload carries it. Both the id and the
-    number are accepted and the response echoes back whichever was sent, so the form
-    chosen here is the form every identifier of this kind will carry.
+    `project_name` goes through as the project payload carries it, which is
+    `projects/<number>` from `search_projects`. Both APIs accept either form but differ
+    in what they return: Agent Registry echoes whichever was sent, Agent Platform always
+    answers with the number. Sending the number makes them agree, so every identifier of
+    these kinds is number-form - the form the `mcpServers` relation normalises an
+    agent's own spelling onto.
     """
     return f"{host}/{project_name}/locations/{AGENT_REGISTRY_LOCATION}/{collection}"
 
