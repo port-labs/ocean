@@ -43,6 +43,7 @@ from github.core.exporters.plugin_exporter.utils import (
     PluginProvider,
 )
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
+from github.core.exporters.ci_agent_exporter.constants import DEFAULT_CI_AGENT_PATHS
 from github.webhook.live_event_group_selector import get_primary_id
 from github.helpers.pull_request_comments import (
     DEFAULT_PULL_REQUEST_COMMENT_TYPES,
@@ -505,6 +506,58 @@ class GithubMcpResourceConfig(ResourceConfig):
     selector: GithubMcpSelector = Field(
         title="MCP selector",
         description="Selector for discovering and ingesting MCP servers.",
+    )
+
+
+class GithubCiAgentPattern(RepositorySourceModel):
+    path: str = Field(
+        title="Path",
+        description=(
+            "Glob path of files that can define a CI agent: workflow files "
+            "(e.g. '.github/workflows/*.yml') or Copilot agent profiles "
+            "(e.g. '.github/agents/*.md')."
+        ),
+    )
+
+    class Config:
+        extra = "forbid"
+
+
+class GithubCiAgentSelector(Selector):
+    paths: list[GithubCiAgentPattern] = Field(
+        title="Paths",
+        default=[GithubCiAgentPattern(path=path) for path in DEFAULT_CI_AGENT_PATHS],
+        description=(
+            "Glob patterns for CI agent discovery. Each entry can set organization "
+            "and repos (same shape as the file kind). Multiple entries enable "
+            "multi-org filtration. Only files that run a known AI agent become "
+            "entities."
+        ),
+    )
+
+    class Config:
+        @staticmethod
+        def schema_extra(schema: dict[str, Any], model: type[BaseModel]) -> None:
+            default_paths = model.__fields__["paths"].default
+            schema["properties"]["paths"]["default"] = [
+                path.dict(by_alias=True, exclude_none=True, exclude_defaults=True)
+                for path in default_paths
+            ]
+
+
+class GithubCiAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[dict[str, tuple[str, ...]]] = {
+        "pat": ("repo",),
+        "app": ("contents",),
+    }
+
+    kind: Literal[ObjectKind.CI_AGENT] = Field(
+        title="Github CI Agent",
+        description="CI agent (AI agent running in GitHub Actions or defined as a Copilot agent profile) resource kind.",
+    )
+    selector: GithubCiAgentSelector = Field(
+        title="CI agent selector",
+        description="Selector for discovering and ingesting CI agents.",
     )
 
 
@@ -1407,6 +1460,7 @@ class GithubPortAppConfig(PortAppConfig):
         | GithubSkillResourceConfig
         | GithubPluginResourceConfig
         | GithubMcpResourceConfig
+        | GithubCiAgentResourceConfig
         | GithubBranchConfig
         | GithubSecretScanningAlertConfig
         | GithubUserConfig

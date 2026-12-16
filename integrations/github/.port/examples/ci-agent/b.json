@@ -1,0 +1,38 @@
+{
+  "ci_agent": {
+    "identifier": "marvel-plugins/.github/agents/reviewer.agent.md",
+    "name": "reviewer",
+    "path": ".github/agents/reviewer.agent.md",
+    "job": null,
+    "provider": "copilot-agent-profile",
+    "vendor": "github",
+    "role": "agent",
+    "detection": "confirmed",
+    "mode": null,
+    "action": null,
+    "version": null,
+    "triggers": [],
+    "runs_on": null,
+    "permissions": null,
+    "timeout_minutes": null,
+    "model": "gpt-5",
+    "prompt": "You review pull requests for security issues.",
+    "allowed_tools": ["read", "search"],
+    "mcp_config": [],
+    "declared_skills": [],
+    "declared_plugins": [],
+    "declared_mcp_servers": ["port"],
+    "secret_names": [],
+    "base_url_env_keys": [],
+    "cloud_provider": null,
+    "blob_sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+  },
+  "__repository": {
+    "name": "marvel-plugins",
+    "full_name": "port-gh-app-dev/marvel-plugins",
+    "html_url": "https://github.com/port-gh-app-dev/marvel-plugins",
+    "default_branch": "main"
+  },
+  "__branch": "main",
+  "__organization": "port-gh-app-dev"
+}
