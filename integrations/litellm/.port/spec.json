@@ -1,6 +1,6 @@
 {
   "title": "LiteLLM",
-  "description": "Connect a LiteLLM AI gateway proxy to Port. Agents, MCP servers, and skills are synced as separate catalog kinds.",
+  "description": "Connect a LiteLLM AI gateway proxy to Port. Agents, MCP servers, skills, and memory entries are synced as separate catalog kinds.",
   "icon": "Cookiecutter",
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
   "recommendedInstallationMethod": "Saas",
@@ -9,7 +9,20 @@
     {
       "type": "exporter",
       "section": "AI Gateway",
-      "resources": []
+      "resources": [
+        {
+          "kind": "mcp-server"
+        },
+        {
+          "kind": "skill"
+        },
+        {
+          "kind": "agent"
+        },
+        {
+          "kind": "memory"
+        }
+      ]
     }
   ],
   "saas": {

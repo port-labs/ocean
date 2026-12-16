@@ -20,7 +20,7 @@ def test_unknown_kind_has_no_spec() -> None:
 
 
 async def test_unknown_kind_yields_nothing() -> None:
-    batches = [batch async for batch in resync_kind("agent", MagicMock())]
+    batches = [batch async for batch in resync_kind("not-a-kind", MagicMock())]
 
     assert batches == []
 
