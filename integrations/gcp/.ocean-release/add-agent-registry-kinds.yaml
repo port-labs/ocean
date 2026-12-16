@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added the gcpAgent, gcpRegistryAgent, gcpMcpServer and gcpAgentSkill kinds, syncing agents, MCP servers and skills from Vertex AI and the GCP Agent Registry, with agents related to the MCP servers they can reach. Both APIs must be enabled per project, and the default mapping excludes Google's own published skills

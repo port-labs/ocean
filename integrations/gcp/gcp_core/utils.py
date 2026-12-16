@@ -35,7 +35,7 @@ DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )
 
-CLOUD_QUOTAS_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
 _INITIAL_QUOTA_MAX_RETRIES = 3
@@ -131,6 +131,10 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
+    MCP_SERVER = "gcpMcpServer"
+    AGENT_SKILL = "gcpAgentSkill"
+    AGENT = "gcpAgent"
+    REGISTRY_AGENT = "gcpRegistryAgent"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:
@@ -248,7 +252,7 @@ async def resolve_request_controllers(
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> str | None:
+async def _get_oauth_token(scope: str = CLOUD_PLATFORM_SCOPE) -> str | None:
     """
     Get OAuth token for the given scope.
     """

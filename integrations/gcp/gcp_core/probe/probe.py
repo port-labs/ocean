@@ -49,6 +49,10 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.SUBSCRIPTION.value,
             AssetTypesWithSpecialHandling.CLOUD_RESOURCE.value,
             AssetTypesWithSpecialHandling.IAM_POLICY.value,
+            AssetTypesWithSpecialHandling.MCP_SERVER.value,
+            AssetTypesWithSpecialHandling.AGENT_SKILL.value,
+            AssetTypesWithSpecialHandling.REGISTRY_AGENT.value,
+            AssetTypesWithSpecialHandling.AGENT.value,
             CUSTOM_KIND,
         ),
         get_client=clients.get_projects_client,
@@ -120,15 +124,17 @@ class GcpPermissionProbe:
     every scope, so each project would carry a Folder row that cannot be answered,
     since GCP rejects a cross-level permission outright. The whole check list is also
     re-serialized on every update_progress, so it must not grow with the size of the
-    org - a 500-project org would otherwise post 3,000 checks for the six
+    org - a 500-project org would otherwise post 5,000 checks for the ten
     project-level kinds. The per-container detail goes into the check message instead,
     grouped by verdict, naming the containers behind a group while they are few enough
     to list and falling back to a count. That message is the only place the user
     learns which containers are affected.
 
-    IAM grants are verified, not whether the backing API is enabled on the container -
-    a granted cloudasset permission still fails with SERVICE_DISABLED at resync. That
-    caveat reaches the UI through probe_description on the cloudasset-backed kinds.
+    IAM grants are verified, not whether the backing API is enabled on the container,
+    and not whether the container is billed - a granted permission still fails with
+    SERVICE_DISABLED or BILLING_DISABLED at resync. For the agent kinds that is the
+    common case rather than the edge case, so the resync logs name the API and the
+    remediation per project; the probe cannot, because it never calls those APIs.
     """
 
     def __init__(self, context: ProbeContext) -> None:

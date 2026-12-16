@@ -2,6 +2,7 @@ from asyncio import BoundedSemaphore
 from typing import Any
 from collections.abc import Generator
 from unittest.mock import AsyncMock, patch, MagicMock
+import httpx
 import pytest
 import sys
 from port_ocean.context.event import event_context
@@ -604,3 +605,331 @@ async def test_search_all_iam_policies_per_project_propagates_permission_denied(
             BoundedSemaphore(1),
         ):
             pass
+
+
+def _rejection(status: int, reason: str | None) -> Any:
+
+    body: dict[str, Any] = {"error": {"code": status, "message": "nope"}}
+    if reason:
+        body["error"]["details"] = [{"reason": reason}]
+    request = httpx.Request("GET", "https://agentregistry.googleapis.com/v1/x")
+    response = httpx.Response(status_code=status, json=body, request=request)
+    return httpx.HTTPStatusError("rejected", request=request, response=response)
+
+
+@pytest.mark.asyncio
+async def test_agent_registry_listing_stamps_the_project_on_every_item(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [{"name": "a/1"}, {"name": "a/2"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+    project = {"name": "projects/123"}
+
+    results: list[Any] = []
+    async for batch in resource_searches.list_agent_registry_collection_per_project(
+        project, "mcpServers", "t", "gcpMcpServer"
+    ):
+        results.extend(batch)
+
+    assert [item["__project"] for item in results] == [project, project]
+
+
+@pytest.mark.asyncio
+async def test_agent_registry_listing_asks_by_the_project_name_it_was_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Agent Registry echoes back whichever project form it was asked with, and the
+    entity identifier is that `name`. `search_projects` returns `projects/<number>`, so
+    asking with the payload untouched is what makes every identifier number-form, and
+    this pins that.
+
+    It is a choice, not a given. A Vertex agent's `tools[].name` is stored verbatim -
+    both `projects/<number>/...` and `projects/<id>/...` are accepted and neither is
+    normalised, measured by creating an agent with each - so the `mcpServers` relation
+    resolves only when the author's spelling matches this one. Asking by `project_id`
+    would move which half dangles, not remove it. The project payload goes through
+    untouched because that also keeps this consistent with `__project.name`, which the
+    `project` relation and `gcpProject`'s own identifier both read.
+    """
+    from gcp_core.search import resource_searches
+
+    seen: list[str] = []
+
+    async def fake_pages(
+        url: str, *args: Any, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        seen.append(url)
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+    project = {"name": "projects/308151239094", "project_id": "a-project"}
+
+    async for _ in resource_searches.list_agent_registry_collection_per_project(
+        project, "mcpServers", "t", "gcpMcpServer"
+    ):
+        pass
+
+    assert seen == [
+        "https://agentregistry.googleapis.com/v1/projects/308151239094"
+        "/locations/global/mcpServers"
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status, reason",
+    [(403, "SERVICE_DISABLED"), (403, "BILLING_DISABLED"), (404, None)],
+)
+async def test_agent_registry_listing_ends_quietly_when_there_is_nothing_to_list(
+    monkeypatch: pytest.MonkeyPatch, status: int, reason: str | None
+) -> None:
+    """Neither API is enabled per project by default and a project need not be billed,
+    so `SERVICE_DISABLED` and `BILLING_DISABLED` are both common paths through the
+    fan-out and both mean the project genuinely holds nothing. Raising would fail the
+    kind for the whole org on the first such project, so the generator ends and the
+    siblings carry on. Neither is the service account's fault, so neither logs an
+    error."""
+    from gcp_core.search import resource_searches
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _rejection(status, reason)
+        yield  # pragma: no cover - unreachable, keeps this an async generator
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    batches = [
+        batch
+        async for batch in resource_searches.list_agent_registry_collection_per_project(
+            {"name": "projects/123"}, "skills", "t", "gcpAgentSkill"
+        )
+    ]
+
+    assert batches == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["IAM_PERMISSION_DENIED", None])
+async def test_agent_registry_listing_ends_quietly_on_a_permission_denial(
+    monkeypatch: pytest.MonkeyPatch, reason: str | None
+) -> None:
+    """The same choice the Pub/Sub listings make: one ungranted project must not fail
+    the kind, because a failed kind stops the delete phase for every kind in the config.
+    The probe is what catches a missing grant, testing both permissions per container
+    before a resync runs."""
+    from gcp_core.search import resource_searches
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _rejection(403, reason)
+        yield  # pragma: no cover - unreachable, keeps this an async generator
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    batches = [
+        batch
+        async for batch in resource_searches.list_agent_registry_collection_per_project(
+            {"name": "projects/123"}, "skills", "t", "gcpAgentSkill"
+        )
+    ]
+
+    assert batches == []
+
+
+@pytest.mark.asyncio
+async def test_agent_registry_listing_reraises_anything_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 5xx is not a project that opted out, so it must reach `iterate_per_project`
+    and fail the kind rather than silently emptying it before the delete phase."""
+    from gcp_core.search import resource_searches
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _rejection(503, None)
+        yield  # pragma: no cover - unreachable, keeps this an async generator
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_agent_registry_collection_per_project(
+            {"name": "projects/123"}, "mcpServers", "t", "gcpMcpServer"
+        ):
+            pass
+
+
+def test_rejection_reason_survives_a_body_it_cannot_read() -> None:
+    """The reason decides whether a 403 ends the generator or fails the kind, so a body
+    that is not Google-shaped has to read as 'no reason' rather than raise out of the
+    handler that is deciding."""
+
+    from gcp_core.search import resource_searches
+
+    assert resource_searches._rejection_reason(_rejection(403, None)) == ""
+    assert (
+        resource_searches._rejection_reason(_rejection(403, "SERVICE_DISABLED"))
+        == "SERVICE_DISABLED"
+    )
+
+    request = httpx.Request("GET", "https://agentregistry.googleapis.com/v1/x")
+    for body in ({"error": "forbidden"}, {"error": {"details": ["forbidden"]}}, {}):
+        rejection = httpx.HTTPStatusError(
+            "rejected",
+            request=request,
+            response=httpx.Response(status_code=403, json=body, request=request),
+        )
+        assert resource_searches._rejection_reason(rejection) == ""
+
+
+@pytest.mark.asyncio
+async def test_the_mcp_server_listing_sends_no_filter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`mcpServers.list` does filter - `displayName=` narrows to 1 of 17 - but it
+    validates nothing: `name`, `mcpServerId` and `description` all return 200 with an
+    empty list rather than a 400. A typo would silently empty the kind, and this is an
+    inventory with a delete phase behind it, so no selector is offered and nothing is
+    sent."""
+    from gcp_core.search import resource_searches
+
+    seen: list[Any] = []
+
+    async def fake_pages(
+        url: str, data_key: str, token: str, params: Any = None, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        seen.append(params)
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    async for _ in resource_searches.list_agent_registry_collection_per_project(
+        {"name": "projects/123"}, "mcpServers", "t", "gcpMcpServer"
+    ):
+        pass
+
+    assert seen == [None]
+
+
+@pytest.mark.asyncio
+async def test_vertex_agents_are_listed_against_the_agent_platform_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Vertex agents are not an Agent Registry collection. `v1` and any location other
+    than `global` both return 400, so the host and version are fixed rather than
+    configurable, and the registry's host would 404."""
+    from gcp_core.search import resource_searches
+    from gcp_core.search.agent_registry_query import AIPLATFORM_HOST
+
+    seen: list[str] = []
+
+    async def fake_pages(
+        url: str, data_key: str, token: str, params: Any = None, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        seen.append(url)
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    async for _ in resource_searches.list_agent_registry_collection_per_project(
+        {"name": "projects/123"},
+        "agents",
+        "t",
+        "gcpAgent",
+        host=AIPLATFORM_HOST,
+    ):
+        pass
+
+    assert seen == [
+        "https://aiplatform.googleapis.com/v1beta1/projects/123"
+        "/locations/global/agents"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_registry_agents_are_listed_against_the_registry_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both APIs serve a collection called `agents`, and they hold different agents -
+    a Vertex agent does not appear in the registry. The host is what separates them."""
+    from gcp_core.search import resource_searches
+
+    seen: list[str] = []
+
+    async def fake_pages(
+        url: str, data_key: str, token: str, params: Any = None, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        seen.append(url)
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    async for _ in resource_searches.list_agent_registry_collection_per_project(
+        {"name": "projects/123"}, "agents", "t", "gcpRegistryAgent"
+    ):
+        pass
+
+    assert seen == [
+        "https://agentregistry.googleapis.com/v1/projects/123"
+        "/locations/global/agents"
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host_attr", ["AGENT_REGISTRY_HOST", "AIPLATFORM_HOST"])
+@pytest.mark.parametrize(
+    "reason, expect_error",
+    [
+        ("SERVICE_DISABLED", False),
+        ("BILLING_DISABLED", False),
+        ("IAM_PERMISSION_DENIED", True),
+        (None, True),
+    ],
+)
+async def test_every_403_reason_is_handled_on_both_hosts(
+    monkeypatch: pytest.MonkeyPatch,
+    host_attr: str,
+    reason: str | None,
+    expect_error: bool,
+) -> None:
+    """Two independent inputs: which API refused, and why. `gcpAgent` is the only kind on
+    the Agent Platform, so a message or a log level that is right for Agent Registry can
+    be wrong for it, and the grid is the only thing that catches that.
+
+    A project nobody billed and a project without the API on are the customer's choices,
+    so they log at info - one error per project per kind per resync in a wide scope is
+    noise with nothing to fix. A permission denial is ours and logs at error, as every
+    other lister in this module does.
+    """
+    from gcp_core.search import resource_searches
+    from gcp_core.search import agent_registry_query
+
+    host = getattr(agent_registry_query, host_attr)
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _rejection(403, reason)
+        yield  # pragma: no cover - unreachable, keeps this an async generator
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    with (
+        patch("gcp_core.search.resource_searches.logger.info") as info,
+        patch("gcp_core.search.resource_searches.logger.error") as error,
+    ):
+        batches = [
+            batch
+            async for batch in resource_searches.list_agent_registry_collection_per_project(
+                {"name": "projects/123"}, "agents", "t", "gcpAgent", host=host
+            )
+        ]
+
+    assert batches == [], "a 403 must end the generator, not fail the kind"
+    assert (
+        bool(error.call_args_list) is expect_error
+    ), f"{reason} logged at the wrong level"
+
+    if not expect_error:
+        api = host.split("//")[1].split("/")[0]
+        assert any(
+            api in call.args[0] for call in info.call_args_list
+        ), f"the remediation for {reason} names the wrong API"

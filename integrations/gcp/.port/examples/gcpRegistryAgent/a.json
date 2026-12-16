@@ -1,0 +1,35 @@
+{
+  "name": "projects/000000000000/locations/global/agents/agentregistry-00000000-0000-0000-0000-000000000000",
+  "agentId": "urn:agent:googleapis.com:locations:global:workspaceagent:workspaceagent--a2a",
+  "location": "global",
+  "displayName": "Workspace Agent",
+  "description": "A Workspace Agent is designed to power AI-driven features and workflows across Google Workspace applications like Docs and Slides.  It connects AI models, Workspace data, and tools to deliver intelligent features and automation within the Google Workspace ecosystem.",
+  "version": "1.0",
+  "protocols": [
+    {
+      "type": "A2A_AGENT",
+      "protocolVersion": "0.3.0",
+      "interfaces": [
+        {
+          "url": "https://workspaceagent.googleapis.com/a2a",
+          "protocolBinding": "HTTP_JSON"
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "create_presentation",
+      "name": "create_presentation",
+      "description": "Analyzes text to extract key topics and generates a multi-slide presentation. The URL to the presentation deck that was created will be returned in the text response."
+    }
+  ],
+  "uid": "agentregistry-00000000-0000-0000-0000-000000000000",
+  "createTime": "2026-02-06T16:37:41.413148Z",
+  "updateTime": "2026-02-06T16:37:41.413148Z",
+  "__project": {
+    "name": "projects/000000000000",
+    "display_name": "my-project",
+    "labels": {}
+  }
+}

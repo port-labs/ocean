@@ -100,6 +100,62 @@ class GCPSubscriptionResourceConfig(ResourceConfig):
     )
 
 
+class GCPRegistryAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
+    kind: Literal["gcpRegistryAgent"] = Field(
+        title="GCP Agent Registry Agent",
+        description="An agent as the Agent Registry catalogues it, read from its A2A card.",
+    )
+    selector: Selector = Field(
+        title="Registry Agent Selector",
+        description="Selector for the GCP Agent Registry agent resource.",
+    )
+
+
+class GCPAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("aiplatform.agents.list",)
+    kind: Literal["gcpAgent"] = Field(
+        title="GCP Vertex Agent",
+        description="A Vertex agent: the instructions, tools and configuration its author gave it.",
+    )
+    selector: Selector = Field(
+        title="Vertex Agent Selector",
+        description="Selector for the GCP Vertex agent resource.",
+    )
+
+
+class GCPMcpServerResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
+    kind: Literal["gcpMcpServer"] = Field(
+        title="GCP MCP Server",
+        description="GCP Agent Registry MCP Server resource kind.",
+    )
+    selector: Selector = Field(
+        title="MCP Server Selector",
+        description="Selector for the GCP Agent Registry MCP Server resource.",
+    )
+
+
+class GCPAgentSkillSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description="Server-side skill filter, e.g. state=STATE_ACTIVE to leave decommissioned skills out of the catalogue. Only state and targetState with =, and createTime and updateTime with =, < and >, actually narrow the result. The API accepts publisher in the grammar but matches nothing on it, returning an empty list rather than an error, so do not filter on publisher - the default mapping excludes Google's published skills with a selector query instead. See https://docs.cloud.google.com/agent-registry/search-agents-and-tools",
+    )
+
+
+class GCPAgentSkillResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.skills.list",)
+    kind: Literal["gcpAgentSkill"] = Field(
+        title="GCP Agent Skill",
+        description="GCP Agent Registry Skill resource kind.",
+    )
+    selector: GCPAgentSkillSelector = Field(
+        title="Agent Skill Selector",
+        description="Selector for the GCP Agent Registry Skill resource.",
+    )
+
+
 class GCPProjectResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("resourcemanager.projects.get",)
     kind: Literal["cloudresourcemanager.googleapis.com/Project"] = Field(
@@ -187,6 +243,10 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPFolderResourceConfig
         | GCPCloudFunctionResourceConfig
         | GCPIamPolicyResourceConfig
+        | GCPMcpServerResourceConfig
+        | GCPAgentSkillResourceConfig
+        | GCPRegistryAgentResourceConfig
+        | GCPAgentResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",

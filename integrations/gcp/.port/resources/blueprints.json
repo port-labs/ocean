@@ -49,5 +49,328 @@
         "many": false
       }
     }
+  },
+  {
+    "identifier": "gcpMcpServer",
+    "title": "GCP MCP Server",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "title": "Display Name"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "tools": {
+          "type": "array",
+          "title": "Tools",
+          "items": {
+            "type": "string"
+          }
+        },
+        "readOnlyTools": {
+          "type": "array",
+          "title": "Read-Only Tools",
+          "description": "Tools the server explicitly annotates as read-only. Absence means unannotated, not writable: measured over 378 tools on 17 servers, 226 set readOnlyHint true, 152 carry annotations without it, and false never appears.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mcpServerId": {
+          "type": "string",
+          "title": "MCP Server ID"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        },
+        "interfaceOrigins": {
+          "type": "array",
+          "title": "Interface Origins",
+          "description": "Distinct hosts the server is reachable on; a server may expose one endpoint per region.",
+          "items": {
+            "type": "string",
+            "format": "url"
+          }
+        },
+        "runtimeIdentity": {
+          "type": "string",
+          "title": "Runtime Identity",
+          "description": "The principal the server runs as. Output only, and empty on Google-published servers - populated for ones a customer registers."
+        },
+        "runtimeReference": {
+          "type": "string",
+          "title": "Runtime Reference",
+          "description": "URI of the resource hosting the server, e.g. a GKE Deployment. Same availability as Runtime Identity."
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentSkill",
+    "title": "GCP Agent Skill",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "title": "Display Name"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "publisher": {
+          "type": "string",
+          "title": "Publisher",
+          "description": "Resource path of the publisher, e.g. the project's cloud.google.com publisher."
+        },
+        "state": {
+          "type": "string",
+          "title": "State"
+        },
+        "targetState": {
+          "type": "string",
+          "title": "Target State"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type"
+        },
+        "defaultRevision": {
+          "type": "string",
+          "title": "Default Revision",
+          "description": "The revision holding the skill's contents. The contents themselves are not in the listing."
+        },
+        "skillId": {
+          "type": "string",
+          "title": "Skill ID"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpRegistryAgent",
+    "title": "GCP Agent Registry Agent",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "title": "Display Name"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "version": {
+          "type": "string",
+          "title": "Version"
+        },
+        "agentId": {
+          "type": "string",
+          "title": "Agent URN",
+          "description": "Stable cross-project identifier, e.g. urn:agent:googleapis.com:..."
+        },
+        "protocolTypes": {
+          "type": "array",
+          "title": "Protocols",
+          "items": {
+            "type": "string"
+          }
+        },
+        "interfaceOrigins": {
+          "type": "array",
+          "title": "Interface Origins",
+          "items": {
+            "type": "string",
+            "format": "url"
+          }
+        },
+        "a2aSkills": {
+          "type": "array",
+          "title": "A2A Skills",
+          "description": "Capability names from the agent's A2A card. These are not Agent Registry skill resources and do not relate to GCP Agent Skill entities.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "uid": {
+          "type": "string",
+          "title": "UID"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        },
+        "framework": {
+          "type": "string",
+          "title": "Framework",
+          "description": "The framework the agent was developed with, e.g. google-adk, langchain or custom. Output only, and empty on Google-published agents - populated for ones a customer registers."
+        },
+        "runtimeIdentity": {
+          "type": "string",
+          "title": "Runtime Identity",
+          "description": "The principal the agent runs as. Same availability as Framework."
+        },
+        "runtimeReference": {
+          "type": "string",
+          "title": "Runtime Reference",
+          "description": "URI of the resource hosting the agent, typically its Agent Runtime reasoning engine. Same availability as Framework."
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgent",
+    "title": "GCP Vertex Agent",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "instructions": {
+          "type": "string",
+          "title": "Instructions"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model",
+          "description": "Publisher model resource name. Absent when the agent uses its default, which GCP does not document."
+        },
+        "baseAgent": {
+          "type": "string",
+          "title": "Base Agent",
+          "description": "Immutable. Determines the kind of agent and its default model."
+        },
+        "toolTypes": {
+          "type": "array",
+          "title": "Tool Types",
+          "items": {
+            "type": "string"
+          },
+          "description": "Every tool the agent can use, by type. Built-in tools (google_search, code_execution and the like) appear only here - the API returns no name for them. Registry-backed tools also appear on the MCP Servers relation."
+        },
+        "effectiveIdentity": {
+          "type": "string",
+          "title": "Effective Identity"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "ACTIVE and PROVISIONING are author-settable, so absent means nobody set it rather than healthy. SUSPENDED, ARCHIVED and DELETED are rejected on write and can only come from GCP, so those values are trustworthy."
+        },
+        "observabilityEnabled": {
+          "type": "boolean",
+          "title": "Observability Enabled"
+        },
+        "memoryDisabled": {
+          "type": "boolean",
+          "title": "Memory Disabled"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        },
+        "metadata": {
+          "type": "object",
+          "title": "Metadata",
+          "description": "Free-form agent metadata. Distinct from GCP resource labels, which Vertex agents do not carry."
+        },
+        "owner": {
+          "type": "string",
+          "title": "Owner",
+          "description": "The principal the agent acts on behalf of, as an obfuscated Gaia id rather than an email. Defaulted to the caller on create for personal agents and empty on project-owned ones, which is why a task created against a project-owned agent returns CALLER_NOT_AGENT_OWNER."
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "mcpServers": {
+        "target": "gcpMcpServer",
+        "title": "MCP Servers",
+        "required": false,
+        "many": true,
+        "description": "Assumes the MCP servers are synced over the same project scope. A server in a project outside the scope is created as an identifier-only placeholder, because createMissingRelatedEntities defaults to true."
+      }
+    }
   }
 ]

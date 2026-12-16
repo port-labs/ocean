@@ -1,0 +1,23 @@
+{
+  "name": "projects/000000000000/locations/global/skills/acme.example.com-deploy-runbook",
+  "uid": "00000000-0000-0000-0000-000000000000",
+  "displayName": "deploy-runbook",
+  "description": "Walks a service through the team's deployment checklist and reports the result.",
+  "type": "SIMPLE",
+  "state": "STATE_ACTIVE",
+  "targetState": "TARGET_STATE_ACTIVE",
+  "defaultRevision": "projects/000000000000/locations/global/skills/acme.example.com-deploy-runbook/revisions/rev-00000000-0000-0000-0000-000000000000",
+  "frontmatter": {
+    "name": "deploy-runbook",
+    "description": "Walks a service through the team's deployment checklist and reports the result."
+  },
+  "publisher": "projects/000000000000/locations/global/publishers/acme.example.com",
+  "skillId": "acme.example.com-deploy-runbook",
+  "createTime": "2026-08-08T04:51:59.399526Z",
+  "updateTime": "2026-12-10T20:28:11.125982Z",
+  "__project": {
+    "name": "projects/000000000000",
+    "display_name": "my-project",
+    "labels": {}
+  }
+}

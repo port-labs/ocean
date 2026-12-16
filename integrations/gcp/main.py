@@ -17,13 +17,19 @@ from port_ocean.utils.signal import signal_handler
 from gcp_core.audit_log import get_projects_in_scope
 from gcp_core.cloud_function.resync import resync_cloud_function_resources
 from gcp_core.overrides import (
+    GCPAgentSkillSelector,
     GCPCloudFunctionResourceConfig,
     GCPCloudResourceSelector,
     GCPIamPolicySelector,
 )
 from gcp_core.probe.probe import GcpPermissionProbe
+from gcp_core.search.agent_registry_query import (
+    AIPLATFORM_HOST,
+    resolve_agent_registry_token,
+)
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    list_agent_registry_collection_per_project,
     list_all_subscriptions_per_project,
     list_all_topics_per_project,
     search_all_folders,
@@ -156,6 +162,64 @@ async def resync_subscriptions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         get_projects_in_scope(active_incremental_cursor()),
         asset_type=kind,
         topic_rate_limiter=topic_rate_limiter,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
+async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    token = await resolve_agent_registry_token()
+    async for batch in iterate_per_project(
+        list_agent_registry_collection_per_project,
+        # these kinds register no incremental handler, so there is never a cursor
+        get_projects_in_scope(None),
+        asset_type=kind,
+        collection="agents",
+        token=token,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT)
+async def resync_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    token = await resolve_agent_registry_token()
+    async for batch in iterate_per_project(
+        list_agent_registry_collection_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        collection="agents",
+        token=token,
+        host=AIPLATFORM_HOST,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.MCP_SERVER)
+async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    token = await resolve_agent_registry_token()
+    async for batch in iterate_per_project(
+        list_agent_registry_collection_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        collection="mcpServers",
+        token=token,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT_SKILL)
+async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    selector = typing.cast(
+        GCPAgentSkillSelector, get_current_resource_config().selector
+    )
+    token = await resolve_agent_registry_token()
+    async for batch in iterate_per_project(
+        list_agent_registry_collection_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        collection="skills",
+        token=token,
+        params={"filter": selector.filter} if selector.filter else None,
     ):
         yield batch
 

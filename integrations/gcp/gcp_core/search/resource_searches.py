@@ -1,7 +1,10 @@
 from typing import Any
+from urllib.parse import urlparse
 import typing
 
+import httpx
 from google.api_core.exceptions import NotFound, PermissionDenied
+from pydantic import BaseModel
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_iterator_result
@@ -18,6 +21,11 @@ from gcp_core.utils import (
     parse_latest_resource_from_asset,
 )
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
+from gcp_core.search.agent_registry_query import (
+    AGENT_REGISTRY_HOST,
+    build_url,
+    paginated_agent_registry_query,
+)
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.helpers.retry.async_retry import async_retry
@@ -314,6 +322,113 @@ async def list_all_topics_per_project(
         )
     else:
         logger.info(f"Successfully listed all topics within project {project_name}")
+
+
+class _GoogleErrorDetail(BaseModel):
+    """One entry of `error.details[]`. Only `reason` is read."""
+
+    reason: str | None = None
+
+
+class _GoogleError(BaseModel):
+    details: list[_GoogleErrorDetail] = []
+
+
+class _GoogleErrorEnvelope(BaseModel):
+    """A Google JSON error body, narrowed to the one field that decides behaviour."""
+
+    error: _GoogleError = _GoogleError()
+
+
+def _rejection_reason(rejection: httpx.HTTPStatusError) -> str:
+    """The `reason` Google puts in `error.details[]`, or an empty string.
+
+    `SERVICE_DISABLED` and `IAM_PERMISSION_DENIED` both arrive as 403 and mean different
+    things to the customer, and the status code alone cannot tell them apart. A body
+    that is not Google-shaped reads as no reason rather than raising, because this runs
+    inside the handler that is deciding what to do with the rejection.
+
+    A real denial carries two or three entries - an `ErrorInfo` with the reason, then a
+    `RequestInfo` or `Help` without one - so the first entry that has one is taken.
+    """
+    try:
+        envelope = _GoogleErrorEnvelope.model_validate(rejection.response.json())
+    except ValueError:  # pydantic's ValidationError subclasses this
+        return ""
+    return next(
+        (detail.reason for detail in envelope.error.details if detail.reason), ""
+    )
+
+
+async def list_agent_registry_collection_per_project(
+    project: dict[str, Any],
+    collection: str,
+    token: str,
+    asset_type: str,
+    params: dict[str, Any] | None = None,
+    host: str = AGENT_REGISTRY_HOST,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Lists one Agent Registry collection under a certain project.
+
+    These collections are not in the asset inventory, so they are listed against their
+    own API - which `host` selects, since Vertex agents live on the Agent Platform and
+    the rest on Agent Registry. Either has to be enabled per project and usually is not,
+    so a 403 is the common path through the fan-out rather than the edge case. Three
+    reasons arrive as one: `SERVICE_DISABLED`, `BILLING_DISABLED` and
+    `IAM_PERMISSION_DENIED`, all measured. Only the last is ours to fix, so only the
+    last logs an error - the other two mean the project genuinely holds nothing, the
+    generator ends, and the other projects carry on.
+
+    A permission denial is logged and the generator ends, the same choice
+    `search_all_resources_in_project` and the Pub/Sub listings make. These listings are
+    an inventory, so a project we cannot see does lose its entities to the delete phase
+    - the probe is what catches that, testing both permissions container by container
+    before a resync ever runs. Raising instead would fail the delete phase for every
+    kind in the config, not just this one, and a single ungranted project in a wide
+    scope would take the whole catalogue down.
+    """
+    project_name = project["name"]
+    url = build_url(host, project_name, collection)
+    logger.info(f"Searching all {asset_type}'s in project {project_name}")
+    try:
+        async for items in paginated_agent_registry_query(
+            url, collection, token, params
+        ):
+            for item in items:
+                item[EXTRA_PROJECT_FIELD] = project
+            yield items
+    except httpx.HTTPStatusError as rejection:
+        status = rejection.response.status_code
+        reason = _rejection_reason(rejection)
+        # the probe verifies the IAM grant and never calls these APIs, so this is the
+        # only place a customer learns the API is off on a project they granted
+        api = urlparse(host).hostname
+        if status == 403 and reason == "SERVICE_DISABLED":
+            logger.info(
+                f"{api} is not enabled on project {project_name}, so it has no "
+                f"{asset_type}'s to list. Enable it on the project to sync them"
+            )
+        elif status == 403 and reason == "BILLING_DISABLED":
+            logger.info(
+                f"Project {project_name} has no billing account, so {api} refuses to "
+                f"list its {asset_type}'s. Enable billing on the project to sync them"
+            )
+        elif status == 403:
+            logger.error(
+                f"Service account doesn't have permissions to list {asset_type}'s from "
+                f"project {project_name}. Reason: {reason or 'not given'}. Grant it on "
+                "every project in scope"
+            )
+        elif status == 404:
+            logger.info(
+                f"Couldn't list {asset_type}'s on project {project_name} since it's deleted"
+            )
+        else:
+            raise
+    else:
+        logger.info(
+            f"Successfully listed all {asset_type}'s within project {project_name}"
+        )
 
 
 async def list_all_subscriptions_per_project(

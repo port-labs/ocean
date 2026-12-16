@@ -100,3 +100,120 @@ resources:
             labels: ".labels"
           relations:
             project: ".__project.name"
+  - kind: gcpMcpServer
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpMcpServer"'
+          properties:
+            displayName: ".displayName"
+            description: ".description"
+            # Tool.name is Output only, not Required: a null here would fail the
+            # whole entity against an `items: string` array.
+            tools: '[(.tools // [])[].name | select(. != null)]'
+            readOnlyTools: '[(.tools // [])[] | select(.annotations.readOnlyHint) | .name | select(. != null)]'
+            interfaceOrigins: >-
+              [(.interfaces // [])[].url
+               | select(type == "string" and test("^https?://"))
+               | capture("^(?<origin>https?://[^/]+)").origin] | unique
+            mcpServerId: ".mcpServerId"
+            # the only owner and hosting signals the API offers; absent on every
+            # Google-published server, so unobserved rather than unavailable
+            runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
+            runtimeReference: '.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri'
+
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: gcpAgentSkill
+    selector:
+      # Google publishes its own skills under service hostnames. Matching the
+      # convention rather than a list of names means a new Google publisher is still
+      # excluded; cloud.google.com is the one that does not follow it. Nothing on the
+      # skill marks first-party, so there is no positive form to test for.
+      query: '.publisher // "" | test("/publishers/([^/]+\\.googleapis\\.com|cloud\\.google\\.com)$") | not'
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpAgentSkill"'
+          properties:
+            displayName: ".displayName"
+            description: ".description"
+            publisher: ".publisher"
+            state: ".state"
+            targetState: ".targetState"
+            type: ".type"
+            defaultRevision: ".defaultRevision"
+            skillId: ".skillId"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: gcpRegistryAgent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpRegistryAgent"'
+          properties:
+            displayName: ".displayName"
+            description: ".description"
+            version: ".version"
+            agentId: ".agentId"
+            protocolTypes: '[(.protocols // [])[].type | select(. != null)]'
+            interfaceOrigins: >-
+              [(.protocols // [])[] | (.interfaces // [])[].url
+               | select(type == "string" and test("^https?://"))
+               | capture("^(?<origin>https?://[^/]+)").origin] | unique
+            # A2A capability names, not Agent Registry skill resources - they do not
+            # match a gcpAgentSkill identifier, so this is a property, not a relation.
+            a2aSkills: '[(.skills // [])[].id | select(. != null)]'
+            # the framework, owner and hosting signals the API offers; absent on every
+            # Google-published agent, so unobserved rather than unavailable
+            framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
+            runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
+            runtimeReference: '.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri'
+            uid: ".uid"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: gcpAgent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".id"
+          blueprint: '"gcpAgent"'
+          properties:
+            description: ".description"
+            instructions: ".system_instruction"
+            model: ".modelConfig.model"
+            baseAgent: ".base_agent"
+            # built-in tools carry no name, only registry-backed ones do, so the
+            # names live on the mcpServers relation and the types stand for all of them
+            toolTypes: '[(.tools // [])[].type | select(. != null)] | unique'
+            effectiveIdentity: ".effectiveIdentity"
+            status: ".status.state"
+            owner: ".owner.id"
+            observabilityEnabled: ".observabilityConfig.observabilityEnabled"
+            memoryDisabled: ".memoryConfig.disableMemory"
+            metadata: ".metadata"
+            createdAt: ".created"
+            updatedAt: ".updated"
+          relations:
+            project: ".__project.name"
+            # an mcp_server tool carries the MCP server's own resource name
+            mcpServers: '[(.tools // [])[] | select(.type == "mcp_server") | .name | select(. != null)]'

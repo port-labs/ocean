@@ -23,6 +23,10 @@ CLUSTER = "container.googleapis.com/Cluster"
 CLOUD_FUNCTION = "gcpCloudFunction"
 CLOUD_RESOURCE = "cloudResource"
 IAM_POLICY = "iamPolicy"
+MCP_SERVER = "gcpMcpServer"
+AGENT_SKILL = "gcpAgentSkill"
+REGISTRY_AGENT = "gcpRegistryAgent"
+AGENT = "gcpAgent"
 
 CHANGED = {"name": "projects/385573848890", "project_id": "sendbox-go"}
 ALSO_CHANGED = {"name": "projects/1", "project_id": "another-project"}
@@ -122,6 +126,10 @@ def test_resync_registration_survives_the_incremental_flag(
         CLOUD_FUNCTION,
         CLOUD_RESOURCE,
         IAM_POLICY,
+        MCP_SERVER,
+        AGENT_SKILL,
+        REGISTRY_AGENT,
+        AGENT,
         None,
     ):
         assert integration.event_strategy.resync[kind], f"resync lost {kind}"
@@ -232,6 +240,148 @@ def test_kinds_with_no_project_dimension_get_no_incremental_handler(
         ], f"{kind} has no signal to narrow by"
 
 
+def test_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> None:
+    """These are project-scoped, so the audit sweep could narrow them - but whether
+    Agent Registry writes `cloudaudit.googleapis.com/activity` entries at all is
+    unverified, and a sweep that never names the project would silently skip a project
+    whose skills changed. Registering incremental on an unproven signal is worse than
+    not registering it, so these resync in full until that is measured."""
+    integration = ocean_module._port_ocean.app.integration
+
+    for kind in (MCP_SERVER, AGENT_SKILL, REGISTRY_AGENT, AGENT):
+        assert integration.event_strategy.resync[kind], f"resync lost {kind}"
+        assert not integration.event_strategy.incremental[
+            kind
+        ], f"{kind} narrows by an unproven signal"
+
+
+@pytest.mark.asyncio
+async def test_agent_registry_kinds_route_to_their_own_listing(gcp_main: Any) -> None:
+    """Agent Registry is not an asset type, so the catch-all cannot serve these. Each
+    kind has to reach the Agent Registry listing against its own collection, and the two
+    `agents` collections are told apart only by which API host they are built against.
+    """
+    from gcp_core.search.agent_registry_query import (
+        AGENT_REGISTRY_HOST,
+        AIPLATFORM_HOST,
+    )
+    from gcp_core.search.resource_searches import (
+        list_agent_registry_collection_per_project,
+    )
+
+    config = MagicMock()
+    config.selector.filter = None
+
+    for handler, kind, collection, host in (
+        (gcp_main.resync_mcp_servers, MCP_SERVER, "mcpServers", AGENT_REGISTRY_HOST),
+        (gcp_main.resync_agent_skills, AGENT_SKILL, "skills", AGENT_REGISTRY_HOST),
+        (
+            gcp_main.resync_registry_agents,
+            REGISTRY_AGENT,
+            "agents",
+            AGENT_REGISTRY_HOST,
+        ),
+        (gcp_main.resync_agents, AGENT, "agents", AIPLATFORM_HOST),
+    ):
+        iterator = MagicMock(return_value=single_page([{"name": "record"}])())
+
+        with (
+            patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
+            patch.object(gcp_main, "iterate_per_project", iterator),
+            patch.object(
+                gcp_main, "get_current_resource_config", MagicMock(return_value=config)
+            ),
+            patch.object(
+                gcp_main, "resolve_agent_registry_token", AsyncMock(return_value="t")
+            ),
+        ):
+            batches = await collect(handler, kind)
+
+        assert batches == [[{"name": "record"}]]
+        assert (
+            iterator.call_args.args[0] is list_agent_registry_collection_per_project
+        ), f"{kind} doesn't reach the Agent Registry listing"
+        assert iterator.call_args.kwargs["collection"] == collection
+        assert (
+            iterator.call_args.kwargs.get("host", AGENT_REGISTRY_HOST) == host
+        ), f"{kind} is read from the wrong API host"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "skill_filter, expected",
+    [(None, None), ("state=STATE_ACTIVE", {"filter": "state=STATE_ACTIVE"})],
+)
+async def test_the_skill_filter_reaches_the_api_and_is_omitted_when_unset(
+    gcp_main: Any, skill_filter: str | None, expected: Any
+) -> None:
+    """`filter` narrows server-side, which the client-side `selector.query` cannot do -
+    `publisher` is not a filterable field, but `state` is. Unset, the request has to
+    look exactly as it did before the field existed, and every other kind sends no
+    params at all."""
+    config = MagicMock()
+    config.selector.filter = skill_filter
+    iterator = MagicMock(return_value=single_page([])())
+
+    with (
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
+        patch.object(gcp_main, "iterate_per_project", iterator),
+        patch.object(
+            gcp_main, "get_current_resource_config", MagicMock(return_value=config)
+        ),
+        patch.object(
+            gcp_main, "resolve_agent_registry_token", AsyncMock(return_value="t")
+        ),
+    ):
+        await collect(gcp_main.resync_agent_skills, AGENT_SKILL)
+
+    assert iterator.call_args.kwargs["params"] == expected
+
+
+@pytest.mark.asyncio
+async def test_the_agent_registry_token_is_minted_once_per_run(gcp_main: Any) -> None:
+    """`_get_oauth_token` rebuilds Application Default Credentials on every call, so the
+    credentials it hands back are never valid and it always refreshes. Resolving inside
+    the per-project generator would pay that refresh once per project per kind."""
+    mint = AsyncMock(return_value="t")
+    iterator = MagicMock(return_value=single_page([])())
+
+    with (
+        patch.object(
+            gcp_main, "get_projects_in_scope", single_page([CHANGED, ALSO_CHANGED])
+        ),
+        patch.object(gcp_main, "resolve_agent_registry_token", mint),
+        patch.object(gcp_main, "iterate_per_project", iterator),
+    ):
+        await collect(gcp_main.resync_mcp_servers, MCP_SERVER)
+
+    assert mint.await_count == 1, "one token per run, not one per project"
+    assert iterator.call_args.kwargs["token"] == "t"
+
+
+@pytest.mark.asyncio
+async def test_a_missing_token_aborts_before_any_request(gcp_main: Any) -> None:
+    """Formatting None into the header sends the literal "Bearer None", which is a 401,
+    and Ocean's transport retries 401 by default - every request would burn its retry
+    budget per project before anything surfaced."""
+    from port_ocean.exceptions.core import OceanAbortException
+
+    iterator = MagicMock()
+    with (
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
+        patch.object(
+            gcp_main,
+            "resolve_agent_registry_token",
+            AsyncMock(side_effect=OceanAbortException("no credentials")),
+        ),
+        patch.object(gcp_main, "iterate_per_project", iterator),
+        pytest.raises(OceanAbortException),
+    ):
+        await collect(gcp_main.resync_mcp_servers, MCP_SERVER)
+
+    iterator.assert_not_called()
+
+
 @pytest.mark.asyncio
 async def test_topic_routes_to_the_pubsub_listing_with_the_changed_projects(
     gcp_main: Any,
@@ -282,13 +432,25 @@ async def test_a_cai_kind_is_searched_only_in_the_changed_projects(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", [TOPIC, FOLDER, ORGANIZATION, CLOUD_FUNCTION])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        TOPIC,
+        FOLDER,
+        ORGANIZATION,
+        CLOUD_FUNCTION,
+        MCP_SERVER,
+        AGENT_SKILL,
+        REGISTRY_AGENT,
+        AGENT,
+    ],
+)
 async def test_the_catch_all_does_no_work_for_a_kind_it_cannot_serve(
     kind: str, gcp_main: Any
 ) -> None:
     """Core hands a block the kind's own handlers plus the catch-all, on an incremental
     run exactly as on a resync, so the catch-all has to stand aside for every kind in
-    `AssetTypesWithSpecialHandling` - the ones with their own handler and the three
+    `AssetTypesWithSpecialHandling` - the ones with their own handler and the seven
     with no incremental handler at all. It yields nothing and fetches nothing; the cost
     of the pass is the cursor write core does afterwards."""
     iterator = MagicMock()

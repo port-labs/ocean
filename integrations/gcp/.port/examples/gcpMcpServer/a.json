@@ -1,0 +1,45 @@
+{
+  "name": "projects/000000000000/locations/global/mcpServers/agentregistry-00000000-0000-0000-0000-000000000000",
+  "displayName": "bigquery.googleapis.com",
+  "description": "BigQuery MCP server provides tools to interact with BigQuery",
+  "interfaces": [
+    {
+      "url": "https://bigquery.googleapis.com/mcp",
+      "protocolBinding": "JSONRPC"
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_dataset_ids",
+      "description": "List BigQuery dataset IDs and BigLake namespaces in a Google Cloud project.\nSupports pagination. Use `pageSize` to limit results and `pageToken` to retrieve next page.\n",
+      "annotations": {
+        "idempotentHint": true,
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "get_dataset_info",
+      "description": "Get metadata information about a BigQuery dataset or BigLake namespace.",
+      "annotations": {
+        "idempotentHint": true,
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "execute_sql",
+      "description": "Run a SQL query in the project and return the result. Prefer the `execute_sql_readonly`\ntool if possible.\n\nThis tool can execute any query that bigquery supports including:\n\n* SQL Queries (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `CREATE`, etc.)\n* AI/ML functions like `AI.FORECAST`, `AI.KEY_DRIVERS`, `ML.EVALUATE`, `ML.PREDICT`\n* Any other query that bigquery supports.\n\nExample Queries:\n\n```sql\n-- Insert data into a table.\nINSERT INTO `my_project.my_dataset`.my_table (name, age)\nVALUES ('Alice', 30);\n\n-- Create a table.\nCREATE TABLE `my_project.my_dataset`.my_table (\n  name STRING,\n  age INT64);\n\n-- DELETE data from a table.\nDELETE FROM `my_project.my_dataset`.my_table WHERE name = 'Alice';\n\n-- Create Dataset\nCREATE SCHEMA `my_project.my_dataset` OPTIONS (location = 'US');\n\n-- Drop table\nDROP TABLE `my_project.my_dataset`.my_table;\n\n-- Drop dataset\nDROP SCHEMA `my_project.my_dataset`;\n\n-- Create Model\nCREATE OR REPLACE MODEL `my_project.my_dataset.my_model`\nOPTIONS (\n  model_type = 'LINEAR_REG'\n  LS_INIT_LEARN_RATE=0.15,\n  L1_REG=1,\n  MAX_ITERATIONS=5,\n  DATA_SPLIT_METHOD='SEQ',\n  DATA_SPLIT_EVAL_FRACTION=0.3,\n  DATA_SPLIT_COL='timestamp') AS\nSELECT col1, col2, timestamp, label FROM `my_project.my_dataset.my_table`;\n```\n\nQueries executed using the `execute_sql` tool will always have the default job label\n`goog-mcp-server: true` automatically set in addition to any custom `labels` provided in the\nrequest. Queries are charged to the project specified in the `projectId` field.\n\nQuery Execution Behavior:\n* If the query completes within the synchronous timeout (default 20 seconds or custom `timeoutMs`),\n  the tool returns `jobComplete: true` and the initial result rows directly. For fast queries, `jobId` may\n  be omitted as no persistent background job is created; no polling is needed.\n* If the query takes longer than `timeoutMs`, the tool returns `jobComplete: false` and a `jobId` and `location`.\n  In this case, use the `get_query_results` tool with `jobId` and `location` to poll until `jobComplete: true`,\n  or use `cancel_job` to abort the running query.\n* The tool returns at most 3,000 rows, and `totalRows` gives the full count. If the response has a\n  `pageToken`, more rows are available: to read the next page, call the `get_query_results` tool with\n  the returned `jobId`, `location`, and `pageToken`.\n* You can optionally specify `timeoutMs` to configure the maximum synchronous wait time in milliseconds\n  (defaults to 20,000 ms), and `jobTimeoutMs` to enforce a hard server-side timeout after which\n  BigQuery automatically terminates the job.\n",
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "mcpServerId": "urn:mcp:googleapis.com:projects:000000000000:locations:global:bigquery",
+  "createTime": "2026-05-13T11:35:27.780302Z",
+  "updateTime": "2026-05-13T11:35:27.780302Z",
+  "__project": {
+    "name": "projects/000000000000",
+    "display_name": "my-project",
+    "labels": {}
+  }
+}
