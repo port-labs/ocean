@@ -31,7 +31,7 @@ class CiAgentExporter(RestFileExporter):
             agents: list[dict[str, Any]] = []
             for file_obj in file_batch:
                 repository = file_obj["repository"]
-                for agent in self._detect_agents(file_obj, repository["name"]):
+                for agent in self._detect_agents(file_obj, repository["full_name"]):
                     agents.append(
                         CiAgentRawItem.build(
                             agent=agent,
@@ -44,19 +44,25 @@ class CiAgentExporter(RestFileExporter):
                 yield agents
 
     @staticmethod
-    def _detect_agents(file_obj: dict[str, Any], repo_name: str) -> list[CiAgent]:
+    def _detect_agents(file_obj: dict[str, Any], repo_full_name: str) -> list[CiAgent]:
         path = file_obj["path"]
         content = file_obj.get("content")
         blob_sha = (file_obj.get("metadata") or {}).get("sha")
 
         if is_copilot_profile_path(path):
             profile = detect_copilot_profile(
-                path=path, content=content, repo_name=repo_name, blob_sha=blob_sha
+                path=path,
+                content=content,
+                repo_full_name=repo_full_name,
+                blob_sha=blob_sha,
             )
             return [profile] if profile else []
         if is_workflow_path(path):
             return detect_workflow_agents(
-                path=path, content=content, repo_name=repo_name, blob_sha=blob_sha
+                path=path,
+                content=content,
+                repo_full_name=repo_full_name,
+                blob_sha=blob_sha,
             )
         logger.debug(f"Skipping {path}: not a workflow file or agent profile")
         return []

@@ -1,6 +1,6 @@
 {
   "ci_agent": {
-    "identifier": "marvel-plugins/.github/workflows/claude.yml",
+    "identifier": "port-gh-app-dev/marvel-plugins/.github/workflows/claude.yml",
     "name": "Claude Code",
     "path": ".github/workflows/claude.yml",
     "job": null,

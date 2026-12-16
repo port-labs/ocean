@@ -210,7 +210,7 @@ def detect_workflow_agents(
     *,
     path: str,
     content: Any,
-    repo_name: str,
+    repo_full_name: str,
     blob_sha: str | None = None,
 ) -> list[CiAgent]:
     """Detect the AI agents defined by one workflow file.
@@ -219,7 +219,7 @@ def detect_workflow_agents(
     (``repo/path#job``). A file that cannot be parsed but visibly references an
     agent action is returned as ``unconfirmed`` with its path only.
     """
-    base_identifier = f"{repo_name}/{path}"
+    base_identifier = f"{repo_full_name}/{path}"
     workflow = _workflow_document(content)
 
     if workflow is None:
@@ -227,7 +227,7 @@ def detect_workflow_agents(
         if not signature:
             return []
         logger.warning(
-            f"Could not parse workflow {path} in {repo_name}; "
+            f"Could not parse workflow {path} in {repo_full_name}; "
             f"registering it as an unconfirmed {signature.provider} agent"
         )
         return [

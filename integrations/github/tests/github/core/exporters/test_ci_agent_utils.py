@@ -27,7 +27,7 @@ def _detect(yaml_text: str, path: str = WORKFLOW_PATH) -> list[CiAgent]:
     return detect_workflow_agents(
         path=path,
         content=parse_content(yaml_text, path),
-        repo_name="repo1",
+        repo_full_name="test-org/repo1",
         blob_sha="sha1",
     )
 
@@ -83,7 +83,7 @@ class TestDetectWorkflowAgents:
 
         assert len(agents) == 1
         agent = agents[0]
-        assert agent.identifier == "repo1/.github/workflows/claude.yml"
+        assert agent.identifier == "test-org/repo1/.github/workflows/claude.yml"
         assert agent.job is None
         assert agent.name == "Claude Code"
         assert agent.provider == "claude-code-action"
@@ -271,8 +271,8 @@ jobs:
         agents = _detect(workflow)
 
         assert {agent.identifier for agent in agents} == {
-            "repo1/.github/workflows/claude.yml#review",
-            "repo1/.github/workflows/claude.yml#fix",
+            "test-org/repo1/.github/workflows/claude.yml#review",
+            "test-org/repo1/.github/workflows/claude.yml#fix",
         }
         assert {agent.job for agent in agents} == {"review", "fix"}
 
@@ -335,12 +335,12 @@ jobs:
         assert isinstance(parsed, str)
 
         (agent,) = detect_workflow_agents(
-            path=WORKFLOW_PATH, content=parsed, repo_name="repo1"
+            path=WORKFLOW_PATH, content=parsed, repo_full_name="test-org/repo1"
         )
 
         assert agent.detection == "unconfirmed"
         assert agent.provider == "claude-code-action"
-        assert agent.identifier == "repo1/.github/workflows/claude.yml"
+        assert agent.identifier == "test-org/repo1/.github/workflows/claude.yml"
         assert agent.triggers == []
         assert agent.secret_names == []
 
@@ -362,7 +362,7 @@ jobs:
 
         assert (
             detect_workflow_agents(
-                path=WORKFLOW_PATH, content=parsed, repo_name="repo1"
+                path=WORKFLOW_PATH, content=parsed, repo_full_name="test-org/repo1"
             )
             == []
         )
@@ -370,7 +370,9 @@ jobs:
     def test_unparseable_workflow_without_agent_reference_is_ignored(self) -> None:
         assert (
             detect_workflow_agents(
-                path=WORKFLOW_PATH, content="not: [valid", repo_name="repo1"
+                path=WORKFLOW_PATH,
+                content="not: [valid",
+                repo_full_name="test-org/repo1",
             )
             == []
         )
@@ -389,7 +391,7 @@ jobs:
             },
         ]
         (agent,) = detect_workflow_agents(
-            path=WORKFLOW_PATH, content=content, repo_name="repo1"
+            path=WORKFLOW_PATH, content=content, repo_full_name="test-org/repo1"
         )
         assert agent.provider == "codex-action"
 
@@ -448,7 +450,7 @@ class TestDetectCopilotProfile:
         self, content: Any, path: str = ".github/agents/reviewer.agent.md"
     ) -> CiAgent | None:
         return detect_copilot_profile(
-            path=path, content=content, repo_name="repo1", blob_sha="sha1"
+            path=path, content=content, repo_full_name="test-org/repo1", blob_sha="sha1"
         )
 
     def test_profile_with_frontmatter(self) -> None:
@@ -467,7 +469,7 @@ class TestDetectCopilotProfile:
         )
 
         assert agent is not None
-        assert agent.identifier == "repo1/.github/agents/reviewer.agent.md"
+        assert agent.identifier == "test-org/repo1/.github/agents/reviewer.agent.md"
         assert agent.name == "Security Reviewer"
         assert agent.provider == "copilot-agent-profile"
         assert agent.vendor == "github"

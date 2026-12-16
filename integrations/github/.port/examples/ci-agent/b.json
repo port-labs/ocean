@@ -1,6 +1,6 @@
 {
   "ci_agent": {
-    "identifier": "marvel-plugins/.github/agents/reviewer.agent.md",
+    "identifier": "port-gh-app-dev/marvel-plugins/.github/agents/reviewer.agent.md",
     "name": "reviewer",
     "path": ".github/agents/reviewer.agent.md",
     "job": null,

@@ -98,19 +98,38 @@ class TestCiAgentExporter:
         assert len(batches) == 1
         items = {item["ci_agent"]["identifier"]: item for item in batches[0]}
         assert set(items) == {
-            "repo1/.github/workflows/claude.yml",
-            "repo1/.github/agents/reviewer.agent.md",
+            "test-org/repo1/.github/workflows/claude.yml",
+            "test-org/repo1/.github/agents/reviewer.agent.md",
         }
 
-        workflow_item = items["repo1/.github/workflows/claude.yml"]
+        workflow_item = items["test-org/repo1/.github/workflows/claude.yml"]
         assert workflow_item["ci_agent"]["provider"] == "claude-code-action"
         assert workflow_item["ci_agent"]["blob_sha"] == "abc"
         assert workflow_item["__repository"] == TEST_REPOSITORY
         assert workflow_item["__branch"] == "main"
         assert workflow_item["__organization"] == "test-org"
 
-        profile_item = items["repo1/.github/agents/reviewer.agent.md"]
+        profile_item = items["test-org/repo1/.github/agents/reviewer.agent.md"]
         assert profile_item["ci_agent"]["provider"] == "copilot-agent-profile"
+
+    async def test_same_repo_name_in_two_orgs_gets_distinct_identifiers(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        path = ".github/workflows/claude.yml"
+        other_org_file = {
+            **_file_object(path, CLAUDE_WORKFLOW),
+            "organization": "other-org",
+            "repository": {"name": "repo1", "full_name": "other-org/repo1"},
+        }
+
+        batches = await _collect(
+            rest_client, [_file_object(path, CLAUDE_WORKFLOW), other_org_file]
+        )
+
+        assert {item["ci_agent"]["identifier"] for item in batches[0]} == {
+            "test-org/repo1/.github/workflows/claude.yml",
+            "other-org/repo1/.github/workflows/claude.yml",
+        }
 
     async def test_yields_nothing_when_no_file_is_an_agent(
         self, rest_client: GithubRestClient

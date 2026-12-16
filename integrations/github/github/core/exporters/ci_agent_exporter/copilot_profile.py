@@ -26,7 +26,7 @@ def detect_copilot_profile(
     *,
     path: str,
     content: Any,
-    repo_name: str,
+    repo_full_name: str,
     blob_sha: str | None = None,
 ) -> CiAgent | None:
     """Detect a Copilot custom agent profile (``.github/agents/NAME.agent.md``).
@@ -37,7 +37,7 @@ def detect_copilot_profile(
     if not isinstance(content, str):
         return None
 
-    identifier = f"{repo_name}/{path}"
+    identifier = f"{repo_full_name}/{path}"
     frontmatter, body = parse_markdown_frontmatter(content)
     base: dict[str, Any] = {
         "identifier": identifier,
