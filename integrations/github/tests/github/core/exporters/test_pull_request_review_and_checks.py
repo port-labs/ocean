@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from github.core.exporters.pull_request_exporter.review_and_checks import (
-    enrich_pull_requests_with_review_and_checks,
     flatten_graphql_review_and_checks,
 )
 from github.core.exporters.pull_request_exporter.review_and_checks_enricher import (
