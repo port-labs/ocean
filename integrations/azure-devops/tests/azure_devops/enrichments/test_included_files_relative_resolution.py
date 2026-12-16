@@ -47,7 +47,7 @@ class TestIncludedFilesRelativeResolution:
         async def get_file_by_branch_side_effect(
             path: str, repo_id: str, branch: str
         ) -> bytes:
-            return f"content:{path}".encode("utf-8")
+            return f"content:{path}".encode()
 
         mock_client.get_file_by_branch = AsyncMock(
             side_effect=get_file_by_branch_side_effect
@@ -91,7 +91,7 @@ class TestIncludedFilesRelativeResolution:
         async def get_file_by_branch_side_effect(
             path: str, repo_id: str, branch: str
         ) -> bytes:
-            return f"content:{path}".encode("utf-8")
+            return f"content:{path}".encode()
 
         mock_client.get_file_by_branch = AsyncMock(
             side_effect=get_file_by_branch_side_effect

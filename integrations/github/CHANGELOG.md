@@ -7,6 +7,134 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.29.4 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 6.29.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 6.29.2 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 6.29.1 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 6.29.0 (2026-12-09)
+
+
+### Features
+
+- Attach pull request comments with includeComments, keep empty-body reviews, and refresh comments on pull request webhooks
+
+
+## 6.28.12 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 6.28.11 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 6.28.10 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 6.28.9 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 6.28.8 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 6.28.7 (2026-12-07)
+
+
+### Bug Fixes
+
+- When includeRequiredChecksStatus is enabled, skip the required checks GraphQL enrichment for draft, closed and merged pull requests, so it only costs API quota for open pull requests that are ready for review.
+
+
+## 6.28.6 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 6.28.5 (2026-12-03)
+
+
+### Features
+
+- Added the in-flight concurrency hooks to the GitHub rate limit wrapper, so the REST and GraphQL in-flight caps apply while the Redis rate limiter is on.
+
+
+## 6.28.4 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 6.28.3 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 6.28.2 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
 ## 6.28.1 (2026-11-29)
 
 

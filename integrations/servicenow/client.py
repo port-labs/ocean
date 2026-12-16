@@ -1,10 +1,11 @@
-from typing import Any, AsyncGenerator, Optional, Dict
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from auth.abstract_authenticator import AbstractServiceNowAuthenticator
 from rate_limiter import LIMIT_RESET_HEADER, RETRY_AFTER_HEADER, ServiceNowRateLimiter
@@ -44,10 +45,10 @@ class ServicenowClient:
     async def make_request(
         self,
         url: str,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         method: str = "GET",
-        json_data: Optional[Dict[str, Any]] = None,
-    ) -> Optional[httpx.Response]:
+        json_data: dict[str, Any] | None = None,
+    ) -> httpx.Response | None:
         response = None
         try:
             async with self._rate_limiter:
@@ -64,9 +65,7 @@ class ServicenowClient:
             if e.response.status_code == 404:
                 logger.error(f"HTTP error occurred while fetching record: {str(e)}")
                 return None
-            logger.error(
-                f"HTTP error with status code: {e.response.status_code} and response text: {e.response.text}"
-            )
+            logger.error(f"HTTP error with status code: {e.response.status_code}")
             raise
         except httpx.HTTPError as e:
             logger.error(
@@ -77,9 +76,33 @@ class ServicenowClient:
             if response is not None:
                 await self._rate_limiter.update_from_response(response)
 
+    async def send_probe_request(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Send one test-connection request and return the response as-is.
+
+        Resync uses ``make_request``, which retries and turns a 404 into ``None``.
+        A probe needs the status code itself. It does not use the rate limiter:
+        a 429 must not start the Retry-After or 1800s cooldown, or the next
+        probe call would sleep inside the limiter instead of failing fast.
+        """
+        await self._ensure_auth_headers()
+        return await self.http_client.request(
+            method=method,
+            url=url,
+            params=params,
+            json=json_data,
+            extensions={SKIP_RETRY_EXTENSION_KEY: True},
+        )
+
     async def get_record_by_sys_id(
         self, table_name: str, sys_id: str
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         url = f"{self.table_base_url}/{table_name}/{sys_id}"
         response = await self.make_request(url)
         if not response:
@@ -90,7 +113,7 @@ class ServicenowClient:
         return result
 
     async def get_paginated_resource(
-        self, resource_kind: str, api_query_params: Optional[dict[str, Any]] = None
+        self, resource_kind: str, api_query_params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         await self._ensure_auth_headers()
 
@@ -101,7 +124,7 @@ class ServicenowClient:
             f"{user_query}^{default_ordering}" if user_query else default_ordering
         )
 
-        params: Optional[dict[str, Any]] = {
+        params: dict[str, Any] | None = {
             "sysparm_limit": PAGE_SIZE,
             "sysparm_query": enhanced_query,
             **safe_params,
@@ -136,7 +159,8 @@ class ServicenowClient:
             )
         except httpx.HTTPStatusError as e:
             logger.error(
-                f"Integration failed to connect to Servicenow instance as part of sanity check due to HTTP error: {e.response.status_code} and response text: {e.response.text}"
+                "Servicenow failed connectivity check because of HTTP error: "
+                f"{e.response.status_code}"
             )
             raise
         except httpx.HTTPError:

@@ -10,7 +10,7 @@ from claude_managed_agents.actions.cancel_session_executor import (
     SESSION_NOT_CANCELLABLE_STATUS_LABEL,
     CancelSessionExecutor,
 )
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
@@ -31,7 +31,7 @@ async def test_cancel_session_requires_session_id() -> None:
     run = MagicMock()
     run.execution_properties = {}
 
-    with pytest.raises(InvalidActionParametersException, match="sessionId"):
+    with pytest.raises(InvalidActionParametersError, match="sessionId"):
         await executor.execute(run)
 
 
@@ -42,7 +42,7 @@ async def test_cancel_session_rejects_invalid_session_id(session_id: Any) -> Non
     client_mock.get_session = AsyncMock()
     executor = build_executor(CancelSessionExecutor, client_mock)
 
-    with pytest.raises(InvalidActionParametersException, match="sessionId"):
+    with pytest.raises(InvalidActionParametersError, match="sessionId"):
         await executor.execute(cancel_run(sessionId=session_id))
 
     client_mock.get_session.assert_not_called()

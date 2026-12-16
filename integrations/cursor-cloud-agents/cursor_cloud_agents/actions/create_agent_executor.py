@@ -14,11 +14,10 @@ class CreateAgentExecutor(AbstractCursorExecutor):
     `config.env` in the merged request body (Port policy). v0 source requirements
     are enforced by Cursor.
 
-    `apiVersion` selects the Cursor create endpoint (`v0` or `v1`). On v0,
-    `reportCompletion` optionally attaches a webhook and leaves the Port run
-    `IN_PROGRESS` until `CursorAgentWebhookProcessor` concludes it. On v1,
-    the Port run always completes immediately after launch (`reportCompletion`
-    is rejected - v1 has no webhooks).
+    `apiVersion` selects the Cursor create endpoint (`v0` or `v1`). When
+    `reportCompletion` is set, the Port run stays `IN_PROGRESS` until the agent
+    run finishes: v0 uses webhooks (`CursorAgentWebhookProcessor`); v1 polls the
+    run API until a terminal status.
     """
 
     ACTION_NAME = "create_agent"

@@ -6,7 +6,7 @@ Handles pattern matching, content parsing, and file processing.
 from enum import StrEnum
 import json
 import re
-from typing import Any, Dict, List, NamedTuple, Optional, Union
+from typing import Any, NamedTuple
 from loguru import logger
 import yaml
 from braceexpand import braceexpand
@@ -33,7 +33,7 @@ RECURSION_PRIORITY = {
 }
 
 
-def match_pattern(pattern: Union[str, List[str]], string: str) -> bool:
+def match_pattern(pattern: str | list[str], string: str) -> bool:
     """
     Check if a string matches a pattern or list of patterns.
     Matches GitLab's implementation for consistency.
@@ -48,14 +48,14 @@ def match_pattern(pattern: Union[str, List[str]], string: str) -> bool:
         return False
 
 
-def expand_patterns(pattern: Union[str, List[str]]) -> List[str]:
+def expand_patterns(pattern: str | list[str]) -> list[str]:
     """Convert glob patterns with brace expansion into a list of patterns."""
     if isinstance(pattern, list):
         return [p for glob_pattern in pattern for p in braceexpand(glob_pattern)]
     return list(braceexpand(pattern))
 
 
-def get_base_paths(patterns: List[str]) -> List[str]:
+def get_base_paths(patterns: list[str]) -> list[str]:
     """Extract base paths from glob patterns to minimize API requests."""
     base_paths = set()
     for pattern in patterns:
@@ -74,7 +74,7 @@ def get_base_paths(patterns: List[str]) -> List[str]:
     return list(base_paths)
 
 
-async def parse_file_content(content: bytes) -> Union[dict[str, Any], list[Any], str]:
+async def parse_file_content(content: bytes) -> dict[str, Any] | list[Any] | str:
     """
     Parse file content based on file type. Matches GitLab's implementation.
     """
@@ -111,7 +111,7 @@ async def generate_file_object_from_repository_file(
     file_metadata: dict[str, Any],
     file_content: bytes,
     repository_metadata: dict[str, Any],
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Process a file's content and create a file object."""
     try:
         parsed_content = await parse_file_content(file_content)
@@ -170,12 +170,12 @@ def extract_descriptor_from_pattern(pattern: str) -> PathDescriptor:
 
 
 def group_descriptors_by_base(
-    descriptors: List[PathDescriptor],
-) -> Dict[str, List[PathDescriptor]]:
+    descriptors: list[PathDescriptor],
+) -> dict[str, list[PathDescriptor]]:
     """
     Group multiple PathDescriptors by their base_path.
     """
-    grouped: Dict[str, List[PathDescriptor]] = {}
+    grouped: dict[str, list[PathDescriptor]] = {}
     for desc in descriptors:
         grouped.setdefault(desc.base_path, []).append(desc)
     return grouped

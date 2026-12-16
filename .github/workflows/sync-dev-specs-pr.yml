@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+          token: ${{ secrets.PORT_OCEAN_CI_TOKEN }}
 
       - name: Ensure dev-specs base is available
         id: branch

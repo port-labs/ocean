@@ -1,7 +1,8 @@
 from aws.auth.providers.base import CredentialProvider
 from aiobotocore.session import AioSession
 from abc import ABC, abstractmethod
-from typing import AsyncIterator, Any
+from typing import Any
+from collections.abc import AsyncIterator
 
 
 class AWSSessionStrategy(ABC):

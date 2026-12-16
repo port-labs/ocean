@@ -1,5 +1,3 @@
-from typing import Optional
-
 from loguru import logger
 
 from checkmarx_one.auths.base_auth import BaseCheckmarxAuthenticator
@@ -17,7 +15,7 @@ class CheckmarxAuthenticatorFactory:
     def create_authenticator(
         iam_url: str,
         tenant: str,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
     ) -> BaseCheckmarxAuthenticator:
         """
         Create a token authenticator based on provided credentials.

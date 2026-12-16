@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any, Dict, List
+from typing import Any
 
 from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
@@ -125,7 +125,7 @@ class TestWorkflowWebhookProcessor:
         self,
         workflow_webhook_processor: WorkflowWebhookProcessor,
         github_event: str,
-        commits_payload: List[Dict[str, Any]] | None,
+        commits_payload: list[dict[str, Any]] | None,
         expected_result: bool,
     ) -> None:
         event = WebhookEvent(
@@ -193,10 +193,10 @@ class TestWorkflowWebhookProcessor:
         self,
         workflow_webhook_processor: WorkflowWebhookProcessor,
         resource_config: ResourceConfig,
-        mock_commit_diff_files: List[Dict[str, Any]],
-        mock_extracted_changed_workflow_files: List[Dict[str, Any]],
-        mock_extracted_deleted_workflow_files: List[Dict[str, Any]],
-        mock_exporter_workflow_data: Dict[str, Any],
+        mock_commit_diff_files: list[dict[str, Any]],
+        mock_extracted_changed_workflow_files: list[dict[str, Any]],
+        mock_extracted_deleted_workflow_files: list[dict[str, Any]],
+        mock_exporter_workflow_data: dict[str, Any],
         expected_updated_count: int,
         expected_deleted_count: int,
     ) -> None:

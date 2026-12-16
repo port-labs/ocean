@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 from loguru import logger
 from port_ocean.core.handlers import JQEntityProcessor
@@ -13,7 +13,7 @@ JSON_SUFFIX = ".json"
 
 class GitManipulationHandler(JQEntityProcessor):
     async def _search(
-        self, data: Dict[str, Any], pattern: str, field: str | None = None
+        self, data: dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
         if pattern.startswith(FILE_PROPERTY_PREFIX):
             logger.warning(
@@ -27,11 +27,9 @@ class GitManipulationHandler(JQEntityProcessor):
 
         return await super()._search(data, pattern, field)
 
-    def _get_client_for_entity(
-        self, data: Dict[str, Any]
-    ) -> Optional[AzureDevopsClient]:
+    def _get_client_for_entity(self, data: dict[str, Any]) -> AzureDevopsClient | None:
         """Resolve the per-org client from __organizationUrl on the entity."""
-        org_url: Optional[str] = data.get(ORG_URL_FIELD)
+        org_url: str | None = data.get(ORG_URL_FIELD)
         if not org_url:
             logger.warning("Skipping file search: entity has no __organizationUrl")
             return None
@@ -43,7 +41,7 @@ class GitManipulationHandler(JQEntityProcessor):
             )
         return client
 
-    async def _search_by_file(self, data: Dict[str, Any], pattern: str) -> Any:
+    async def _search_by_file(self, data: dict[str, Any], pattern: str) -> Any:
         client = self._get_client_for_entity(data)
         if not client:
             return None
@@ -55,7 +53,7 @@ class GitManipulationHandler(JQEntityProcessor):
         return file_raw_content.decode() if file_raw_content else None
 
 
-def parse_repository_payload(data: Dict[str, Any]) -> Tuple[str, str]:
+def parse_repository_payload(data: dict[str, Any]) -> tuple[str, str]:
     repository_id = data.get("id") or data.get("__repository", {}).get("id")
     branch = extract_branch_name_from_ref(
         data.get("defaultBranch") or data.get("__branch", "")

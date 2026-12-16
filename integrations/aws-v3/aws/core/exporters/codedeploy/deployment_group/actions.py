@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Type, cast, Dict, List
+from typing import Any, cast
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from loguru import logger
 import asyncio
@@ -19,7 +19,7 @@ class GetDeploymentGroupDetailsAction(Action[DeploymentGroupActionInput]):
 
     async def _execute(
         self, groups_data: DeploymentGroupActionInput
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         results = (
             await self.client.batch_get_deployment_groups(
                 applicationName=groups_data.app_name,
@@ -35,7 +35,7 @@ class GetDeploymentGroupDetailsAction(Action[DeploymentGroupActionInput]):
 class GetDeploymentGroupTags(Action[DeploymentGroupActionInput]):
     async def _execute(
         self, groups_data: DeploymentGroupActionInput
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         tags = await asyncio.gather(
             *(
                 self._fetch_tags(
@@ -49,7 +49,7 @@ class GetDeploymentGroupTags(Action[DeploymentGroupActionInput]):
             return_exceptions=True,
         )
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for idx, tag_result in enumerate(tags):
             if isinstance(tag_result, Exception):
                 logger.error(
@@ -57,12 +57,12 @@ class GetDeploymentGroupTags(Action[DeploymentGroupActionInput]):
                 )
                 results.append({})
                 continue
-            results.append(cast(Dict[str, Any], tag_result))
+            results.append(cast(dict[str, Any], tag_result))
         return results
 
     async def _fetch_tags(
         self, app_name: str, group_name: str, region: str, account_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         arn = f"arn:{RegionHelper.get_partition()}:codedeploy:{region}:{account_id}:deploymentgroup:{app_name}/{group_name}"
         return await self.client.list_tags_for_resource(ResourceArn=arn)
 
@@ -70,9 +70,9 @@ class GetDeploymentGroupTags(Action[DeploymentGroupActionInput]):
 class CodeDeployDeploymentGroupActionsMap(ActionMap[DeploymentGroupActionInput]):
     """Groups all actions for CodeDeploy deployment groups."""
 
-    defaults: List[Type[Action[DeploymentGroupActionInput]]] = [
+    defaults: list[type[Action[DeploymentGroupActionInput]]] = [
         GetDeploymentGroupDetailsAction,
     ]
-    options: List[Type[Action[DeploymentGroupActionInput]]] = [
+    options: list[type[Action[DeploymentGroupActionInput]]] = [
         GetDeploymentGroupTags,
     ]

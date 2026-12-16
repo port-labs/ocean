@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from enum import IntEnum
 from enum import StrEnum
-from typing import Any, Optional, Union
+from typing import Any
 
 from loguru import logger
 from yaml import YAMLError, safe_load
@@ -59,7 +59,7 @@ def parse_file_content(
     content: str,
     file_path: str,
     context: str,
-) -> Union[str, dict[str, Any], list[Any]]:
+) -> str | dict[str, Any] | list[Any]:
     """
     Attempt to parse a string as JSON or YAML. If both parse attempts fail or the content
     is empty, the function returns the original string.
@@ -117,7 +117,7 @@ class SearchQuery:
     path: str
     keyword: str
     filename: str
-    directory: Optional[str] = None
+    directory: str | None = None
 
     def to_query_string(self) -> str:
         """Build the GitLab search query string from components."""

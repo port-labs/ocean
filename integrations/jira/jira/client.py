@@ -1,6 +1,7 @@
 import asyncio
 import uuid
-from typing import Any, AsyncGenerator, Generator, Literal
+from typing import Any, Literal
+from collections.abc import AsyncGenerator, Generator
 
 import httpx
 import re

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Type
+from typing import Any
 
 from aws.core.helpers.utils import (
     execute_concurrent_aws_operations,
@@ -59,5 +59,5 @@ class GetResourceAction(Action[CloudControlActionInput]):
 
 
 class CloudControlActionsMap(ActionMap[CloudControlActionInput]):
-    defaults: list[Type[Action[CloudControlActionInput]]] = [ListResourcesAction]
-    options: list[Type[Action[CloudControlActionInput]]] = [GetResourceAction]
+    defaults: list[type[Action[CloudControlActionInput]]] = [ListResourcesAction]
+    options: list[type[Action[CloudControlActionInput]]] = [GetResourceAction]

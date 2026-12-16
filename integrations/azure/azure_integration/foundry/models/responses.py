@@ -6,7 +6,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from azure_integration.foundry.helpers.utils import parse_foundry_timestamp
+from azure_integration.foundry.helpers.utils import (
+    parse_foundry_timestamp,
+    timestamp_to_iso,
+)
 from azure_integration.foundry.models.base import FoundryModel
 
 # Terminal Foundry response.* events → success for invoke completion.
@@ -65,6 +68,22 @@ class Response(FoundryModel):
         if self.conversation_id and self.conversation_id.strip():
             return self.conversation_id.strip()
         return None
+
+    def to_raw(self) -> dict[str, Any]:
+        snapshot = dict(self.model_dump(by_alias=False))
+        iso = timestamp_to_iso(snapshot.get("created_at") or snapshot.get("createdAt"))
+        if iso is not None:
+            snapshot["created_at"] = iso
+        return snapshot
+
+    @classmethod
+    def from_invoke(
+        cls, body: dict[str, Any] | None, response_id: str
+    ) -> Response | None:
+        if not isinstance(body, dict):
+            return None
+        response = cls.model_validate({**body, "id": body.get("id") or response_id})
+        return response if response.status else None
 
     def active_duration_seconds(self) -> int:
         start = parse_foundry_timestamp(self.created_at)

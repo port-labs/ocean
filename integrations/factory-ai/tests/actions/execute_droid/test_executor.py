@@ -11,10 +11,8 @@ from port_ocean.core.models import (
     WorkflowNodeRunStatus,
 )
 
-from factory_ai.actions.exceptions import (
-    ExecuteDroidError,
-    InvalidActionParametersError,
-)
+from factory_ai.actions.exceptions import ExecuteDroidError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from factory_ai.actions.execute_droid.executor import (
     TURN_ACCEPTED_STATUS_LABEL,
     TURN_COMPLETED_STATUS_LABEL,

@@ -1,4 +1,4 @@
-from typing import Any, List, Dict
+from typing import Any
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
@@ -29,7 +29,7 @@ def _http_500() -> httpx.HTTPStatusError:
 def _paginated_response(
     page: int,
     per_page: int,
-    items: List[Dict[str, Any]],
+    items: list[dict[str, Any]],
     has_next: bool = True,
 ) -> httpx.Response:
     """Build a response whose 'next' Link reflects the served page/per_page.
@@ -173,7 +173,7 @@ class TestGithubRestClient:
         self,
         rest_client: GithubRestClient,
         response_data: Any,
-        expected_items: List[Dict[str, Any]],
+        expected_items: list[dict[str, Any]],
     ) -> None:
         # Mock the response
         mock_response = MagicMock(spec=httpx.Response)

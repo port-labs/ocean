@@ -11,9 +11,9 @@ class AbstractIncidentIoExporter[T: IncidentIoClient](ABC):
         self.client = client
 
     @abstractmethod
-    def get_paginated_resources[
-        Options: Any
-    ](self, options: Options) -> ASYNC_GENERATOR_RESYNC_TYPE: ...
+    def get_paginated_resources[Options: Any](
+        self, options: Options
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE: ...
 
     @abstractmethod
     async def get_single_resource(

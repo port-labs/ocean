@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -72,7 +72,7 @@ async def test_add_handles_datetime_in_items() -> None:
             "resource_index": 0,
             "extraction_timestamp": 123,
         },
-        "items": [{"id": "1", "created_at": datetime(2024, 1, 1, tzinfo=timezone.utc)}],
+        "items": [{"id": "1", "created_at": datetime(2024, 1, 1, tzinfo=UTC)}],
     }
 
     with patch(
@@ -114,7 +114,7 @@ async def test_flush_serializes_datetime_in_items() -> None:
         kind="file",
         resync_start_time=None,
     )
-    created_at = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    created_at = datetime(2024, 1, 1, tzinfo=UTC)
     entry = {
         "request": {},
         "response": {},

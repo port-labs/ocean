@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Type
+from typing import Any
 import asyncio
 from loguru import logger
 from bitbucket_cloud.helpers.rate_limiter import RollingWindowLimiter
@@ -18,7 +18,7 @@ class TokenRateLimiterContext:
     def __init__(self, token_manager: "TokenManager"):
         self.token_manager = token_manager
         self.selected_token: str = ""
-        self.rate_limiter: Optional[RollingWindowLimiter] = None
+        self.rate_limiter: RollingWindowLimiter | None = None
 
     async def __aenter__(self) -> "TokenRateLimiterContext":
         """Enter the context manager: find available token and acquire rate limiter."""
@@ -70,9 +70,9 @@ class TokenRateLimiterContext:
 
     async def __aexit__(
         self,
-        exc_type: Optional[Type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[Any],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: Any | None,
     ) -> None:
         """Exit the context manager: release the rate limiter."""
         self.release()
@@ -96,10 +96,10 @@ class TokenManager:
     Uses the can_acquire() method to check availability without consuming rate limit slots.
     """
 
-    def __init__(self, tokens: List[str], limit: int, window: int):
+    def __init__(self, tokens: list[str], limit: int, window: int):
         self.tokens = tokens
         self.current_index = 0
-        self.rate_limiters: Dict[str, RollingWindowLimiter] = {}
+        self.rate_limiters: dict[str, RollingWindowLimiter] = {}
         self._lock = asyncio.Lock()
 
         for token in tokens:
@@ -132,7 +132,7 @@ class TokenManager:
         async with self._lock:
             return self.tokens[self.current_index]
 
-    async def get_token_metrics(self) -> Dict[str, Dict[str, Any]]:
+    async def get_token_metrics(self) -> dict[str, dict[str, Any]]:
         async with self._lock:
             metrics = {}
             for i, token in enumerate(self.tokens):

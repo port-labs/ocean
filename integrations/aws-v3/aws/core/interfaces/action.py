@@ -1,8 +1,8 @@
 from dataclasses import dataclass
-from typing import Dict, Any, List
+from typing import Any
 from abc import ABC, abstractmethod
 from aiobotocore.client import AioBaseClient
-from typing import Type, Protocol
+from typing import Protocol
 from loguru import logger
 
 
@@ -24,7 +24,7 @@ class Action[ActionInput: ActionInputType](ABC):
         """
         self.client: Any = client
 
-    async def execute(self, identifiers: ActionInput) -> List[Dict[str, Any]]:
+    async def execute(self, identifiers: ActionInput) -> list[dict[str, Any]]:
         if isinstance(identifiers, list):
             count = len(identifiers)
         elif isinstance(identifiers, BaseActionInput):
@@ -38,14 +38,14 @@ class Action[ActionInput: ActionInputType](ABC):
         return response
 
     @abstractmethod
-    async def _execute(self, identifiers: ActionInput) -> List[Dict[str, Any]]: ...
+    async def _execute(self, identifiers: ActionInput) -> list[dict[str, Any]]: ...
 
 
 class ActionMap[ActionInput: ActionInputType](Protocol):
-    defaults: List[Type[Action[ActionInput]]]
-    options: List[Type[Action[ActionInput]]]
+    defaults: list[type[Action[ActionInput]]]
+    options: list[type[Action[ActionInput]]]
 
-    def merge(self, include: List[str]) -> List[Type[Action[ActionInput]]]:
+    def merge(self, include: list[str]) -> list[type[Action[ActionInput]]]:
         # Always include all defaults, and any options whose class name is in include
         logger.debug(
             f"Merging actions. Defaults: {[action.__name__ for action in self.defaults]}, Options: {[action.__name__ for action in self.options]}, Include: {include}"

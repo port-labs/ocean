@@ -1,6 +1,7 @@
 import asyncio
 from enum import StrEnum
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from httpx import HTTPStatusError
@@ -50,7 +51,7 @@ class CoralogixClient:
         self._http_client: OceanAsyncClient = http_async_client  # type: ignore[assignment]
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
-    def _headers(self) -> Dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         return {
             "Authorization": f"Bearer {self._api_key}",
             "Accept": "application/json",
@@ -61,9 +62,9 @@ class CoralogixClient:
         self,
         endpoint: str,
         method: str = "GET",
-        params: Optional[Dict[str, Any]] = None,
-        json_data: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         try:
             async with self._semaphore:
@@ -124,13 +125,13 @@ class CoralogixClient:
         data_key: str,
         style: PaginationStyle,
         method: str = "GET",
-        params: Optional[Dict[str, Any]] = None,
-        json_data: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
         page_size: int = PAGE_SIZE,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         params = dict(params or {})
         json_data = dict(json_data or {})
-        page_token: Optional[str] = None
+        page_token: str | None = None
         seen_tokens: set[str] = set()
         pages = 0
 
@@ -142,13 +143,13 @@ class CoralogixClient:
                 )
             pages += 1
             request_params = dict(params)
-            request_body: Optional[Dict[str, Any]] = json_data or None
+            request_body: dict[str, Any] | None = json_data or None
             if style == PaginationStyle.TOKEN_QUERY:
                 request_params["pagination.pageSize"] = page_size
                 if page_token:
                     request_params["pagination.pageToken"] = page_token
             elif style == PaginationStyle.TOKEN_BODY:
-                pagination: Dict[str, Any] = {"pageSize": page_size}
+                pagination: dict[str, Any] = {"pageSize": page_size}
                 if page_token:
                     pagination["pageToken"] = page_token
                 request_body = {**json_data, "pagination": pagination}

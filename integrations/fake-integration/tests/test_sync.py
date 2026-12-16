@@ -1,6 +1,7 @@
 import os
 import inspect
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from port_ocean.tests.helpers.ocean_app import (
     get_raw_result_on_integration_sync_resource_config,
 )
@@ -74,19 +75,19 @@ async def test_full_sync_with_http_mock(
         await assert_on_results(results, resource_config.kind)
 
 
-async def mock_fake_person() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def mock_fake_person() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield [FakePerson(**FAKE_PERSON_RAW).dict()]
 
 
-async def mock_fake_office() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def mock_fake_office() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield [office.dict() for office in FAKE_OFFICES]
 
 
-async def mock_fake_team() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def mock_fake_team() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield [team.dict() for team in FAKE_TEAMS]
 
 
-async def mock_fake_project() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def mock_fake_project() -> AsyncGenerator[list[dict[Any, Any]], None]:
     from fake_org_data.generator import generate_fake_projects
 
     payload = await generate_fake_projects()

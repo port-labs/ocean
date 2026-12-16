@@ -3,7 +3,7 @@ from port_ocean.exceptions.context import EventContextNotFoundError
 from port_ocean.context.event import event, EventType
 from port_ocean.context.ocean import ocean
 import time
-from typing import Optional, Any, Type
+from typing import Any
 
 import httpx
 from loguru import logger
@@ -22,25 +22,31 @@ class GitHubRateLimiter:
     def __init__(self, config: GitHubRateLimiterConfig) -> None:
         self.api_type = config.api_type
         self._semaphore = asyncio.BoundedSemaphore(config.max_concurrent)
-        self.rate_limit_info: Optional[RateLimitInfo] = None
+        self.rate_limit_info: RateLimitInfo | None = None
         self._lock = asyncio.Lock()
         self._initialized: bool = False
+
+    async def acquire_concurrency_slot(self) -> None:
+        await self._semaphore.acquire()
+
+    def release_concurrency_slot(self) -> None:
+        self._semaphore.release()
 
     async def __aenter__(self) -> "GitHubRateLimiter":
         # Enforce rate limit BEFORE acquiring semaphore so sleep doesn't hold up the permit
         async with self._lock:
             await self._enforce_rate_limit()
 
-        await self._semaphore.acquire()
+        await self.acquire_concurrency_slot()
         return self
 
     async def __aexit__(
         self,
-        exc_type: Optional[Type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[Any],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: Any | None,
     ) -> None:
-        self._semaphore.release()
+        self.release_concurrency_slot()
 
     async def _enforce_rate_limit(self) -> None:
         if not self._initialized or self.rate_limit_info is None:
@@ -133,7 +139,7 @@ class GitHubRateLimiter:
 
     def _parse_rate_limit_headers(
         self, headers: RateLimiterRequiredHeaders
-    ) -> Optional[RateLimitInfo]:
+    ) -> RateLimitInfo | None:
         if not (
             headers.x_ratelimit_limit
             and headers.x_ratelimit_remaining
@@ -147,7 +153,7 @@ class GitHubRateLimiter:
             reset_time=int(headers.x_ratelimit_reset),
         )
 
-    def _parse_retry_after(self, headers: RateLimiterRequiredHeaders) -> Optional[int]:
+    def _parse_retry_after(self, headers: RateLimiterRequiredHeaders) -> int | None:
         if headers.retry_after is None:
             return None
         try:

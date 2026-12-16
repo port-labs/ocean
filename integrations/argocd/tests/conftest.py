@@ -1,6 +1,6 @@
 """Pytest configuration and fixtures for ArgoCD integration tests."""
 
-from typing import Generator
+from collections.abc import Generator
 
 import pytest
 from unittest.mock import MagicMock, patch
