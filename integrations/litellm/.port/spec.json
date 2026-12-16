@@ -1,7 +1,7 @@
 {
   "title": "LiteLLM",
   "description": "Connect a LiteLLM AI gateway proxy to Port. Agents, MCP servers, skills, and memory entries are synced as separate catalog kinds.",
-  "icon": "Cookiecutter",
+  "icon": "LiteLLM",
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
   "recommendedInstallationMethod": "Saas",
   "formMappingEnabled": true,
@@ -9,7 +9,7 @@
   "features": [
     {
       "type": "exporter",
-      "section": "AI Gateway",
+      "section": "AI Agents",
       "resources": [
         {
           "kind": "mcp-server"
@@ -51,7 +51,7 @@
   "actions": [
     {
       "name": "create_agent",
-      "icon": "Cookiecutter",
+      "icon": "LiteLLM",
       "description": "Create a LiteLLM agent that fronts an A2A agent server",
       "inputs": [
         {
@@ -93,7 +93,7 @@
     },
     {
       "name": "trigger_agent",
-      "icon": "Cookiecutter",
+      "icon": "LiteLLM",
       "description": "Send a message to a LiteLLM agent over A2A and report its reply",
       "inputs": [
         {
@@ -135,7 +135,7 @@
     },
     {
       "name": "assign_mcp_servers",
-      "icon": "Cookiecutter",
+      "icon": "LiteLLM",
       "description": "Give a LiteLLM agent access to more MCP servers, keeping the servers it already has",
       "inputs": [
         {
