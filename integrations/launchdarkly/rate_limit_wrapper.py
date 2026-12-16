@@ -1,4 +1,8 @@
-"""LaunchDarkly rate limit wrapper (local limiter + Redis publish)."""
+"""LaunchDarkly rate limit wrapper (local limiter + Redis publish).
+
+Quota headers follow LaunchDarkly's account rate limits:
+https://launchdarkly.com/docs/home/account/rate-limiting
+"""
 
 import time
 from types import TracebackType
@@ -10,13 +14,11 @@ from port_ocean.rate_limiting.models import CentralizedRateLimitState
 from port_ocean.rate_limiting.rate_limit_wrapper import RateLimitWrapper
 
 from rate_limiter import LaunchDarklyRateLimiter
+from rate_limiter_utils import (
+    LaunchDarklyRateLimitInfo,
+    LaunchDarklyRateLimiterRequiredHeaders,
+)
 
-ROUTE_LIMIT_HEADER = "X-Ratelimit-Route-Limit"
-ROUTE_REMAINING_HEADER = "X-Ratelimit-Route-Remaining"
-GLOBAL_LIMIT_HEADER = "X-Ratelimit-Global-Limit"
-GLOBAL_REMAINING_HEADER = "X-Ratelimit-Global-Remaining"
-RESET_MS_HEADER = "X-Ratelimit-Reset"
-RETRY_AFTER_HEADER = "Retry-After"
 DEFAULT_429_COOLDOWN_SECONDS = 10.0
 
 
@@ -26,15 +28,6 @@ def centralized_rate_limit_pool(launchdarkly_url: str) -> str:
         launchdarkly_url if "://" in launchdarkly_url else f"//{launchdarkly_url}"
     )
     return (parsed.hostname or launchdarkly_url).lower()
-
-
-def _parse_float(value: str | None) -> float | None:
-    if not value:
-        return None
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
 
 
 class LaunchDarklyRateLimitWrapper(RateLimitWrapper):
@@ -94,50 +87,52 @@ class LaunchDarklyRateLimitWrapper(RateLimitWrapper):
     def _centralized_is_rate_limited(self, response: httpx.Response) -> bool:
         return self.is_rate_limit_response(response)
 
+    @staticmethod
+    def _centralized_state_from_info(
+        info: LaunchDarklyRateLimitInfo,
+    ) -> CentralizedRateLimitState:
+        return CentralizedRateLimitState(
+            remaining=info.remaining,
+            limit=info.limit,
+            reset_at=info.reset_at,
+        )
+
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
     ) -> Optional[CentralizedRateLimitState]:
-        headers = response.headers
-        limit, remaining = self._read_quota(headers)
-        reset_ms = _parse_float(headers.get(RESET_MS_HEADER))
-        reset_at = reset_ms / 1000.0 if reset_ms is not None else None
+        parsed = LaunchDarklyRateLimiterRequiredHeaders(**response.headers)
+        info = self._limiter._parse_rate_limit_headers(parsed)
         is_limited = self._centralized_is_rate_limited(response)
-        if limit is None and remaining is None and reset_at is None and not is_limited:
+        if info is None and not is_limited:
             return None
+
+        limit = info.limit if info else None
+        remaining = info.remaining if info else None
+        reset_at = info.reset_at if info else None
 
         if is_limited:
             return CentralizedRateLimitState(
                 remaining=0,
                 limit=limit,
                 reset_at=reset_at,
-                blocked_until=self._blocked_until(headers, reset_at, time.time()),
+                blocked_until=self._blocked_until(
+                    self._limiter._parse_retry_after(parsed),
+                    reset_at,
+                    time.time(),
+                ),
             )
-        return CentralizedRateLimitState(
-            remaining=remaining, limit=limit, reset_at=reset_at
-        )
-
-    @staticmethod
-    def _read_quota(headers: httpx.Headers) -> tuple[int | None, int | None]:
-        """Route limit when present, else the account's global limit."""
-        for limit_header, remaining_header in (
-            (ROUTE_LIMIT_HEADER, ROUTE_REMAINING_HEADER),
-            (GLOBAL_LIMIT_HEADER, GLOBAL_REMAINING_HEADER),
-        ):
-            limit = _parse_float(headers.get(limit_header))
-            remaining = _parse_float(headers.get(remaining_header))
-            if limit is not None or remaining is not None:
-                return (
-                    int(limit) if limit is not None else None,
-                    int(remaining) if remaining is not None else None,
-                )
-        return None, None
+        if info is None:
+            return None
+        return self._centralized_state_from_info(info)
 
     def _blocked_until(
-        self, headers: httpx.Headers, reset_at: float | None, now: float
+        self,
+        retry_after: float | None,
+        reset_at: float | None,
+        now: float,
     ) -> float:
         """``Retry-After``, else the window reset, else the fallback cooldown."""
-        retry_after = _parse_float(headers.get(RETRY_AFTER_HEADER))
-        if retry_after is not None and retry_after >= 0:
+        if retry_after is not None:
             return now + retry_after
         if reset_at is not None and reset_at > now:
             return reset_at
