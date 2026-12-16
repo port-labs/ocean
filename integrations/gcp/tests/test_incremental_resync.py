@@ -310,7 +310,7 @@ async def test_agent_registry_kinds_route_to_their_own_listing(gcp_main: Any) ->
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "skill_filter, expected",
-    [(None, None), ("state=STATE_ACTIVE", {"filter": "state=STATE_ACTIVE"})],
+    [(None, None), ("state=STATE_ACTIVE", "state=STATE_ACTIVE")],
 )
 async def test_the_skill_filter_reaches_the_api_and_is_omitted_when_unset(
     gcp_main: Any, skill_filter: str | None, expected: Any
@@ -335,7 +335,7 @@ async def test_the_skill_filter_reaches_the_api_and_is_omitted_when_unset(
     ):
         await collect(gcp_main.resync_agent_skills, AGENT_SKILL)
 
-    assert iterator.call_args.kwargs["params"] == expected
+    assert iterator.call_args.kwargs["query"].filter == expected
 
 
 @pytest.mark.asyncio

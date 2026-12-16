@@ -25,6 +25,7 @@ from gcp_core.overrides import (
 from gcp_core.probe.probe import GcpPermissionProbe
 from gcp_core.search.agent_registry_query import (
     AIPLATFORM_HOST,
+    CollectionQuery,
     resolve_agent_registry_token,
 )
 from gcp_core.search.iterators import iterate_per_project
@@ -171,7 +172,6 @@ async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     token = await resolve_agent_registry_token()
     async for batch in iterate_per_project(
         list_agent_registry_collection_per_project,
-        # these kinds register no incremental handler, so there is never a cursor
         get_projects_in_scope(None),
         asset_type=kind,
         collection="agents",
@@ -219,7 +219,7 @@ async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asset_type=kind,
         collection="skills",
         token=token,
-        params={"filter": selector.filter} if selector.filter else None,
+        query=CollectionQuery(filter=selector.filter),
     ):
         yield batch
 

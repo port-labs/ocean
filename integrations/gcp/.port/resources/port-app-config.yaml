@@ -112,17 +112,14 @@ resources:
           properties:
             displayName: ".displayName"
             description: ".description"
-            # Tool.name is Output only, not Required: a null here would fail the
-            # whole entity against an `items: string` array.
             tools: '[(.tools // [])[].name | select(. != null)]'
             readOnlyTools: '[(.tools // [])[] | select(.annotations.readOnlyHint) | .name | select(. != null)]'
             interfaceOrigins: >-
               [(.interfaces // [])[].url
                | select(type == "string" and test("^https?://"))
-               | capture("^(?<origin>https?://[^/]+)").origin] | unique
+               | capture("^(?<scheme>https?://)(?:[^/@]*@)?(?<host>[^/]+)")
+               | .scheme + .host] | unique
             mcpServerId: ".mcpServerId"
-            # the only owner and hosting signals the API offers; absent on every
-            # Google-published server, so unobserved rather than unavailable
             runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
             runtimeReference: '.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri'
 
@@ -132,10 +129,8 @@ resources:
             project: ".__project.name"
   - kind: gcpAgentSkill
     selector:
-      # Google publishes its own skills under service hostnames. Matching the
-      # convention rather than a list of names means a new Google publisher is still
-      # excluded; cloud.google.com is the one that does not follow it. Nothing on the
-      # skill marks first-party, so there is no positive form to test for.
+      # Google publishes its own skills under service hostnames, which is the only
+      # first-party marker the skill carries.
       query: '.publisher // "" | test("/publishers/([^/]+\\.googleapis\\.com|cloud\\.google\\.com)$") | not'
     port:
       entity:
@@ -174,12 +169,9 @@ resources:
             interfaceOrigins: >-
               [(.protocols // [])[] | (.interfaces // [])[].url
                | select(type == "string" and test("^https?://"))
-               | capture("^(?<origin>https?://[^/]+)").origin] | unique
-            # A2A capability names, not Agent Registry skill resources - they do not
-            # match a gcpAgentSkill identifier, so this is a property, not a relation.
+               | capture("^(?<scheme>https?://)(?:[^/@]*@)?(?<host>[^/]+)")
+               | .scheme + .host] | unique
             a2aSkills: '[(.skills // [])[].id | select(. != null)]'
-            # the framework, owner and hosting signals the API offers; absent on every
-            # Google-published agent, so unobserved rather than unavailable
             framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
             runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
             runtimeReference: '.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri'
@@ -202,8 +194,6 @@ resources:
             instructions: ".system_instruction"
             model: ".modelConfig.model"
             baseAgent: ".base_agent"
-            # built-in tools carry no name, only registry-backed ones do, so the
-            # names live on the mcpServers relation and the types stand for all of them
             toolTypes: '[(.tools // [])[].type | select(. != null)] | unique'
             effectiveIdentity: ".effectiveIdentity"
             status: ".status.state"
@@ -215,5 +205,8 @@ resources:
             updatedAt: ".updated"
           relations:
             project: ".__project.name"
-            # an mcp_server tool carries the MCP server's own resource name
-            mcpServers: '[(.tools // [])[] | select(.type == "mcp_server") | .name | select(. != null)]'
+            mcpServers: >-
+              [.__project as $p
+               | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
+               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
+                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")]

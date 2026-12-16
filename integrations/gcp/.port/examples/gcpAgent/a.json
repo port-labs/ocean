@@ -1,33 +1,32 @@
 {
-  "name": "projects/308151239094/locations/global/agents/probe-tools-shape",
-  "id": "probe-tools-shape",
-  "created": "2026-12-16T00:09:13.740332Z",
-  "updated": "2026-12-16T00:10:15.483569Z",
-  "system_instruction": "You answer questions about the data warehouse.",
+  "name": "projects/000000000000/locations/global/agents/warehouse-analyst",
+  "id": "warehouse-analyst",
+  "created": "2026-12-16T00:55:41.807299Z",
+  "updated": "2026-12-16T00:55:56.774176Z",
+  "system_instruction": "You answer questions about the data warehouse using BigQuery.",
   "tools": [
     {
       "type": "google_search"
     },
     {
-      "type": "code_execution"
-    },
-    {
       "type": "mcp_server",
-      "name": "projects/external-a2a-agents/locations/global/mcpServers/agentregistry-00000000-0000-0000-2f4c-b91eaecfcc17"
+      "name": "projects/000000000000/locations/global/mcpServers/agentregistry-00000000-0000-0000-0000-000000000000"
     }
   ],
-  "description": "probe: tools[] shape",
+  "description": "Answers questions about the data warehouse",
   "base_agent": "antigravity-preview-05-2026",
   "metadata": {
     "owner": "platform-team",
     "team": "ecosystem"
   },
   "object": "agent",
-  "effectiveIdentity": "agents.global.org-182656965936.system.id.goog/resources/aiplatform/projects/308151239094/locations/global/agents/222050152800583680",
+  "effectiveIdentity": "agents.global.org-000000000000.system.id.goog/resources/aiplatform/projects/000000000000/locations/global/agents/3867775623808155648",
   "status": {
     "state": "ACTIVE"
   },
-  "memoryConfig": {},
+  "memoryConfig": {
+    "disableMemory": true
+  },
   "observabilityConfig": {
     "observabilityEnabled": true
   },
@@ -35,8 +34,8 @@
     "model": "publishers/google/models/gemini-2.5-flash"
   },
   "__project": {
-    "name": "projects/308151239094",
-    "display_name": "external-a2a-agents",
+    "name": "projects/000000000000",
+    "display_name": "my-project",
     "labels": {}
   }
 }

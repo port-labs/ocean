@@ -74,7 +74,7 @@
         "readOnlyTools": {
           "type": "array",
           "title": "Read-Only Tools",
-          "description": "Tools the server explicitly annotates as read-only. Absence means unannotated, not writable: measured over 378 tools on 17 servers, 226 set readOnlyHint true, 152 carry annotations without it, and false never appears.",
+          "description": "Tools the server declares read-only. A tool missing from this list is unannotated, not confirmed writable.",
           "items": {
             "type": "string"
           }
@@ -105,12 +105,12 @@
         "runtimeIdentity": {
           "type": "string",
           "title": "Runtime Identity",
-          "description": "The principal the server runs as. Output only, and empty on Google-published servers - populated for ones a customer registers."
+          "description": "The principal the server runs as. Set only for servers a customer registers; empty on Google's own."
         },
         "runtimeReference": {
           "type": "string",
           "title": "Runtime Reference",
-          "description": "URI of the resource hosting the server, e.g. a GKE Deployment. Same availability as Runtime Identity."
+          "description": "URI of the resource hosting the server, such as a GKE Deployment. Set only for servers a customer registers."
         }
       },
       "required": []
@@ -255,17 +255,17 @@
         "framework": {
           "type": "string",
           "title": "Framework",
-          "description": "The framework the agent was developed with, e.g. google-adk, langchain or custom. Output only, and empty on Google-published agents - populated for ones a customer registers."
+          "description": "The framework the agent was built with, for example google-adk or langchain. Set only for agents a customer registers."
         },
         "runtimeIdentity": {
           "type": "string",
           "title": "Runtime Identity",
-          "description": "The principal the agent runs as. Same availability as Framework."
+          "description": "The principal the agent runs as. Set only for agents a customer registers."
         },
         "runtimeReference": {
           "type": "string",
           "title": "Runtime Reference",
-          "description": "URI of the resource hosting the agent, typically its Agent Runtime reasoning engine. Same availability as Framework."
+          "description": "URI of the resource hosting the agent, usually its Agent Runtime engine. Set only for agents a customer registers."
         }
       },
       "required": []
@@ -312,7 +312,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Every tool the agent can use, by type. Built-in tools (google_search, code_execution and the like) appear only here - the API returns no name for them. Registry-backed tools also appear on the MCP Servers relation."
+          "description": "Every tool the agent can use, by type. Built-in tools such as google_search appear only here; tools backed by the registry also appear on the MCP Servers relation."
         },
         "effectiveIdentity": {
           "type": "string",
@@ -321,7 +321,7 @@
         "status": {
           "type": "string",
           "title": "Status",
-          "description": "ACTIVE and PROVISIONING are author-settable, so absent means nobody set it rather than healthy. SUSPENDED, ARCHIVED and DELETED are rejected on write and can only come from GCP, so those values are trustworthy."
+          "description": "Empty means nobody has set a status, not that the agent is healthy. SUSPENDED, ARCHIVED and DELETED can only be set by GCP, so those are reliable."
         },
         "observabilityEnabled": {
           "type": "boolean",
@@ -349,7 +349,7 @@
         "owner": {
           "type": "string",
           "title": "Owner",
-          "description": "The principal the agent acts on behalf of, as an obfuscated Gaia id rather than an email. Defaulted to the caller on create for personal agents and empty on project-owned ones, which is why a task created against a project-owned agent returns CALLER_NOT_AGENT_OWNER."
+          "description": "The principal the agent acts on behalf of, as an internal id rather than an email. Empty for agents owned by the project rather than a person."
         }
       },
       "required": []
@@ -369,7 +369,7 @@
         "title": "MCP Servers",
         "required": false,
         "many": true,
-        "description": "Assumes the MCP servers are synced over the same project scope. A server in a project outside the scope is created as an identifier-only placeholder, because createMissingRelatedEntities defaults to true."
+        "description": "The MCP servers this agent can reach, from its tools. A server in a project outside the sync scope appears with only an identifier until that project is synced too."
       }
     }
   }

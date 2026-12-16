@@ -1,3 +1,5 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from loguru import logger
@@ -6,9 +8,6 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 from pydantic import BaseModel, ConfigDict, Field
 
-# PAGE_SIZE is 100, which is the documented maximum on both of these APIs as well as
-# the SDK clients it was written for - aiplatform coerces anything above it and defaults
-# to 10 when it is omitted.
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT, PAGE_SIZE
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, _get_oauth_token
 
@@ -24,17 +23,33 @@ AIPLATFORM_HOST = "https://aiplatform.googleapis.com/v1beta1"
 AGENT_REGISTRY_LOCATION = "global"
 
 
+class CollectionQuery(BaseModel):
+    """The query parameters a collection listing accepts beyond paging.
+
+    `mcpServers`, both `agents` collections and `skills` all document and honour
+    `filter` - `displayName="bigquery.googleapis.com"` narrows 17 servers to 1 - but
+    only `gcpAgentSkill` exposes a selector for it, matching the agent kinds shipped by
+    litellm and Foundry, none of which expose a server-side filter.
+    """
+
+    filter: str | None = None
+
+    def as_params(self) -> dict[str, Any]:
+        """Blank reads as no filter.
+
+        A whitespace-only value is a 400 `invalid filter: unsupported expression type`,
+        which is neither retried nor caught by the listers, so it would fail the kind in
+        every project rather than doing nothing.
+        """
+        narrowed = (self.filter or "").strip()
+        return {"filter": narrowed} if narrowed else {}
+
+
 class CollectionPage(BaseModel):
     """The paging envelope both APIs wrap every collection in.
 
     The collection itself is keyed by its own name - `mcpServers`, `skills`, `agents` -
     so it cannot be a declared field and is read through `items`.
-
-    Declaring `unreachable` means a response that spells it as anything but a list of
-    strings now fails the kind rather than reaching the warning. That is the right way
-    round for an inventory with a delete phase behind it - a shape we cannot read is not
-    an empty estate - but it is stricter than the dict access it replaced, and the field
-    has never been seen populated.
     """
 
     next_page_token: str | None = Field(None, alias="nextPageToken")
@@ -46,30 +61,61 @@ class CollectionPage(BaseModel):
         return (self.model_extra or {}).get(data_key) or []
 
 
-async def resolve_agent_registry_token() -> str:
-    """One token per run, not one per project.
+class AgentRegistryToken:
+    """A bearer token that re-mints itself before it can expire.
 
-    `_get_oauth_token` builds Application Default Credentials afresh on every call, so
-    the credentials it returns are never valid and it always refreshes - about half a
-    second each. Resolving inside the per-project generator would pay that once per
-    project per kind. `gcp_core.audit_log` resolves its own token the same way.
+    `_get_oauth_token` rebuilds Application Default Credentials on every call, measured
+    at 0.94s median, so a token cannot be minted per request. Holding one string for the
+    whole run does not work either: Google access tokens last an hour and an org-wide
+    resync can outlive that, after which every request 401s and the retry carries the
+    same dead token. So it is held and replaced inside the hour, the shape
+    `GitHubToken.is_expired` uses.
+
+    The lock keeps the ten concurrent projects of one fan-out from minting at once.
     """
-    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
-    if not token:
-        # Formatting None into the header sends the literal "Bearer None", which is a
-        # 401, and Ocean's transport retries 401 by default.
-        raise OceanAbortException(
-            "Could not resolve Application Default Credentials for the Agent Registry"
-        )
-    return token
+
+    # Chosen, not measured: Google documents a one-hour lifetime, leaving ten minutes.
+    _REFRESH_AFTER = timedelta(minutes=50)
+
+    def __init__(self) -> None:
+        self._token: str | None = None
+        self._minted_at: datetime | None = None
+        self._lock = asyncio.Lock()
+
+    def _is_fresh(self) -> bool:
+        if self._minted_at is None:
+            return False
+        return datetime.now(UTC) - self._minted_at < self._REFRESH_AFTER
+
+    async def __call__(self) -> str:
+        async with self._lock:
+            if (cached := self._token) is not None and self._is_fresh():
+                return cached
+            token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
+            if not token:
+                raise OceanAbortException(
+                    "Could not resolve Application Default Credentials for the "
+                    "Agent Registry"
+                )
+            self._token = token
+            self._minted_at = datetime.now(UTC)
+            return token
+
+
+async def resolve_agent_registry_token() -> AgentRegistryToken:
+    """A token holder for one run, minted now so a bad credential fails before the
+    fan-out starts rather than once per project."""
+    holder = AgentRegistryToken()
+    await holder()
+    return holder
 
 
 def build_url(host: str, project_name: str, collection: str) -> str:
-    """A collection URL on either API.
+    """A collection URL, against whichever of the two APIs `host` names.
 
-    `project_name` is the `projects/{project}` form the project payload carries. Both
-    the project id and the project number are accepted, and the response echoes back
-    whichever was sent - which is why the identifier carries the project number.
+    `project_name` goes through as the project payload carries it. Both the id and the
+    number are accepted and the response echoes back whichever was sent, so the form
+    chosen here is the form every identifier of this kind will carry.
     """
     return f"{host}/{project_name}/locations/{AGENT_REGISTRY_LOCATION}/{collection}"
 
@@ -77,50 +123,45 @@ def build_url(host: str, project_name: str, collection: str) -> str:
 async def paginated_agent_registry_query(
     url: str,
     data_key: str,
-    token: str,
-    params: dict[str, Any] | None = None,
+    token: AgentRegistryToken,
+    query: CollectionQuery | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Pages a JSON collection on either API.
 
     `paginated_query` drives the Google SDK clients through `getattr(client, method)`
     and reads `response.next_page_token`, so it cannot reach a REST endpoint. This is
     the same loop against the JSON API, following `gcp_core.audit_log` for the request
-    shape. The GET is retried by Ocean's transport without an opt-in extension, unlike
-    the POST in that module.
-
-    The token is resolved once per run by the resync handler and passed in, as
-    `gcp_core.audit_log` does.
+    shape. Ocean's transport retries this GET without the opt-in extension that
+    module's POST needs.
 
     :param url: the collection URL, from `build_url`.
     :param data_key: the response key holding the page, e.g. `mcpServers`.
-    :param token: an OAuth token for `CLOUD_PLATFORM_SCOPE`.
-    :param params: query parameters other than paging.
+    :param token: a token holder for `CLOUD_PLATFORM_SCOPE`, re-read every request so a
+        run longer than the token's hour keeps working.
+    :param query: query parameters other than paging.
     """
-    headers = {"Authorization": f"Bearer {token}"}
     page = 0
     page_token: str | None = None
+    base_params = (query or CollectionQuery()).as_params()
 
     while True:
-        query: dict[str, Any] = {**(params or {}), "pageSize": PAGE_SIZE}
+        request_params: dict[str, Any] = {**base_params, "pageSize": PAGE_SIZE}
         if page_token:
-            query["pageToken"] = page_token
+            request_params["pageToken"] = page_token
 
         response = await http_async_client.get(
             url,
-            params=query,
-            headers=headers,
+            params=request_params,
+            headers={"Authorization": f"Bearer {await token()}"},
             timeout=DEFAULT_REQUEST_TIMEOUT,
         )
         response.raise_for_status()
         body = CollectionPage.model_validate(response.json())
 
         if body.unreachable:
-            # Only `ListSkillsResponse` declares this. A 200 carrying it is a short
-            # page, which is indistinguishable from a small estate once the generator
-            # ends - and the delete phase would reconcile the difference away.
-            logger.warning(
+            raise OceanAbortException(
                 f"Agent Registry could not reach {body.unreachable} while listing "
-                f"{url}; this page may be incomplete"
+                f"{url}, so the listing is incomplete"
             )
 
         items = body.items(data_key)
