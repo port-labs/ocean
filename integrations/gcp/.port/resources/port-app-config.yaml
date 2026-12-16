@@ -205,13 +205,9 @@ resources:
             updatedAt: ".updated"
           relations:
             project: ".__project.name"
-            # An mcp_server tool carries the server's own resource name, in whichever
-            # project form its author wrote. The listing asks by project number, so the
-            # number is what gcpMcpServer identifiers carry; rewrite only this project's
-            # own id, leaving a genuine cross-project reference alone. Both spellings of
-            # the id are read because every kind of a run shares one cached project
-            # sweep, so a cloudResource kind with preserve_api_response_case_style set
-            # decides the casing for these kinds too.
+            # Both id spellings: every kind of a run shares one cached project sweep,
+            # so a cloudResource kind with preserve_api_response_case_style set decides
+            # the casing here too.
             mcpServers: >-
               [.__project as $p
                | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
