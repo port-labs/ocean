@@ -280,3 +280,26 @@ async def test_forced_flush_sends_a_batch_describing_the_kind_and_event_type() -
     assert event["event_type"] == LakehouseEventType.RESYNC
     assert event["event_id"]
     assert isinstance(event["extraction_timestamp"], int)
+
+
+@pytest.mark.asyncio
+async def test_flush_failure_is_logged_at_error_level() -> None:
+    buffer = _make_buffer(fatal=False)
+
+    with (
+        patch(
+            "port_ocean.core.integrations.mixins.lakehouse_buffer.ocean"
+        ) as mock_ocean,
+        patch(
+            "port_ocean.core.integrations.mixins.lakehouse_buffer.logger"
+        ) as mock_logger,
+    ):
+        mock_ocean.port_client.post_integration_raw_data_batch = AsyncMock(
+            side_effect=httpx.ConnectError("connection refused")
+        )
+
+        await buffer.flush()
+
+    mock_logger.error.assert_called_once()
+    assert "Failed to flush lakehouse buffer" in mock_logger.error.call_args.args[0]
+    mock_logger.bind.assert_not_called()

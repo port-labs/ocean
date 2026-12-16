@@ -104,6 +104,8 @@ one_webhook_event_raw_results_for_creation = WebhookEventRawResults(
     ],
     deleted_raw_results=[],
 )
+
+pytestmark = pytest.mark.usefixtures("legacy_processing_path")
 one_webhook_event_raw_results_for_creation.resource = ResourceConfig(
     kind="repository",
     selector=Selector(query="true"),

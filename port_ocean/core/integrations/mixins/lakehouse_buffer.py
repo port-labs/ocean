@@ -80,7 +80,7 @@ class LakehouseBuffer:
                 event,
             )
         except Exception as e:
-            logger.warning(
+            logger.error(
                 f"Failed to flush lakehouse buffer for kind '{self.kind}': {e}. "
                 f"Discarding {len(self._buffer)} buffered items."
             )

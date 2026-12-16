@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import time
 import uuid
 from contextlib import contextmanager
@@ -10,6 +11,7 @@ from datetime import datetime
 from typing import Any, cast
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
+import httpx
 from loguru import logger
 
 from port_ocean.clients.dsp.lifecycle_http import (
@@ -145,7 +147,7 @@ async def post_live_event_batch_to_lakehouse(
     try:
         await ocean.port_client.post_integration_raw_data_batch(sync_id, batch)
     except Exception as e:
-        logger.warning(
+        logger.error(
             f"Failed to post live-event lakehouse batch for kind '{kind}': {e}",
             event_id=sync_id,
             kind=kind,
@@ -348,69 +350,63 @@ def group_resources_for_fetch(
 
 
 async def is_lakehouse_data_enabled() -> bool:
-    """Check if lakehouse data is enabled.
-
-    This function checks the organization feature flags and config to determine
-    if lakehouse data sending is enabled. It handles errors gracefully since
-    lakehouse sending is intended to be best-effort and should not block core
-    processing flows.
-
-    Returns:
-        bool: True if lakehouse data is enabled, False otherwise (including on error)
-    """
-    try:
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and ocean.config.lakehouse_enabled
-        ):
-            return True
-        return False
-    except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check lakehouse feature flags, assuming disabled: {e}"
-        )
-        return False
+    """Lakehouse delivery is always on."""
+    return True
 
 
 async def is_dsp_mode_enabled() -> bool:
-    """Check if DSP (Data Source Processor) mode is active.
+    """DSP processing is always on."""
+    return True
 
-    DSP mode offloads all transform/load/reconciliation to an external service.
-    Ocean still extracts raw data and forwards it to the lakehouse, but skips
-    all entity processing.  Requires processing_mode=dsp (the default), lakehouse
-    enabled, and the right org feature flags.  Errors are swallowed so this never
-    blocks core flows.
 
-    Returns:
-        bool: True only when all four conditions are met, False otherwise.
+def warn_if_deprecated_dsp_settings_overridden(config: Any) -> None:
+    """Warn once when the deprecated, ignored settings differ from their defaults."""
+    overridden = []
+    if config.processing_mode != ProcessingMode.dsp:
+        overridden.append("processing_mode")
+    if not config.lakehouse_enabled:
+        overridden.append("lakehouse_enabled")
+    if overridden:
+        logger.warning(
+            f"{', '.join(overridden)} deprecated and ignored: "
+            "processing always uses the DSP path"
+        )
+
+
+async def probe_dsp_prerequisites() -> None:
+    """Log an error naming the cause when ingest or the org flags are unavailable.
+
+    Never raises, so it cannot block startup.
     """
     try:
-        if ocean.config.processing_mode != ProcessingMode.dsp:
-            return False
-        if not ocean.config.lakehouse_enabled:
-            logger.bind(local_only=True).warning(
-                "DSP mode requested but lakehouse_enabled is False, falling back to ocean-core"
+        attributes = await ocean.port_client.get_ingest_attributes()
+        response = await ocean.port_client.client.get(attributes["ingestUrl"])
+        if response.status_code >= 500:
+            logger.error(
+                f"Ingest endpoint is unhealthy (HTTP {response.status_code}); "
+                "data delivery may fail"
             )
-            return False
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags
-        ):
-            return True
-        logger.bind(local_only=True).warning(
-            "DSP mode requested but required feature flags are missing "
-            f"(LAKEHOUSE_ELIGIBLE={IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags}, "
-            f"DATA_SOURCE_PROCESSOR_ENABLED={IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags}), "
-            "falling back to ocean-core"
+    except (httpx.ConnectError, socket.gaierror) as e:
+        logger.error(
+            f"Ingest endpoint is unreachable (DNS or connection failure): {e}; "
+            "data delivery will fail"
         )
-        return False
     except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check DSP mode, falling back to ocean-core: {e}"
+        logger.error(f"Failed to check the ingest endpoint: {e}")
+
+    try:
+        flags = await ocean.port_client.get_organization_feature_flags()
+        required = (
+            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+            IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
         )
-        return False
+        missing = [str(flag) for flag in required if flag not in flags]
+        if missing:
+            logger.error(
+                f"Organization feature flags are missing: {', '.join(missing)}"
+            )
+    except Exception as e:
+        logger.error(f"Failed to read organization feature flags: {e}")
 
 
 async def is_live_event_payload_logging_enabled() -> bool:
