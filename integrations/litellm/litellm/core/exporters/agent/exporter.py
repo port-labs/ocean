@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 
+import httpx
 from loguru import logger
 
 from port_ocean.core.ocean_types import RAW_ITEM
@@ -11,17 +12,24 @@ from litellm.core.exporters.mcp_server.exporter import (
     MCP_SERVERS_ENDPOINT,
     public_mcp_server,
 )
-from litellm.helpers.exceptions import MissingScopeError
+from litellm.core.exporters.skill.exporter import (
+    SKILL_PROVIDER,
+    SKILLS_ENDPOINT,
+    public_skill,
+)
+from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
 from litellm.helpers.records import has_identifier
-from litellm.helpers.redaction import strip_secret_fields
+from litellm.helpers.redaction import AGENT_FIELDS, keep_fields
 
 AGENTS_ENDPOINT = "v1/agents"
+# The skill selector's maximum page size; the skill list cannot be paged.
+SKILL_LOOKUP_LIMIT = 10000
 
 
 def public_agent(item: RAW_ITEM) -> RAW_ITEM | None:
     if not has_identifier(item, LiteLLMAgent, AGENTS_ENDPOINT):
         return None
-    return strip_secret_fields(item)
+    return keep_fields(item, AGENT_FIELDS)
 
 
 class AgentExporter(AbstractExporter[ListAgentOptions]):
@@ -29,8 +37,9 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         self, options: ListAgentOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
         server_ids = await self._mcp_server_ids()
+        skill_ids = await self._skill_ids()
         agents = [
-            _resolve_mcp_servers(agent, server_ids)
+            _resolve_skills(_resolve_mcp_servers(agent, server_ids), skill_ids)
             for item in await self.client.send_list_request(AGENTS_ENDPOINT)
             if (agent := public_agent(item)) is not None
         ]
@@ -48,13 +57,15 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         always points at the server_id that identifies the MCP entity.
 
         A key that can read agents but not MCP servers gets None, and agents
-        keep the references the proxy sent. Any other failure stops the sync.
+        get no MCP relations: the references cannot be checked, and an
+        unchecked one would make Port create an empty MCP server entity. Any
+        other failure stops the sync.
         """
         try:
             items = await self.client.send_list_request(MCP_SERVERS_ENDPOINT)
         except MissingScopeError:
             logger.warning(
-                "Cannot resolve LiteLLM agent MCP relations: the key cannot list MCP servers"
+                "Skipping LiteLLM agent MCP relations: the key cannot list MCP servers"
             )
             return None
         servers = [
@@ -68,14 +79,64 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
                     lookup.setdefault(key, server["server_id"])
         return lookup
 
+    async def _skill_ids(self) -> set[str] | None:
+        """Return the ids of the skills stored on the proxy.
+
+        `litellm_params.skill_ids` is free-form: the proxy stores any string
+        there. An id that matches no skill would make Port create an empty
+        skill entity, so those ids are dropped. When the skills cannot be
+        listed (no permission, no model on the proxy, or more skills than one
+        page holds), agents get no skill relations and a warning is logged.
+        """
+        try:
+            items = await self.client.send_list_request(
+                SKILLS_ENDPOINT,
+                params={
+                    "custom_llm_provider": SKILL_PROVIDER,
+                    "limit": SKILL_LOOKUP_LIMIT,
+                },
+            )
+        except (MissingScopeError, LitellmResponseError, httpx.HTTPStatusError):
+            logger.warning(
+                "Skipping LiteLLM agent skill relations: the skills could not be listed"
+            )
+            return None
+        return {
+            skill["id"] for item in items if (skill := public_skill(item)) is not None
+        }
+
+
+def _resolve_skills(agent: RAW_ITEM, skill_ids: set[str] | None) -> RAW_ITEM:
+    params = agent.get("litellm_params")
+    if not isinstance(params, dict):
+        return agent
+    references = params.get("skill_ids")
+    if not isinstance(references, list):
+        return agent
+    if skill_ids is None:
+        return {**agent, "litellm_params": {**params, "skill_ids": []}}
+    known: list[str] = []
+    for reference in references:
+        if not isinstance(reference, str) or reference not in skill_ids:
+            logger.warning(
+                "Skipping LiteLLM skill relation {} because no skill has that id",
+                reference,
+            )
+            continue
+        if reference not in known:
+            known.append(reference)
+    return {**agent, "litellm_params": {**params, "skill_ids": known}}
+
 
 def _resolve_mcp_servers(agent: RAW_ITEM, lookup: dict[str, str] | None) -> RAW_ITEM:
     permission = agent.get("object_permission")
-    if lookup is None or not isinstance(permission, dict):
+    if not isinstance(permission, dict):
         return agent
     references = permission.get("mcp_servers")
     if not isinstance(references, list):
         return agent
+    if lookup is None:
+        return {**agent, "object_permission": {**permission, "mcp_servers": []}}
     resolved: list[str] = []
     for reference in references:
         server_id = lookup.get(reference) if isinstance(reference, str) else None

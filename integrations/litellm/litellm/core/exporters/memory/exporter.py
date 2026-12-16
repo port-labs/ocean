@@ -9,6 +9,7 @@ from litellm.core.exporters.memory.models import LiteLLMMemory, MemoryPage
 from litellm.core.exporters.memory.options import ListMemoryOptions
 from litellm.helpers.exceptions import LitellmResponseError
 from litellm.helpers.records import has_identifier
+from litellm.helpers.redaction import MEMORY_FIELDS, keep_fields
 
 MEMORY_ENDPOINT = "v1/memory"
 # The proxy's maximum page_size for this route (LiteLLM 1.113.1).
@@ -18,9 +19,10 @@ MEMORY_PAGE_SIZE = 500
 def public_memory(item: RAW_ITEM, include_value: bool) -> RAW_ITEM | None:
     if not has_identifier(item, LiteLLMMemory, MEMORY_ENDPOINT):
         return None
-    if include_value:
-        return item
-    return {key: value for key, value in item.items() if key != "value"}
+    memory = keep_fields(item, MEMORY_FIELDS)
+    if include_value and "value" in item:
+        memory["value"] = item["value"]
+    return memory
 
 
 class MemoryExporter(AbstractExporter[ListMemoryOptions]):

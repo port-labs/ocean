@@ -6,6 +6,7 @@ from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.skill.models import LiteLLMSkill
 from litellm.core.exporters.skill.options import ListSkillOptions
 from litellm.helpers.records import has_identifier
+from litellm.helpers.redaction import SKILL_FIELDS, keep_fields
 
 SKILLS_ENDPOINT = "v1/skills"
 SKILL_PROVIDER = "litellm_proxy"
@@ -14,7 +15,7 @@ SKILL_PROVIDER = "litellm_proxy"
 def public_skill(item: RAW_ITEM) -> RAW_ITEM | None:
     if not has_identifier(item, LiteLLMSkill, SKILLS_ENDPOINT):
         return None
-    return item
+    return keep_fields(item, SKILL_FIELDS)
 
 
 class SkillExporter(AbstractExporter[ListSkillOptions]):

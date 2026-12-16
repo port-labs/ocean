@@ -6,7 +6,11 @@ from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.clients.http.litellm_client import LiteLLMClient
 
-from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT, AgentExporter
+from litellm.core.exporters.agent.exporter import (
+    AGENTS_ENDPOINT,
+    SKILL_LOOKUP_LIMIT,
+    AgentExporter,
+)
 from litellm.core.exporters.agent.options import ListAgentOptions
 from litellm.core.exporters.mcp_server.exporter import (
     MCP_SERVERS_ENDPOINT,
@@ -20,7 +24,8 @@ from litellm.core.exporters.skill.exporter import (
 )
 from litellm.core.exporters.skill.options import ListSkillOptions
 from litellm.core.registry import KIND_REGISTRY, resolve_spec
-from litellm.helpers.exceptions import MissingScopeError
+from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
+from litellm.helpers.redaction import redact_url
 from litellm.kinds import ObjectKind
 
 
@@ -51,6 +56,10 @@ async def test_disabled_agents_are_skipped_unless_requested() -> None:
 
     assert client.calls == [
         (MCP_SERVERS_ENDPOINT, None),
+        (
+            SKILLS_ENDPOINT,
+            {"custom_llm_provider": SKILL_PROVIDER, "limit": SKILL_LOOKUP_LIMIT},
+        ),
         (AGENTS_ENDPOINT, None),
     ]
     assert batches == [[{"agent_id": "on", "enabled": True}]]
@@ -92,10 +101,6 @@ async def test_agents_drop_tokens_and_can_include_disabled() -> None:
                 "agent_id": "sre",
                 "agent_name": "SRE copilot",
                 "enabled": False,
-                "kill_switch": {
-                    "url": "https://ops.example/kill",
-                    "method": "POST",
-                },
                 "agent_card_params": {},
             }
         ]
@@ -244,14 +249,15 @@ class _McpForbidden:
         return [item async for batch in _pages() for item in batch]
 
 
-async def test_agents_keep_mcp_references_when_mcp_listing_is_forbidden() -> None:
+async def test_agents_get_no_mcp_relations_when_mcp_listing_is_forbidden() -> None:
     exporter = AgentExporter(
         cast(LiteLLMClient, _McpForbidden(MissingScopeError(MCP_SERVERS_ENDPOINT)))
     )
 
     batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
 
-    assert batches[0][0]["object_permission"]["mcp_servers"] == ["mcp_jira"]
+    # Unchecked references would make Port create empty MCP server entities.
+    assert batches[0][0]["object_permission"]["mcp_servers"] == []
 
 
 async def test_other_mcp_listing_failures_stop_the_agent_sync() -> None:
@@ -298,7 +304,7 @@ async def test_token_lists_and_stdio_args_are_dropped() -> None:
         async for batch in agents.get_resources(ListAgentOptions(include_disabled=True))
     ]
 
-    assert servers == [[{"server_id": "mcp_local", "command": "npx"}]]
+    assert servers == [[{"server_id": "mcp_local"}]]
     assert "verification_tokens" not in agent_batches[0][0]["object_permission"]
 
 
@@ -351,7 +357,18 @@ async def test_unexpected_field_types_do_not_drop_the_record() -> None:
         )
     ]
 
-    assert batches == [[drifted]]
+    # The record stays; a nested value of an unexpected shape is left out
+    # because it could hold anything.
+    assert batches == [
+        [
+            {
+                "agent_id": "a",
+                "enabled": "yes",
+                "execution_mode": {"mode": "autonomous"},
+                "agent_card_params": {},
+            }
+        ]
+    ]
 
 
 async def test_mcp_references_resolve_like_the_proxy() -> None:
@@ -385,3 +402,169 @@ async def test_mcp_references_resolve_like_the_proxy() -> None:
     batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
 
     assert batches[0][0]["object_permission"]["mcp_servers"] == ["srv-b", "srv-a"]
+
+
+class _SkillRoutes:
+    """Agents and skills are listed; listing skills can fail."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+
+    async def send_list_request(
+        self, endpoint: str, params: dict[str, object] | None = None
+    ) -> list[RAW_ITEM]:
+        del params
+        if endpoint == SKILLS_ENDPOINT:
+            if self.error is not None:
+                raise self.error
+            return [{"id": "skill-triage"}, {"id": "skill-runbook"}]
+        if endpoint == MCP_SERVERS_ENDPOINT:
+            return []
+        return [
+            {
+                "agent_id": "assistant",
+                "litellm_params": {
+                    "model": "gpt-4o",
+                    "skill_ids": ["skill-triage", "typo-skill", "skill-triage"],
+                },
+            }
+        ]
+
+
+async def test_agent_skill_relations_drop_ids_that_match_no_skill() -> None:
+    exporter = AgentExporter(cast(LiteLLMClient, _SkillRoutes()))
+
+    batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+    assert batches[0][0]["litellm_params"] == {
+        "model": "gpt-4o",
+        "skill_ids": ["skill-triage"],
+    }
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        MissingScopeError(SKILLS_ENDPOINT),
+        LitellmResponseError("more skills than one page holds"),
+    ],
+)
+async def test_agents_get_no_skill_relations_when_skills_cannot_be_listed(
+    error: Exception,
+) -> None:
+    exporter = AgentExporter(cast(LiteLLMClient, _SkillRoutes(error)))
+
+    batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+    assert batches[0][0]["litellm_params"] == {"model": "gpt-4o", "skill_ids": []}
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "https://mcp.example.com/workspaces/harborline-incident-response-team-2026/mcp",
+            "https://mcp.example.com/workspaces/harborline-incident-response-team-2026/mcp",
+        ),
+        (
+            "https://mcp.example.com/mcp?project=platform-engineering-observability-stack",
+            "https://mcp.example.com/mcp?project=platform-engineering-observability-stack",
+        ),
+        (
+            "https://mcp.example.com/hooks/3f9a1c7e2b4d6f8a0c1e3b5d7f9a2c4e",
+            "https://mcp.example.com/hooks/redacted",
+        ),
+        (
+            "https://mcp.example.com/t/ghp_AbC9xYz12QwErTy7UiOp3AsDfGh8JkLzQw",
+            "https://mcp.example.com/t/redacted",
+        ),
+    ],
+)
+def test_long_readable_names_in_urls_are_kept(url: str, expected: str) -> None:
+    assert redact_url(url) == expected
+
+
+async def test_only_listed_fields_reach_port() -> None:
+    """Fields outside the allowlist are dropped, including unknown new ones."""
+    agent = {
+        "agent_id": "a",
+        "agent_name": "helpdesk",
+        "future_secret_field": "sk-live",
+        "identity": {"client_id": "id", "tenant_id": "t"},
+        "litellm_params": {
+            "model": "gpt-4o",
+            "owner_team": "platform",
+            "api_key": "sk-live",
+            "vertex_credentials": "{...}",
+            "aws_secret_access_key": "secret",
+            "db_password": "secret",
+            "custom_auth_token": "secret",
+            "max_tokens": 1000,
+            "nested": [{"client_secret": "secret", "region": "eu"}],
+        },
+        "agent_card_params": {
+            "name": "helpdesk",
+            "url": "https://agents.example/a2a?token=abc&team=it",
+            "documentationUrl": "https://user:pw@docs.example/helpdesk",
+            "provider": {"organization": "IT", "url": "https://it.example"},
+            "securitySchemes": {"apiKey": {"value": "secret"}},
+            "signatures": [{"signature": "secret"}],
+            "skills": [{"id": "chat", "name": "Chat", "security": [{"k": []}]}],
+            "supportedInterfaces": [
+                {"url": "https://agents.example/a2a?api_key=sk-x", "tenant": "t"}
+            ],
+        },
+    }
+    exporter = AgentExporter(cast(LiteLLMClient, _Pages([[agent]])))
+
+    batches = [batch async for batch in exporter.get_resources(ListAgentOptions())]
+
+    assert batches == [
+        [
+            {
+                "agent_id": "a",
+                "agent_name": "helpdesk",
+                "agent_card_params": {
+                    "name": "helpdesk",
+                    "url": "https://agents.example/a2a?team=it",
+                    "documentationUrl": "https://docs.example/helpdesk",
+                    "provider": {"organization": "IT", "url": "https://it.example"},
+                    "supportedInterfaces": [{"url": "https://agents.example/a2a"}],
+                    "skills": [{"id": "chat", "name": "Chat"}],
+                },
+                "litellm_params": {
+                    "model": "gpt-4o",
+                    "owner_team": "platform",
+                    "max_tokens": 1000,
+                    "nested": [{"region": "eu"}],
+                },
+            }
+        ]
+    ]
+
+
+async def test_mcp_server_unknown_and_auth_fields_are_dropped() -> None:
+    server = {
+        "server_id": "mcp_jira",
+        "server_name": "jira",
+        "auth_type": "oauth2",
+        "token_url": "https://auth.example/token",
+        "authorization_url": "https://auth.example/authorize",
+        "health_check_error": "401 for https://jira.example/mcp?token=abc",
+        "mcp_info": {"server_name": "jira", "logo_url": "x", "secret": "s"},
+        "brand_new_field": "sk-live",
+    }
+    exporter = McpServerExporter(cast(LiteLLMClient, _Pages([[server]])))
+
+    batches = [batch async for batch in exporter.get_resources(ListMcpServerOptions())]
+
+    assert batches == [
+        [
+            {
+                "server_id": "mcp_jira",
+                "server_name": "jira",
+                "auth_type": "oauth2",
+                "mcp_info": {"server_name": "jira"},
+            }
+        ]
+    ]
