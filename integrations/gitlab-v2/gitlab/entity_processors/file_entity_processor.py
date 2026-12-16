@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 from loguru import logger
 from port_ocean.core.handlers import JQEntityProcessor
 from gitlab.clients.client_factory import create_gitlab_client
@@ -9,7 +9,7 @@ FILE_PROPERTY_PREFIX = "file://"
 class FileEntityProcessor(JQEntityProcessor):
     async def _search(
         self, data: dict[str, Any], pattern: str, field: str | None = None
-    ) -> Optional[str]:
+    ) -> str | None:
         project_id = data.get("path_with_namespace") or data.get("repo", {}).get(
             "path_with_namespace"
         )

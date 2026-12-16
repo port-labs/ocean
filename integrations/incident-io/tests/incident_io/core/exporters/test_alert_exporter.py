@@ -53,7 +53,7 @@ async def test_lists_alerts_and_unwraps_one() -> None:
     assert await collect(
         AlertExporter(client).get_paginated_resources(AlertOptions(days_back=30))
     ) == [ALERT]
-    (args, kwargs) = client.paginated_calls[0]
+    args, kwargs = client.paginated_calls[0]
     assert args[0] == "v2/alerts"
     assert kwargs["data_key"] == "alerts"
     assert kwargs["page_size"] == ALERT_PAGE_SIZE

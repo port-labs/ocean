@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -56,13 +57,11 @@ def mock_http_client() -> MagicMock:
                         f"{entity.get('identifier')}-{entity.get('blueprint')}"
                     )
                     success_entities.append(
-                        (
-                            {
-                                "identifier": entity.get("identifier"),
-                                "index": index,
-                                "created": True,
-                            }
-                        )
+                        {
+                            "identifier": entity.get("identifier"),
+                            "index": index,
+                            "created": True,
+                        }
                     )
 
             return Response(

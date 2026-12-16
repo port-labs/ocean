@@ -1,5 +1,4 @@
 import asyncio
-from typing import Optional
 from github.clients.auth.github_app.app_authenticator import GitHubAppAuthenticator
 from github.clients.auth.abstract_authenticator import (
     AbstractGitHubAuthenticator,
@@ -20,7 +19,7 @@ class GitHubAppInstallationAuthenticator(AbstractGitHubAuthenticator):
         self.app_auth = app_auth
         self.organization: str = organization
         self.installation_id = installation_id
-        self.cached_installation_token: Optional[GitHubToken] = None
+        self.cached_installation_token: GitHubToken | None = None
         self.installation_token_lock = asyncio.Lock()
         # Probe sets this so test-connection fails fast on rate limits.
         self.skip_retry: bool = False

@@ -1,5 +1,6 @@
 from collections import deque
-from typing import Any, List, Optional, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 import logging
 
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class AsyncPaginator:
 
     async def _paginate_aws_resource(
         self, **kwargs: Any
-    ) -> AsyncGenerator[List[Any], None]:
+    ) -> AsyncGenerator[list[Any], None]:
         paginator = self.client.get_paginator(self.method_name)
         paginator_args = {**self.aws_paginator_kwargs, **kwargs}
         page_count = 1
@@ -72,8 +73,8 @@ class AsyncPaginator:
             page_count += 1
 
     async def paginate(
-        self, *, batch_size: Optional[int] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Any], None]:
+        self, *, batch_size: int | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[Any], None]:
         """
         Guarantees that resources are paginated with consistent batch sizes.
 

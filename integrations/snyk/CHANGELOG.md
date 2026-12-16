@@ -7,6 +7,135 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.178 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.5.177 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.5.176 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.5.175 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.5.174 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.5.173 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.5.172 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.5.171 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.5.170 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.5.169 (2026-12-04)
+
+
+### Bug Fixes
+
+- >-
+    Log HTTP error status codes without third-party response bodies on API failures.
+
+
+## 0.5.168 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.5.167 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 0.5.166 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 0.5.165 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 0.5.164 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 0.5.163 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
 ## 0.5.162 (2026-11-25)
 
 

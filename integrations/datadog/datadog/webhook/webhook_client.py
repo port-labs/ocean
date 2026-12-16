@@ -1,6 +1,7 @@
 import json
 import uuid
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 import httpx
 from loguru import logger

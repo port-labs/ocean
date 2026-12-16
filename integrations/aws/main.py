@@ -1,6 +1,7 @@
 import json
 import typing
-from typing import Optional, Iterable, Iterator, Callable, Any, AsyncIterator
+from typing import Any
+from collections.abc import Iterable, Iterator, Callable, AsyncIterator
 
 from fastapi import Response, status
 import fastapi
@@ -74,7 +75,7 @@ async def _handle_global_resource_resync(
     kind: str,
     credentials: AwsCredentials,
     resync_func: Callable[[str, Session], ASYNC_GENERATOR_RESYNC_TYPE],
-    allowed_regions: Optional[Iterable[str]] = None,
+    allowed_regions: Iterable[str] | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     regions = (
         list(allowed_regions)

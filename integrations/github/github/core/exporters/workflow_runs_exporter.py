@@ -1,4 +1,4 @@
-from typing import Any, cast, Optional
+from typing import Any, cast
 from loguru import logger
 
 from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
@@ -31,7 +31,7 @@ def build_workflow_run_params(options: ListWorkflowRunOptions) -> dict[str, Any]
 class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
     async def get_resource[ExporterOptionsT: SingleWorkflowRunOptions](
         self, options: ExporterOptionsT
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         organization = options["organization"]
         repo_name = options["repo_name"]
         run_id = options["run_id"]

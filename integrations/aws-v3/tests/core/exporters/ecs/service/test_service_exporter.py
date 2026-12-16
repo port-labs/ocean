@@ -1,5 +1,6 @@
 import pytest
-from typing import AsyncGenerator, Any
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 from botocore.exceptions import ClientError
 from aws.core.exporters.ecs.service.exporter import EcsServiceExporter

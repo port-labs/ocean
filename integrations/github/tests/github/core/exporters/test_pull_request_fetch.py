@@ -76,6 +76,10 @@ async def test_fetch_single_pull_request_uses_graphql_exporter() -> None:
             exclude_graphql_fields=["additions"],
             include_required_checks_status=False,
             excluded_required_checks=[],
+            include_comments=False,
+            comment_types=(),
+            max_comments=50,
+            include_review_and_check_status=False,
         )
     )
 
@@ -117,6 +121,10 @@ async def test_fetch_single_pull_request_uses_rest_exporter() -> None:
             exclude_graphql_fields=[],
             include_required_checks_status=False,
             excluded_required_checks=[],
+            include_comments=False,
+            comment_types=(),
+            max_comments=50,
+            include_review_and_check_status=False,
         )
     )
 

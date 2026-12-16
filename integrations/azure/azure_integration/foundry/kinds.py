@@ -89,6 +89,16 @@ class AgentSelector(FoundrySelector):
             'identifier (e.g. identifier: .id + "/" + (.item.version | tostring)).'
         ),
     )
+    enrich_toolbox: bool = Field(
+        default=False,
+        alias="enrichToolbox",
+        title="Enrich from toolbox",
+        description=(
+            "When true, agents whose MCP tools reference a Foundry toolbox get "
+            "that toolbox's extra fields (__skillNames, __mcpUrls, __a2aSubagents). "
+            "Off by default."
+        ),
+    )
 
 
 class AgentResourceConfig(ResourceConfig):
@@ -150,6 +160,17 @@ class ConversationSelector(FoundryEndpointScopedSelector):
             "typically retains conversation/response state for about 30 days; values "
             "above that do not recover older threads. Stops pagination once older "
             "conversations appear (combined with the incremental cursor)."
+        ),
+    )
+    include_latest_response: bool = Field(
+        default=True,
+        alias="includeLatestResponse",
+        title="Include latest response",
+        description=(
+            "Fetch the newest Foundry response per conversation as __latestResponse "
+            "(one additional API call per conversation). Reflects only the latest "
+            "response by created_at, not an aggregate over in-flight responses. "
+            "Map status with .__latestResponse.status."
         ),
     )
 

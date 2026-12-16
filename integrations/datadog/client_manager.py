@@ -1,5 +1,6 @@
 from collections import defaultdict
-from typing import Any, Iterator
+from typing import Any
+from collections.abc import Iterator
 
 from httpx import HTTPStatusError
 from loguru import logger

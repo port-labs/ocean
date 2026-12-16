@@ -25,28 +25,41 @@ class PlainSelector(Selector):
     )
 
 
-class CompanyResourceConfig(ResourceConfig):
-    kind: Literal[ObjectKind.COMPANY] = Field(
-        description="Plain company",
-        title="Company",
+class AccountSelector(PlainSelector):
+    sources: (
+        list[Literal["API", "SALESFORCE", "HUBSPOT", "ATTIO", "EMAIL_DOMAIN"]] | None
+    ) = Field(
+        default=None,
+        description=(
+            "Sync only accounts from these sources. Leave unset to sync every source."
+        ),
+        title="Sources",
     )
-    selector: PlainSelector = Field(
-        description="Company selector",
-        title="Selector",
+    field_ids: list[str] | None = Field(
+        default=None,
+        alias="fieldIds",
+        description=(
+            "Keep only these account fields (by external field ID, for example "
+            "'lifecyclestage') in the synced `fields` object. Leave unset to keep all of them."
+        ),
+        title="Field IDs",
     )
-    probe_permissions: ClassVar[tuple[str, ...]] = ("company:read",)
 
 
-class TenantResourceConfig(ResourceConfig):
-    kind: Literal[ObjectKind.TENANT] = Field(
-        description="Plain tenant",
-        title="Tenant",
+class AccountResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.ACCOUNT] = Field(
+        description="Plain account",
+        title="Account",
     )
-    selector: PlainSelector = Field(
-        description="Tenant selector",
+    selector: AccountSelector = Field(
+        description="Account selector",
         title="Selector",
     )
-    probe_permissions: ClassVar[tuple[str, ...]] = ("tenant:read",)
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "account:read",
+        "accountField:read",
+        "tier:read",
+    )
 
 
 class UserResourceConfig(ResourceConfig):
@@ -97,7 +110,8 @@ class CustomerResourceConfig(ResourceConfig):
     )
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "customer:read",
-        "customerTenantMembership:read",
+        "customerAccountMembership:read",
+        "account:read",
     )
 
 
@@ -140,7 +154,11 @@ class ThreadResourceConfig(ResourceConfig):
         description="Thread selector",
         title="Selector",
     )
-    probe_permissions: ClassVar[tuple[str, ...]] = ("thread:read", "tier:read")
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "thread:read",
+        "tier:read",
+        "account:read",
+    )
 
 
 class ThreadMessageResourceConfig(ResourceConfig):
@@ -188,8 +206,8 @@ class DiscussionMessageResourceConfig(ResourceConfig):
 
 class PlainPortAppConfig(PortAppConfig):
     resources: list[
-        CompanyResourceConfig
-        | TenantResourceConfig
+        AccountResourceConfig
+        | AccountResourceConfig
         | UserResourceConfig
         | MachineUserResourceConfig
         | CustomerResourceConfig

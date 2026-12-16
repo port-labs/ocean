@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -6,6 +7,11 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from integration import GitlabMergeRequestSelector
+
+
+def _mr_selector(**overrides: object) -> GitlabMergeRequestSelector:
+    return GitlabMergeRequestSelector.parse_obj({"query": "true", **overrides})
 
 
 @pytest.fixture(autouse=True)
@@ -137,7 +143,7 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch)
+            result = await client.enrich_merge_requests(batch, selector=_mr_selector())
 
         assert result == batch
         assert "__commits" not in result[0]
@@ -166,7 +172,9 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch, enrich_with_commits=True)
+            result = await client.enrich_merge_requests(
+                batch, selector=_mr_selector(enrichWithCommits=True)
+            )
 
         assert result[0]["__commits"] == [later, earlier]
         assert "__notes" not in result[0]
@@ -179,12 +187,14 @@ class TestEnrichMergeRequests:
         batch = [_merge_request()]
         notes = [
             {
+                "id": 1,
                 "body": "requested changes",
                 "created_at": "2026-09-09T18:03:03.070Z",
                 "system": True,
                 "author": {"id": 1001},
             },
             {
+                "id": 2,
                 "body": "approved this merge request",
                 "created_at": "2026-09-09T18:49:31.754Z",
                 "system": True,
@@ -201,10 +211,11 @@ class TestEnrichMergeRequests:
             ) as mock_notes,
         ):
             result = await client.enrich_merge_requests(
-                batch, enrich_with_review_discussion=True
+                batch, selector=_mr_selector(enrichWithReviewDiscussion=True)
             )
 
         assert result[0]["__notes"] == notes
+        assert "__comments" in result[0]
         mock_notes.assert_called_once_with(123, 2)
         mock_commits.assert_not_called()
 
@@ -232,8 +243,10 @@ class TestEnrichMergeRequests:
         ):
             result = await client.enrich_merge_requests(
                 batch,
-                enrich_with_commits=True,
-                enrich_with_review_discussion=True,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
             )
 
         assert result[0]["__commits"] == commits
@@ -257,11 +270,44 @@ class TestEnrichMergeRequests:
             client, "get_merge_request_commits", side_effect=commits_side_effect
         ):
             result = await client.enrich_merge_requests(
-                [failing, succeeding], enrich_with_commits=True
+                [failing, succeeding],
+                selector=_mr_selector(enrichWithCommits=True),
             )
 
         assert result[0]["__commits"] is None
         assert result[1]["__commits"] == commits
+
+    async def test_head_detail_failure_does_not_skip_commits(
+        self, client: GitLabClient
+    ) -> None:
+        batch = [{**_merge_request(), "state": "opened"}]
+        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+
+        with (
+            patch.object(
+                client,
+                "_merge_head_detail_from_api",
+                AsyncMock(side_effect=RuntimeError("timeout")),
+            ),
+            patch.object(
+                client,
+                "get_merge_request_commits",
+                AsyncMock(return_value=commits),
+            ) as mock_commits,
+            patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
+        ):
+            result = await client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithHeadChecks=True,
+                ),
+                resync=True,
+            )
+
+        assert result[0]["__commits"] == commits
+        mock_commits.assert_awaited_once()
+        mock_notes.assert_not_called()
 
     async def test_notes_failure_does_not_drop_commits(
         self, client: GitLabClient
@@ -281,12 +327,15 @@ class TestEnrichMergeRequests:
         ):
             result = await client.enrich_merge_requests(
                 batch,
-                enrich_with_commits=True,
-                enrich_with_review_discussion=True,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
             )
 
         assert result[0]["__commits"] == commits
-        assert result[0]["__notes"] is None
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
 
     async def test_missing_project_or_iid_skips_without_api_calls(
         self, client: GitLabClient
@@ -299,8 +348,79 @@ class TestEnrichMergeRequests:
             ) as mock_commits,
             patch.object(client, "get_merge_request_notes", AsyncMock()) as mock_notes,
         ):
-            result = await client.enrich_merge_requests(batch, enrich_with_commits=True)
+            result = await client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True,
+                    enrichWithReviewDiscussion=True,
+                ),
+            )
 
         assert "__commits" not in result[0]
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
         mock_commits.assert_not_called()
         mock_notes.assert_not_called()
+
+    async def test_review_discussion_failure_leaves_notes_and_comments_unset(
+        self, client: GitLabClient
+    ) -> None:
+        batch = [_merge_request()]
+
+        with patch.object(
+            client,
+            "get_merge_request_notes",
+            AsyncMock(side_effect=RuntimeError("forbidden")),
+        ):
+            result = await client.enrich_merge_requests(
+                batch, selector=_mr_selector(enrichWithReviewDiscussion=True)
+            )
+
+        assert "__notes" not in result[0]
+        assert "__comments" not in result[0]
+
+    async def test_get_merge_request_applies_enrichment_flags(
+        self, client: GitLabClient
+    ) -> None:
+        fetched = _merge_request()
+        enriched = {**fetched, "__notes": [], "__comments": []}
+        with (
+            patch.object(
+                client.rest,
+                "send_api_request",
+                AsyncMock(return_value=fetched),
+            ) as mock_api,
+            patch.object(
+                client,
+                "enrich_merge_requests",
+                AsyncMock(return_value=[enriched]),
+            ) as mock_enrich,
+        ):
+            selector = _mr_selector(enrichWithReviewDiscussion=True)
+            result = await client.get_merge_request(123, 2, selector=selector)
+
+        assert result == enriched
+        mock_api.assert_awaited_once()
+        mock_enrich.assert_awaited_once_with(
+            [fetched],
+            selector=selector,
+            max_concurrent=1,
+            resync=False,
+        )
+
+    async def test_get_merge_request_skips_enrichment_when_flags_off(
+        self, client: GitLabClient
+    ) -> None:
+        fetched = _merge_request()
+        with (
+            patch.object(
+                client.rest,
+                "send_api_request",
+                AsyncMock(return_value=fetched),
+            ),
+            patch.object(client, "enrich_merge_requests", AsyncMock()) as mock_enrich,
+        ):
+            result = await client.get_merge_request(123, 2, selector=_mr_selector())
+
+        assert result == fetched
+        mock_enrich.assert_not_called()

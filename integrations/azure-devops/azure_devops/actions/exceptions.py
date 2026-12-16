@@ -38,12 +38,6 @@ def _azure_devops_response_detail(response: httpx.Response) -> str:
     return text or f"HTTP {response.status_code}"
 
 
-class InvalidActionParametersError(AzureDevopsActionError):
-    """Raised when an action run is missing required parameters."""
-
-    DEFAULT_STATUS_LABEL = "Invalid input"
-
-
 class MultipleOrganizationsNotSupportedError(AzureDevopsActionError):
     """Raised when actions are invoked while multiple organizations are configured."""
 

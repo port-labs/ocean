@@ -7,7 +7,8 @@ Uses Ocean's built-in HTTP client with caching and rate limiting.
 
 import asyncio
 import functools
-from typing import AsyncGenerator, List, Dict, Any, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 import httpx
 from loguru import logger
 
@@ -30,11 +31,11 @@ class HttpServerClient:
         self,
         base_url: str,
         auth_type: str,
-        auth_config: Dict[str, Any],
-        pagination_config: Dict[str, Any],
+        auth_config: dict[str, Any],
+        pagination_config: dict[str, Any],
         verify_ssl: bool = True,
         max_concurrent_requests: int = 10,
-        custom_headers: Optional[Dict[str, str]] = None,
+        custom_headers: dict[str, str] | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.auth_type = auth_type
@@ -71,13 +72,13 @@ class HttpServerClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
-        body: Optional[Dict[str, Any]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        query_params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Fetch data with automatic rate limiting and concurrency control"""
 
-        async def _fetch() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def _fetch() -> AsyncGenerator[list[dict[str, Any]], None]:
             async for batch in self._fetch_with_pagination(
                 endpoint, method, query_params, headers, body
             ):
@@ -90,10 +91,10 @@ class HttpServerClient:
         self,
         endpoint: str,
         method: str,
-        query_params: Optional[Dict[str, Any]],
-        headers: Optional[Dict[str, str]],
-        body: Optional[Dict[str, Any]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        query_params: dict[str, Any] | None,
+        headers: dict[str, str] | None,
+        body: dict[str, Any] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Fetch data with pagination handling using handler pattern"""
 
         base_url = self.base_url.rstrip("/")
@@ -130,7 +131,7 @@ class HttpServerClient:
         ):
             yield batch
 
-    def _get_nested_value(self, data: Dict[str, Any], path: str) -> Any:
+    def _get_nested_value(self, data: dict[str, Any], path: str) -> Any:
         """Extract value from nested dict using dot notation (e.g., 'meta.after_cursor')"""
         keys = path.split(".")
         value: Any = data
@@ -145,9 +146,9 @@ class HttpServerClient:
         self,
         url: str,
         method: str,
-        params: Optional[Dict[str, Any]],
-        headers: Dict[str, str],
-        body: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None,
+        headers: dict[str, str],
+        body: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """Make HTTP request using Ocean's built-in client with retry and rate limiting.
         Authentication and 401 retries are handled automatically by httpx.Auth."""
@@ -188,7 +189,7 @@ class HttpServerClient:
             logger.error(f"Request error for {method} {url}: {str(e)}")
             raise
 
-    def _extract_items_from_response(self, data: Any) -> List[Dict[str, Any]]:
+    def _extract_items_from_response(self, data: Any) -> list[dict[str, Any]]:
         """Extract items from API response for processing"""
         if isinstance(data, list):
             return data
@@ -198,11 +199,11 @@ class HttpServerClient:
 
     async def fetch_multiple_endpoints(
         self,
-        endpoints: List[str],
+        endpoints: list[str],
         method: str = "GET",
-        query_params: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        query_params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Fetch multiple endpoints in parallel with concurrency control"""
 
         tasks = [

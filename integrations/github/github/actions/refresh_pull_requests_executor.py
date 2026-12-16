@@ -11,7 +11,6 @@ from port_ocean.core.models import IntegrationRun
 from port_ocean.core.ocean_types import RAW_ITEM
 from port_ocean.utils.async_iterators import throttle_batch_operation
 
-from github.actions.abstract_github_action_input import AbstractGithubActionInput
 from github.actions.abstract_github_executor import (
     MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS,
     AbstractGithubExecutor,
@@ -24,9 +23,10 @@ from github.core.exporters.pull_request_exporter.utils import (
     matches_pull_request_selector_states,
 )
 from github.clients.rate_limiter.utils import RateLimitInfo
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.utils import ObjectKind
 from integration import GithubPortAppConfig, GithubPullRequestConfig
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 MAX_PULL_REQUESTS_TO_REFRESH = 50
 MAX_CONCURRENT_PR_REFRESHES = 5
@@ -40,7 +40,8 @@ class PullRequestRef(BaseModel):
     prNumber: int = Field(ge=1)
 
 
-class RefreshPullRequestsInputs(AbstractGithubActionInput):
+class RefreshPullRequestsInputs(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
     pullRequests: list[PullRequestRef] = Field(max_length=MAX_PULL_REQUESTS_TO_REFRESH)
 
     def deduplicated(self) -> list[PullRequestRef]:
@@ -117,7 +118,7 @@ class RefreshPullRequestsExecutor(AbstractGithubExecutor):
             inputs = RefreshPullRequestsInputs.from_execution_properties(
                 run.execution_properties
             )
-        except InvalidActionParametersException:
+        except InvalidActionParametersError:
             return []
         orgs: list[str] = []
         seen: set[str] = set()

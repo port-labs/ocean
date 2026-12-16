@@ -2,7 +2,8 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
 from httpx import AsyncClient, HTTPStatusError, Request, Response
 from port_ocean.context.event import event_context
-from typing import Any, AsyncIterator, Generator, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncIterator, Generator, AsyncGenerator
 from bitbucket_cloud.client import BitbucketClient, PULL_REQUEST_PAGE_SIZE
 from bitbucket_cloud.helpers.token_manager import TokenManager
 from bitbucket_cloud.helpers.exceptions import MissingIntegrationCredentialException

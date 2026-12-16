@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 import pytest
 from unittest.mock import AsyncMock
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -108,7 +108,7 @@ class TestBaseDeploymentWebhookProcessor:
     async def test_validate_payload(
         self,
         base_deployment_webhook_processor: MockBaseDeploymentProcessor,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         expected: bool,
     ) -> None:
         result = await base_deployment_webhook_processor._validate_payload(payload)

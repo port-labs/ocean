@@ -1,10 +1,11 @@
 import asyncio
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from graphlib import CycleError
 import inspect
 import typing
-from typing import AsyncGenerator, Callable, Awaitable, Any, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator, Callable, Awaitable
 import httpx
 import json
 from loguru import logger
@@ -69,6 +70,53 @@ from port_ocean.helpers.monitor.monitor import start_monitoring, stop_monitoring
 
 SEND_RAW_DATA_EXAMPLES_AMOUNT = 5
 LIFECYCLE_ABORT_POLL_INTERVAL_SECONDS = 10
+
+
+def _kind_failure_error_message(errors: list[Exception]) -> str | None:
+    """Build a user-facing extract failure message for a failed kind.
+
+    Resync generators wrap leaf failures in ExceptionGroup / OceanAbortException.
+    Prefer the leaf ``__cause__`` (the real extract error) so the Event Log and
+    Explain AI show something actionable instead of the ExceptionGroup summary.
+    """
+    if not errors:
+        return None
+
+    def leaves(exc: BaseException) -> list[BaseException]:
+        if isinstance(exc, BaseExceptionGroup):
+            out: list[BaseException] = []
+            for sub in exc.exceptions:
+                out.extend(leaves(sub))
+            return out
+        return [exc]
+
+    messages: list[str] = []
+    seen: set[str] = set()
+    for err in errors:
+        for leaf in leaves(err):
+            root = leaf.__cause__ if leaf.__cause__ is not None else leaf
+            msg = str(root).strip()
+            if msg and msg not in seen:
+                seen.add(msg)
+                messages.append(msg)
+    if not messages:
+        return str(errors[0])
+    return "; ".join(messages)
+
+
+def _log_kind_fetch_failure(kind_identifier: str, errors: list[Exception]) -> None:
+    """Write the kind's extract error to the integration Event Log.
+
+    Fetch has no entities, so this ERROR extract log (with ``kind_identifier`` and
+    the resync id as ``event_id`` from the logger context) is the source for the
+    sync-status fetch failures UI and Explain AI. Do not flag ``failed_entity``.
+    """
+    message = _kind_failure_error_message(errors) or "kind terminal failure"
+    with logger.contextualize(
+        etl_phase=ETLPhase.EXTRACT,
+        kind_identifier=kind_identifier,
+    ):
+        logger.error(f"Fetch failed: {message}")
 
 
 class SyncRawMixin(HandlerMixin, EventsMixin):
@@ -922,6 +970,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
             if dsp_enabled and resync_id:
                 if ocean.metrics.sync_state == SyncState.FAILED:
+                    _log_kind_fetch_failure(resource_kind_id, kind_results[1])
                     await ocean.app.lifecycle_client.notify_failed(
                         event_id=resync_id,
                         granularity=GranularityType.KIND,
@@ -1263,6 +1312,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         app_config.resources, dsp_enabled
                     )
                     if self.event_strategy.incremental.get(unit.resource.kind)
+                    or self.event_strategy.incremental.get(None)
                 ]
 
                 if not incremental_units:
@@ -1283,7 +1333,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
                 cursor_store = CursorStore(ocean.port_client)
-                run_started_at = datetime.now(timezone.utc)
+                run_started_at = datetime.now(UTC)
                 kinds_total = len(incremental_units)
 
                 if dsp_enabled:
@@ -1291,7 +1341,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         resync_id=event.id,
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(timezone.utc),
+                        started_at=datetime.now(UTC),
                         mapping=app_config.to_dsp_lifecycle_mapping(),
                         sync_type=SyncType.INCREMENTAL_RESYNC.value,
                         kind_identifiers=[
@@ -1448,7 +1498,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         async with event_context(
             EventType.RESYNC,
             trigger_type=trigger_type,
-            attributes={"resync_start_time": datetime.now(timezone.utc)},
+            attributes={"resync_start_time": datetime.now(UTC)},
         ):
             ocean.metrics.event_id = event.id
 
@@ -1468,7 +1518,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         resync_id=event.id,
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(timezone.utc),
+                        started_at=datetime.now(UTC),
                         mapping=app_config.to_dsp_lifecycle_mapping(),
                         sync_type=SyncType.FULL_SYNC.value,
                     )
@@ -1540,7 +1590,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     resync_id=event.id,
                     integration_id=ocean.config.integration.identifier,
                     integration_type=ocean.config.integration.type,
-                    started_at=datetime.now(timezone.utc),
+                    started_at=datetime.now(UTC),
                     mapping=app_config.to_dsp_lifecycle_mapping(),
                     sync_type=SyncType.FULL_SYNC.value,
                 )

@@ -139,21 +139,6 @@
           "required": true
         },
         {
-          "name": "enablePortMcp",
-          "title": "Enable Port MCP",
-          "type": "boolean",
-          "description": "When true, connects the agent to the Port MCP endpoint for the integration's Port region. trigger_agent attaches a managed credential for Actor or Service Account execution identities.",
-          "default": true,
-          "required": false
-        },
-        {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
-          "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to attach as `{MCP host}/v1/virtual-server/{id}`. Independent of Enable Port MCP.",
-          "required": false
-        },
-        {
           "name": "systemPrompt",
           "title": "System prompt",
           "type": "string",
@@ -204,18 +189,10 @@
           "required": true
         },
         {
-          "name": "enablePortMcp",
-          "title": "Enable Port MCP",
-          "type": "boolean",
-          "description": "When true, ensures the agent is connected to the Port MCP endpoint for the integration's Port region and attaches a managed vault credential for Actor or Service Account execution identities. Only adds/ensures Port MCP; does not replace or remove other MCP servers already on the agent.",
-          "default": true,
-          "required": false
-        },
-        {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
+          "name": "mcpServers",
+          "title": "MCP server URLs",
           "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to ensure are attached and authenticated for this run. Only adds/ensures these servers; does not replace the agent's MCP list or remove existing Port/virtual MCP servers.",
+          "description": "Full MCP server URLs for this session only. Ignored when continuing an existing session (the session keeps the MCP list it was created with). On a new session, replaces Port MCP and Port virtual MCP servers on the session (not on the agent); customer MCP servers on the agent are kept. Port URLs require executionIdentity on the workflow node or the run fails. When omitted and the workflow node has executionIdentity, the session gets Port MCP by default; pass an empty list to opt out.",
           "required": false
         },
         {
@@ -330,20 +307,6 @@
           "title": "Model",
           "type": "string",
           "description": "New model identifier, for example claude-opus-4-8",
-          "required": false
-        },
-        {
-          "name": "enablePortMcp",
-          "title": "Enable Port MCP",
-          "type": "boolean",
-          "description": "When true, connects the agent to the Port MCP endpoint for the integration's Port region. trigger_agent attaches a managed credential for Actor or Service Account execution identities. Omit to leave the agent's MCP config unchanged.",
-          "required": false
-        },
-        {
-          "name": "virtualMcpServerIds",
-          "title": "Virtual MCP server IDs",
-          "type": "array",
-          "description": "Identifiers of `_virtual_mcp_server` entities to attach. Omit to leave the agent's virtual MCP config unchanged.",
           "required": false
         },
         {
