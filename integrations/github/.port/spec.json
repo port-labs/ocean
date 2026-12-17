@@ -222,6 +222,16 @@
           "name": "githubAppPrivateKey",
           "value": ".oauthData.pem",
           "description": "\"Private key in PEM format for GitHub App authentication and API access\""
+        },
+        {
+          "name": "identityOauthClientId",
+          "value": ".oauthData.clientId",
+          "description": "\"Client ID of the GitHub App used for identity propagation\""
+        },
+        {
+          "name": "identityOauthClientSecret",
+          "value": ".oauthData.clientSecret",
+          "description": "\"Client secret of the GitHub App used for identity propagation\""
         }
       ],
       "valuesOverride": {
