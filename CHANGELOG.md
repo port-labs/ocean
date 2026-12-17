@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.4 (2026-12-17)
+
+
+### Improvements
+
+- The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints, derives entities from the raw data posted to the lakehouse, and approximates reconciliation deletes with the threshold, enableDelete and related-entity rules of Ocean's own reconciliation
+
+
 ## 0.67.3 (2026-12-17)
 
 
