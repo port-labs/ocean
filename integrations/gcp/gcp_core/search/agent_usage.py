@@ -58,10 +58,6 @@ REQUEST_LATENCY = _Metric(
 TRACE_PAGE_SIZE = 100
 MAX_TRACE_PAGES = 20
 
-# Every span this reads is attributed by cloud.resource_id, so asking Cloud Trace for the
-# traces carrying that label leaves the project's unrelated traces on the server. A label
-# that stopped being set would return nothing, but it would also leave nothing to
-# attribute, so the filter adds no failure the parse does not already have.
 AGENT_TRACE_FILTER = "label:cloud.resource_id"
 
 
