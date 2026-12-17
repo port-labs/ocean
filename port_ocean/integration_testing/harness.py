@@ -72,7 +72,8 @@ class IntegrationTestHarness:
     - Mapping runs in a fresh event context, so state an integration keeps in
       `event.attributes` during the resync is not visible to it.
     - `search_entities_response` is static across resyncs.
-    - The lifecycle GET always reports `running`, so abort handling is not exercised.
+    - The lifecycle GET reports `running` by default; set
+      `port_mock.lifecycle_status` to exercise abort handling.
     """
 
     def __init__(
@@ -302,7 +303,10 @@ class IntegrationTestHarness:
             )
         errors: list[Exception] = raised or self._errors_from_lifecycle_failures()
         skipped_reason: str | None = None
-        if self._ran_through_dsp():
+        if not self._ran_through_dsp():
+            if self.dsp_enabled:
+                skipped_reason = "the resync did not complete cleanly"
+        else:
             async with event_context(EventType.RESYNC, trigger_type="machine"):
                 app_config = (
                     await self._ocean.integration.port_app_config_handler.get_port_app_config()

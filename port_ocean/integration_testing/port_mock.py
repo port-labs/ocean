@@ -184,7 +184,7 @@ class PortMockResponder:
     lifecycle_status: str = "running"
 
     def _handle_lifecycle(self, request: httpx.Request) -> dict[str, Any]:
-        """Handle /v1/lifecycle/*: record posted notifications, report running."""
+        """Handle /v1/lifecycle/*: record posted notifications, report `lifecycle_status`."""
         if request.method == "POST" and request.content:
             self.lifecycle_requests.append(
                 (request.url.path, json_lib.loads(request.content.decode("utf-8")))

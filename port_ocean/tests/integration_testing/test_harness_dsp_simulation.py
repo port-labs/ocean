@@ -298,4 +298,4 @@ async def test_a_raised_error_is_not_hidden_by_the_dsp_path_assertion() -> None:
     result = await harness.trigger_resync()
 
     assert result.errors == [boom]
-    assert result.deletions_skipped_reason is None
+    assert result.deletions_skipped_reason == "the resync did not complete cleanly"
