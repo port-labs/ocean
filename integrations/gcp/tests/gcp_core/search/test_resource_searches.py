@@ -642,11 +642,15 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     asked: dict[str, Any] = {}
 
     async def fake_pages(
-        project_name: str, collection: str, rate_limiter: Any
+        project_name: str,
+        collection: str,
+        rate_limiter: Any,
+        listing_filter: str | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asked["project_name"] = project_name
         asked["collection"] = collection
         asked["rate_limiter"] = rate_limiter
+        asked["filter"] = listing_filter
         yield []
 
     monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
@@ -654,13 +658,17 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     limiter = MagicMock()
     project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
     async for _ in resource_searches.list_all_mcp_servers_per_project(
-        project, rate_limiter=limiter, asset_type="gcpMcpServer"
+        project,
+        rate_limiter=limiter,
+        listing_filter='displayName!="x"',
+        asset_type="gcpMcpServer",
     ):
         pass
 
     assert asked["project_name"] == "projects/308151239094"
     assert asked["collection"] == "mcpServers"
     assert asked["rate_limiter"] is limiter
+    assert asked["filter"] == 'displayName!="x"'
 
 
 @pytest.mark.asyncio

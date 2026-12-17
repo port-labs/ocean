@@ -211,3 +211,64 @@ def test_the_engine_id_is_taken_from_a_trace_resource_id(usage: Any) -> None:
     assert (
         usage._engine_id("//aiplatform.googleapis.com/projects/p/locations/l") is None
     )
+
+
+@pytest.mark.asyncio
+async def test_an_unparsable_token_label_leaves_the_runtime_synced(usage: Any) -> None:
+    """The labels are strings an OTel exporter wrote. One that is not an integer must
+    not take the inventory down with the enrichment."""
+    trace_page = response(
+        {
+            "traces": [
+                {
+                    "spans": [
+                        {
+                            "labels": {
+                                "cloud.resource_id": f"//aiplatform.googleapis.com/projects/p/locations/us-east1/reasoningEngines/{ENGINE}",
+                                "gen_ai.usage.input_tokens": "",
+                                "gen_ai.usage.output_tokens": "1.0",
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    )
+    with (
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.http_async_client, "get", AsyncMock(return_value=trace_page)
+        ),
+    ):
+        async with event_context(EventType.RESYNC):
+            runtimes = [runtime(ENGINE)]
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=False,
+                include_token_usage=True,
+                lookback_hours=24,
+            )
+
+    assert usage.EXTRA_USAGE_FIELD not in runtimes[0]
+    assert runtimes[0]["name"].endswith(ENGINE)
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_metric_point_leaves_the_runtime_synced(usage: Any) -> None:
+    """Same contract on the Monitoring side: a series without the shape the parse
+    expects nulls the properties rather than failing the kind."""
+    malformed = response({"timeSeries": [{"points": [{"novalue": 1}]}]})
+    with (
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(usage.http_async_client, "get", AsyncMock(return_value=malformed)),
+    ):
+        async with event_context(EventType.RESYNC):
+            runtimes = [runtime(ENGINE)]
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=True,
+                include_token_usage=False,
+                lookback_hours=24,
+            )
+
+    assert usage.EXTRA_USAGE_FIELD not in runtimes[0]

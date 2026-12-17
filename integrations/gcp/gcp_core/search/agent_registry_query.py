@@ -26,12 +26,16 @@ async def paginated_agent_registry_query(
     project_name: str,
     collection: str,
     rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """`collection` is both the URL segment and the key the items come back under.
 
     `project_name` is the project resource name, `projects/<number>`. The API accepts the
     project id equally and echoes whichever form it was asked with into every resource
     `name` it returns, so this choice sets the identifiers these kinds emit.
+
+    `listing_filter` is evaluated server-side; an unknown field is rejected with a 400,
+    which raises rather than silently listing everything.
 
     A failed page raises: these kinds are inventory, and an empty yield reads at the
     consumer as a project that holds nothing.
@@ -53,6 +57,8 @@ async def paginated_agent_registry_query(
 
     while True:
         params: dict[str, Any] = {"pageSize": AGENT_REGISTRY_PAGE_SIZE}
+        if listing_filter:
+            params["filter"] = listing_filter
         if page_token:
             params["pageToken"] = page_token
 

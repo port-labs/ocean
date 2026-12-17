@@ -20,9 +20,9 @@ TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
 
 _access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 
-# Unlimited by design: every limiter the integration builds carries the quota of the
-# service its kind lists from, and these read Monitoring and Trace. The call count is
-# bounded instead, two per project plus at most MAX_TRACE_PAGES.
+# Unlimited: the only limiter available here is the Cloud Asset one every kind without
+# its own arm falls back to, and these read Monitoring and Trace. The call count is
+# bounded instead, two requests per project plus at most MAX_TRACE_PAGES.
 
 
 class _Metric(NamedTuple):
@@ -52,7 +52,9 @@ REQUEST_LATENCY = _Metric(
 )
 
 # Trace volume follows how often the agents were called, not how many there are, so the
-# paging is capped rather than followed to the end.
+# paging is capped rather than followed to the end. The cap counts requests, not traces:
+# the API returns fewer than pageSize and still hands back a token, measured at 3 on a
+# 100-row page, so the traces read can be far short of TRACE_PAGE_SIZE * MAX_TRACE_PAGES.
 TRACE_PAGE_SIZE = 100
 MAX_TRACE_PAGES = 20
 
@@ -229,7 +231,9 @@ async def enrich_with_usage(
     """Attach usage to each runtime in place, under `__usage`.
 
     Enrichment, not inventory: a failed lookup leaves the properties null and the entity
-    is still synced, so a missing monitoring grant cannot delete a customer's agents.
+    is still synced, so a missing monitoring grant cannot delete a customer's agents. The
+    catch covers the parse as well as the request: token labels are strings from an OTel
+    exporter, and one that is not an integer must not take the inventory down with it.
 
     Both APIs take the project number, which is what `__project.name` holds, and one
     call covers every runtime in the project.
@@ -251,7 +255,7 @@ async def enrich_with_usage(
                 metrics = await fetch_request_metrics(project_id, lookback_hours)
             if include_token_usage:
                 tokens = await fetch_token_usage(project_id, lookback_hours)
-        except httpx.HTTPError as error:
+        except (httpx.HTTPError, KeyError, ValueError) as error:
             logger.warning(
                 f"Could not read agent usage for project {project_id}, so its runtimes "
                 f"sync without usage properties: {error}"

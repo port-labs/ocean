@@ -17,6 +17,7 @@ from port_ocean.utils.signal import signal_handler
 from gcp_core.audit_log import get_projects_in_scope
 from gcp_core.cloud_function.resync import resync_cloud_function_resources
 from gcp_core.overrides import (
+    GCPAgentRegistrySelector,
     GCPAgentRuntimeSelector,
     GCPCloudFunctionResourceConfig,
     GCPCloudResourceSelector,
@@ -171,24 +172,32 @@ async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Full resync only. An agent published into the registry of an otherwise quiet
     project leaves no Cloud Audit Logs entry for the incremental cursor to select.
     """
+    selector = typing.cast(
+        GCPAgentRegistrySelector, get_current_resource_config().selector
+    )
     rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_registry_agents_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
         rate_limiter=rate_limiter,
+        listing_filter=selector.filter,
     ):
         yield batch
 
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.MCP_SERVER)
 async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    selector = typing.cast(
+        GCPAgentRegistrySelector, get_current_resource_config().selector
+    )
     rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_mcp_servers_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
         rate_limiter=rate_limiter,
+        listing_filter=selector.filter,
     ):
         yield batch
 

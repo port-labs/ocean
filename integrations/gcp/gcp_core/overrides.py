@@ -175,13 +175,21 @@ class GCPAgentRuntimeResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentRegistrySelector(GCPResourceSelector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the Agent Registry listing, e.g. displayName!="agentregistry.googleapis.com" to leave out one of Google\'s own entries. Supports equality, negation and the substring operator; an unknown field is rejected with a 400. Unset sends no filter and lists the whole collection.',
+    )
+
+
 class GCPRegistryAgentResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
     kind: Literal["gcpRegistryAgent"] = Field(
         title="GCP Agent Registry Agent",
         description="Agent published to the GCP Agent Registry. Mostly Google's own catalog: an entry the organization published carries an attributes field, which Google's own entries do not.",
     )
-    selector: GCPResourceSelector = Field(
+    selector: GCPAgentRegistrySelector = Field(
         title="Registry Agent Selector",
         description="Selector for the GCP Agent Registry agent resource.",
     )
@@ -191,9 +199,9 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
     kind: Literal["gcpMcpServer"] = Field(
         title="GCP MCP Server",
-        description="MCP server published to the GCP Agent Registry. These carry neither an attributes nor a publisher field, so Google's entries cannot be told apart from an organization's own and the kind syncs the whole collection.",
+        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, which carry no attribute marking them as such, so a displayName filter is the way to leave them out.",
     )
-    selector: GCPResourceSelector = Field(
+    selector: GCPAgentRegistrySelector = Field(
         title="MCP Server Selector",
         description="Selector for the GCP Agent Registry MCP server resource.",
     )

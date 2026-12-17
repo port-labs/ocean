@@ -532,3 +532,26 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     # No selector of their own, so the generic Cloud Asset path is the right home.
     assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"
     assert by_kind["agentregistry.googleapis.com/Service"] == "GCPResourceConfig"
+
+
+def test_a_runtime_without_env_vars_maps_without_raising() -> None:
+    """deploymentSpec.env is optional. All three live engines carry it, but they came
+    off one ADK deploy, and an expression that raises drops the whole runtime rather
+    than just this property."""
+    properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
+    no_env = {
+        **RUNTIME_FROM_GIT,
+        "spec": {"agentFramework": "custom", "deploymentSpec": {"minInstances": 1}},
+    }
+    assert _apply(properties["telemetryEnabled"], no_env) is False
+
+
+def test_a_service_card_without_skills_maps_to_an_empty_list() -> None:
+    """The registry agent's own skills expression is already guarded; the card's is the
+    same shape and there is only one live service to generalise from."""
+    properties = _mappings("agentregistry.googleapis.com/Service")["properties"]
+    no_skills = {
+        **SERVICE,
+        "agentSpec": {"type": "A2A_AGENT_CARD", "content": {"version": "0.1.0"}},
+    }
+    assert _apply(properties["skills"], no_skills) == []

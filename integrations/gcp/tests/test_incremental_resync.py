@@ -591,6 +591,7 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
     )
 
     iterator = MagicMock(side_effect=lambda *a, **k: single_page([])())
+    selector = MagicMock(filter=None)
 
     with (
         patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
@@ -598,6 +599,11 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
             gcp_main,
             "resolve_request_controllers",
             AsyncMock(return_value=(None, None)),
+        ),
+        patch.object(
+            gcp_main,
+            "get_current_resource_config",
+            MagicMock(return_value=MagicMock(selector=selector)),
         ),
         patch.object(gcp_main, "iterate_per_project", iterator),
     ):

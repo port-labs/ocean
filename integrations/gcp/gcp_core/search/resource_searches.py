@@ -360,6 +360,7 @@ async def _list_agent_registry_collection(
     kind: AssetTypesWithSpecialHandling,
     collection: str,
     rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Stamps the project onto every item.
 
@@ -372,7 +373,7 @@ async def _list_agent_registry_collection(
     project_name = project["name"]
     logger.info(f"Searching all {kind}'s in project {project_name}")
     async for items in paginated_agent_registry_query(
-        project_name, collection, rate_limiter
+        project_name, collection, rate_limiter, listing_filter
     ):
         for item in items:
             item[EXTRA_PROJECT_FIELD] = project
@@ -381,25 +382,33 @@ async def _list_agent_registry_collection(
 
 
 async def list_all_registry_agents_per_project(
-    project: dict[str, Any], rate_limiter: FixedWindowLimiter, **kwargs: Any
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for agents in _list_agent_registry_collection(
         project,
         AssetTypesWithSpecialHandling.REGISTRY_AGENT,
         "agents",
         rate_limiter,
+        listing_filter,
     ):
         yield agents
 
 
 async def list_all_mcp_servers_per_project(
-    project: dict[str, Any], rate_limiter: FixedWindowLimiter, **kwargs: Any
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for servers in _list_agent_registry_collection(
         project,
         AssetTypesWithSpecialHandling.MCP_SERVER,
         "mcpServers",
         rate_limiter,
+        listing_filter,
     ):
         yield servers
 

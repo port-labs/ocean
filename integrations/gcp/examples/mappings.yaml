@@ -96,7 +96,7 @@ resources:
             entrypointModule: .spec.sourceCodeSpec.pythonSpec.entrypointModule
             pythonVersion: .spec.sourceCodeSpec.pythonSpec.version
             telemetryEnabled: >-
-              [.spec.deploymentSpec.env[]
+              [(.spec.deploymentSpec.env // [])[]
                | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
                | .value] | first == "true"
             createdAt: .createTime
@@ -126,7 +126,7 @@ resources:
             protocolVersion: .agentSpec.content.protocolVersion
             preferredTransport: .agentSpec.content.preferredTransport
             endpointUrl: .agentSpec.content.url
-            skills: "[.agentSpec.content.skills[].id]"
+            skills: "[(.agentSpec.content.skills // [])[].id]"
             defaultInputModes: .agentSpec.content.defaultInputModes
             defaultOutputModes: .agentSpec.content.defaultOutputModes
             streamingSupported: .agentSpec.content.capabilities.streaming
@@ -137,6 +137,9 @@ resources:
   - kind: gcpMcpServer
     selector:
       query: "true"
+      # Evaluated by the Agent Registry, not here. Unset lists the whole
+      # collection, which is mostly Google's own entries.
+      # filter: 'displayName!="agentregistry.googleapis.com"'
     port:
       entity:
         mappings:
@@ -156,6 +159,9 @@ resources:
   - kind: gcpRegistryAgent
     selector:
       query: "true"
+      # Evaluated by the Agent Registry, not here. Unset lists the whole
+      # collection, which is mostly Google's own entries.
+      # filter: 'displayName!="Workspace Agent"'
     port:
       entity:
         mappings:
