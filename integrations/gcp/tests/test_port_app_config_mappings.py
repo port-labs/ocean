@@ -470,3 +470,26 @@ def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
             f"{resource['kind']} maps relations {sorted(used - declared)} "
             f"that {blueprint} does not declare"
         )
+
+
+def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
+    """The usage flags default off, so the common case is no __usage key at all, which
+    has to null rather than raise."""
+    properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
+    enriched = {
+        **RUNTIME_FROM_GIT,
+        "__usage": {
+            "requestCount": 5.0,
+            "requestLatencyMs": 9.83,
+            "inputTokens": 120,
+            "outputTokens": 45,
+            "models": ["gemini-flash-latest"],
+        },
+    }
+    assert _apply(properties["requestCount"], enriched) == 5.0
+    assert _apply(properties["requestLatencyMs"], enriched) == 9.83
+    assert _apply(properties["inputTokens"], enriched) == 120
+    assert _apply(properties["models"], enriched) == ["gemini-flash-latest"]
+
+    for name in ("requestCount", "inputTokens", "models"):
+        assert _apply(properties[name], RUNTIME_FROM_GIT) is None

@@ -49,6 +49,7 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.SUBSCRIPTION.value,
             AssetTypesWithSpecialHandling.CLOUD_RESOURCE.value,
             AssetTypesWithSpecialHandling.IAM_POLICY.value,
+            AssetTypesWithSpecialHandling.REASONING_ENGINE.value,
             AssetTypesWithSpecialHandling.REGISTRY_AGENT.value,
             AssetTypesWithSpecialHandling.MCP_SERVER.value,
             CUSTOM_KIND,

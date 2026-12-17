@@ -75,6 +75,11 @@ resources:
   - kind: aiplatform.googleapis.com/ReasoningEngine
     selector:
       query: "true"
+      # Both default to false. Each needs a permission the documented runtime roles do
+      # not grant: monitoring.timeSeries.list and cloudtrace.traces.list.
+      includeRequestMetrics: false
+      includeTokenUsage: false
+      usageLookbackHours: 24
     port:
       entity:
         mappings:
@@ -96,6 +101,13 @@ resources:
                | .value] | first == "true"
             createdAt: ".createTime"
             updatedAt: ".updateTime"
+            # Null unless the matching selector flag is set, which is what an agent with
+            # no traffic in the window also looks like.
+            requestCount: ".__usage.requestCount"
+            requestLatencyMs: ".__usage.requestLatencyMs"
+            inputTokens: ".__usage.inputTokens"
+            outputTokens: ".__usage.outputTokens"
+            models: ".__usage.models"
           relations:
             project: ".__project.name"
   - kind: agentregistry.googleapis.com/Service

@@ -138,6 +138,43 @@ class GCPFolderResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentRuntimeSelector(GCPResourceSelector):
+    include_request_metrics: bool = Field(
+        default=False,
+        alias="includeRequestMetrics",
+        title="Include Request Metrics",
+        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant.",
+    )
+    include_token_usage: bool = Field(
+        default=False,
+        alias="includeTokenUsage",
+        title="Include Token Usage",
+        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list.",
+    )
+    usage_lookback_hours: int = Field(
+        default=24,
+        alias="usageLookbackHours",
+        ge=1,
+        le=720,
+        title="Usage Lookback Hours",
+        description="How far back request metrics and token usage are summed. Longer windows read more traces.",
+    )
+
+
+class GCPAgentRuntimeResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+    )
+    kind: Literal["aiplatform.googleapis.com/ReasoningEngine"] = Field(
+        title="GCP Agent Runtime",
+        description="Agent deployed to Vertex AI Agent Runtime, read through Cloud Asset Inventory.",
+    )
+    selector: GCPAgentRuntimeSelector = Field(
+        title="Agent Runtime Selector",
+        description="Selector for the GCP Agent Runtime resource.",
+    )
+
+
 class GCPRegistryAgentResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
     kind: Literal["gcpRegistryAgent"] = Field(
@@ -211,6 +248,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPFolderResourceConfig
         | GCPCloudFunctionResourceConfig
         | GCPIamPolicyResourceConfig
+        | GCPAgentRuntimeResourceConfig
         | GCPRegistryAgentResourceConfig
         | GCPMcpServerResourceConfig
         | GCPResourceConfig

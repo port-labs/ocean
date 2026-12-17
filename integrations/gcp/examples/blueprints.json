@@ -228,6 +228,31 @@
           "type": "string",
           "format": "date-time",
           "title": "Updated At"
+        },
+        "requestCount": {
+          "type": "number",
+          "title": "Request Count",
+          "description": "Requests over the selector's lookback window, from Cloud Monitoring. Empty unless includeRequestMetrics is set."
+        },
+        "requestLatencyMs": {
+          "type": "number",
+          "title": "Mean Request Latency (ms)",
+          "description": "Mean request latency over the lookback window. Empty unless includeRequestMetrics is set."
+        },
+        "inputTokens": {
+          "type": "number",
+          "title": "Input Tokens",
+          "description": "Input tokens over the lookback window, summed from Cloud Trace, which is the only place GCP records them. Empty unless includeTokenUsage is set."
+        },
+        "outputTokens": {
+          "type": "number",
+          "title": "Output Tokens",
+          "description": "Output tokens over the lookback window. Empty unless includeTokenUsage is set."
+        },
+        "models": {
+          "type": "array",
+          "title": "Models Used",
+          "description": "Models the agent called over the lookback window. Empty unless includeTokenUsage is set."
         }
       },
       "required": []
