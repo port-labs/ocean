@@ -190,6 +190,7 @@ class IntegrationTestHarness:
         # their own client instances also get the intercepted transport
         original_init_transport = None
         try:
+            from port_ocean.clients.dsp.lifecycle_http import OceanResyncHttpClient
             from port_ocean.helpers.async_client import OceanAsyncClient
 
             original_init_transport = OceanAsyncClient._init_transport
@@ -198,6 +199,7 @@ class IntegrationTestHarness:
 
         if original_init_transport is not None:
             test_transport = self.third_party_transport
+            port_transport = self.port_mock.transport
 
             def _patched_init_transport(
                 self_client: Any,
@@ -209,6 +211,9 @@ class IntegrationTestHarness:
                     return original_init_transport(
                         self_client, transport=transport, **kwargs
                     )
+                # The lifecycle client talks to Port, not to the third party
+                if isinstance(self_client, OceanResyncHttpClient):
+                    return port_transport
                 # Use test transport when no transport is provided
                 return test_transport
 
