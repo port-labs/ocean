@@ -98,7 +98,8 @@
       ],
       "valuesOverride": {
         "integrationSpec": {
-          "gitlabHost": "\"https://gitlab.com\""
+          "gitlabHost": "\"https://gitlab.com\"",
+          "identityOauthUsePortApp": "true"
         }
       }
     },
