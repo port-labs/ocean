@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.33.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
 ## 6.32.0 (2026-12-17)
 
 
