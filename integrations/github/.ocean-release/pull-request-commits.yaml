@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
