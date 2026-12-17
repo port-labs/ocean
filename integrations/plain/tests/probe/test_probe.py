@@ -21,18 +21,18 @@ async def test_probe_resolves_permission_checks_for_available_kinds(
     mock_plain_probe.configure_client(
         get_my_permissions=AsyncMock(
             return_value={
-                "company:read": True,
+                "machineUser:read": True,
                 "user:read": True,
             }
         ),
     )
-    probe_context.available_kinds = ["company", "user"]
+    probe_context.available_kinds = ["machine-user", "user"]
 
     await PlainPermissionProbe(probe_context).run()
 
     client = mock_plain_probe.client
     client.get_my_permissions.assert_awaited_once()
-    assert [check.kind for check in probe_context.checks] == ["company", "user"]
+    assert [check.kind for check in probe_context.checks] == ["machine-user", "user"]
     assert probe_context.checks[0].status is ProbeCheckStatus.SUCCESS
     assert probe_context.checks[1].status is ProbeCheckStatus.FAILURE
     assert probe_context.checks[1].message == "Missing permission(s): roles:read"
@@ -73,7 +73,7 @@ async def test_probe_fails_when_authentication_returns_401(
     mock_plain_probe.configure_client(
         get_my_permissions=AsyncMock(side_effect=plain_http_error(401)),
     )
-    probe_context.available_kinds = ["company"]
+    probe_context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(probe_context).run()
 
@@ -90,7 +90,7 @@ async def test_probe_fails_when_authentication_is_unauthenticated_graphql(
     mock_plain_probe.configure_client(
         get_my_permissions=AsyncMock(side_effect=plain_unauthenticated_error()),
     )
-    probe_context.available_kinds = ["company"]
+    probe_context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(probe_context).run()
 
@@ -107,7 +107,7 @@ async def test_probe_fails_when_authentication_endpoint_is_unreachable(
     mock_plain_probe.configure_client(
         get_my_permissions=AsyncMock(side_effect=request_error()),
     )
-    probe_context.available_kinds = ["company"]
+    probe_context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(probe_context).run()
 
@@ -126,7 +126,7 @@ async def test_probe_fails_when_permissions_query_returns_graphql_error(
             side_effect=PlainGraphQLError([{"message": "boom"}])
         ),
     )
-    probe_context.available_kinds = ["company", "account"]
+    probe_context.available_kinds = ["machine-user", "account"]
 
     await PlainPermissionProbe(probe_context).run()
 

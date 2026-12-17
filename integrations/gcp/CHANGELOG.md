@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.10 (2026-12-15)
+
+
+### Bug Fixes
+
+- Bump pyasn1 and setuptools to resolve CRITICAL and HIGH CVEs blocking customer image import (PORT-18969)
+
+
 ## 0.6.9 (2026-12-15)
 
 

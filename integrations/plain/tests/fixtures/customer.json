@@ -4,7 +4,6 @@
   "fullName": "Ada Lovelace",
   "shortName": "Ada",
   "email": {"email": "ada@example.com", "isVerified": true},
-  "company": {"id": "co_1"},
   "accountMemberships": {
     "edges": [
       {"node": {"account": {"id": "te_1"}}},

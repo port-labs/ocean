@@ -34,8 +34,12 @@ Limit that block with `states` and `updatedAfter`. The integration applies both 
           updatedAt: .item.updated_at // .item.created_at
           url: .item.url
           commentType: .item.__commentType
+          authorRole: .item.__authorRole
+          reviewState: .item.__reviewState // null
+          path: .item.path // null
+          commitSha: .item.commit_sha // null
         relations:
           mergeRequest: .id | tostring
 ```
 
-Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review_comment` for a `DiffNote`, `review` for system approval or change-request notes, and `comment` otherwise.
+Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review_comment` for inline diff notes (`DiffNote`, `LegacyDiffNote`, or any note with a `position`), `review` for system approval, unapproval, change-request, or review-submitted notes, and `comment` otherwise. System review notes set `__reviewState` when the body matches GitLab's fixed strings (`approved`, `unapproved`, `changes_requested`, `commented`). `__authorRole` is `human`, `bot`, `agent`, or `unknown` (`codingAgentUsernames` marks agents). Inline diff notes may include `path` and `commit_sha`.
