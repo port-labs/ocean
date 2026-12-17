@@ -2,6 +2,7 @@ from asyncio import BoundedSemaphore
 from typing import Any
 from collections.abc import Generator
 from unittest.mock import AsyncMock, patch, MagicMock
+import httpx
 import pytest
 import sys
 from port_ocean.context.event import event_context
@@ -690,5 +691,72 @@ async def test_the_agent_registry_listing_lets_a_failure_through(
     with pytest.raises(PermissionError):
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="x"
+        ):
+            pass
+
+
+def _forbidden(reason: str) -> Any:
+    """The live shape of an agentregistry 403, which is PERMISSION_DENIED either way."""
+    body = {
+        "error": {
+            "code": 403,
+            "status": "PERMISSION_DENIED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": reason,
+                    "metadata": {"service": "agentregistry.googleapis.com"},
+                }
+            ],
+        }
+    }
+    request = httpx.Request("GET", "https://agentregistry.googleapis.com/v1/x")
+    return httpx.HTTPStatusError(
+        "403", request=request, response=httpx.Response(403, json=body, request=request)
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_project_without_the_registry_api_is_skipped_not_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Most projects in an org-wide install never enable the Agent Registry, and they
+    return SERVICE_DISABLED. Raising there would fail the kind on every resync."""
+    from gcp_core.search import resource_searches
+
+    async def disabled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("SERVICE_DISABLED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", disabled)
+
+    batches = [
+        batch
+        async for batch in resource_searches.list_all_mcp_servers_per_project(
+            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="gcpMcpServer"
+        )
+    ]
+    assert batches == []
+
+
+@pytest.mark.asyncio
+async def test_a_project_refusing_the_listing_still_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same status code covers a missing grant, which must not read as an empty
+    project: that is how a kind silently deletes everything it synced before."""
+    from gcp_core.search import resource_searches
+
+    async def denied(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("IAM_PERMISSION_DENIED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", denied)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"},
+            rate_limiter=MagicMock(),
+            asset_type="gcpRegistryAgent",
         ):
             pass
