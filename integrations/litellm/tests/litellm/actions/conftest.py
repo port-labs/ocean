@@ -85,7 +85,7 @@ def ocean_mocks(port_client: MagicMock) -> Iterator[MagicMock]:
         "litellm.actions.create_agent_executor",
         "litellm.actions.trigger_agent_executor",
         "litellm.actions.get_task_executor",
-        "litellm.actions.assign_mcp_servers_executor",
+        "litellm.actions.update_agent_executor",
     ]
     patches = [patch(f"{module}.ocean", shared) for module in modules]
     patches.append(

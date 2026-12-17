@@ -92,6 +92,55 @@
       ]
     },
     {
+      "name": "update_agent",
+      "icon": "LiteLLM",
+      "description": "Update a LiteLLM agent's name, URL, description, MCP servers, or other settings. Only the inputs you set change.",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id to update",
+          "required": true
+        },
+        {
+          "name": "name",
+          "title": "Name",
+          "type": "string",
+          "description": "New unique agent name in LiteLLM. Also renames the agent card.",
+          "required": false
+        },
+        {
+          "name": "url",
+          "title": "Agent server URL",
+          "type": "string",
+          "description": "New URL of the A2A agent server that LiteLLM forwards messages to",
+          "required": false
+        },
+        {
+          "name": "description",
+          "title": "Description",
+          "type": "string",
+          "description": "New description shown on the agent card",
+          "required": false
+        },
+        {
+          "name": "mcpServers",
+          "title": "MCP servers",
+          "type": "array",
+          "description": "The MCP servers the agent may use, by server id, alias, or name. Replaces the agent's current list, so include the servers it should keep. Each must exist in LiteLLM. Leave empty to keep the current servers.",
+          "required": false
+        },
+        {
+          "name": "config",
+          "title": "Additional configuration",
+          "type": "jqObject",
+          "description": "Optional AgentConfig fields to change: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. Keys in litellm_params and agent_card_params are merged onto the agent's current values. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "required": false
+        }
+      ]
+    },
+    {
       "name": "trigger_agent",
       "icon": "LiteLLM",
       "description": "Send a message to a LiteLLM agent over A2A and report its reply, or start the task without waiting for it",
@@ -157,27 +206,6 @@
           "title": "Task ID",
           "type": "string",
           "description": "The A2A taskId from a trigger_agent run. The run fails if the task failed, and succeeds with the task's state otherwise, so a workflow can check again while it is still working.",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "assign_mcp_servers",
-      "icon": "LiteLLM",
-      "description": "Give a LiteLLM agent access to more MCP servers, keeping the servers it already has",
-      "inputs": [
-        {
-          "name": "agentId",
-          "title": "Agent ID",
-          "type": "string",
-          "description": "The LiteLLM agent_id to update",
-          "required": true
-        },
-        {
-          "name": "mcpServers",
-          "title": "MCP servers",
-          "type": "array",
-          "description": "MCP servers to add, by server id, alias, or name. Each must exist in LiteLLM.",
           "required": true
         }
       ]

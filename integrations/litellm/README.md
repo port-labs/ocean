@@ -4,7 +4,7 @@ Sync a LiteLLM AI gateway proxy into Port.
 
 The proxy base URL and bearer token are `litellmHostUrl` and `litellmAccessToken`. Startup calls `GET /health/readiness`. Agents, MCP servers, skills, and memory entries are separate sync kinds.
 
-Actions: `create_agent`, `trigger_agent` (sends a message over A2A; with `reportCompletion` it waits and reports the reply, otherwise it returns the task without waiting), `get_task` (checks a task's state and reply with A2A `tasks/get`), and `assign_mcp_servers`. Each finishes in the same run; LiteLLM sends no webhooks.
+Actions: `create_agent`, `update_agent` (changes an agent's name, URL, description, MCP servers, or other settings), `trigger_agent` (sends a message over A2A; with `reportCompletion` it waits and reports the reply, otherwise it returns the task without waiting), and `get_task` (checks a task's state and reply with A2A `tasks/get`). Each finishes in the same run; LiteLLM sends no webhooks.
 
 API facts for this proxy are in `KNOWLEDGE.md`.
 
