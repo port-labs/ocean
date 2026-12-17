@@ -399,7 +399,8 @@ def test_an_agents_mcp_relation_resolves_to_a_listed_mcp_server() -> None:
 @pytest.mark.parametrize("id_key", ["project_id", "projectId"])
 def test_the_mcp_relation_reads_both_spellings_of_the_project_id(id_key: str) -> None:
     """The project sweep is cached for the whole run and parsed with whichever case style
-    the kind that filled it asked for, so a camelCase sweep must not skip the rewrite."""
+    the kind that filled it asked for, so a camelCase sweep must not skip the rewrite.
+    """
     agent = {
         **AGENT,
         "__project": {"name": PROJECT["name"], id_key: "external-a2a-agents"},
