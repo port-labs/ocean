@@ -1,0 +1,34 @@
+import httpx
+import pytest
+
+from port_ocean.integration_testing.port_mock import PortMockResponder
+
+
+@pytest.mark.asyncio
+async def test_port_mock_captures_lakehouse_raw_batches() -> None:
+    mock = PortMockResponder(mapping_config={"resources": []})
+    batch = {"kind": "repo", "data": [{"items": [{"id": 1}], "metadata": {}}]}
+
+    async with httpx.AsyncClient(transport=mock.transport) as client:
+        response = await client.post(
+            "http://localhost:5555/ingest/test/lake/write/integration-type/t"
+            "/integration/test-integration/sync/abc",
+            json=batch,
+        )
+
+    assert response.status_code == 200
+    assert mock.raw_batches == [batch]
+
+
+@pytest.mark.asyncio
+async def test_port_mock_accepts_lifecycle_calls() -> None:
+    mock = PortMockResponder(mapping_config={"resources": []})
+
+    async with httpx.AsyncClient(transport=mock.transport) as client:
+        post = await client.post(
+            "http://localhost:5555/v1/lifecycle/abc", json={"status": "started"}
+        )
+        get = await client.get("http://localhost:5555/v1/lifecycle/abc")
+
+    assert post.status_code == 200
+    assert get.json()["status"] == "running"

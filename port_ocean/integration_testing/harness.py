@@ -232,6 +232,7 @@ class IntegrationTestHarness:
         self.port_mock.upserted_entities.clear()
         self.port_mock.deleted_entity_ids.clear()
         self.port_mock.deleted_entities.clear()
+        self.port_mock.raw_batches.clear()
 
         try:
             # Call with silent=False so errors are raised and can be captured
@@ -240,6 +241,7 @@ class IntegrationTestHarness:
                 silent=False,
             )
         except ExceptionGroup as e:
+            await self._materialize_dsp_entities()
             errors = _flatten_exception_tree(e)
             logger.warning(f"Resync raised ExceptionGroup with {len(errors)} errors")
             return ResyncResult(
@@ -249,6 +251,7 @@ class IntegrationTestHarness:
                 reconciliation_success=False,
             )
         except Exception as e:
+            await self._materialize_dsp_entities()
             logger.warning(f"Resync raised an exception: {e}")
             return ResyncResult(
                 upserted_entities=list(self.port_mock.upserted_entities),
@@ -257,12 +260,65 @@ class IntegrationTestHarness:
                 reconciliation_success=False,
             )
 
+        await self._materialize_dsp_entities()
         return ResyncResult(
             upserted_entities=list(self.port_mock.upserted_entities),
             deleted_entities=list(self.port_mock.deleted_entities),
             errors=[],
             reconciliation_success=reconciliation_success,
         )
+
+    async def _materialize_dsp_entities(self) -> None:
+        """Turn raw batches posted to the lakehouse into entities.
+
+        When Ocean processes through the DSP it only posts raw data; the DSP
+        applies the mapping and writes the entities. This applies the same
+        mapping locally so tests can keep asserting on the resulting entities.
+        """
+        raw_batches = self.port_mock.raw_batches
+        if not raw_batches or not self._ocean:
+            return
+
+        integration = self._ocean.integration
+        resources = (
+            await integration.port_app_config_handler.get_port_app_config()
+        ).resources
+
+        for batch in raw_batches:
+            for entry in batch.get("data", []):
+                metadata = entry["metadata"]
+                resource = resources[metadata["resourceIndex"]]
+                result = await integration.entity_processor.parse_items(
+                    resource, entry["items"]
+                )
+                entities = [
+                    entity.dict(exclude_unset=True, by_alias=True)
+                    for entity in result.entity_selector_diff.passed
+                ]
+                if metadata["operation"] == "delete":
+                    for entity in entities:
+                        self.port_mock.deleted_entity_ids.append(entity["identifier"])
+                        self.port_mock.deleted_entities.append(
+                            {
+                                "identifier": entity["identifier"],
+                                "blueprint": entity["blueprint"],
+                            }
+                        )
+                else:
+                    self.port_mock.upserted_entities.extend(entities)
+
+        # The DSP also removes entities that no longer come back from the source.
+        upserted = {
+            (e.get("blueprint"), e.get("identifier"))
+            for e in self.port_mock.upserted_entities
+        }
+        for existing in self.port_mock.search_entities_response:
+            key = (existing.get("blueprint"), existing.get("identifier"))
+            if key not in upserted:
+                self.port_mock.deleted_entity_ids.append(str(key[1]))
+                self.port_mock.deleted_entities.append(
+                    {"identifier": key[1], "blueprint": key[0]}
+                )
 
     async def discover_requests(self) -> str:
         """Run a resync with strict=False and print all URLs the integration called.

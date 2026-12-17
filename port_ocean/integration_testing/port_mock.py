@@ -26,6 +26,8 @@ class PortMockResponder:
         self.upserted_entities: list[dict[str, Any]] = []
         self.deleted_entity_ids: list[str] = []
         self.deleted_entities: list[dict[str, Any]] = []
+        # Raw batches posted to the lakehouse ingest endpoint, in arrival order.
+        self.raw_batches: list[dict[str, Any]] = []
         self.mapping_config = mapping_config
         self.integration_identifier = integration_identifier
         self.blueprints = blueprints or {}
@@ -44,6 +46,20 @@ class PortMockResponder:
                     "tokenType": "Bearer",
                 }
             },
+        )
+
+        # Lifecycle API (resync / kind / batch status notifications)
+        self.transport.add_route(
+            None,
+            "/v1/lifecycle/",
+            {"json": {"ok": True, "status": "running"}},
+        )
+
+        # Lakehouse ingest: raw data posted by Ocean, captured for the harness
+        self.transport.add_route(
+            "POST",
+            "/lake/write/",
+            self._handle_raw_batch,
         )
 
         # Integration config (returns mapping config)
@@ -151,6 +167,11 @@ class PortMockResponder:
             "/v1/blueprints/",
             self._handle_blueprint,
         )
+
+    def _handle_raw_batch(self, request: httpx.Request) -> dict[str, Any]:
+        """Handle POST .../lake/write/... and record the raw batch."""
+        self.raw_batches.append(json_lib.loads(request.content.decode("utf-8")))
+        return {"json": {"ok": True}}
 
     def _handle_search_entities(self, request: httpx.Request) -> dict[str, Any]:
         """Handle POST /v1/entities/search — returns entities for reconciliation diff."""
