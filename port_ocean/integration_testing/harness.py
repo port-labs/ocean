@@ -277,7 +277,7 @@ class IntegrationTestHarness:
         return ResyncResult(
             upserted_entities=list(self.port_mock.upserted_entities),
             deleted_entities=list(self.port_mock.deleted_entities),
-            errors=[],
+            errors=self._errors_from_lifecycle_failures(),
             reconciliation_success=reconciliation_success,
             lifecycle_failures=self._lifecycle_failures(),
         )
@@ -287,6 +287,17 @@ class IntegrationTestHarness:
             event
             for event in self.port_mock.lifecycle_events
             if event.get("status") == "failed"
+        ]
+
+    def _errors_from_lifecycle_failures(self) -> list[Exception]:
+        """Surface kinds Ocean reported as failed as resync errors.
+
+        Through the DSP a failed kind is reported to the lifecycle API instead of
+        raised, so without this a failing resync would look error-free.
+        """
+        return [
+            RuntimeError(f"Lifecycle reported a failure: {event}")
+            for event in self._lifecycle_failures()
         ]
 
     async def _materialize_dsp_entities(self) -> None:
