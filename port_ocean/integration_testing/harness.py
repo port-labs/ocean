@@ -286,33 +286,34 @@ class IntegrationTestHarness:
             return
 
         integration = self._ocean.integration
-        resources = (
-            await integration.port_app_config_handler.get_port_app_config()
-        ).resources
-
-        for batch in raw_batches:
-            for entry in batch.get("data", []):
-                metadata = entry["metadata"]
-                resource = resources[metadata["resourceIndex"]]
-                async with event_context(EventType.RESYNC, trigger_type="machine"):
+        async with event_context(EventType.RESYNC, trigger_type="machine"):
+            resources = (
+                await integration.port_app_config_handler.get_port_app_config()
+            ).resources
+            for batch in raw_batches:
+                for entry in batch.get("data", []):
+                    metadata = entry["metadata"]
+                    resource = resources[metadata["resourceIndex"]]
                     result = await integration.entity_processor.parse_items(
                         resource, entry["items"]
                     )
-                entities = [
-                    entity.dict(exclude_unset=True, by_alias=True)
-                    for entity in result.entity_selector_diff.passed
-                ]
-                if metadata["operation"] == "delete":
-                    for entity in entities:
-                        self.port_mock.deleted_entity_ids.append(entity["identifier"])
-                        self.port_mock.deleted_entities.append(
-                            {
-                                "identifier": entity["identifier"],
-                                "blueprint": entity["blueprint"],
-                            }
-                        )
-                else:
-                    self.port_mock.upserted_entities.extend(entities)
+                    entities = [
+                        entity.dict(exclude_unset=True, by_alias=True)
+                        for entity in result.entity_selector_diff.passed
+                    ]
+                    if metadata["operation"] == "delete":
+                        for entity in entities:
+                            self.port_mock.deleted_entity_ids.append(
+                                entity["identifier"]
+                            )
+                            self.port_mock.deleted_entities.append(
+                                {
+                                    "identifier": entity["identifier"],
+                                    "blueprint": entity["blueprint"],
+                                }
+                            )
+                    else:
+                        self.port_mock.upserted_entities.extend(entities)
 
         # The DSP also removes entities that no longer come back from the source.
         upserted = {
