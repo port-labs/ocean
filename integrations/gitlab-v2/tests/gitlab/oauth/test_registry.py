@@ -38,6 +38,35 @@ def test_register_warns_when_ip_enabled_but_identity_oauth_missing(
     mock_ocean.register_oauth_provider.assert_not_called()
 
 
+def test_register_ignores_use_port_app_on_prem(mock_ocean: MagicMock) -> None:
+    mock_ocean.config.identity_propagation.enabled = True
+    mock_ocean.integration_config = {"identity_oauth_use_port_app": True}
+
+    with patch("gitlab.oauth.registry.logger") as logger:
+        register_oauth_provider()
+
+    logger.info.assert_called_once()
+    logger.warning.assert_not_called()
+    mock_ocean.register_oauth_provider.assert_not_called()
+
+
+def test_register_uses_customer_credentials_when_use_port_app_is_also_set(
+    mock_ocean: MagicMock,
+) -> None:
+    mock_ocean.integration_config = {
+        "identity_oauth_use_port_app": True,
+        "identity_oauth_client_id": "cid",
+        "identity_oauth_client_secret": "csecret",
+    }
+
+    register_oauth_provider()
+
+    mock_ocean.register_oauth_provider.assert_called_once()
+    provider = mock_ocean.register_oauth_provider.call_args.args[0]
+    assert provider._client_id == "cid"
+    assert provider._client_secret == "csecret"
+
+
 def test_register_is_noop_in_saas(mock_ocean: MagicMock) -> None:
     mock_ocean.config.identity_propagation.enabled = True
     mock_ocean.config.identity_propagation.vault.type = VaultType.port
