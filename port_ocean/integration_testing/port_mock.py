@@ -29,8 +29,8 @@ class PortMockResponder:
         self.deleted_entities: list[dict[str, Any]] = []
         # Raw batches posted to the lakehouse ingest endpoint, in arrival order.
         self.raw_batches: list[dict[str, Any]] = []
-        # Bodies of lifecycle notifications Ocean posted, in arrival order.
-        self.lifecycle_events: list[dict[str, Any]] = []
+        # Lifecycle notifications Ocean posted as (url path, body), in arrival order.
+        self.lifecycle_requests: list[tuple[str, dict[str, Any]]] = []
         self.mapping_config = mapping_config
         self.feature_flags = feature_flags or []
         self.integration_identifier = integration_identifier
@@ -174,11 +174,16 @@ class PortMockResponder:
             self._handle_blueprint,
         )
 
+    @property
+    def lifecycle_events(self) -> list[dict[str, Any]]:
+        """Bodies of the lifecycle notifications Ocean posted, in arrival order."""
+        return [body for _, body in self.lifecycle_requests]
+
     def _handle_lifecycle(self, request: httpx.Request) -> dict[str, Any]:
         """Handle /v1/lifecycle/*: record posted notifications, report running."""
         if request.method == "POST" and request.content:
-            self.lifecycle_events.append(
-                json_lib.loads(request.content.decode("utf-8"))
+            self.lifecycle_requests.append(
+                (request.url.path, json_lib.loads(request.content.decode("utf-8")))
             )
         return {"json": {"ok": True, "status": "running"}}
 

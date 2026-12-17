@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,7 +12,10 @@ from loguru import logger
 from port_ocean.bootstrap import create_default_app
 from port_ocean.context.event import EventType, event_context
 from port_ocean.config.dynamic import default_config_factory
-from port_ocean.core.handlers.port_app_config.models import ResourceConfig
+from port_ocean.core.handlers.port_app_config.models import (
+    PortAppConfig,
+    ResourceConfig,
+)
 from port_ocean.core.integrations.mixins.utils import handle_items_to_parse
 from port_ocean.core.models import IntegrationFeatureFlag
 from port_ocean.ocean import Ocean
@@ -82,7 +87,6 @@ class IntegrationTestHarness:
             ),
         )
         self.config_overrides = config_overrides or {}
-        self._delete_disabled_blueprints: set[Any] = set()
         self._ocean: Ocean | None = None
         self._patches: list[Any] = []
         self._pushed_signal_handler: bool = False
@@ -256,8 +260,7 @@ class IntegrationTestHarness:
         self.port_mock.deleted_entity_ids.clear()
         self.port_mock.deleted_entities.clear()
         self.port_mock.raw_batches.clear()
-        self._delete_disabled_blueprints.clear()
-        self.port_mock.lifecycle_events.clear()
+        self.port_mock.lifecycle_requests.clear()
 
         raised: list[Exception] = []
         reconciliation_success = True
@@ -276,11 +279,15 @@ class IntegrationTestHarness:
             reconciliation_success = False
             logger.warning(f"Resync raised an exception: {e}")
 
-        mapping_errors = await self._materialize_dsp_entities()
-        errors = raised or self._errors_from_lifecycle_failures()
-        errors = [*errors, *mapping_errors]
-        if self._ran_through_dsp() and not errors:
-            await self._simulate_dsp_deletions()
+        errors: list[Exception] = raised or self._errors_from_lifecycle_failures()
+        if self._ran_through_dsp():
+            async with event_context(EventType.RESYNC, trigger_type="machine"):
+                app_config = (
+                    await self._ocean.integration.port_app_config_handler.get_port_app_config()
+                )
+                errors = [*errors, *await self._materialize_dsp_entities(app_config)]
+                if not errors:
+                    self._simulate_dsp_deletions(app_config)
 
         return ResyncResult(
             upserted_entities=list(self.port_mock.upserted_entities),
@@ -309,9 +316,14 @@ class IntegrationTestHarness:
         ]
 
     def _ran_through_dsp(self) -> bool:
-        """Whether this resync reported to the lifecycle API, i.e. ran through the DSP."""
+        """Whether this resync reported to the lifecycle API, i.e. ran through the DSP.
+
+        Resync-level notifications go to `/lifecycle/<id>`; per-kind ones to
+        `/lifecycle/<id>/kind`.
+        """
         return any(
-            "kind_identifier" not in event for event in self.port_mock.lifecycle_events
+            re.search(r"/lifecycle/[^/]+/?$", path)
+            for path, _ in self.port_mock.lifecycle_requests
         )
 
     async def _expand_items_to_parse(
@@ -330,51 +342,43 @@ class IntegrationTestHarness:
             expanded.extend(batch)
         return expanded
 
-    async def _materialize_dsp_entities(self) -> list[Exception]:
+    async def _materialize_dsp_entities(
+        self, app_config: PortAppConfig
+    ) -> list[Exception]:
         """Turn raw batches posted to the lakehouse into entities.
 
         When Ocean processes through the DSP it only posts raw data; the DSP
         applies the mapping and writes the entities. This applies the same
         mapping locally so tests can keep asserting on the resulting entities.
-        Returns the mapping errors, if any.
+        Returns the mapping errors, if any. Must run inside an event context.
         """
-        raw_batches = self.port_mock.raw_batches
-        if not raw_batches or not self._ocean or not self._ran_through_dsp():
+        if not self._ocean:
             return []
 
         errors: list[Exception] = []
+        resources = app_config.resources
         integration = self._ocean.integration
-        async with event_context(EventType.RESYNC, trigger_type="machine"):
-            resources = (
-                await integration.port_app_config_handler.get_port_app_config()
-            ).resources
-            for batch in raw_batches:
-                for entry in batch.get("data", []):
-                    metadata = entry["metadata"]
-                    resource_id = metadata.get("resourceId")
-                    # A grouped fetch is posted once and mapped through every block
-                    targets = (
-                        [r for r in resources if r.resource_id == resource_id]
-                        if resource_id
-                        else [resources[metadata["resourceIndex"]]]
+        for batch in self.port_mock.raw_batches:
+            for entry in batch.get("data", []):
+                metadata = entry["metadata"]
+                resource_id = metadata.get("resourceId")
+                # A grouped fetch is posted once and mapped through every block
+                targets = (
+                    [r for r in resources if r.resource_id == resource_id]
+                    if resource_id
+                    else [resources[metadata["resourceIndex"]]]
+                )
+                for resource in targets:
+                    items = await self._expand_items_to_parse(resource, entry["items"])
+                    result = await integration.entity_processor.parse_items(
+                        resource, items
                     )
-                    for resource in targets:
-                        items = await self._expand_items_to_parse(
-                            resource, entry["items"]
-                        )
-                        result = await integration.entity_processor.parse_items(
-                            resource, items
-                        )
-                        errors.extend(result.errors)
-                        entities = [
-                            entity.dict(exclude_unset=True, by_alias=True)
-                            for entity in result.entity_selector_diff.passed
-                        ]
-                        if not resource.enable_delete:
-                            self._delete_disabled_blueprints.update(
-                                entity["blueprint"] for entity in entities
-                            )
-                        self._record_entities(metadata["operation"], entities)
+                    errors.extend(result.errors)
+                    entities = [
+                        entity.dict(exclude_unset=True, by_alias=True)
+                        for entity in result.entity_selector_diff.passed
+                    ]
+                    self._record_entities(metadata["operation"], entities)
         return errors
 
     def _record_entities(self, operation: str, entities: list[dict[str, Any]]) -> None:
@@ -390,81 +394,90 @@ class IntegrationTestHarness:
         else:
             self.port_mock.upserted_entities.extend(entities)
 
-    async def _protected_from_deletion(self) -> tuple[set[Any], bool]:
-        """Blueprints a resource with `enableDelete` off may produce.
+    @staticmethod
+    def _delete_protected_blueprints(
+        app_config: PortAppConfig,
+    ) -> tuple[set[str], bool]:
+        """Blueprints that resources with `enableDelete` off produce.
 
-        Taken from the mapping, so a resource that returned nothing still protects
-        its blueprint. A blueprint that is not a literal cannot be resolved without
-        data, in which case every deletion is skipped (second value).
+        Read from the mapping, so a resource that returned nothing still protects
+        its blueprint. Only a plain string literal is resolved; any other JQ
+        expression needs data to evaluate, so the second value asks to skip all
+        deletions.
         """
-        if not self._ocean:
-            return set(), False
-        async with event_context(EventType.RESYNC, trigger_type="machine"):
-            resources = (
-                await self._ocean.integration.port_app_config_handler.get_port_app_config()
-            ).resources
-        protected: set[Any] = set(self._delete_disabled_blueprints)
-        unresolved = False
-        for resource in resources:
+        protected: set[str] = set()
+        for resource in app_config.resources:
             if resource.enable_delete:
                 continue
-            blueprint = str(resource.port.entity.mappings.blueprint or "").strip()
-            if len(blueprint) >= 2 and blueprint[0] == blueprint[-1] == '"':
-                protected.add(blueprint[1:-1])
-            else:
-                unresolved = True
-        return protected, unresolved
+            expression = str(resource.port.entity.mappings.blueprint or "")
+            try:
+                literal = json.loads(expression)
+            except ValueError:
+                return protected, True
+            if not isinstance(literal, str):
+                return protected, True
+            protected.add(literal)
+        return protected, False
 
     @staticmethod
     def _related_identifiers(entities: list[dict[str, Any]]) -> set[str] | None:
-        """Identifiers the upserted entities relate to; None if any is a search query."""
+        """Identifiers the entities relate to; None if any is a search query."""
         related: set[str] = set()
         for entity in entities:
             for value in (entity.get("relations") or {}).values():
                 for identifier in value if isinstance(value, list) else [value]:
                     if identifier is None:
                         continue
-                    if not isinstance(identifier, str):
+                    if isinstance(identifier, dict):
                         return None
-                    related.add(identifier)
+                    related.add(str(identifier))
         return related
 
-    async def _simulate_dsp_deletions(self) -> None:
+    def _simulate_dsp_deletions(self, app_config: PortAppConfig) -> None:
         """Approximate the DSP removing entities that no longer come back.
 
-        Only meaningful after a clean resync. Skipped when an upserted identifier
-        or relation is a search query (it can match existing entities), for
-        blueprints whose resource has `enableDelete` off, and when the deletion
-        rate exceeds `entityDeletionThreshold`. With `createMissingRelatedEntities`
-        on, entities that kept entities relate to are kept as well.
+        This is a simulation, not the DSP's reconciliation. It follows the rules
+        Ocean's own reconciliation applies, which the DSP is expected to match:
+
+        - an existing entity that the resync did not return is a deletion
+          candidate (`EntityStateApplier` diff of before/after);
+        - deletions are skipped when `len(candidates) / len(existing)` exceeds
+          `entityDeletionThreshold` (`entities_state_applier/port/applier.py`,
+          `deletion_rate <= entity_deletion_threshold`), computed on all
+          candidates before any are kept;
+        - a resource with `enableDelete` off protects the blueprint it maps to
+          (`ResourceConfig.enable_delete`);
+        - with `createMissingRelatedEntities` on, entities that kept entities
+          relate to are not deleted (`_safe_delete`).
+
+        Only meaningful after a clean resync. Skipped entirely when an identifier
+        or relation is a search query, or a protected blueprint is not a literal,
+        because the matching entities cannot be known without the catalog.
         """
         existing = self.port_mock.search_entities_response
-        if not existing or not self._ocean:
-            return
         upserted = self.port_mock.upserted_entities
-        if any(not isinstance(e.get("identifier"), str) for e in upserted):
+        if not existing or any(
+            not isinstance(e.get("identifier"), str) for e in upserted
+        ):
             return
 
-        protected, unresolved = await self._protected_from_deletion()
+        protected, unresolved = self._delete_protected_blueprints(app_config)
         related = self._related_identifiers(upserted)
-        keeps_related = bool(
-            self.port_mapping_config.get("createMissingRelatedEntities", True)
-        )
-        if unresolved or (keeps_related and related is None):
+        keep_related = app_config.create_missing_related_entities
+        if unresolved or (keep_related and related is None):
             return
 
         kept = {(e.get("blueprint"), e.get("identifier")) for e in upserted}
-        to_delete = [
-            e
-            for e in existing
-            if (e.get("blueprint"), e.get("identifier")) not in kept
-            and e.get("blueprint") not in protected
-            and not (keeps_related and e.get("identifier") in (related or set()))
+        candidates = [
+            e for e in existing if (e.get("blueprint"), e.get("identifier")) not in kept
         ]
-        threshold = self._deletion_threshold()
-        if not to_delete or len(to_delete) / len(existing) > threshold:
+        if len(candidates) / len(existing) > app_config.entity_deletion_threshold:
             return
-        for entity in to_delete:
+        for entity in candidates:
+            if entity.get("blueprint") in protected:
+                continue
+            if keep_related and entity.get("identifier") in (related or set()):
+                continue
             self.port_mock.deleted_entity_ids.append(str(entity.get("identifier")))
             self.port_mock.deleted_entities.append(
                 {
@@ -472,10 +485,6 @@ class IntegrationTestHarness:
                     "blueprint": entity.get("blueprint"),
                 }
             )
-
-    def _deletion_threshold(self) -> float:
-        threshold = self.port_mapping_config.get("entityDeletionThreshold", 0.9)
-        return float(threshold)
 
     async def discover_requests(self) -> str:
         """Run a resync with strict=False and print all URLs the integration called.
