@@ -24,6 +24,8 @@ from gcp_core.overrides import (
 from gcp_core.probe.probe import GcpPermissionProbe
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    list_all_mcp_servers_per_project,
+    list_all_registry_agents_per_project,
     list_all_subscriptions_per_project,
     list_all_topics_per_project,
     search_all_folders,
@@ -131,6 +133,35 @@ async def resync_organizations(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.PROJECT)
 async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for batch in get_projects_in_scope(active_incremental_cursor()):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
+async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Full resync only. The incremental cursor puts the projects Cloud Audit Logs saw
+    change into scope, and an agent published into the registry of an otherwise quiet
+    project leaves no entry the audit filter selects, so an incremental arm here would
+    miss exactly the change it exists to catch.
+    """
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_registry_agents_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.MCP_SERVER)
+async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_mcp_servers_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+    ):
         yield batch
 
 

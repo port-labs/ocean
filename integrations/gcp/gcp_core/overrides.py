@@ -138,6 +138,30 @@ class GCPFolderResourceConfig(ResourceConfig):
     )
 
 
+class GCPRegistryAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
+    kind: Literal["gcpRegistryAgent"] = Field(
+        title="GCP Agent Registry Agent",
+        description="Agent published to the GCP Agent Registry. Mostly Google's own catalogue: an agent the organisation owns carries an attributes field, which a selector query can filter on.",
+    )
+    selector: GCPResourceSelector = Field(
+        title="Registry Agent Selector",
+        description="Selector for the GCP Agent Registry agent resource.",
+    )
+
+
+class GCPMcpServerResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
+    kind: Literal["gcpMcpServer"] = Field(
+        title="GCP MCP Server",
+        description="MCP server published to the GCP Agent Registry. These carry neither an attributes nor a publisher field, so Google's entries cannot be told apart from an organisation's own and the kind syncs the whole collection.",
+    )
+    selector: GCPResourceSelector = Field(
+        title="MCP Server Selector",
+        description="Selector for the GCP Agent Registry MCP server resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -187,6 +211,8 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPFolderResourceConfig
         | GCPCloudFunctionResourceConfig
         | GCPIamPolicyResourceConfig
+        | GCPRegistryAgentResourceConfig
+        | GCPMcpServerResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",

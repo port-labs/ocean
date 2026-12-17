@@ -114,6 +114,12 @@
         "title": "Project",
         "required": true,
         "many": false
+      },
+      "mcpServers": {
+        "target": "gcpMcpServer",
+        "title": "MCP Servers",
+        "required": false,
+        "many": true
       }
     }
   },
@@ -182,6 +188,142 @@
         "target": "gcpProject",
         "title": "Project",
         "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpMcpServer",
+    "title": "GCP MCP Server",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "mcpServerId": {
+          "type": "string",
+          "title": "MCP Server ID"
+        },
+        "endpointUrls": {
+          "type": "array",
+          "title": "Endpoint URLs"
+        },
+        "protocolBindings": {
+          "type": "array",
+          "title": "Protocol Bindings"
+        },
+        "toolNames": {
+          "type": "array",
+          "title": "Tools"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpRegistryAgent",
+    "title": "GCP Agent Registry Agent",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "agentUrn": {
+          "type": "string",
+          "title": "Agent URN"
+        },
+        "version": {
+          "type": "string",
+          "title": "Version"
+        },
+        "location": {
+          "icon": "Home",
+          "type": "string",
+          "title": "Location"
+        },
+        "protocolTypes": {
+          "type": "array",
+          "title": "Protocols"
+        },
+        "endpointUrls": {
+          "type": "array",
+          "title": "Endpoint URLs"
+        },
+        "skillIds": {
+          "type": "array",
+          "title": "Skills"
+        },
+        "framework": {
+          "type": "string",
+          "title": "Framework"
+        },
+        "runtimeIdentity": {
+          "type": "string",
+          "title": "Runtime Identity"
+        },
+        "isOrganizationOwned": {
+          "type": "boolean",
+          "title": "Organization Owned",
+          "description": "Google's own catalogue entries carry no attributes; an entry the organization published carries at least one."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "vertexAgent": {
+        "target": "gcpAgent",
+        "title": "Vertex Agent",
+        "required": false,
+        "many": false
+      },
+      "registryService": {
+        "target": "gcpRegistryService",
+        "title": "Registry Service",
+        "required": false,
         "many": false
       }
     }

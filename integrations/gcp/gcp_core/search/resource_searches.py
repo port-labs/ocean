@@ -17,6 +17,7 @@ from gcp_core.utils import (
     parse_protobuf_messages,
     parse_latest_resource_from_asset,
 )
+from gcp_core.search.agent_registry_query import paginated_agent_registry_query
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -352,6 +353,60 @@ async def list_all_subscriptions_per_project(
         logger.info(
             f"Successfully listed all subscriptions within project {project_name}"
         )
+
+
+async def _list_agent_registry_collection(
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    items_field: str,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """List one Agent Registry collection, stamping the project onto every item.
+
+    The query goes out by `project["name"]`, the project-number form, and the API names
+    every resource it returns with the same form, which is what the default mapping's
+    relations are written against.
+
+    Nothing is caught here. These kinds are inventory, so a failed listing has to reach
+    `iterate_per_project` and be deferred into its `ExceptionGroup` rather than leave the
+    kind looking like an empty project.
+    """
+    project_name = project["name"]
+    logger.info(f"Searching all {kind}'s in project {project_name}")
+    async for items in paginated_agent_registry_query(
+        project_name, collection, items_field, kwargs["rate_limiter"]
+    ):
+        for item in items:
+            item[EXTRA_PROJECT_FIELD] = project
+        yield items
+    logger.info(f"Successfully listed all {kind}'s within project {project_name}")
+
+
+async def list_all_registry_agents_per_project(
+    project: dict[str, Any], **kwargs: Any
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for agents in _list_agent_registry_collection(
+        project,
+        AssetTypesWithSpecialHandling.REGISTRY_AGENT,
+        "agents",
+        "agents",
+        **kwargs,
+    ):
+        yield agents
+
+
+async def list_all_mcp_servers_per_project(
+    project: dict[str, Any], **kwargs: Any
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for servers in _list_agent_registry_collection(
+        project,
+        AssetTypesWithSpecialHandling.MCP_SERVER,
+        "mcpServers",
+        "mcpServers",
+        **kwargs,
+    ):
+        yield servers
 
 
 @cache_iterator_result()

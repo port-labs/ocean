@@ -131,6 +131,11 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
+    # Named like gcpCloudFunction rather than by asset type: searchAllResources rejects
+    # agentregistry.googleapis.com/Agent and /McpServer as unsupported, so an asset type
+    # name would claim a Cloud Asset identity these collections do not have.
+    REGISTRY_AGENT = "gcpRegistryAgent"
+    MCP_SERVER = "gcpMcpServer"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:

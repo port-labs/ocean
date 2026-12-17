@@ -134,19 +134,125 @@ SERVICE: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+# An agent with no tools at all. Both live agents have them, but tools are optional on
+# the API and an expression that iterates a missing key raises, which drops the entity.
+AGENT_WITHOUT_TOOLS: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/agents/toolless",
+    "id": "toolless",
+    "system_instruction": "No tools.",
+    "__project": PROJECT,
+}
+
+# Google's own catalogue entry: no attributes, and so no pointer home.
+REGISTRY_AGENT_GOOGLE: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-630f-070a9d06e171",
+    "agentId": "urn:agent:googleapis.com:locations:global:workspaceagent:workspaceagent--a2a",
+    "displayName": "Workspace Agent",
+    "description": "A Workspace Agent powers AI-driven features across Google Workspace.",
+    "location": "global",
+    "version": "1.0",
+    "protocols": [
+        {
+            "type": "A2A_AGENT",
+            "protocolVersion": "0.3.0",
+            "interfaces": [
+                {
+                    "url": "https://workspaceagent.googleapis.com/a2a",
+                    "protocolBinding": "HTTP_JSON",
+                }
+            ],
+        }
+    ],
+    "skills": [{"id": "create_presentation", "name": "create_presentation"}],
+    "createTime": "2026-02-06T16:37:41.413148Z",
+    "updateTime": "2026-02-06T16:37:41.413148Z",
+    "__project": PROJECT,
+}
+
+# Registered by a Service: its RuntimeReference points at the service, not an agent.
+REGISTRY_AGENT_VIA_SERVICE: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-f641-18802b00c35f",
+    "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:global:agentregistry:services:port-catalogue-sample",
+    "displayName": "Port catalogue sample A2A agent",
+    "location": "global",
+    "version": "0.1.0",
+    "protocols": [{"type": "A2A_AGENT", "protocolVersion": "0.3.0", "interfaces": []}],
+    "skills": [{"id": "root_agent"}, {"id": "root_agent-get_weather"}],
+    "attributes": {
+        "agentregistry.googleapis.com/system/RuntimeReference": {
+            "uri": "//agentregistry.googleapis.com/projects/308151239094/locations/global/services/port-catalogue-sample"
+        }
+    },
+    "createTime": "2026-12-16T21:17:54.363580Z",
+    "updateTime": "2026-12-16T21:17:54.363580Z",
+    "__project": PROJECT,
+}
+
+# Published automatically when a Vertex agent was activated: no protocols or skills, and
+# a RuntimeReference pointing back at the agent it mirrors.
+REGISTRY_AGENT_AUTO_PUBLISHED: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-65b7-4793beca8f0b",
+    "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:global:aiplatform:agents:port-catalogue-sample-agent",
+    "displayName": "port-catalogue-sample-agent",
+    "location": "global",
+    "attributes": {
+        "agentregistry.googleapis.com/system/Framework": {
+            "framework": "google-managed-agents"
+        },
+        "agentregistry.googleapis.com/system/RuntimeReference": {
+            "uri": "//aiplatform.googleapis.com/projects/308151239094/locations/global/agents/port-catalogue-sample-agent"
+        },
+        "agentregistry.googleapis.com/system/RuntimeIdentity": {
+            "principal": "principal://agents.global.org-182656965936.system.id.goog/resources/aiplatform"
+        },
+    },
+    "createTime": "2026-12-16T21:04:11.485739Z",
+    "updateTime": "2026-12-16T21:04:11.485739Z",
+    "__project": PROJECT,
+}
+
+MCP_SERVER: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/mcpServers/agentregistry-00000000-0000-0000-deda-e21953cab17a",
+    "displayName": "agentregistry.googleapis.com",
+    "description": "MCP server which exposes AgentRegistry APIs.",
+    "mcpServerId": "urn:mcp:googleapis.com:projects:308151239094:locations:global:agentregistry",
+    "interfaces": [
+        {
+            "url": "https://agentregistry.googleapis.com/mcp",
+            "protocolBinding": "JSONRPC",
+        }
+    ],
+    "tools": [{"name": "list_agents"}, {"name": "get_agent"}],
+    "createTime": "2026-05-13T13:48:02.504216Z",
+    "updateTime": "2026-05-13T13:48:02.504216Z",
+    "__project": PROJECT,
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
     "agentregistry.googleapis.com/Service",
+    "gcpRegistryAgent",
+    "gcpMcpServer",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
-    "aiplatform.googleapis.com/Agent": (AGENT, AGENT_NEVER_ACTIVATED),
+    "aiplatform.googleapis.com/Agent": (
+        AGENT,
+        AGENT_NEVER_ACTIVATED,
+        AGENT_WITHOUT_TOOLS,
+    ),
     "aiplatform.googleapis.com/ReasoningEngine": (
         RUNTIME_FROM_GIT,
         RUNTIME_FROM_INLINE,
     ),
     "agentregistry.googleapis.com/Service": (SERVICE,),
+    "gcpRegistryAgent": (
+        REGISTRY_AGENT_GOOGLE,
+        REGISTRY_AGENT_VIA_SERVICE,
+        REGISTRY_AGENT_AUTO_PUBLISHED,
+    ),
+    "gcpMcpServer": (MCP_SERVER,),
 }
 
 
@@ -249,3 +355,86 @@ def test_a_services_skills_are_the_ids_of_its_agent_card() -> None:
         "root_agent-request_user_input",
     ]
     assert _apply(properties["streamingSupported"], SERVICE) is False
+
+
+def test_an_agents_mcp_relation_resolves_to_a_listed_mcp_server() -> None:
+    """The agent names its MCP tools by project id while the MCP server kind is listed by
+    project number, so this is the relation a change of listing form breaks silently."""
+    relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
+    mcp_identifier = _mappings("gcpMcpServer")["identifier"]
+    assert _apply(relation, AGENT) == [_apply(mcp_identifier, MCP_SERVER)]
+
+
+@pytest.mark.parametrize("id_key", ["project_id", "projectId"])
+def test_the_mcp_relation_reads_both_spellings_of_the_project_id(id_key: str) -> None:
+    """The project sweep is cached for the whole run and parsed with whichever case style
+    the kind that filled it asked for, so a camelCase sweep must not skip the rewrite."""
+    agent = {
+        **AGENT,
+        "__project": {"name": PROJECT["name"], id_key: "external-a2a-agents"},
+    }
+    relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
+    assert _apply(relation, agent) == [
+        _apply(_mappings("gcpMcpServer")["identifier"], MCP_SERVER)
+    ]
+
+
+def test_an_mcp_reference_to_another_project_is_left_alone() -> None:
+    """Another project's number is not knowable from this payload, so rewriting it would
+    point the relation at a server that does not exist."""
+    agent = {
+        **AGENT,
+        "tools": [
+            {
+                "type": "mcp_server",
+                "name": "projects/other-project/locations/global/mcpServers/s1",
+            }
+        ],
+    }
+    relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
+    assert _apply(relation, agent) == [
+        "projects/other-project/locations/global/mcpServers/s1"
+    ]
+
+
+def test_an_agent_without_tools_maps_to_empty_rather_than_raising() -> None:
+    mappings = _mappings("aiplatform.googleapis.com/Agent")
+    assert _apply(mappings["properties"]["toolTypes"], AGENT_WITHOUT_TOOLS) == []
+    assert _apply(mappings["relations"]["mcpServers"], AGENT_WITHOUT_TOOLS) == []
+
+
+def test_a_registry_agent_points_home_at_whatever_published_it() -> None:
+    """One RuntimeReference carries either an agent or a service, so each relation has to
+    fill only on its own target and stay null on the other."""
+    relations = _mappings("gcpRegistryAgent")["relations"]
+    vertex_identifier = _mappings("aiplatform.googleapis.com/Agent")["identifier"]
+    service_identifier = _mappings("agentregistry.googleapis.com/Service")["identifier"]
+
+    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_AUTO_PUBLISHED) == _apply(
+        vertex_identifier, AGENT
+    )
+    assert _apply(relations["registryService"], REGISTRY_AGENT_VIA_SERVICE) == _apply(
+        service_identifier, SERVICE
+    )
+
+    assert _apply(relations["registryService"], REGISTRY_AGENT_AUTO_PUBLISHED) is None
+    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_VIA_SERVICE) is None
+    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_GOOGLE) is None
+    assert _apply(relations["registryService"], REGISTRY_AGENT_GOOGLE) is None
+
+
+def test_googles_catalogue_entries_are_told_apart_by_attributes() -> None:
+    expression = _mappings("gcpRegistryAgent")["properties"]["isOrganizationOwned"]
+    assert _apply(expression, REGISTRY_AGENT_GOOGLE) is False
+    assert _apply(expression, REGISTRY_AGENT_VIA_SERVICE) is True
+    assert _apply(expression, REGISTRY_AGENT_AUTO_PUBLISHED) is True
+
+
+def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> None:
+    """The common case for a real agent, and the reason these cannot be required."""
+    properties = _mappings("gcpRegistryAgent")["properties"]
+    for name in ("protocolTypes", "endpointUrls", "skillIds"):
+        assert _apply(properties[name], REGISTRY_AGENT_AUTO_PUBLISHED) == []
+    assert _apply(properties["framework"], REGISTRY_AGENT_AUTO_PUBLISHED) == (
+        "google-managed-agents"
+    )

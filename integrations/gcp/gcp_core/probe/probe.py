@@ -49,6 +49,8 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.SUBSCRIPTION.value,
             AssetTypesWithSpecialHandling.CLOUD_RESOURCE.value,
             AssetTypesWithSpecialHandling.IAM_POLICY.value,
+            AssetTypesWithSpecialHandling.REGISTRY_AGENT.value,
+            AssetTypesWithSpecialHandling.MCP_SERVER.value,
             CUSTOM_KIND,
         ),
         get_client=clients.get_projects_client,
