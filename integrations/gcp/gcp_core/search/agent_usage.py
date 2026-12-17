@@ -52,10 +52,12 @@ REQUEST_LATENCY = _Metric(
 )
 
 # Trace volume follows how often the agents were called, not how many there are, so the
-# paging is capped rather than followed to the end. The cap counts requests, not traces:
-# the API returns fewer than pageSize and still hands back a token, measured at 3 on a
-# 100-row page, so the traces read can be far short of TRACE_PAGE_SIZE * MAX_TRACE_PAGES.
-TRACE_PAGE_SIZE = 100
+# read is bounded rather than followed to the end. The API returns fewer than pageSize
+# and still hands back a token - 3 against a page of 100, 10 against a page of 1000 over
+# the same window - so a bigger page buys fewer requests for the same traces, and the cap
+# counts requests rather than traces. Twenty is a chosen ceiling, not a measured one; the
+# warning below says when it truncates a total.
+TRACE_PAGE_SIZE = 1000
 MAX_TRACE_PAGES = 20
 
 AGENT_TRACE_FILTER = "label:cloud.resource_id"

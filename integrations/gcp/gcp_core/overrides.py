@@ -157,7 +157,7 @@ class GCPAgentRuntimeSelector(GCPResourceSelector):
         ge=1,
         le=720,
         title="Usage Lookback Hours",
-        description="How far back request metrics and token usage are summed. Longer windows read more traces.",
+        description="How far back request metrics and token usage are summed. Longer windows read more traces. The ceiling is 30 days, Cloud Trace's default retention.",
     )
 
 
