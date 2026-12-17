@@ -1,5 +1,5 @@
 from pathlib import PurePosixPath
-from typing import Any, NamedTuple
+from typing import Any
 
 from loguru import logger
 from ruamel.yaml import YAML
@@ -8,24 +8,15 @@ from ruamel.yaml.error import YAMLError
 from github.core.exporters.ci_agent_exporter.constants import (
     COPILOT_PROFILE_PROVIDER,
     COPILOT_PROFILE_VENDOR,
-    COPILOT_SETUP_STEPS_JOB,
     COPILOT_SETUP_STEPS_PATH,
 )
-from github.core.exporters.ci_agent_exporter.models import CiAgent
+from github.core.exporters.ci_agent_exporter.models import CiAgent, CopilotSetupSteps
 from github.core.exporters.ci_agent_exporter.parsing import (
-    as_dict,
     non_empty_str,
     parse_markdown_frontmatter,
     string_list,
     truncate,
 )
-
-
-class CopilotSetupSteps(NamedTuple):
-    """Runtime settings of the Copilot coding agent, from ``copilot-setup-steps.yml``."""
-
-    runs_on: Any = None
-    timeout_minutes: Any = None
 
 
 def parse_copilot_setup_steps(content: Any) -> CopilotSetupSteps:
@@ -40,8 +31,7 @@ def parse_copilot_setup_steps(content: Any) -> CopilotSetupSteps:
         except YAMLError as exc:
             logger.warning(f"Failed to parse {COPILOT_SETUP_STEPS_PATH}: {exc}")
             return CopilotSetupSteps()
-    job = as_dict(as_dict(as_dict(parsed).get("jobs")).get(COPILOT_SETUP_STEPS_JOB))
-    return CopilotSetupSteps(job.get("runs-on"), job.get("timeout-minutes"))
+    return CopilotSetupSteps.from_workflow_yaml(parsed)
 
 
 def _profile_name(path: str) -> str:
@@ -58,7 +48,7 @@ def detect_copilot_profile(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
-    setup_steps: CopilotSetupSteps = CopilotSetupSteps(),
+    setup_steps: CopilotSetupSteps | None = None,
 ) -> CiAgent | None:
     """Detect a Copilot custom agent profile (``.github/agents/NAME.agent.md``).
 
@@ -73,14 +63,16 @@ def detect_copilot_profile(
     if not isinstance(content, str):
         return None
 
+    steps = setup_steps or CopilotSetupSteps()
+
     base: dict[str, Any] = {
         "identifier": f"{repo_full_name}/{path}",
         "path": path,
         "provider": COPILOT_PROFILE_PROVIDER,
         "vendor": COPILOT_PROFILE_VENDOR,
         "blob_sha": blob_sha,
-        "runs_on": setup_steps.runs_on,
-        "timeout_minutes": setup_steps.timeout_minutes,
+        "runs_on": steps.runs_on,
+        "timeout_minutes": steps.timeout_minutes,
     }
 
     try:

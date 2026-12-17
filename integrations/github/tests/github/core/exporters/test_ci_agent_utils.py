@@ -3,13 +3,13 @@ from typing import Any
 import pytest
 
 from github.core.exporters.ci_agent_exporter.copilot_profile import (
-    CopilotSetupSteps,
     detect_copilot_profile,
     parse_copilot_setup_steps,
 )
 from github.core.exporters.ci_agent_exporter.models import (
     CiAgent,
     CiAgentRawItem,
+    CopilotSetupSteps,
 )
 from github.core.exporters.ci_agent_exporter.parsing import parse_claude_args
 from github.core.exporters.ci_agent_exporter.paths import (
@@ -480,7 +480,8 @@ class TestParseCopilotSetupSteps:
         )
 
         assert parse_copilot_setup_steps(content) == CopilotSetupSteps(
-            "ubuntu-4-core", 45
+            runs_on="ubuntu-4-core",
+            timeout_minutes=45,
         )
 
     @pytest.mark.parametrize(
@@ -546,7 +547,7 @@ class TestDetectCopilotProfile:
             path=".github/agents/a.agent.md",
             content="---\ndescription: d\n---\nbody",
             repo_full_name="test-org/repo1",
-            setup_steps=CopilotSetupSteps("self-hosted", 20),
+            setup_steps=CopilotSetupSteps(runs_on="self-hosted", timeout_minutes=20),
         )
 
         assert agent is not None
@@ -557,7 +558,7 @@ class TestDetectCopilotProfile:
             path=".github/agents/a.agent.md",
             content="---\n: : [bad\n---\nbody",
             repo_full_name="test-org/repo1",
-            setup_steps=CopilotSetupSteps("self-hosted", 20),
+            setup_steps=CopilotSetupSteps(runs_on="self-hosted", timeout_minutes=20),
         )
 
         assert agent is not None

@@ -1,16 +1,16 @@
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 
 from github.core.exporters.ci_agent_exporter.constants import COPILOT_SETUP_STEPS_PATH
 from github.core.exporters.ci_agent_exporter.copilot_profile import (
-    CopilotSetupSteps,
     detect_copilot_profile,
     parse_copilot_setup_steps,
 )
 from github.core.exporters.ci_agent_exporter.models import (
     CiAgent,
     CiAgentRawItem,
+    CopilotSetupSteps,
 )
 from github.core.exporters.ci_agent_exporter.paths import (
     is_copilot_profile_path,
@@ -20,6 +20,7 @@ from github.core.exporters.ci_agent_exporter.workflow_agents import (
     detect_workflow_agents,
 )
 from github.core.exporters.file_exporter.core import RestFileExporter
+from github.core.exporters.file_exporter.utils import FileObject
 from github.core.options import FileContentOptions, ListFileSearchOptions
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
@@ -49,7 +50,7 @@ class CiAgentExporter(RestFileExporter):
         total = 0
         async for file_batch in super().get_paginated_resources(options):
             agents: list[dict[str, Any]] = []
-            for file_obj in file_batch:
+            for file_obj in cast(list[FileObject], file_batch):
                 repository = file_obj["repository"]
                 for agent in await self._detect_agents(
                     file_obj, repository["full_name"], setup_steps_by_repo
@@ -59,7 +60,7 @@ class CiAgentExporter(RestFileExporter):
                             agent=agent,
                             repository=repository,
                             branch=file_obj["branch"],
-                            organization=file_obj.get("organization"),
+                            organization=file_obj["organization"],
                         )
                     )
             if agents:
@@ -69,7 +70,7 @@ class CiAgentExporter(RestFileExporter):
 
     async def _get_setup_steps(
         self,
-        file_obj: dict[str, Any],
+        file_obj: FileObject,
         cache: dict[tuple[str, str], CopilotSetupSteps],
     ) -> CopilotSetupSteps:
         """Fetch ``copilot-setup-steps.yml`` once per repo from its default branch.
@@ -97,7 +98,7 @@ class CiAgentExporter(RestFileExporter):
 
     async def _detect_agents(
         self,
-        file_obj: dict[str, Any],
+        file_obj: FileObject,
         repo_full_name: str,
         setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps],
     ) -> list[CiAgent]:
