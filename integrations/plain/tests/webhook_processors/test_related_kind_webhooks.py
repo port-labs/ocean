@@ -13,7 +13,6 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
 from plain.exceptions import PlainGraphQLError
 from plain.utils import ObjectKind
-from webhook_processors.company_webhook_processor import CompanyWebhookProcessor
 from webhook_processors.discussion_message_webhook_processor import (
     DiscussionMessageWebhookProcessor,
 )
@@ -52,33 +51,6 @@ def _resource_config(kind: str) -> ResourceConfig:
             itemsToParse=None,
         ),
     )
-
-
-@pytest.mark.asyncio
-async def test_company_from_customer_event() -> None:
-    processor = CompanyWebhookProcessor(
-        event=_event(
-            {
-                "type": "customer.customer_created",
-                "payload": {"customer": {"id": "c_1"}},
-            }
-        )
-    )
-    with patch(
-        "webhook_processors.company_webhook_processor.PlainClient"
-    ) as client_cls:
-        client = client_cls.return_value
-        client.get_customer = AsyncMock(
-            return_value={"id": "c_1", "company": {"id": "co_1"}}
-        )
-        client.get_company = AsyncMock(
-            return_value={"id": "co_1", "name": "Acme", "domainName": "acme.com"}
-        )
-        result = await processor.handle_event(
-            processor.event.payload, _resource_config(ObjectKind.COMPANY)
-        )
-
-    assert result.updated_raw_results[0]["id"] == "co_1"
 
 
 @pytest.mark.asyncio

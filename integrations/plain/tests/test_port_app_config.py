@@ -42,7 +42,6 @@ def test_blueprint_and_port_app_config_parse() -> None:
 
     assert config.create_missing_related_entities is True
     assert [resource.kind for resource in config.resources] == [
-        "company",
         "account",
         "user",
         "machine-user",
@@ -54,7 +53,6 @@ def test_blueprint_and_port_app_config_parse() -> None:
     ]
     identifiers = [blueprint["identifier"] for blueprint in blueprints]
     assert identifiers == [
-        "plainCompany",
         "plainAccount",
         "plainUser",
         "plainMachineUser",
@@ -65,7 +63,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
         "plainDiscussionMessage",
     ]
     by_id = {blueprint["identifier"]: blueprint for blueprint in blueprints}
-    assert by_id["plainCustomer"]["relations"]["company"]["target"] == "plainCompany"
+    assert "company" not in by_id["plainCustomer"]["relations"]
     assert by_id["plainCustomer"]["relations"]["accounts"]["target"] == "plainAccount"
     assert by_id["plainCustomer"]["relations"]["accounts"]["many"] is True
     assert by_id["plainThread"]["relations"]["customer"]["target"] == "plainCustomer"
@@ -129,15 +127,12 @@ def test_blueprint_and_port_app_config_parse() -> None:
 
 def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     mappings = _mappings()
-    company = _load_json(FIXTURES / "company.json")
     account = _load_json(FIXTURES / "account.json")
     user = _load_json(FIXTURES / "user.json")
     customer = _load_json(FIXTURES / "customer.json")
     thread = _load_json(FIXTURES / "thread.json")
     machine_thread = _load_json(FIXTURES / "thread_machine_user.json")
 
-    assert _apply(mappings["company"]["identifier"], company) == "co_1"
-    assert _apply(mappings["company"]["title"], company) == "Analytical Engines"
     assert _apply(mappings["account"]["identifier"], account) == "te_1"
     assert _apply(mappings["account"]["title"], account) == "Acme EU"
     account_url = mappings["account"]["properties"]["url"]
@@ -165,7 +160,6 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     assert _apply(mappings["customer"]["properties"]["email"], customer) == (
         "ada@example.com"
     )
-    assert _apply(mappings["customer"]["relations"]["company"], customer) == "co_1"
     assert _apply(mappings["customer"]["relations"]["accounts"], customer) == [
         "te_1",
         "te_2",

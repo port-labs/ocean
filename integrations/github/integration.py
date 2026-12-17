@@ -737,6 +737,33 @@ class GithubPullRequestSelector(RepoSearchSelector):
             "Configure types and maxComments on the object. Omit to skip comment APIs."
         ),
     )
+    include_commits: bool = Field(
+        title="Include Commits",
+        alias="includeCommits",
+        default=False,
+        description=(
+            "When enabled, attach each pull request's commits (oldest first, up to "
+            "GitHub's limit of 250) under __commits, in the shape of the REST list "
+            "pull request commits API. With api: graphql, commits are read with a "
+            "separate GraphQL query and come back as a subset of the REST shape: no "
+            "API url, commit.verification has only verified and reason, and authors "
+            "or committers that are bots or not linked to a GitHub user are null. "
+            "Costs one extra REST call per 100 commits of each pull request with "
+            "api: rest, or one extra GraphQL query per 5 pull requests with "
+            "api: graphql."
+        ),
+    )
+    include_review_and_check_status: bool = Field(
+        title="Include Review And Check Status",
+        alias="includeReviewAndCheckStatus",
+        default=False,
+        description=(
+            "When true, attach review_decision and checks_status on each pull request "
+            "from GitHub GraphQL (reviewDecision and statusCheckRollup). With api: "
+            "graphql they are included in the list query; with api: rest they are "
+            "filled via a batched GraphQL side query (not extra REST calls per PR)."
+        ),
+    )
 
     @validator("include_comments", pre=True)
     def _normalize_include_comments(cls, value: Any) -> Any:
