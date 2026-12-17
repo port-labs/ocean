@@ -14,7 +14,8 @@ def register_oauth_provider() -> None:
     """Register this integration's identity-propagation OAuth provider.
 
     No-op in SaaS mode (vault.type=port) where provider registration is handled externally,
-    and when identity OAuth client credentials are absent.
+    when identityOauthUsePortApp is set on a self-hosted installation without customer
+    credentials, and when identity OAuth client credentials are absent.
     """
     if ocean.config.identity_propagation.vault.type == VaultType.port:
         logger.info(
@@ -24,9 +25,14 @@ def register_oauth_provider() -> None:
 
     client_id = ocean.integration_config.get("identity_oauth_client_id")
     client_secret = ocean.integration_config.get("identity_oauth_client_secret")
+    use_port_app = ocean.integration_config.get("identity_oauth_use_port_app") is True
 
     if not client_id or not client_secret:
-        if ocean.config.identity_propagation.enabled:
+        if use_port_app:
+            logger.info(
+                "identityOauthUsePortApp is ignored on self-hosted installations"
+            )
+        elif ocean.config.identity_propagation.enabled:
             logger.warning(
                 "Identity propagation is enabled but identityOauthClientId/"
                 "identityOauthClientSecret are missing from the integration config"
