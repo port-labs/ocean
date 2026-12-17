@@ -75,10 +75,12 @@ def _engine_id(resource_id: str) -> str | None:
 
 
 def _point_value(point: dict[str, Any]) -> float:
+    """Monitoring computes and types these, so a shape that is not one of the two the
+    aligners produce is read as a failed lookup rather than defaulted to zero."""
     value = point["value"]
     if "int64Value" in value:
         return float(value["int64Value"])
-    return float(value.get("doubleValue", 0))
+    return float(value["doubleValue"])
 
 
 async def _aggregated_metric(
@@ -213,6 +215,7 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
     entry = usage.setdefault(
         engine, {"inputTokens": 0, "outputTokens": 0, "models": []}
     )
+    # Most spans carry no token labels at all; every one that does is an integer.
     entry["inputTokens"] += int(labels.get("gen_ai.usage.input_tokens", 0))
     entry["outputTokens"] += int(labels.get("gen_ai.usage.output_tokens", 0))
     model = labels.get("gen_ai.request.model")
