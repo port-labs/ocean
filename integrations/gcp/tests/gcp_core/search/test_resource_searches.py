@@ -636,8 +636,7 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The API echoes whichever project form it is asked with into every resource name,
-    so asking by anything but `project["name"]` would emit identifiers the mapping's
-    relations do not match."""
+    so this call sets the identifiers the kind emits."""
     from gcp_core.search import resource_searches
 
     asked: dict[str, Any] = {}

@@ -361,15 +361,13 @@ async def _list_agent_registry_collection(
     collection: str,
     rate_limiter: FixedWindowLimiter,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """List one Agent Registry collection, stamping the project onto every item.
+    """Stamps the project onto every item.
 
     The query goes out by `project["name"]`, the project-number form, and the API names
-    every resource it returns with the same form, which is what the mapping's relations
-    are written against.
+    every resource it returns the same way.
 
-    Nothing is caught here. These kinds are inventory, so a failed listing has to reach
-    `iterate_per_project` and be deferred into its `ExceptionGroup` rather than leave the
-    kind looking like an empty project.
+    Nothing is caught here: these kinds are inventory, so a failed listing is deferred by
+    `iterate_per_project` rather than read as an empty project.
     """
     project_name = project["name"]
     logger.info(f"Searching all {kind}'s in project {project_name}")

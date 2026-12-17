@@ -408,7 +408,7 @@
         "isOrganizationOwned": {
           "type": "boolean",
           "title": "Organization Owned",
-          "description": "Google's own catalogue entries carry no attributes; an entry the organization published carries at least one."
+          "description": "Google's own catalog entries carry no attributes; an entry the organization published carries at least one."
         },
         "createdAt": {
           "type": "string",

@@ -141,10 +141,10 @@ async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_incremental_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Cloud Asset listing, the same as any asset type, plus the opt-in usage lookups.
+    """Cloud Asset listing plus the opt-in usage lookups.
 
-    This kind only has a handler because its selector does; without the usage flags the
-    generic `resync_resources` path would serve it unchanged.
+    The handler exists for the selector; without the usage flags the generic path serves
+    this kind unchanged.
     """
     selector = typing.cast(
         GCPAgentRuntimeSelector, get_current_resource_config().selector
@@ -168,10 +168,8 @@ async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
 async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Full resync only. The incremental cursor puts the projects Cloud Audit Logs saw
-    change into scope, and an agent published into the registry of an otherwise quiet
-    project leaves no entry the audit filter selects, so an incremental arm here would
-    miss exactly the change it exists to catch.
+    """Full resync only. An agent published into the registry of an otherwise quiet
+    project leaves no Cloud Audit Logs entry for the incremental cursor to select.
     """
     rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(

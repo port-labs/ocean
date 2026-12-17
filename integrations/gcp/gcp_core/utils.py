@@ -132,12 +132,11 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
-    # Listed through Cloud Asset like any asset type; it is here only because its usage
-    # selector needs a handler of its own, which the generic path cannot give it.
+    # Listed through Cloud Asset like any asset type; here only because its usage
+    # selector needs a handler of its own.
     REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
     # Named like gcpCloudFunction rather than by asset type: searchAllResources rejects
-    # agentregistry.googleapis.com/Agent and /McpServer as unsupported, so an asset type
-    # name would claim a Cloud Asset identity these collections do not have.
+    # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
     REGISTRY_AGENT = "gcpRegistryAgent"
     MCP_SERVER = "gcpMcpServer"
 

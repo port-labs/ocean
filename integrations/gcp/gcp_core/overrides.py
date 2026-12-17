@@ -179,7 +179,7 @@ class GCPRegistryAgentResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
     kind: Literal["gcpRegistryAgent"] = Field(
         title="GCP Agent Registry Agent",
-        description="Agent published to the GCP Agent Registry. Mostly Google's own catalogue: an entry the organization published carries an attributes field, which Google's own entries do not.",
+        description="Agent published to the GCP Agent Registry. Mostly Google's own catalog: an entry the organization published carries an attributes field, which Google's own entries do not.",
     )
     selector: GCPResourceSelector = Field(
         title="Registry Agent Selector",
@@ -191,7 +191,7 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
     kind: Literal["gcpMcpServer"] = Field(
         title="GCP MCP Server",
-        description="MCP server published to the GCP Agent Registry. These carry neither an attributes nor a publisher field, so Google's entries cannot be told apart from an organisation's own and the kind syncs the whole collection.",
+        description="MCP server published to the GCP Agent Registry. These carry neither an attributes nor a publisher field, so Google's entries cannot be told apart from an organization's own and the kind syncs the whole collection.",
     )
     selector: GCPResourceSelector = Field(
         title="MCP Server Selector",

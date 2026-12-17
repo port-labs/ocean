@@ -31,8 +31,7 @@ def access_token(mock_ocean_context: None) -> Any:
 
 @pytest.mark.asyncio
 async def test_a_token_is_minted_once_and_then_reused(access_token: Any) -> None:
-    """Rebuilding Application Default Credentials costs about 0.7s, so minting per
-    request would spend a minute of a fifty-project resync on nothing else."""
+    """Rebuilding Application Default Credentials costs about 0.7s a call."""
     mint = AsyncMock(return_value="token")
     with patch.object(access_token, "_get_oauth_token", mint):
         token = access_token.AccessToken(SCOPE)
@@ -63,9 +62,7 @@ async def test_concurrent_projects_mint_once_between_them(access_token: Any) -> 
 
 @pytest.mark.asyncio
 async def test_a_token_is_replaced_before_it_can_expire(access_token: Any) -> None:
-    """Google access tokens last an hour and an org-wide resync can outlive that. A token
-    held for the whole run would turn every later request into a 401 that the retry
-    re-sends with the same dead credential."""
+    """Google access tokens last an hour and an org-wide resync can outlive one."""
     mint = AsyncMock(side_effect=["first", "second"])
     with patch.object(access_token, "_get_oauth_token", mint):
         token = access_token.AccessToken(SCOPE)

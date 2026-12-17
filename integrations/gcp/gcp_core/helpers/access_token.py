@@ -5,9 +5,7 @@ from loguru import logger
 
 from gcp_core.utils import _get_oauth_token
 
-# A Google access token lasts an hour. It is replaced well inside that: an org-wide
-# resync can outlive the hour, and a token that expires mid-run turns every subsequent
-# request into a 401 that the retry re-sends with the same dead credential.
+# A Google access token lasts an hour, and an org-wide resync can outlive one.
 TOKEN_LIFETIME = timedelta(minutes=45)
 
 
@@ -15,11 +13,8 @@ class AccessToken:
     """One bearer token per scope, re-minted before it can expire.
 
     `_get_oauth_token` rebuilds Application Default Credentials on every call, 0.684s
-    median measured locally, so minting per request is not free: the registry kinds alone
-    would spend a minute of a fifty-project resync doing nothing else.
-
-    The lock keeps the ten projects `iterate_per_project` runs at once from minting
-    together, so the cost is paid once rather than ten times.
+    median measured locally, so it is not called per request. The lock keeps the ten
+    projects of one fan-out from minting at once.
     """
 
     def __init__(self, scope: str) -> None:

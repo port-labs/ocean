@@ -14,12 +14,11 @@ AGENT_REGISTRY_BASE_URL = "https://agentregistry.googleapis.com/v1"
 
 _access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 
-# Every agentregistry collection is addressed under locations/global. The regional
-# endpoints answer 503, and every resource the API returns is named locations/global.
+# agentregistry serves every collection from locations/global; a region answers 503.
 AGENT_REGISTRY_LOCATION = "global"
 
-# The API caps a page at 100 whatever pageSize asks for: a request for 200 against the
-# live skills collection returned 100 items and a nextPageToken.
+# The API caps a page at 100: a request for 200 against the live skills collection
+# returned 100 items and a nextPageToken.
 AGENT_REGISTRY_PAGE_SIZE = 100
 
 
@@ -28,19 +27,14 @@ async def paginated_agent_registry_query(
     collection: str,
     rate_limiter: FixedWindowLimiter,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Page through one Agent Registry collection of a project.
-
-    `collection` is both the URL segment and the key the items come back under, which is
-    why the two collections read here differ only in that one word.
+    """`collection` is both the URL segment and the key the items come back under.
 
     `project_name` is the project resource name, `projects/<number>`. The API accepts the
     project id equally and echoes whichever form it was asked with into every resource
-    `name` it returns, so this choice decides the identifiers the kinds emit and the
-    mapping's relations are written to match it.
+    `name` it returns, so this choice sets the identifiers these kinds emit.
 
-    A failed page raises. These kinds are inventory, and an empty yield is
-    indistinguishable at the consumer from a project that genuinely holds nothing, which
-    reconciles the project's entities away.
+    A failed page raises: these kinds are inventory, and an empty yield reads at the
+    consumer as a project that holds nothing.
     """
     token = await _access_token.get()
     if not token:

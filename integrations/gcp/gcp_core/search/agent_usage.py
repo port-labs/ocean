@@ -20,18 +20,16 @@ TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
 
 _access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 
-# These two read Monitoring and Trace, which hold their own quotas, while every limiter
-# the integration builds represents the quota of the service that kind lists from. Rather
-# than pace one service against another's budget, the call count is bounded instead: two
-# requests per project for the metrics and at most MAX_TRACE_PAGES for the traces.
+# Unlimited by design: every limiter the integration builds carries the quota of the
+# service its kind lists from, and these read Monitoring and Trace. The call count is
+# bounded instead, two per project plus at most MAX_TRACE_PAGES.
 
 
 class _Metric(NamedTuple):
     """One Cloud Monitoring read.
 
-    The aligner belongs to the metric rather than the call: `request_count` is an INT64
-    counter and `request_latencies` is a DISTRIBUTION, which rejects ALIGN_MEAN with a
-    400, so the two cannot share one aggregation.
+    The aligner belongs to the metric: `request_count` is an INT64 counter and
+    `request_latencies` a DISTRIBUTION, which rejects ALIGN_MEAN with a 400.
     """
 
     type: str
@@ -40,8 +38,8 @@ class _Metric(NamedTuple):
 
 
 # One request per metric: a filter matching more than one is rejected with "TimeSeries
-# data are limited to a single metric per request". Each call covers every engine in the
-# project, so the cost is per metric rather than per agent.
+# data are limited to a single metric per request". Each covers every engine in the
+# project.
 REQUEST_COUNT = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_count",
     "ALIGN_SUM",
@@ -53,8 +51,8 @@ REQUEST_LATENCY = _Metric(
     "REDUCE_MEAN",
 )
 
-# Cloud Trace pages at 100 and the volume follows how often the agents were called, not
-# how many there are, so the page count is capped rather than followed to the end.
+# Trace volume follows how often the agents were called, not how many there are, so the
+# paging is capped rather than followed to the end.
 TRACE_PAGE_SIZE = 100
 MAX_TRACE_PAGES = 20
 
@@ -81,7 +79,7 @@ def _engine_id(resource_id: str) -> str | None:
     """The numeric id out of a trace's cloud.resource_id.
 
     The label names the engine by project id while the kind is listed by project number,
-    so the shared part is the id itself rather than the whole resource name.
+    so only the id itself is shared between them.
     """
     _, _, tail = resource_id.partition("/reasoningEngines/")
     return tail.split("/")[0] or None
@@ -157,8 +155,7 @@ async def fetch_token_usage(
 ) -> dict[str, TokenUsage]:
     """Token counts and models per engine, summed over the traces in the lookback.
 
-    Tokens exist only here: `agentregistry` publishes no metric descriptors and none of
-    aiplatform's reasoning_engine metrics counts tokens.
+    Tokens exist only here: none of aiplatform's reasoning_engine metrics counts them.
     """
     token = await _access_token.get()
     if not token:
@@ -232,11 +229,10 @@ async def enrich_with_usage(
     """Attach usage to each runtime in place, under `__usage`.
 
     Enrichment, not inventory: a failed lookup leaves the properties null and the entity
-    is still synced. The alternative would let a missing monitoring grant delete a
-    customer's agents, which is the opposite of what a usage flag should be able to do.
+    is still synced, so a missing monitoring grant cannot delete a customer's agents.
 
-    Both APIs take the project number, which is what `__project.name` already holds, and
-    one call covers every runtime in the project rather than one per agent.
+    Both APIs take the project number, which is what `__project.name` holds, and one
+    call covers every runtime in the project.
     """
     if not (include_request_metrics or include_token_usage):
         return

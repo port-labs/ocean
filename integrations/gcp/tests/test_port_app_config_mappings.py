@@ -151,7 +151,7 @@ AGENT_WITHOUT_TOOLS: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Google's own catalogue entry: no attributes, and so no pointer home.
+# Google's own catalog entry: no attributes, and so no pointer home.
 REGISTRY_AGENT_GOOGLE: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-630f-070a9d06e171",
     "agentId": "urn:agent:googleapis.com:locations:global:workspaceagent:workspaceagent--a2a",
@@ -311,9 +311,8 @@ def _expressions(mappings: dict[str, Any]) -> list[str]:
 
 @pytest.mark.parametrize("kind", AGENT_KINDS)
 def test_every_expression_runs_against_the_real_payload(kind: str) -> None:
-    """A mapping expression that raises yields no entity at all, so the delete phase
-    removes whatever the kind already had in Port. Every expression has to survive both
-    the fully populated payload and the sparse one."""
+    """An expression that raises yields no entity at all, and the delete phase then
+    removes whatever the kind already had in Port."""
     for expression in _expressions(_mappings(kind)):
         for payload in PAYLOADS[kind]:
             _apply(expression, payload)
@@ -455,7 +454,7 @@ def test_a_registry_agent_points_home_at_whatever_published_it() -> None:
     assert _apply(relations["registryService"], REGISTRY_AGENT_GOOGLE) is None
 
 
-def test_googles_catalogue_entries_are_told_apart_by_attributes() -> None:
+def test_googles_catalog_entries_are_told_apart_by_attributes() -> None:
     expression = _mappings("gcpRegistryAgent")["properties"]["isOrganizationOwned"]
     assert _apply(expression, REGISTRY_AGENT_GOOGLE) is False
     assert _apply(expression, REGISTRY_AGENT_VIA_SERVICE) is True
@@ -474,7 +473,7 @@ def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> No
 
 def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
     """A mapping pointing at a blueprint nobody ships fails the way a broken relation
-    does: no error, a stub entity, and a catalogue that looks populated."""
+    does: no error, a stub entity, and a catalog that looks populated."""
     by_identifier = _blueprints()
 
     for resource in yaml.safe_load(EXAMPLE_MAPPINGS.read_text())["resources"]:

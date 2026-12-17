@@ -172,7 +172,7 @@ resources:
             skillIds: "[(.skills // [])[].id]"
             framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
             runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
-            # Google's catalogue entries carry no attributes at all; an entry the
+            # Google's catalog entries carry no attributes at all; an entry the
             # organization published carries at least one.
             isOrganizationOwned: "(.attributes | length) > 0"
             createdAt: .createTime

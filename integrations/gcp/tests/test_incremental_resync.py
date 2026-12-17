@@ -559,10 +559,8 @@ async def test_iam_policy_continues_when_the_only_changed_project_denies(
 
 
 def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> None:
-    """The audit sweep signals which projects changed, and publishing an agent into the
-    registry of an otherwise quiet project leaves no entry its filter selects. An
-    incremental arm here would run and miss exactly the change it exists to catch, so
-    these two are full-resync only."""
+    """Publishing an agent into the registry of an otherwise quiet project leaves no
+    Cloud Audit Logs entry for the incremental cursor to select."""
     integration = ocean_module._port_ocean.app.integration
 
     for kind in (REGISTRY_AGENT, MCP_SERVER):
