@@ -59,3 +59,14 @@ async def test_port_mock_records_the_path_of_each_lifecycle_notification() -> No
         "/v1/lifecycle/abc",
         "/v1/lifecycle/abc/kind",
     ]
+
+
+@pytest.mark.asyncio
+async def test_port_mock_reports_the_configured_lifecycle_status() -> None:
+    mock = PortMockResponder(mapping_config={"resources": []})
+    mock.lifecycle_status = "aborted"
+
+    async with httpx.AsyncClient(transport=mock.transport) as client:
+        get = await client.get("http://localhost:5555/v1/lifecycle/abc")
+
+    assert get.json()["status"] == "aborted"

@@ -179,13 +179,17 @@ class PortMockResponder:
         """Bodies of the lifecycle notifications Ocean posted, in arrival order."""
         return [body for _, body in self.lifecycle_requests]
 
+    # Status reported to Ocean when it polls the lifecycle API; set to "aborted"
+    # in a test to exercise abort handling.
+    lifecycle_status: str = "running"
+
     def _handle_lifecycle(self, request: httpx.Request) -> dict[str, Any]:
         """Handle /v1/lifecycle/*: record posted notifications, report running."""
         if request.method == "POST" and request.content:
             self.lifecycle_requests.append(
                 (request.url.path, json_lib.loads(request.content.decode("utf-8")))
             )
-        return {"json": {"ok": True, "status": "running"}}
+        return {"json": {"ok": True, "status": self.lifecycle_status}}
 
     def _handle_raw_batch(self, request: httpx.Request) -> dict[str, Any]:
         """Handle POST .../lake/write/... and record the raw batch."""

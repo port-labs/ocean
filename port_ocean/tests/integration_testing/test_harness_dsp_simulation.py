@@ -87,18 +87,20 @@ def test_deletes_entities_missing_after_a_clean_resync() -> None:
     harness, _ = _harness(search=[_entity("a"), _entity("b"), _entity("c")])
     harness.port_mock.upserted_entities.extend([_entity("a"), _entity("b")])
 
-    harness._simulate_dsp_deletions(_config())
+    reason = harness._simulate_dsp_deletions(_config())
 
     assert harness.port_mock.deleted_entities == [_entity("c")]
+    assert reason is None
 
 
 def test_skips_deletes_when_an_upserted_identifier_is_a_search_query() -> None:
     harness, _ = _harness(search=[_entity("a"), _entity("b")])
     harness.port_mock.upserted_entities.append(_entity({"combinator": "and"}))
 
-    harness._simulate_dsp_deletions(_config())
+    reason = harness._simulate_dsp_deletions(_config())
 
     assert harness.port_mock.deleted_entities == []
+    assert reason == "an upserted entity identifier is a search query"
 
 
 def test_skips_deletes_when_a_relation_is_a_search_query() -> None:
@@ -107,9 +109,10 @@ def test_skips_deletes_when_a_relation_is_a_search_query() -> None:
         _entity("c", relations={"owner": {"combinator": "and"}})
     )
 
-    harness._simulate_dsp_deletions(_config())
+    reason = harness._simulate_dsp_deletions(_config())
 
     assert harness.port_mock.deleted_entities == []
+    assert reason == "a relation target is a search query"
 
 
 def test_a_numeric_relation_target_is_an_identifier_not_a_query() -> None:
@@ -186,9 +189,10 @@ def test_skips_deletes_when_a_delete_disabled_blueprint_is_not_a_literal(
     harness, _ = _harness(search=[_entity("a"), _entity("b")])
     config = _config([_resource(enable_delete=False, blueprint=blueprint)])
 
-    harness._simulate_dsp_deletions(config)
+    reason = harness._simulate_dsp_deletions(config)
 
     assert harness.port_mock.deleted_entities == []
+    assert reason == "a delete-protected blueprint is not a literal"
 
 
 def test_the_threshold_applies_to_all_candidates_before_protection() -> None:
@@ -283,3 +287,15 @@ async def test_dsp_enabled_fails_when_the_resync_did_not_run_through_the_dsp() -
 
     with pytest.raises(AssertionError, match="did not run through the DSP"):
         await harness.trigger_resync()
+
+
+@pytest.mark.asyncio
+async def test_a_raised_error_is_not_hidden_by_the_dsp_path_assertion() -> None:
+    harness, _ = _harness(dsp_enabled=True)
+    boom = RuntimeError("config fetch failed")
+    harness._ocean.integration.sync_raw_all = AsyncMock(side_effect=boom)  # type: ignore[union-attr]
+
+    result = await harness.trigger_resync()
+
+    assert result.errors == [boom]
+    assert result.deletions_skipped_reason is None

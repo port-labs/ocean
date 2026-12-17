@@ -54,11 +54,26 @@ class ResyncResult:
     # When Ocean processes through the DSP, a failed kind is reported here
     # instead of being raised.
     lifecycle_failures: list[dict[str, Any]] = field(default_factory=list)
+    # Why simulated deletions were not computed (None when they were). Check it
+    # before asserting on `deleted_entities`: an empty list is not evidence that
+    # nothing would be deleted when this is set.
+    deletions_skipped_reason: str | None = None
 
 
 class IntegrationTestHarness:
     """Boots an integration with intercepted HTTP transports,
-    triggers resync, and collects results."""
+    triggers resync, and collects results.
+
+    Limitations of the DSP simulation (`dsp_enabled`):
+
+    - Entities and deletions are derived locally from the raw batches; this is an
+      approximation of the DSP's mapping and reconciliation, not the real thing.
+      Check `ResyncResult.deletions_skipped_reason` before asserting on deletes.
+    - Mapping runs in a fresh event context, so state an integration keeps in
+      `event.attributes` during the resync is not visible to it.
+    - `search_entities_response` is static across resyncs.
+    - The lifecycle GET always reports `running`, so abort handling is not exercised.
+    """
 
     def __init__(
         self,
@@ -280,20 +295,25 @@ class IntegrationTestHarness:
             reconciliation_success = False
             logger.warning(f"Resync raised an exception: {e}")
 
-        if self.dsp_enabled and not self._ran_through_dsp():
+        if self.dsp_enabled and not raised and not self._ran_through_dsp():
             raise AssertionError(
                 "dsp_enabled is set but the resync did not report to the lifecycle API, "
                 "so it did not run through the DSP path"
             )
         errors: list[Exception] = raised or self._errors_from_lifecycle_failures()
+        skipped_reason: str | None = None
         if self._ran_through_dsp():
             async with event_context(EventType.RESYNC, trigger_type="machine"):
                 app_config = (
                     await self._ocean.integration.port_app_config_handler.get_port_app_config()
                 )
                 errors = [*errors, *await self._materialize_dsp_entities(app_config)]
-                if not errors and reconciliation_success:
-                    self._simulate_dsp_deletions(app_config)
+                if errors or not reconciliation_success:
+                    skipped_reason = "the resync did not complete cleanly"
+                else:
+                    skipped_reason = self._simulate_dsp_deletions(app_config)
+                if skipped_reason:
+                    logger.warning(f"Simulated DSP deletions skipped: {skipped_reason}")
 
         return ResyncResult(
             upserted_entities=list(self.port_mock.upserted_entities),
@@ -301,6 +321,7 @@ class IntegrationTestHarness:
             errors=errors,
             reconciliation_success=reconciliation_success and not errors,
             lifecycle_failures=self._lifecycle_failures(),
+            deletions_skipped_reason=skipped_reason,
         )
 
     def _lifecycle_failures(self) -> list[dict[str, Any]]:
@@ -447,7 +468,7 @@ class IntegrationTestHarness:
                     related.add((target, str(identifier)))
         return related
 
-    def _simulate_dsp_deletions(self, app_config: PortAppConfig) -> None:
+    def _simulate_dsp_deletions(self, app_config: PortAppConfig) -> str | None:
         """Approximate the DSP removing entities that no longer come back.
 
         This is a simulation, not the DSP's reconciliation. It follows the rules
@@ -468,32 +489,38 @@ class IntegrationTestHarness:
         Only meaningful after a clean resync. Skipped entirely when an identifier
         or relation is a search query, or a protected blueprint is not a literal,
         because the matching entities cannot be known without the catalog.
+
+        Returns the reason deletions were skipped, or None when they were computed
+        (including when the threshold or protection rules left nothing to delete).
         """
         existing = self.port_mock.search_entities_response
         upserted = self.port_mock.upserted_entities
-        if not existing or any(
-            not isinstance(e.get("identifier"), str) for e in upserted
-        ):
-            return
+        if not existing:
+            return None
+        if any(not isinstance(e.get("identifier"), str) for e in upserted):
+            return "an upserted entity identifier is a search query"
 
         protected, unresolved = self._delete_protected_blueprints(app_config)
         related = self._related_keys(upserted)
         keep_related = app_config.create_missing_related_entities
-        if unresolved or (keep_related and related is None):
-            return
+        if unresolved:
+            return "a delete-protected blueprint is not a literal"
+        if keep_related and related is None:
+            return "a relation target is a search query"
 
         kept = {(e.get("blueprint"), e.get("identifier")) for e in upserted}
         already_deleted = {
             (e.get("blueprint"), e.get("identifier"))
             for e in self.port_mock.deleted_entities
         }
+        excluded = kept | already_deleted
         candidates = [
             e
             for e in existing
-            if (e.get("blueprint"), e.get("identifier")) not in kept | already_deleted
+            if (e.get("blueprint"), e.get("identifier")) not in excluded
         ]
         if len(candidates) / len(existing) > app_config.entity_deletion_threshold:
-            return
+            return None
         for entity in candidates:
             if entity.get("blueprint") in protected:
                 continue
@@ -504,6 +531,7 @@ class IntegrationTestHarness:
             ):
                 continue
             self._record_deletion(entity.get("blueprint"), entity.get("identifier"))
+        return None
 
     async def discover_requests(self) -> str:
         """Run a resync with strict=False and print all URLs the integration called.
