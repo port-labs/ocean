@@ -110,23 +110,34 @@ async def _aggregated_metric(
         "aggregation.crossSeriesReducer": metric.reducer,
         "aggregation.groupByFields": "resource.labels.reasoning_engine_id",
     }
-    response = await http_async_client.get(
-        f"{MONITORING_BASE_URL}/projects/{project_id}/timeSeries",
-        headers={"Authorization": f"Bearer {token}"},
-        params=params,
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-
     totals: dict[str, float] = {}
-    for series in response.json().get("timeSeries", []):
-        engine = series["resource"]["labels"].get("reasoning_engine_id")
-        points = series.get("points", [])
-        if engine and points:
-            totals[engine] = _point_value(points[0])
-        else:
-            logger.debug(f"Skipping a {metric.type} series with no engine or points")
-    return totals
+    page_token: str | None = None
+
+    while True:
+        if page_token:
+            params["pageToken"] = page_token
+        response = await http_async_client.get(
+            f"{MONITORING_BASE_URL}/projects/{project_id}/timeSeries",
+            headers={"Authorization": f"Bearer {token}"},
+            params=params,
+            timeout=DEFAULT_REQUEST_TIMEOUT,
+        )
+        response.raise_for_status()
+        body = response.json()
+
+        for series in body.get("timeSeries", []):
+            engine = series["resource"]["labels"].get("reasoning_engine_id")
+            points = series.get("points", [])
+            if engine and points:
+                totals[engine] = _point_value(points[0])
+            else:
+                logger.debug(
+                    f"Skipping a {metric.type} series with no engine or points"
+                )
+
+        page_token = body.get("nextPageToken")
+        if not page_token:
+            return totals
 
 
 @cache_coroutine_result()

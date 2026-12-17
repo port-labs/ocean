@@ -330,3 +330,44 @@ async def test_the_trace_read_asks_only_for_agent_traces(usage: Any) -> None:
     assert get.await_args_list[0].kwargs["params"]["filter"] == (
         usage.AGENT_TRACE_FILTER
     )
+
+
+@pytest.mark.asyncio
+async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
+    """One series per engine, so a project with enough agents spills a page. Stopping at
+    the first one syncs the rest with empty counts while the flag says it is on."""
+    first = response(
+        {
+            "timeSeries": [
+                {
+                    "resource": {"labels": {"reasoning_engine_id": "engine-a"}},
+                    "points": [{"value": {"int64Value": "5"}}],
+                }
+            ],
+            "nextPageToken": "more",
+        }
+    )
+    second = response(
+        {
+            "timeSeries": [
+                {
+                    "resource": {"labels": {"reasoning_engine_id": "engine-b"}},
+                    "points": [{"value": {"int64Value": "7"}}],
+                }
+            ]
+        }
+    )
+    empty = response({"timeSeries": []})
+    with (
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.http_async_client,
+            "get",
+            AsyncMock(side_effect=[first, second, empty]),
+        ),
+    ):
+        async with event_context(EventType.RESYNC):
+            result = await usage.fetch_request_metrics(PROJECT_NUMBER, 24)
+
+    assert result["engine-a"]["requestCount"] == 5
+    assert result["engine-b"]["requestCount"] == 7
