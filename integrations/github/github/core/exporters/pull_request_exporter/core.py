@@ -46,6 +46,10 @@ from github.core.exporters.pull_request_exporter.commits_enricher import (
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
 )
+from github.core.exporters.pull_request_exporter.review_and_checks import (
+    enrich_pull_requests_with_review_and_checks,
+    flatten_graphql_review_and_checks,
+)
 from github.helpers.pull_request_comments import CommentType
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_to_pull_request,
@@ -108,6 +112,9 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
         )
+        include_review_and_check_status = bool(
+            options_dict.pop("include_review_and_check_status", False)
+        )
         repo_name, organization, params = parse_github_options(options_dict)
         pr_number = params["pr_number"]
 
@@ -139,6 +146,14 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             pull_request = await attach_commits_to_pull_request(
                 self.client, pull_request, organization=organization
             )
+        if include_review_and_check_status:
+            pull_request = (
+                await enrich_pull_requests_with_review_and_checks(
+                    [pull_request],
+                    organization=organization,
+                    repo_name=cast(str, repo_name),
+                )
+            )[0]
         return pull_request
 
     async def get_paginated_resources[ExporterOptionsT: ListPullRequestOptions](
@@ -156,6 +171,9 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             )
         include_comments, comment_types, _max_comments = _pop_comment_attach_options(
             options_dict
+        )
+        include_review_and_check_status = bool(
+            options_dict.pop("include_review_and_check_status", False)
         )
         repo_name, organization, extras = parse_github_options(options_dict)
         states = extras["states"]
@@ -175,18 +193,25 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
             async for open_batch in self._fetch_open_pull_requests(
                 organization, cast(str, repo_name), incremental_cursor
             ):
+                batch = open_batch
                 if include_comments:
-                    open_batch = await enrich_pull_requests_with_comments(
+                    batch = await enrich_pull_requests_with_comments(
                         self.client,
-                        open_batch,
+                        batch,
                         organization=organization,
                         comment_types=comment_types,
                     )
                 if options.get("include_commits"):
-                    open_batch = await enrich_pull_requests_with_commits(
-                        self.client, open_batch, organization=organization
+                    batch = await enrich_pull_requests_with_commits(
+                        self.client, batch, organization=organization
                     )
-                yield open_batch
+                if include_review_and_check_status:
+                    batch = await enrich_pull_requests_with_review_and_checks(
+                        batch,
+                        organization=organization,
+                        repo_name=cast(str, repo_name),
+                    )
+                yield batch
 
         if "closed" in states:
             logger.info(
@@ -199,18 +224,25 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 updated_after,
                 None if incremental_cursor is not None else closed_after,
             ):
+                batch = closed_batch
                 if include_comments:
-                    closed_batch = await enrich_pull_requests_with_comments(
+                    batch = await enrich_pull_requests_with_comments(
                         self.client,
-                        closed_batch,
+                        batch,
                         organization=organization,
                         comment_types=comment_types,
                     )
                 if options.get("include_commits"):
-                    closed_batch = await enrich_pull_requests_with_commits(
-                        self.client, closed_batch, organization=organization
+                    batch = await enrich_pull_requests_with_commits(
+                        self.client, batch, organization=organization
                     )
-                yield closed_batch
+                if include_review_and_check_status:
+                    batch = await enrich_pull_requests_with_review_and_checks(
+                        batch,
+                        organization=organization,
+                        repo_name=cast(str, repo_name),
+                    )
+                yield batch
 
     def _build_pull_request_paginated_endpoint(
         self, organization: str, repo_name: str
@@ -756,6 +788,9 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
 
         if "mergeable" in pr_node:
             normalized["mergeable"] = pr_node["mergeable"] == "MERGEABLE"
+
+        if opts.include_review_and_check_status:
+            flatten_graphql_review_and_checks(normalized)
 
         if opts.enrich_with_first_commit:
             self._enrich_with_first_commit(normalized, pr_node)
