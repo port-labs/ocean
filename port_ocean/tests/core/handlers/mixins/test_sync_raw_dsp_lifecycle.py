@@ -61,8 +61,6 @@ def lifecycle_client(mock_ocean: Ocean) -> MagicMock:
     mock_ocean.lifecycle_client = client
     mock_ocean.config.integration.identifier = "integration-id"
     mock_ocean.config.integration.type = "integration-type"
-    mock_ocean.metrics.report_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
-    mock_ocean.metrics.report_kind_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
     mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore[method-assign]
     return client
 

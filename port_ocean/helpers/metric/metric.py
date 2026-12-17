@@ -420,29 +420,6 @@ class Metrics:
             self.registry
         ).decode()
 
-    async def report_sync_metrics(
-        self,
-        metric_name: str | None = None,
-        kinds: list[str] | None = None,
-        blueprints: list[str | None] | None = None,
-    ) -> None:
-        if kinds is None:
-            return None
-
-        metrics = []
-
-        if blueprints is None:
-            blueprints = [None] * len(kinds)
-
-        for kind, blueprint in zip(kinds, blueprints):
-            metric = self.generate_metrics(metric_name, kind, blueprint)
-            metrics.extend(metric)
-
-        try:
-            await self.port_client.post_integration_sync_metrics(metrics)
-        except Exception as e:
-            logger.error(f"Error posting metrics: {e}", metrics=metrics)
-
     async def report_metrics_heartbeat(self) -> None:
         event_id = self.event_id.strip()
         if not event_id:
@@ -451,21 +428,6 @@ class Metrics:
             await self.port_client.post_integration_metrics_heartbeat(event_id)
         except Exception as e:
             logger.error(f"Error sending metrics heartbeat: {e}", event_id=event_id)
-
-    async def report_kind_sync_metrics(
-        self,
-        metric_name: str | None = None,
-        kind: str | None = None,
-        blueprint: str | None = None,
-    ) -> None:
-        metrics = self.generate_metrics(metric_name, kind, blueprint)
-        if not metrics:
-            return None
-        try:
-            for metric in metrics:
-                await self.port_client.put_integration_sync_metrics(metric)
-        except Exception as e:
-            logger.error(f"Error putting metrics: {e}", metrics=metrics)
 
     def generate_metrics(
         self,
