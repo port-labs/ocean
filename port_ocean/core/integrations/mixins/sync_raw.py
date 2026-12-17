@@ -1098,15 +1098,18 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
             logger.info("Resync finished successfully")
 
-            # Execute resync_complete hooks
-            logger.info("Executing resync_complete hooks")
-
-            for resync_complete_fn in self.event_strategy.resync_complete:
-                await resync_complete_fn()
-
-            logger.info("Finished executing resync_complete hooks")
+            await self._run_resync_complete_hooks()
 
             return True
+
+    async def _run_resync_complete_hooks(self) -> None:
+        """Run the functions registered with `on_resync_complete`."""
+        logger.info("Executing resync_complete hooks")
+
+        for resync_complete_fn in self.event_strategy.resync_complete:
+            await resync_complete_fn()
+
+        logger.info("Finished executing resync_complete hooks")
 
     async def resync_reconciliation(
         self,
@@ -1704,6 +1707,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
                     )
+                    await self._run_resync_complete_hooks()
                     return True
 
                 success = await self.resync_reconciliation(
