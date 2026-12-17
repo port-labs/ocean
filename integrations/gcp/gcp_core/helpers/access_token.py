@@ -9,10 +9,9 @@ from loguru import logger
 class AccessToken:
     """One credential per scope, refreshed when Google says it has expired.
 
-    Building Application Default Credentials costs 0.684s median measured locally, so it
-    is not done per request. The credential tracks its own expiry, so nothing here has to
-    guess a lifetime. The lock keeps the ten projects of one fan-out from refreshing at
-    once.
+    Building Application Default Credentials is slow enough that it is not done per
+    request. The credential tracks its own expiry, so nothing here has to guess a
+    lifetime. The lock keeps the ten projects of one fan-out from refreshing at once.
     """
 
     def __init__(self, scope: str) -> None:

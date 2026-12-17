@@ -44,7 +44,7 @@ class FakeCredentials:
 
 @pytest.mark.asyncio
 async def test_credentials_are_built_once_and_then_reused(access_token: Any) -> None:
-    """Building Application Default Credentials costs about 0.7s a call."""
+    """Building Application Default Credentials is slow enough to do once."""
     build = MagicMock(return_value=(FakeCredentials(), "project"))
     with patch.object(access_token, "google_auth_default", build):
         token = access_token.AccessToken(SCOPE)
