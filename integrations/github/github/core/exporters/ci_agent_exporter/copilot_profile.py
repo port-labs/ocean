@@ -2,19 +2,36 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from loguru import logger
+from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import (
     COPILOT_PROFILE_PROVIDER,
     COPILOT_PROFILE_VENDOR,
+    COPILOT_SETUP_STEPS_PATH,
 )
-from github.core.exporters.ci_agent_exporter.models import CiAgent
+from github.core.exporters.ci_agent_exporter.models import CiAgent, CopilotSetupSteps
 from github.core.exporters.ci_agent_exporter.parsing import (
     non_empty_str,
     parse_markdown_frontmatter,
     string_list,
     truncate,
 )
+
+
+def parse_copilot_setup_steps(content: Any) -> CopilotSetupSteps:
+    """Read ``runs-on`` and ``timeout-minutes`` of the ``copilot-setup-steps`` job.
+
+    A missing or unreadable file yields empty settings.
+    """
+    parsed = content
+    if isinstance(content, str):
+        try:
+            parsed = YAML(typ="safe").load(content)
+        except YAMLError as exc:
+            logger.warning(f"Failed to parse {COPILOT_SETUP_STEPS_PATH}: {exc}")
+            return CopilotSetupSteps()
+    return CopilotSetupSteps.from_workflow_yaml(parsed)
 
 
 def _profile_name(path: str) -> str:
@@ -31,6 +48,7 @@ def detect_copilot_profile(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
+    setup_steps: CopilotSetupSteps | None = None,
 ) -> CiAgent | None:
     """Detect a Copilot custom agent profile (``.github/agents/NAME.agent.md``).
 
@@ -38,9 +56,14 @@ def detect_copilot_profile(
     in an agents folder (a README, for example) is not a profile. Only a file
     that opens a frontmatter block with broken YAML is returned as
     ``unconfirmed``, since it is most likely a profile with a typo.
+
+    ``setup_steps`` is the repo-wide runner and timeout of the Copilot coding
+    agent; it is copied onto the agent.
     """
     if not isinstance(content, str):
         return None
+
+    steps = setup_steps or CopilotSetupSteps()
 
     base: dict[str, Any] = {
         "identifier": f"{repo_full_name}/{path}",
@@ -48,6 +71,8 @@ def detect_copilot_profile(
         "provider": COPILOT_PROFILE_PROVIDER,
         "vendor": COPILOT_PROFILE_VENDOR,
         "blob_sha": blob_sha,
+        "runs_on": steps.runs_on,
+        "timeout_minutes": steps.timeout_minutes,
     }
 
     try:

@@ -1,13 +1,16 @@
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 
+from github.core.exporters.ci_agent_exporter.constants import COPILOT_SETUP_STEPS_PATH
 from github.core.exporters.ci_agent_exporter.copilot_profile import (
     detect_copilot_profile,
+    parse_copilot_setup_steps,
 )
 from github.core.exporters.ci_agent_exporter.models import (
     CiAgent,
     CiAgentRawItem,
+    CopilotSetupSteps,
 )
 from github.core.exporters.ci_agent_exporter.paths import (
     is_copilot_profile_path,
@@ -17,7 +20,8 @@ from github.core.exporters.ci_agent_exporter.workflow_agents import (
     detect_workflow_agents,
 )
 from github.core.exporters.file_exporter.core import RestFileExporter
-from github.core.options import ListFileSearchOptions
+from github.core.exporters.file_exporter.utils import FileObject
+from github.core.options import FileContentOptions, ListFileSearchOptions
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 
@@ -41,18 +45,22 @@ class CiAgentExporter(RestFileExporter):
     async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        # Copilot reads setup steps only from the default branch; cache per repo.
+        setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps] = {}
         total = 0
         async for file_batch in super().get_paginated_resources(options):
             agents: list[dict[str, Any]] = []
-            for file_obj in file_batch:
+            for file_obj in cast(list[FileObject], file_batch):
                 repository = file_obj["repository"]
-                for agent in self._detect_agents(file_obj, repository["full_name"]):
+                for agent in await self._detect_agents(
+                    file_obj, repository["full_name"], setup_steps_by_repo
+                ):
                     agents.append(
                         CiAgentRawItem.build(
                             agent=agent,
                             repository=repository,
                             branch=file_obj["branch"],
-                            organization=file_obj.get("organization"),
+                            organization=file_obj["organization"],
                         )
                     )
             if agents:
@@ -60,8 +68,40 @@ class CiAgentExporter(RestFileExporter):
                 yield agents
         logger.info(f"ci-agent discovery finished: {total} agent(s) found")
 
-    @staticmethod
-    def _detect_agents(file_obj: dict[str, Any], repo_full_name: str) -> list[CiAgent]:
+    async def _get_setup_steps(
+        self,
+        file_obj: FileObject,
+        cache: dict[tuple[str, str], CopilotSetupSteps],
+    ) -> CopilotSetupSteps:
+        """Fetch ``copilot-setup-steps.yml`` once per repo from its default branch.
+
+        GitHub applies this workflow only from the repository default branch,
+        regardless of which branch agent profiles were synced from.
+        """
+        organization = file_obj["organization"]
+        repo_name = file_obj["repository"]["name"]
+        default_branch = file_obj["repository"]["default_branch"]
+        key = (organization, repo_name)
+        if key not in cache:
+            setup_file = await self.get_resource(
+                FileContentOptions(
+                    organization=organization,
+                    repo_name=repo_name,
+                    file_path=COPILOT_SETUP_STEPS_PATH,
+                    branch=default_branch,
+                )
+            )
+            cache[key] = parse_copilot_setup_steps(
+                setup_file["content"] if setup_file else None
+            )
+        return cache[key]
+
+    async def _detect_agents(
+        self,
+        file_obj: FileObject,
+        repo_full_name: str,
+        setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps],
+    ) -> list[CiAgent]:
         path = file_obj["path"]
         content = file_obj.get("content")
         blob_sha = (file_obj.get("metadata") or {}).get("sha")
@@ -72,6 +112,7 @@ class CiAgentExporter(RestFileExporter):
                 content=content,
                 repo_full_name=repo_full_name,
                 blob_sha=blob_sha,
+                setup_steps=await self._get_setup_steps(file_obj, setup_steps_by_repo),
             )
             return [profile] if profile else []
         if is_workflow_path(path):

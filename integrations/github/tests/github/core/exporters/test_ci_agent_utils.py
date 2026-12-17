@@ -4,10 +4,12 @@ import pytest
 
 from github.core.exporters.ci_agent_exporter.copilot_profile import (
     detect_copilot_profile,
+    parse_copilot_setup_steps,
 )
 from github.core.exporters.ci_agent_exporter.models import (
     CiAgent,
     CiAgentRawItem,
+    CopilotSetupSteps,
 )
 from github.core.exporters.ci_agent_exporter.parsing import parse_claude_args
 from github.core.exporters.ci_agent_exporter.paths import (
@@ -468,6 +470,33 @@ class TestParseClaudeArgs:
         )
 
 
+class TestParseCopilotSetupSteps:
+    def test_reads_runner_and_timeout_from_the_setup_job(self) -> None:
+        content = (
+            "jobs:\n"
+            "  copilot-setup-steps:\n"
+            "    runs-on: ubuntu-4-core\n"
+            "    timeout-minutes: 45\n"
+        )
+
+        assert parse_copilot_setup_steps(content) == CopilotSetupSteps(
+            runs_on="ubuntu-4-core",
+            timeout_minutes=45,
+        )
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            None,
+            "jobs: [oops",
+            "jobs:\n  other-job:\n    runs-on: ubuntu-latest\n",
+            "just a string",
+        ],
+    )
+    def test_missing_or_unusable_file_yields_empty_settings(self, content: Any) -> None:
+        assert parse_copilot_setup_steps(content) == CopilotSetupSteps()
+
+
 class TestDetectCopilotProfile:
     def _detect(
         self, content: Any, path: str = ".github/agents/reviewer.agent.md"
@@ -512,6 +541,29 @@ class TestDetectCopilotProfile:
 
     def test_missing_description_is_not_a_profile(self) -> None:
         assert self._detect("---\nname: x\n---\nbody") is None
+
+    def test_setup_steps_are_copied_onto_the_agent(self) -> None:
+        agent = detect_copilot_profile(
+            path=".github/agents/a.agent.md",
+            content="---\ndescription: d\n---\nbody",
+            repo_full_name="test-org/repo1",
+            setup_steps=CopilotSetupSteps(runs_on="self-hosted", timeout_minutes=20),
+        )
+
+        assert agent is not None
+        assert (agent.runs_on, agent.timeout_minutes) == ("self-hosted", 20)
+
+    def test_unconfirmed_profile_also_gets_setup_steps(self) -> None:
+        agent = detect_copilot_profile(
+            path=".github/agents/a.agent.md",
+            content="---\n: : [bad\n---\nbody",
+            repo_full_name="test-org/repo1",
+            setup_steps=CopilotSetupSteps(runs_on="self-hosted", timeout_minutes=20),
+        )
+
+        assert agent is not None
+        assert agent.detection == "unconfirmed"
+        assert agent.runs_on == "self-hosted"
 
     def test_broken_frontmatter_is_unconfirmed(self) -> None:
         agent = self._detect("---\n: : [bad\n---\nbody")
