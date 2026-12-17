@@ -47,8 +47,11 @@ class LiteLLMClient:
         params: dict[str, str | int | float | bool] | None = None,
         method: str = "GET",
         json_data: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
+        """Send one request. `timeout` replaces the client timeout for this call."""
         request = LiteLLMRequest(method=method, params=params, body=json_data)
+        extra: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
         try:
             response = await http_async_client.request(
                 method=request.method,
@@ -56,6 +59,7 @@ class LiteLLMClient:
                 params=request.params,
                 json=request.body,
                 headers=await self._authenticator.get_headers(),
+                **extra,
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
