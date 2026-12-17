@@ -65,7 +65,7 @@
       "description": "Use Port's shared GitLab OAuth app for identity propagation",
       "type": "boolean",
       "required": false,
-      "default": false
+      "default": true
     },
     {
       "name": "identityOauthClientId",
@@ -96,7 +96,8 @@
       ],
       "valuesOverride": {
         "integrationSpec": {
-          "gitlabHost": "\"https://gitlab.com\""
+          "gitlabHost": "\"https://gitlab.com\"",
+          "identityOauthUsePortApp": "true"
         }
       }
     },
