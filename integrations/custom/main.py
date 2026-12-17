@@ -5,14 +5,17 @@ Main entry point for the HTTP server integration with resync handlers.
 """
 
 import functools
+from http import HTTPStatus
 from typing import cast, Any
 from collections.abc import AsyncGenerator
 
+import httpx
 from loguru import logger
 
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.exceptions.core import OceanAbortException
 
 from initialize_client import get_client
 from http_server.overrides import HttpServerResourceConfig
@@ -71,6 +74,7 @@ async def fetch_endpoint_data(
     headers: dict[str, str],
     body: dict[str, Any] | None,
     data_path: str,
+    failed_endpoints: list[str] | None = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     """Fetch and process data from a single endpoint
 
@@ -83,9 +87,18 @@ async def fetch_endpoint_data(
         headers: HTTP headers for the request
         body: Optional request body
         data_path: JQ path to extract data from response
+        failed_endpoints: Collects resolved path-parameter endpoints that failed,
+            so the caller can fail the kind after the remaining endpoints finish.
+            When not provided, every error is re-raised.
 
     Yields:
         Batches of processed data from the endpoint
+
+    Raises:
+        Exception: Any fetch error for a static endpoint, or for a path-parameter
+            endpoint when ``failed_endpoints`` is not provided. Swallowing these
+            would make the kind look like a successful empty sync and let
+            reconciliation delete existing entities.
     """
     logger.info(f"Fetching data from: {method} {endpoint}")
 
@@ -131,7 +144,24 @@ async def fetch_endpoint_data(
                 yield processed_batch
 
     except Exception as e:
-        logger.error(f"Error fetching data from {endpoint}: {str(e)}")
+        if not path_params or failed_endpoints is None:
+            logger.error(f"Error fetching data from {endpoint}: {str(e)}")
+            raise
+
+        if (
+            isinstance(e, httpx.HTTPStatusError)
+            and e.response.status_code == HTTPStatus.NOT_FOUND
+        ):
+            logger.warning(
+                f"Endpoint {endpoint} returned 404, treating it as removed: {str(e)}"
+            )
+            return
+
+        logger.error(
+            f"Error fetching data from {endpoint}, skipping it and failing the kind "
+            f"after the remaining endpoints finish: {str(e)}"
+        )
+        failed_endpoints.append(endpoint)
 
 
 @ocean.on_resync()
@@ -149,6 +179,7 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     body = getattr(selector, "body", None)
     data_path = getattr(selector, "data_path", None) or "."
 
+    failed_endpoints: list[str] = []
     fetch_fn = functools.partial(
         fetch_endpoint_data,
         http_client=http_client,
@@ -157,6 +188,7 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         headers=headers,
         body=body,
         data_path=data_path,
+        failed_endpoints=failed_endpoints,
     )
 
     async for endpoint_batch in resolve_dynamic_endpoints(selector, kind):
@@ -166,3 +198,9 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             concurrency_limit=DEFAULT_CONCURRENCY_LIMIT,
         ):
             yield batch
+
+    if failed_endpoints:
+        raise OceanAbortException(
+            f"Failed to fetch {len(failed_endpoints)} endpoint(s) for kind {kind}, "
+            f"skipping deletion to preserve existing entities: {failed_endpoints}"
+        )
