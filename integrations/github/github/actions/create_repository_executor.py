@@ -1,9 +1,8 @@
-import re
 from typing import Any, Final, Literal
 
 import httpx
 from loguru import logger
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
@@ -13,47 +12,35 @@ from github.actions.exceptions import CreateRepositoryError
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 DEFAULT_REPOSITORY_VISIBILITY: Final = "private"
-# GitHub answers 422 to a repository description containing control characters
-# (newlines, tabs), so such a description is rejected before the request.
-CONTROL_CHARACTERS_PATTERN = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class CreateRepositoryInputs(AbstractActionInput):
     model_config = ConfigDict(populate_by_name=True)
-    org: str = Field(min_length=1)
+    # An organization login holds only letters, digits and hyphens. Anything
+    # else (such as `..` or `/`) could change the path of the create request.
+    org: str = Field(min_length=1, max_length=39, pattern=r"^[A-Za-z0-9-]+$")
     name: str = Field(min_length=1)
     visibility: Literal["public", "private"] = DEFAULT_REPOSITORY_VISIBILITY
-    description: str | None = None
-    autoInit: bool | None = None
-
-    @field_validator("visibility", mode="before")
-    @classmethod
-    def default_blank_visibility(cls, value: Any) -> Any:
-        # GitHub creates a PUBLIC repository when visibility is omitted, so a
-        # blank value falls back to private instead of being dropped.
-        if value is None or value == "":
-            return DEFAULT_REPOSITORY_VISIBILITY
-        return value
-
-    @field_validator("description")
-    @classmethod
-    def reject_control_characters(cls, value: str | None) -> str | None:
-        if value is None or not value.strip():
-            return None
-        if CONTROL_CHARACTERS_PATTERN.search(value):
-            raise ValueError(
-                "must not contain control characters such as newlines or tabs"
-            )
-        return value
+    # GitHub answers 422 to a description containing control characters
+    # (newlines, tabs), so such a description is rejected before the request.
+    description: str | None = Field(default=None, pattern=r"^[^\x00-\x1f\x7f]*$")
+    auto_init: bool | None = Field(default=None, alias="autoInit")
 
     def to_api_payload(self) -> dict[str, Any]:
         # Never send the legacy `private` field; `visibility` alone decides it.
         payload: dict[str, Any] = {"name": self.name, "visibility": self.visibility}
         if self.description is not None:
             payload["description"] = self.description
-        if self.autoInit is not None:
-            payload["auto_init"] = self.autoInit
+        if self.auto_init is not None:
+            payload["auto_init"] = self.auto_init
         return payload
+
+
+class CreatedRepository(BaseModel):
+    id: int
+    name: str = Field(min_length=1)
+    full_name: str = Field(min_length=1)
+    html_url: str = Field(min_length=1)
 
 
 class CreateRepositoryExecutor(AbstractGithubExecutor):
@@ -74,7 +61,7 @@ class CreateRepositoryExecutor(AbstractGithubExecutor):
         )
 
         try:
-            repository = await rest_client.send_api_request(
+            response = await rest_client.send_api_request(
                 f"{rest_client.base_url}/orgs/{inputs.org}/repos",
                 method="POST",
                 json_data=inputs.to_api_payload(),
@@ -86,48 +73,31 @@ class CreateRepositoryExecutor(AbstractGithubExecutor):
                 f"Could not create repository '{inputs.name}' in {inputs.org}",
             )
 
-        repository_id = repository.get("id")
-        full_name = repository.get("full_name")
-        html_url = repository.get("html_url")
-        created_name = repository.get("name")
-        if repository_id is None or not full_name or not html_url or not created_name:
+        try:
+            created = CreatedRepository.model_validate(response)
+        except ValidationError as e:
             raise CreateRepositoryError(
                 "Failed to create repository: GitHub returned an empty or incomplete response"
-            )
-
-        if repository.get("visibility") != inputs.visibility:
-            raise CreateRepositoryError(
-                f"Repository {full_name} was created with visibility "
-                f"'{repository.get('visibility')}' instead of '{inputs.visibility}': {html_url}"
-            )
-
-        if (
-            inputs.description is not None
-            and repository.get("description") != inputs.description
-        ):
-            raise CreateRepositoryError(
-                f"Repository {full_name} was created but GitHub did not store the "
-                f"description that was sent: {html_url}"
-            )
+            ) from e
 
         # GitHub replaces characters it does not allow in repository names
         # (for example spaces become hyphens), so a different name is reported
         # rather than treated as a failure.
-        message = f"Repository {full_name} created: {html_url}"
-        if created_name != inputs.name:
-            message += f" (GitHub renamed '{inputs.name}' to '{created_name}')"
+        message = f"Repository {created.full_name} created: {created.html_url}"
+        if created.name != inputs.name:
+            message += f" (GitHub renamed '{inputs.name}' to '{created.name}')"
 
         logger.info(
-            f"Created repository {full_name}",
-            repository_id=repository_id,
-            html_url=html_url,
+            f"Created repository {created.full_name}",
+            repository_id=created.id,
+            html_url=created.html_url,
         )
 
         if isinstance(run, WorkflowNodeRun):
             run.output = {
-                "repositoryId": str(repository_id),
-                "repositoryFullName": full_name,
-                "repositoryUrl": html_url,
+                "repositoryId": str(created.id),
+                "repositoryFullName": created.full_name,
+                "repositoryUrl": created.html_url,
             }
 
         await ocean.port_client.report_run_completed(

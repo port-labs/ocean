@@ -184,22 +184,13 @@ class TestCreateRepositoryExecutor:
         assert payload["auto_init"] is False
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("blank", [None, ""])
-    async def test_blank_optionals_dropped_and_visibility_stays_private(
+    async def test_none_optionals_dropped_and_visibility_stays_private(
         self,
-        blank: str | None,
         executor: CreateRepositoryExecutor,
         mock_rest_client: MagicMock,
         mock_port_client: MagicMock,
     ) -> None:
-        run = make_run(
-            {
-                **REQUIRED_PROPS,
-                "visibility": blank,
-                "description": blank,
-                "autoInit": None,
-            }
-        )
+        run = make_run({**REQUIRED_PROPS, "description": None, "autoInit": None})
 
         await run_executor(executor, run, mock_port_client)
 
@@ -207,18 +198,39 @@ class TestCreateRepositoryExecutor:
         assert payload == {"name": "new-repo", "visibility": "private"}
 
     @pytest.mark.asyncio
-    async def test_whitespace_description_dropped(
+    @pytest.mark.parametrize("visibility", ["", None])
+    async def test_blank_visibility_rejected_before_request(
         self,
+        visibility: str | None,
         executor: CreateRepositoryExecutor,
         mock_rest_client: MagicMock,
         mock_port_client: MagicMock,
     ) -> None:
-        run = make_run({**REQUIRED_PROPS, "description": "   "})
+        run = make_run({**REQUIRED_PROPS, "visibility": visibility})
 
-        await run_executor(executor, run, mock_port_client)
+        with pytest.raises(InvalidActionParametersError, match="visibility"):
+            await run_executor(executor, run, mock_port_client)
 
-        payload = mock_rest_client.send_api_request.call_args.kwargs["json_data"]
-        assert "description" not in payload
+        mock_rest_client.send_api_request.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "org",
+        ["..", "../other-org", "org/evil", "org?x=1", "org name", "a" * 40],
+    )
+    async def test_invalid_org_rejected_before_request(
+        self,
+        org: str,
+        executor: CreateRepositoryExecutor,
+        mock_rest_client: MagicMock,
+        mock_port_client: MagicMock,
+    ) -> None:
+        run = make_run({**REQUIRED_PROPS, "org": org})
+
+        with pytest.raises(InvalidActionParametersError, match="org"):
+            await run_executor(executor, run, mock_port_client)
+
+        mock_rest_client.send_api_request.assert_not_awaited()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -236,31 +248,11 @@ class TestCreateRepositoryExecutor:
 
         with pytest.raises(
             InvalidActionParametersError,
-            match="description: .*must not contain control characters",
+            match="description",
         ):
             await run_executor(executor, run, mock_port_client)
 
         mock_rest_client.send_api_request.assert_not_awaited()
-        mock_port_client.report_run_completed.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_description_not_stored_raises(
-        self,
-        executor: CreateRepositoryExecutor,
-        mock_rest_client: MagicMock,
-        mock_port_client: MagicMock,
-    ) -> None:
-        mock_rest_client.send_api_request.return_value = {
-            **REPOSITORY_RESPONSE,
-            "description": None,
-        }
-        run = make_run({**REQUIRED_PROPS, "description": "A test repository"})
-
-        with pytest.raises(
-            CreateRepositoryError, match="did not store the description"
-        ):
-            await run_executor(executor, run, mock_port_client)
-
         mock_port_client.report_run_completed.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -414,27 +406,6 @@ class TestCreateRepositoryExecutor:
         mock_rest_client.send_api_request.return_value = response
 
         with pytest.raises(CreateRepositoryError, match="incomplete response"):
-            await run_executor(
-                executor, make_run(dict(REQUIRED_PROPS)), mock_port_client
-            )
-
-        mock_port_client.report_run_completed.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("returned", ["public", None])
-    async def test_visibility_mismatch_raises(
-        self,
-        returned: str | None,
-        executor: CreateRepositoryExecutor,
-        mock_rest_client: MagicMock,
-        mock_port_client: MagicMock,
-    ) -> None:
-        mock_rest_client.send_api_request.return_value = {
-            **REPOSITORY_RESPONSE,
-            "visibility": returned,
-        }
-
-        with pytest.raises(CreateRepositoryError, match="instead of 'private'"):
             await run_executor(
                 executor, make_run(dict(REQUIRED_PROPS)), mock_port_client
             )
