@@ -197,9 +197,10 @@ async def fetch_token_usage(
 
     if page_token:
         logger.warning(
-            f"Stopped reading Cloud Trace for {project_id} at {MAX_TRACE_PAGES} pages; "
-            f"token counts cover only the traces read so far"
+            f"Cloud Trace holds more than {MAX_TRACE_PAGES} pages of traces for "
+            f"{project_id}; dropping token usage rather than reporting an undercount"
         )
+        return {}
 
     logger.info(f"Read Cloud Trace token usage for {len(usage)} agent runtimes")
     return usage

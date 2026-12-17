@@ -196,8 +196,25 @@ async def test_tokens_are_attributed_by_the_engine_id_in_the_trace(usage: Any) -
 @pytest.mark.asyncio
 async def test_trace_paging_stops_at_the_cap(usage: Any) -> None:
     """Trace volume follows how often the agents were called, which is unbounded, so the
-    read is capped rather than followed to the end."""
-    endless = response({"traces": [], "nextPageToken": "more"})
+    read is capped rather than followed to the end, and a capped read reports nothing: a
+    partial sum would be synced as if it covered the whole lookback window."""
+    endless = response(
+        {
+            "traces": [
+                {
+                    "spans": [
+                        {
+                            "labels": {
+                                "cloud.resource_id": f"//aiplatform.googleapis.com/projects/p/locations/us-east1/reasoningEngines/{ENGINE}",
+                                "gen_ai.usage.input_tokens": "10",
+                            }
+                        }
+                    ]
+                }
+            ],
+            "nextPageToken": "more",
+        }
+    )
     get = AsyncMock(return_value=endless)
     with (
         patch.object(
@@ -206,9 +223,10 @@ async def test_trace_paging_stops_at_the_cap(usage: Any) -> None:
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):
-            await usage.fetch_token_usage(PROJECT_NUMBER, 24)
+            truncated = await usage.fetch_token_usage(PROJECT_NUMBER, 24)
 
     assert get.await_count == usage.MAX_TRACE_PAGES
+    assert truncated == {}
 
 
 def test_the_engine_id_is_taken_from_a_trace_resource_id(usage: Any) -> None:
