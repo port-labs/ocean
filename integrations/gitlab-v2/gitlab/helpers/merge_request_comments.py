@@ -207,8 +207,7 @@ def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
     parsed = GitlabMergeRequestNote.from_mapping(note)
     if not parsed.has_non_empty_body():
         return False
+    comment_type, _ = parsed.comment_type()
     if parsed.system:
-        return (
-            _SYSTEM_REVIEW_STATE_BY_BODY.get(parsed.resolved_body().strip()) is not None
-        )
+        return comment_type == CommentType.REVIEW
     return True

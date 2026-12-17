@@ -8,6 +8,7 @@ from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_comments import (
     GitlabMergeRequestNote,
     normalize_merge_request_note,
+    should_include_merge_request_note_in_comments,
 )
 from gitlab.helpers.utils import ObjectKind
 from gitlab.webhook.webhook_processors.merge_request_comment_webhook_processor import (
@@ -240,11 +241,38 @@ def test_merge_request_note_author_role(
     assert normalized["__authorRole"] == expected_role
 
 
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        (NOTE, True),
+        (DIFF_NOTE, True),
+        (APPROVAL_NOTE, True),
+        (CHANGES_REQUESTED_NOTE, True),
+        (REVIEW_SUBMITTED_NOTE, True),
+        (UNAPPROVAL_NOTE, True),
+        (SYSTEM_NOTE, False),
+        ({**NOTE, "body": "  "}, False),
+        ({**NOTE, "body": None, "note": ""}, False),
+    ],
+)
+def test_should_include_merge_request_note_in_comments(
+    note: dict[str, Any],
+    expected: bool,
+) -> None:
+    assert should_include_merge_request_note_in_comments(note) is expected
+
+
 @pytest.mark.asyncio
-async def test_attaches_all_notes_including_system() -> None:
+async def test_enrichment_keeps_review_system_notes_not_activity_system_notes() -> None:
     client = GitLabClient.__new__(GitLabClient)
     client.get_merge_request_notes = AsyncMock(  # type: ignore[method-assign]
-        return_value=[NOTE, DIFF_NOTE, SYSTEM_NOTE]
+        return_value=[
+            NOTE,
+            DIFF_NOTE,
+            SYSTEM_NOTE,
+            APPROVAL_NOTE,
+            REVIEW_SUBMITTED_NOTE,
+        ]
     )
     result = await client.enrich_merge_requests(
         [MERGE_REQUEST.copy()],
@@ -257,12 +285,14 @@ async def test_attaches_all_notes_including_system() -> None:
     assert [comment["__commentId"] for comment in comments] == [
         "99/302",
         "99/303",
-        "99/304",
+        "99/306",
+        "99/311",
     ]
     assert comments[0]["__commentType"] == "comment"
     assert comments[1]["__commentType"] == "review_comment"
-    assert comments[2]["__commentType"] == "comment"
-    assert comments[2]["system"] is True
+    assert comments[2]["__reviewState"] == "approved"
+    assert comments[3]["__reviewState"] == "commented"
+    assert len(result[0]["__notes"]) == 5
     client.get_merge_request_notes.assert_awaited_once()
 
 
@@ -388,7 +418,7 @@ async def test_webhook_noops_when_review_discussion_false() -> None:
 
 
 @pytest.mark.asyncio
-async def test_webhook_system_note_upserts_when_review_discussion_true() -> None:
+async def test_webhook_non_review_system_note_refetches_merge_request() -> None:
     processor = _processor()
     event = MagicMock()
     event.headers = {"x-gitlab-event": "Note Hook"}
@@ -410,20 +440,16 @@ async def test_webhook_system_note_upserts_when_review_discussion_true() -> None
     assert await processor.should_process_event(event) is True
 
     fetched_mr = MERGE_REQUEST.copy()
-    system_comment = normalize_merge_request_note(
-        SYSTEM_NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
-    )
     processor._gitlab_webhook_client = MagicMock()
     processor._gitlab_webhook_client.get_merge_request = AsyncMock(
-        return_value={**fetched_mr, "__comments": [system_comment]}
+        return_value={**fetched_mr, "__comments": [], "__notes": [SYSTEM_NOTE]}
     )
 
     result = await processor.handle_event(
         system_payload, _config(enrich_with_review_discussion=True)
     )
-    assert result.updated_raw_results[0]["__comments"][0]["__commentId"] == "99/304"
-    assert result.updated_raw_results[0]["__comments"][0]["system"] is True
-    assert result.updated_raw_results[0]["__comments"][0]["__commentType"] == "comment"
+    assert result.updated_raw_results[0]["__comments"] == []
+    assert result.updated_raw_results[0]["__notes"] == [SYSTEM_NOTE]
     assert result.deleted_raw_results == []
     processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
     assert (
