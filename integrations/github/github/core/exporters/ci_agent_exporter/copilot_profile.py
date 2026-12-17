@@ -1,17 +1,47 @@
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, NamedTuple
+
+from loguru import logger
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import (
     COPILOT_PROFILE_PROVIDER,
     COPILOT_PROFILE_VENDOR,
+    COPILOT_SETUP_STEPS_JOB,
+    COPILOT_SETUP_STEPS_PATH,
 )
 from github.core.exporters.ci_agent_exporter.models import CiAgent
 from github.core.exporters.ci_agent_exporter.parsing import (
+    as_dict,
     non_empty_str,
     parse_markdown_frontmatter,
     string_list,
     truncate,
 )
+
+
+class CopilotSetupSteps(NamedTuple):
+    """Runtime settings of the Copilot coding agent, from ``copilot-setup-steps.yml``."""
+
+    runs_on: Any = None
+    timeout_minutes: Any = None
+
+
+def parse_copilot_setup_steps(content: Any) -> CopilotSetupSteps:
+    """Read ``runs-on`` and ``timeout-minutes`` of the ``copilot-setup-steps`` job.
+
+    A missing or unreadable file yields empty settings.
+    """
+    parsed = content
+    if isinstance(content, str):
+        try:
+            parsed = YAML(typ="safe").load(content)
+        except YAMLError as exc:
+            logger.warning(f"Failed to parse {COPILOT_SETUP_STEPS_PATH}: {exc}")
+            return CopilotSetupSteps()
+    job = as_dict(as_dict(as_dict(parsed).get("jobs")).get(COPILOT_SETUP_STEPS_JOB))
+    return CopilotSetupSteps(job.get("runs-on"), job.get("timeout-minutes"))
 
 
 def _profile_name(path: str) -> str:
@@ -28,11 +58,15 @@ def detect_copilot_profile(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
+    setup_steps: CopilotSetupSteps = CopilotSetupSteps(),
 ) -> CiAgent | None:
     """Detect a Copilot custom agent profile (``.github/agents/NAME.agent.md``).
 
     A profile needs a frontmatter ``description``. A file in an agents folder
     whose frontmatter cannot be read is returned as ``unconfirmed``.
+
+    ``setup_steps`` is the repo-wide runner and timeout of the Copilot coding
+    agent; it is copied onto the agent.
     """
     if not isinstance(content, str):
         return None
@@ -45,6 +79,8 @@ def detect_copilot_profile(
         "provider": COPILOT_PROFILE_PROVIDER,
         "vendor": COPILOT_PROFILE_VENDOR,
         "blob_sha": blob_sha,
+        "runs_on": setup_steps.runs_on,
+        "timeout_minutes": setup_steps.timeout_minutes,
     }
 
     if frontmatter is None:

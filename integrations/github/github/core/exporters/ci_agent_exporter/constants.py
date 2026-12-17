@@ -8,6 +8,8 @@ DEFAULT_CI_AGENT_PATHS: list[str] = [
 ]
 
 COPILOT_PROFILE_DIR_NAME = "agents"
+COPILOT_SETUP_STEPS_PATH = ".github/workflows/copilot-setup-steps.yml"
+COPILOT_SETUP_STEPS_JOB = "copilot-setup-steps"
 MAX_PROMPT_LENGTH = 10_000
 
 Detection = Literal["confirmed", "unconfirmed"]
