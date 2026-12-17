@@ -13,9 +13,6 @@ def get_aikido_client(
     return _global_client
 
 
-
-
-
 def init_aikido_client() -> AikidoClient:
     return get_aikido_client(
         base_url=ocean.integration_config["aikido_api_url"],
