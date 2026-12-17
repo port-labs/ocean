@@ -10,11 +10,10 @@ from gitlab.helpers.merge_request_commits import (
 SAMPLE_COMMIT: dict[str, Any] = {
     "id": "ed899a2f4b66b03a9efa0272f6a46bb0d60988e5",
     "author_name": "Example User",
-    "author_email": "user@example.com",
+    "author_email": "41898282+example_user@users.noreply.gitlab.com",
     "authored_date": "2012-06-27T05:51:39.001+00:00",
     "message": "Replace sanitize with sanitize_token",
     "parent_ids": ["4a7f4297276cc273be148adf8840f7e69ee7a80"],
-    "author": {"username": "example_user", "name": "Example User"},
 }
 
 MERGE_COMMIT = {
@@ -31,17 +30,15 @@ MERGE_COMMIT = {
 BOT_COMMIT = {
     **SAMPLE_COMMIT,
     "id": "bot123",
-    "author": {
-        "username": "project_42_bot_abc123",
-        "name": "Bot",
-        "bot": True,
-    },
+    "author_name": "project_42_bot_abc123",
+    "author_email": "project_42_bot_abc123@users.noreply.gitlab.com",
 }
 
 AGENT_COMMIT = {
     **SAMPLE_COMMIT,
     "id": "agent123",
-    "author": {"username": "CursorAgent", "name": "Cursor Agent"},
+    "author_name": "cursoragent",
+    "author_email": "cursoragent@users.noreply.gitlab.com",
 }
 
 
@@ -61,7 +58,7 @@ def test_normalize_merge_request_commit_shape() -> None:
         "sha": SAMPLE_COMMIT["id"],
         "authored_at": SAMPLE_COMMIT["authored_date"],
         "author_name": "Example User",
-        "author_email": "user@example.com",
+        "author_email": SAMPLE_COMMIT["author_email"],
         "author_login": "example_user",
         "author_role": "human",
         "co_author_emails": [],
@@ -84,11 +81,14 @@ def test_normalize_merge_request_commit_merge_and_co_authors() -> None:
     [
         (BOT_COMMIT, "bot", frozenset()),
         (AGENT_COMMIT, "agent", frozenset({"cursoragent"})),
-        ({**SAMPLE_COMMIT, "author": None}, "human", frozenset()),
+        (
+            {**SAMPLE_COMMIT, "author_email": "user@example.com"},
+            "human",
+            frozenset(),
+        ),
         (
             {
                 **SAMPLE_COMMIT,
-                "author": None,
                 "author_name": None,
                 "author_email": None,
             },
@@ -118,3 +118,17 @@ def test_co_authors_do_not_change_author_role() -> None:
     )
     assert normalized["author_role"] == "agent"
     assert normalized["co_author_emails"] == ["human@example.com"]
+
+
+def test_optional_nested_author_metadata() -> None:
+    commit = {
+        **SAMPLE_COMMIT,
+        "author": {
+            "username": "nested_user",
+            "bot": True,
+            "user_type": "project_bot",
+        },
+    }
+    normalized = normalize_merge_request_commit(commit)
+    assert normalized["author_login"] == "nested_user"
+    assert normalized["author_role"] == "bot"
