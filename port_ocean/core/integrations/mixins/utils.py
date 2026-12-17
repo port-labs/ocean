@@ -1,7 +1,9 @@
+import asyncio
 import hashlib
 import json
 import os
 import re
+import socket
 import time
 import uuid
 from contextlib import contextmanager
@@ -10,12 +12,14 @@ from datetime import datetime
 from typing import Any, cast
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
+import httpx
 from loguru import logger
 
 from port_ocean.clients.dsp.lifecycle_http import (
     _lifecycle_http_client as _dsp_lifecycle_http_client,
 )
 from port_ocean.clients.port.utils import _http_client as _port_http_client
+from port_ocean.config.settings import IntegrationConfiguration
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers import JQEntityProcessor
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -105,6 +109,8 @@ class _UnsetBatchEventId:
 
 _UNSET_BATCH_EVENT_ID = _UnsetBatchEventId()
 
+DSP_PROBE_TIMEOUT_SECONDS = 5.0
+
 
 async def post_live_event_batch_to_lakehouse(
     *,
@@ -118,7 +124,7 @@ async def post_live_event_batch_to_lakehouse(
     """Post a LIVE_EVENT lakehouse batch. Shared by live events and raw APIs.
 
     Returns True if sent (or nothing to send), False if a non-fatal failure was
-    swallowed. When ``fatal`` is True (DSP raw APIs), failures propagate so
+    swallowed. When ``fatal`` is True (raw APIs), failures propagate so
     callers do not drop the only delivery path.
 
     ``event_id`` is written onto the batch as-is when provided (including
@@ -145,7 +151,7 @@ async def post_live_event_batch_to_lakehouse(
     try:
         await ocean.port_client.post_integration_raw_data_batch(sync_id, batch)
     except Exception as e:
-        logger.warning(
+        logger.error(
             f"Failed to post live-event lakehouse batch for kind '{kind}': {e}",
             event_id=sync_id,
             kind=kind,
@@ -168,7 +174,7 @@ async def post_raw_kind_to_lakehouse(
     """Post raw items for a kind to lakehouse as a LIVE_EVENT batch.
 
     When ``fatal`` is False, post failures are logged and swallowed. When
-    ``fatal`` is True (DSP mode), failures propagate.
+    ``fatal`` is True, failures propagate.
     """
     if not results or not resource_mappings:
         return
@@ -348,69 +354,89 @@ def group_resources_for_fetch(
 
 
 async def is_lakehouse_data_enabled() -> bool:
-    """Check if lakehouse data is enabled.
+    """Lakehouse delivery is always on.
 
-    This function checks the organization feature flags and config to determine
-    if lakehouse data sending is enabled. It handles errors gracefully since
-    lakehouse sending is intended to be best-effort and should not block core
-    processing flows.
-
-    Returns:
-        bool: True if lakehouse data is enabled, False otherwise (including on error)
+    Deprecated: always returns True and will be removed in an upcoming change.
     """
-    try:
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and ocean.config.lakehouse_enabled
-        ):
-            return True
-        return False
-    except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check lakehouse feature flags, assuming disabled: {e}"
-        )
-        return False
+    return True
 
 
 async def is_dsp_mode_enabled() -> bool:
-    """Check if DSP (Data Source Processor) mode is active.
+    """DSP processing is always on.
 
-    DSP mode offloads all transform/load/reconciliation to an external service.
-    Ocean still extracts raw data and forwards it to the lakehouse, but skips
-    all entity processing.  Requires processing_mode=dsp (the default), lakehouse
-    enabled, and the right org feature flags.  Errors are swallowed so this never
-    blocks core flows.
+    Deprecated: always returns True and will be removed in an upcoming change,
+    together with the ocean-core processing path it used to select.
+    """
+    return True
 
-    Returns:
-        bool: True only when all four conditions are met, False otherwise.
+
+def warn_if_deprecated_dsp_settings_overridden(
+    config: IntegrationConfiguration,
+) -> None:
+    """Warn once when the deprecated, ignored settings differ from their defaults."""
+    overridden = []
+    if config.processing_mode != ProcessingMode.dsp:
+        overridden.append("processing_mode")
+    if not config.lakehouse_enabled:
+        overridden.append("lakehouse_enabled")
+    if overridden:
+        logger.warning(
+            f"{', '.join(overridden)} deprecated and ignored: "
+            "processing always uses the DSP path"
+        )
+
+
+async def _probe_ingest_endpoint() -> None:
+    try:
+        attributes = await ocean.port_client.get_ingest_attributes()
+        response = await ocean.port_client.client.get(attributes["ingestUrl"])
+        if response.status_code in (401, 403) or response.status_code >= 500:
+            logger.error(
+                f"Ingest endpoint rejected the request (HTTP {response.status_code}); "
+                "data delivery may fail"
+            )
+    except (httpx.ConnectError, socket.gaierror) as e:
+        logger.error(
+            f"Ingest endpoint is unreachable (DNS or connection failure): {e}; "
+            "data delivery will fail"
+        )
+    except Exception as e:
+        logger.error(f"Failed to check the ingest endpoint: {e}")
+
+
+async def _probe_organization_flags() -> None:
+    try:
+        flags = await ocean.port_client.get_organization_feature_flags()
+        required = (
+            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+            IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
+        )
+        missing = [str(flag) for flag in required if flag not in flags]
+        if missing:
+            logger.error(
+                f"Organization feature flags are missing: {', '.join(missing)}"
+            )
+    except Exception as e:
+        logger.error(f"Failed to read organization feature flags: {e}")
+
+
+async def probe_dsp_prerequisites() -> None:
+    """Log an error naming the cause when ingest or the org flags are unavailable.
+
+    Bounded by ``DSP_PROBE_TIMEOUT_SECONDS`` and never raises, so it cannot
+    delay or block startup.
     """
     try:
-        if ocean.config.processing_mode != ProcessingMode.dsp:
-            return False
-        if not ocean.config.lakehouse_enabled:
-            logger.bind(local_only=True).warning(
-                "DSP mode requested but lakehouse_enabled is False, falling back to ocean-core"
-            )
-            return False
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags
-        ):
-            return True
-        logger.bind(local_only=True).warning(
-            "DSP mode requested but required feature flags are missing "
-            f"(LAKEHOUSE_ELIGIBLE={IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags}, "
-            f"DATA_SOURCE_PROCESSOR_ENABLED={IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags}), "
-            "falling back to ocean-core"
+        async with asyncio.timeout(DSP_PROBE_TIMEOUT_SECONDS):
+            await _probe_ingest_endpoint()
+            await _probe_organization_flags()
+    except TimeoutError:
+        logger.error(
+            f"DSP prerequisites check timed out after {DSP_PROBE_TIMEOUT_SECONDS}s; "
+            "ingest endpoint or organization feature flags may be unavailable"
         )
-        return False
     except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check DSP mode, falling back to ocean-core: {e}"
-        )
-        return False
+        logger.error(f"Failed to check DSP prerequisites: {e}")
 
 
 async def is_live_event_payload_logging_enabled() -> bool:
@@ -629,6 +655,7 @@ async def resync_generator_wrapper(
                         0, remaining_examples_to_send - sent_examples
                     )
 
+                    # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
                     if items_to_parse and not await is_dsp_mode_enabled():
                         items_to_parse_generator = handle_items_to_parse(
                             result,
