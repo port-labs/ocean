@@ -15,6 +15,15 @@ resources:
             ownerId: ._ownerid_value
             createdBy: ._createdby_value
             language: .language
+            template: .template
+            statusCode: .statuscode
+            authenticationMode: .authenticationmode
+            accessControlPolicy: .accesscontrolpolicy
+            agentLifecycle: .agentlifecycle
+            modelSeries: (.configuration // "{}" | fromjson? // {}) | .agentSettings.model.series
+            webSearchEnabled: (.configuration // "{}" | fromjson? // {}) | .agentSettings.web.enableWebSearch
+            channels: (.configuration // "{}" | fromjson? // {}) | [.channels[]?.channelId]
+            lastPublishStatus: (.synchronizationstatus // "{}" | fromjson? // {}) | .lastFinishedPublishOperation.status
             publishedOn: .publishedon
             createdOn: .createdon
             modifiedOn: .modifiedon

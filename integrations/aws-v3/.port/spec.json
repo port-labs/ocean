@@ -189,7 +189,8 @@
       }
     ],
     "self-hosted-aws-cloudformation": {
-      "enabled": false
+      "enabled": true,
+      "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/cloud-providers/aws-v3/installation/?method=self-hosted#setup"
     }
   },
   "deploymentMethodOverride": [

@@ -32,7 +32,9 @@ class ProjectWebhookProcessor(BaseSonarQubeWebhookProcessor):
 
         project = await sonar_client.get_single_component(payload["project"])
 
-        updated_project = await sonar_client.get_single_project(project)
+        updated_project = await sonar_client.get_single_project(
+            project, include_tags=True
+        )
 
         return WebhookEventRawResults(
             updated_raw_results=[updated_project] if updated_project else [],

@@ -663,6 +663,10 @@ async def resync_pull_requests(
                                     if config.selector.include_comments_enabled
                                     else 50
                                 ),
+                                include_commits=config.selector.include_commits,
+                                include_review_and_check_status=(
+                                    config.selector.include_review_and_check_status
+                                ),
                             )
                         )
                     )

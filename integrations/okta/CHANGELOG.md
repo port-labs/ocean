@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.287 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.1.286 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.1.285 (2026-12-14)
+
+
+### Features
+
+- Refresh installationDocs to context-lake wizard URLs and enable GitLab CI embed.
+
+
 ## 0.1.284 (2026-12-13)
 
 

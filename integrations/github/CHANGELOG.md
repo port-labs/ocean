@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.31.0 (2026-12-17)
+
+
+### Features
+
+- Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
+
+
+## 6.30.0 (2026-12-16)
+
+
+### Features
+
+- Add includeReviewAndCheckStatus to attach pull request reviewDecision and checksStatus for detecting changes requested and CI failures
+
+
+## 6.29.4 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 6.29.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
 ## 6.29.2 (2026-12-13)
 
 
