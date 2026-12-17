@@ -6,7 +6,8 @@ import httpx
 import pytest
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from litellm.actions.trigger_agent_executor import TriggerAgentExecutor, read_reply
+from litellm.actions.a2a import read_reply
+from litellm.actions.trigger_agent_executor import TriggerAgentExecutor
 from litellm.helpers.exceptions import LitellmActionError
 from tests.litellm.actions.conftest import make_action_run, make_run
 
@@ -153,13 +154,63 @@ async def test_unfinished_task_completes_with_its_state(
     ocean_mocks: MagicMock,
 ) -> None:
     client.send_api_request.return_value = _task("working")
+    run = make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
 
-    await executor.execute(make_run("trigger_agent", {"agentId": "a", "prompt": "p"}))
+    await executor.execute(run)
 
+    # Without reportCompletion the message is sent non-blocking and the task
+    # is not checked again.
+    calls = _rpc_calls(client)
+    assert [method for method, _, _ in calls] == ["message/send"]
+    assert calls[0][1]["configuration"] == {"blocking": False}
     call = port_client.report_run_completed.await_args
     assert call.args[1] is True
-    assert "the task is working" in call.args[2]
+    assert call.args[2] == (
+        "The task of LiteLLM agent a is working (contextId ctx-1, taskId task-1). "
+        "reportCompletion is false, so the run did not wait for it to end. "
+        "Run get_task with this agentId and taskId to check it."
+    )
     assert call.kwargs["status_label"] == "Task running"
+    assert run.output["taskId"] == "task-1"
+    assert run.output["state"] == "working"
+
+
+async def test_report_completion_sends_a_blocking_message(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = _message("hi")
+
+    await executor.execute(
+        make_run(
+            "trigger_agent",
+            {"agentId": "a", "prompt": "p", "reportCompletion": True},
+        )
+    )
+
+    params = client.send_api_request.await_args.kwargs["json_data"]["params"]
+    assert "configuration" not in params
+
+
+async def test_report_completion_without_task_id_says_it_cannot_check(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    response = _task("working")
+    del response["result"]["id"]
+    client.send_api_request.return_value = response
+
+    await executor.execute(
+        make_run(
+            "trigger_agent",
+            {"agentId": "a", "prompt": "p", "reportCompletion": True},
+        )
+    )
+
+    assert client.send_api_request.await_count == 1
+    message = port_client.report_run_completed.await_args.args[2]
+    assert message.endswith("The agent sent no taskId, so the run cannot check it.")
 
 
 async def test_agent_server_error_fails_the_run(
@@ -441,7 +492,13 @@ async def test_working_task_is_checked_until_it_completes(
         _task("completed", "Report ready"),
     ]
     run = make_run(
-        "trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": 120}
+        "trigger_agent",
+        {
+            "agentId": "a",
+            "prompt": "p",
+            "timeoutSeconds": 120,
+            "reportCompletion": True,
+        },
     )
 
     await executor.execute(run)
@@ -475,7 +532,15 @@ async def test_working_task_stops_being_checked_at_the_timeout(
     client.send_api_request.return_value = _task("working")
 
     await executor.execute(
-        make_run("trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": 25})
+        make_run(
+            "trigger_agent",
+            {
+                "agentId": "a",
+                "prompt": "p",
+                "timeoutSeconds": 25,
+                "reportCompletion": True,
+            },
+        )
     )
 
     assert sum(clock.sleeps) == 25
@@ -505,7 +570,9 @@ async def test_agent_without_tasks_get_reports_the_running_task(
             "error": {"code": -32601, "message": "Method not found: tasks/get"},
         },
     ]
-    run = make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
+    run = make_run(
+        "trigger_agent", {"agentId": "a", "prompt": "p", "reportCompletion": True}
+    )
 
     await executor.execute(run)
 

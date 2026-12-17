@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Add create_agent, trigger_agent, and assign_mcp_servers actions. create_agent creates a LiteLLM agent, trigger_agent sends a message over A2A and reports the agent's reply, and assign_mcp_servers adds MCP servers to an agent while keeping the ones it has.
+changelog: Add create_agent, trigger_agent, get_task, and assign_mcp_servers actions. create_agent creates a LiteLLM agent, trigger_agent sends a message over A2A and, when reportCompletion is true, waits for the agent's reply, get_task checks a task the agent is working on, and assign_mcp_servers adds MCP servers to an agent while keeping the ones it has.

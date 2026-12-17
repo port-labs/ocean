@@ -81,8 +81,10 @@ def ocean_mocks(port_client: MagicMock) -> Iterator[MagicMock]:
     shared.integration.port_app_config_handler.get_port_app_config = AsyncMock()
     modules = [
         "litellm.actions.abstract_executor",
+        "litellm.actions.a2a",
         "litellm.actions.create_agent_executor",
         "litellm.actions.trigger_agent_executor",
+        "litellm.actions.get_task_executor",
         "litellm.actions.assign_mcp_servers_executor",
     ]
     patches = [patch(f"{module}.ocean", shared) for module in modules]

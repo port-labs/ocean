@@ -94,7 +94,7 @@
     {
       "name": "trigger_agent",
       "icon": "LiteLLM",
-      "description": "Send a message to a LiteLLM agent over A2A and report its reply",
+      "description": "Send a message to a LiteLLM agent over A2A and report its reply, or start the task without waiting for it",
       "inputs": [
         {
           "name": "agentId",
@@ -128,8 +128,36 @@
           "name": "timeoutSeconds",
           "title": "Timeout (seconds)",
           "type": "number",
-          "description": "How long the run waits for the agent, from 1 to 6000 seconds (default 600). If the agent answers with a task it is still working on, the run checks it with tasks/get until it ends or this time runs out.",
+          "description": "How long the run waits for the agent, from 1 to 6000 seconds (default 600). When reportCompletion is true and the agent answers with a task it is still working on, the run checks it with tasks/get until it ends or this time runs out. When reportCompletion is false, it only limits how long sending the message may take.",
           "required": false
+        },
+        {
+          "name": "reportCompletion",
+          "title": "Report completion",
+          "type": "boolean",
+          "description": "Whether the run waits for the agent to finish and reports its reply. When false, the message is sent with A2A blocking set to false and the run completes as soon as the agent accepts it, with the taskId and contextId in its output; check the task later with get_task. An agent server that ignores the blocking flag still answers in full, and that answer is reported.",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "get_task",
+      "icon": "LiteLLM",
+      "description": "Check an A2A task a LiteLLM agent is working on and report its state and reply",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id that is working on the task",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The A2A taskId from a trigger_agent run. The run fails if the task failed, and succeeds with the task's state otherwise, so a workflow can check again while it is still working.",
+          "required": true
         }
       ]
     },

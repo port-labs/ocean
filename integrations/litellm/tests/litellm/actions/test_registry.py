@@ -26,11 +26,13 @@ def test_every_spec_action_has_one_executor_and_back() -> None:
 def test_executor_inputs_match_spec_inputs() -> None:
     from litellm.actions.assign_mcp_servers_executor import AssignMcpServersInputs
     from litellm.actions.create_agent_executor import CreateAgentInputs
+    from litellm.actions.get_task_executor import GetTaskInputs
     from litellm.actions.trigger_agent_executor import TriggerAgentInputs
 
     models: dict[str, type[AbstractActionInput]] = {
         "create_agent": CreateAgentInputs,
         "trigger_agent": TriggerAgentInputs,
+        "get_task": GetTaskInputs,
         "assign_mcp_servers": AssignMcpServersInputs,
     }
     for action in json.loads(SPEC.read_text())["actions"]:
