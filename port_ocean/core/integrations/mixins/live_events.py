@@ -41,6 +41,7 @@ class LiveEventsMixin(HandlerMixin):
             )
             return
 
+        # Deprecated: ocean-core processing path, never reached now; will be removed in an upcoming change.
         entities_to_create, entities_to_delete = (
             await self._parse_raw_event_results_to_entities(webhook_events_raw_result)
         )
@@ -56,6 +57,7 @@ class LiveEventsMixin(HandlerMixin):
     async def _expand_raw_item(
         self, raw_item: RAW_ITEM, resource: ResourceConfig
     ) -> AsyncGenerator[list[RAW_ITEM], None]:
+        # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
         if resource.port.items_to_parse and not await is_dsp_mode_enabled():
             async for batch in handle_items_to_parse(
                 [raw_item],

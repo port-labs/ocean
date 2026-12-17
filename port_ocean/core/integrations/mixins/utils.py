@@ -655,6 +655,7 @@ async def resync_generator_wrapper(
                         0, remaining_examples_to_send - sent_examples
                     )
 
+                    # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
                     if items_to_parse and not await is_dsp_mode_enabled():
                         items_to_parse_generator = handle_items_to_parse(
                             result,
