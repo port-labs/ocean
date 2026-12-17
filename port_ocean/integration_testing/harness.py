@@ -87,6 +87,7 @@ class IntegrationTestHarness:
             ),
         )
         self.config_overrides = config_overrides or {}
+        self.dsp_enabled = dsp_enabled
         self._ocean: Ocean | None = None
         self._patches: list[Any] = []
         self._pushed_signal_handler: bool = False
@@ -279,6 +280,11 @@ class IntegrationTestHarness:
             reconciliation_success = False
             logger.warning(f"Resync raised an exception: {e}")
 
+        if self.dsp_enabled and not self._ran_through_dsp():
+            raise AssertionError(
+                "dsp_enabled is set but the resync did not report to the lifecycle API, "
+                "so it did not run through the DSP path"
+            )
         errors: list[Exception] = raised or self._errors_from_lifecycle_failures()
         if self._ran_through_dsp():
             async with event_context(EventType.RESYNC, trigger_type="machine"):
@@ -286,7 +292,7 @@ class IntegrationTestHarness:
                     await self._ocean.integration.port_app_config_handler.get_port_app_config()
                 )
                 errors = [*errors, *await self._materialize_dsp_entities(app_config)]
-                if not errors:
+                if not errors and reconciliation_success:
                     self._simulate_dsp_deletions(app_config)
 
         return ResyncResult(
@@ -381,16 +387,16 @@ class IntegrationTestHarness:
                     self._record_entities(metadata["operation"], entities)
         return errors
 
+    def _record_deletion(self, blueprint: Any, identifier: Any) -> None:
+        self.port_mock.deleted_entity_ids.append(str(identifier))
+        self.port_mock.deleted_entities.append(
+            {"identifier": identifier, "blueprint": blueprint}
+        )
+
     def _record_entities(self, operation: str, entities: list[dict[str, Any]]) -> None:
         if operation == "delete":
             for entity in entities:
-                self.port_mock.deleted_entity_ids.append(entity["identifier"])
-                self.port_mock.deleted_entities.append(
-                    {
-                        "identifier": entity["identifier"],
-                        "blueprint": entity["blueprint"],
-                    }
-                )
+                self._record_deletion(entity["blueprint"], entity["identifier"])
         else:
             self.port_mock.upserted_entities.extend(entities)
 
@@ -419,18 +425,26 @@ class IntegrationTestHarness:
             protected.add(literal)
         return protected, False
 
-    @staticmethod
-    def _related_identifiers(entities: list[dict[str, Any]]) -> set[str] | None:
-        """Identifiers the entities relate to; None if any is a search query."""
-        related: set[str] = set()
+    def _related_keys(
+        self, entities: list[dict[str, Any]]
+    ) -> set[tuple[str | None, str]] | None:
+        """(target blueprint, identifier) pairs the entities relate to.
+
+        The target blueprint comes from the blueprint definition when the harness
+        was given one, otherwise it is None and only the identifier is matched.
+        Returns None if any relation is a search query.
+        """
+        related: set[tuple[str | None, str]] = set()
         for entity in entities:
-            for value in (entity.get("relations") or {}).values():
+            definition = self.port_mock.blueprints.get(str(entity.get("blueprint")), {})
+            for name, value in (entity.get("relations") or {}).items():
+                target = (definition.get("relations") or {}).get(name, {}).get("target")
                 for identifier in value if isinstance(value, list) else [value]:
                     if identifier is None:
                         continue
                     if isinstance(identifier, dict):
                         return None
-                    related.add(str(identifier))
+                    related.add((target, str(identifier)))
         return related
 
     def _simulate_dsp_deletions(self, app_config: PortAppConfig) -> None:
@@ -448,7 +462,8 @@ class IntegrationTestHarness:
         - a resource with `enableDelete` off protects the blueprint it maps to
           (`ResourceConfig.enable_delete`);
         - with `createMissingRelatedEntities` on, entities that kept entities
-          relate to are not deleted (`_safe_delete`).
+          relate to are not deleted (`_safe_delete`), matched by identifier and
+          target blueprint when the blueprint definition is known.
 
         Only meaningful after a clean resync. Skipped entirely when an identifier
         or relation is a search query, or a protected blueprint is not a literal,
@@ -462,29 +477,33 @@ class IntegrationTestHarness:
             return
 
         protected, unresolved = self._delete_protected_blueprints(app_config)
-        related = self._related_identifiers(upserted)
+        related = self._related_keys(upserted)
         keep_related = app_config.create_missing_related_entities
         if unresolved or (keep_related and related is None):
             return
 
         kept = {(e.get("blueprint"), e.get("identifier")) for e in upserted}
+        already_deleted = {
+            (e.get("blueprint"), e.get("identifier"))
+            for e in self.port_mock.deleted_entities
+        }
         candidates = [
-            e for e in existing if (e.get("blueprint"), e.get("identifier")) not in kept
+            e
+            for e in existing
+            if (e.get("blueprint"), e.get("identifier")) not in kept | already_deleted
         ]
         if len(candidates) / len(existing) > app_config.entity_deletion_threshold:
             return
         for entity in candidates:
             if entity.get("blueprint") in protected:
                 continue
-            if keep_related and entity.get("identifier") in (related or set()):
+            if keep_related and (
+                (entity.get("blueprint"), entity.get("identifier"))
+                in (related or set())
+                or (None, entity.get("identifier")) in (related or set())
+            ):
                 continue
-            self.port_mock.deleted_entity_ids.append(str(entity.get("identifier")))
-            self.port_mock.deleted_entities.append(
-                {
-                    "identifier": entity.get("identifier"),
-                    "blueprint": entity.get("blueprint"),
-                }
-            )
+            self._record_deletion(entity.get("blueprint"), entity.get("identifier"))
 
     async def discover_requests(self) -> str:
         """Run a resync with strict=False and print all URLs the integration called.

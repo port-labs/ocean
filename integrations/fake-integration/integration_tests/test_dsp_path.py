@@ -80,13 +80,16 @@ class TestDspResync(TestFakeIntegrationResync):
         assert statuses[0] == "started"
         assert statuses[-1] == "finished"
         assert "failed" not in statuses
-        kinds_finished = {
-            event.get("kind_identifier")
-            for event in events
-            if event["status"] == "finished" and event.get("kind_identifier")
+        expected_kinds = {
+            f"{resource['kind']}-{index}"
+            for index, resource in enumerate(self.create_mapping_config()["resources"])
         }
-        assert any("fake-department" in str(kind) for kind in kinds_finished)
-        assert any("fake-person" in str(kind) for kind in kinds_finished)
+        kinds_finished = {
+            event["kind_identifier"]
+            for event in events
+            if event["status"] == "finished" and "kind_identifier" in event
+        }
+        assert kinds_finished == expected_kinds
         assert resync.lifecycle_failures == []
 
 
@@ -108,11 +111,15 @@ class TestDspKindFailure(TestFakeIntegrationErrorHandling):
         ]
         assert person_entities == []
 
-        failed_kinds = [
-            str(event.get("kind_identifier")) for event in resync.lifecycle_failures
-        ]
-        assert any("fake-person" in kind for kind in failed_kinds)
+        mapping = self.create_mapping_config()["resources"]
+        person_index = next(
+            i for i, r in enumerate(mapping) if r["kind"] == "fake-person"
+        )
+        assert [
+            event["kind_identifier"] for event in resync.lifecycle_failures
+        ] == [f"fake-person-{person_index}"]
         assert resync.errors
+        assert not resync.reconciliation_success
 
     @pytest.mark.asyncio
     async def test_resync_still_finishes_when_a_kind_fails(

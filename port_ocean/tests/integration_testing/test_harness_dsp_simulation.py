@@ -39,12 +39,16 @@ def _config(
 
 def _harness(
     search: list[dict[str, Any]] | None = None,
+    blueprints: dict[str, dict[str, Any]] | None = None,
+    dsp_enabled: bool = False,
 ) -> tuple[IntegrationTestHarness, AsyncMock]:
     harness = IntegrationTestHarness(
         integration_path=".",
         port_mapping_config={"resources": []},
         third_party_transport=MagicMock(),
         port_search_entities_response=search,
+        port_blueprints=blueprints,
+        dsp_enabled=dsp_enabled,
     )
     ocean: Any = MagicMock()
     parse_items = AsyncMock(
@@ -126,6 +130,30 @@ def test_keeps_entities_that_kept_entities_relate_to() -> None:
     harness._simulate_dsp_deletions(_config())
 
     assert harness.port_mock.deleted_entities == [_entity("stale")]
+
+
+def test_related_retention_matches_the_target_blueprint_when_known() -> None:
+    harness, _ = _harness(
+        search=[_entity("owner", "team"), _entity("owner", "other")],
+        blueprints={"service": {"relations": {"owner": {"target": "team"}}}},
+    )
+    harness.port_mock.upserted_entities.append(
+        _entity("svc", "service", relations={"owner": "owner"})
+    )
+
+    harness._simulate_dsp_deletions(_config(entity_deletion_threshold=1))
+
+    assert harness.port_mock.deleted_entities == [_entity("owner", "other")]
+
+
+def test_entities_the_dsp_already_deleted_are_not_recorded_twice() -> None:
+    harness, _ = _harness(search=[_entity("a"), _entity("b")])
+    harness.port_mock.upserted_entities.append(_entity("a"))
+    harness._record_deletion("bp", "b")
+
+    harness._simulate_dsp_deletions(_config())
+
+    assert harness.port_mock.deleted_entities == [_entity("b")]
 
 
 def test_deletes_related_entities_when_missing_related_creation_is_off() -> None:
@@ -246,3 +274,12 @@ async def test_mapping_errors_are_returned() -> None:
     _raw(harness, [{}])
 
     assert await harness._materialize_dsp_entities(_config()) == [boom]
+
+
+@pytest.mark.asyncio
+async def test_dsp_enabled_fails_when_the_resync_did_not_run_through_the_dsp() -> None:
+    harness, _ = _harness(dsp_enabled=True)
+    harness._ocean.integration.sync_raw_all = AsyncMock(return_value=True)  # type: ignore[union-attr]
+
+    with pytest.raises(AssertionError, match="did not run through the DSP"):
+        await harness.trigger_resync()
