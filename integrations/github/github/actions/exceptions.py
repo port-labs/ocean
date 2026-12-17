@@ -69,3 +69,13 @@ class EditCommentError(CommentActionError):
 
 class DeleteCommentError(CommentActionError):
     DEFAULT_STATUS_LABEL = "Delete failed"
+
+
+class RepositoryActionError(ActionExecutionError):
+    @classmethod
+    def from_response(cls, response: httpx.Response, prefix: str) -> Self:
+        return cls(f"{prefix}: {extract_error_message(response)}")
+
+
+class CreateRepositoryError(RepositoryActionError):
+    DEFAULT_STATUS_LABEL = "Create failed"
