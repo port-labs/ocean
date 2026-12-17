@@ -21,6 +21,7 @@ class PortMockResponder:
         integration_identifier: str = "test-integration",
         blueprints: dict[str, dict[str, Any]] | None = None,
         search_entities_response: list[dict[str, Any]] | None = None,
+        feature_flags: list[str] | None = None,
     ) -> None:
         self.transport = InterceptTransport(strict=False)
         self.upserted_entities: list[dict[str, Any]] = []
@@ -31,6 +32,7 @@ class PortMockResponder:
         # Bodies of lifecycle notifications Ocean posted, in arrival order.
         self.lifecycle_events: list[dict[str, Any]] = []
         self.mapping_config = mapping_config
+        self.feature_flags = feature_flags or []
         self.integration_identifier = integration_identifier
         self.blueprints = blueprints or {}
         self.search_entities_response = search_entities_response or []
@@ -140,7 +142,9 @@ class PortMockResponder:
         self.transport.add_route(
             "GET",
             "/v1/organization",
-            {"json": {"organization": {"featureFlags": []}}},
+            lambda request: {
+                "json": {"organization": {"featureFlags": self.feature_flags}}
+            },
         )
 
         # Metrics endpoints - must be before generic integration route

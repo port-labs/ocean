@@ -10,6 +10,7 @@ from loguru import logger
 from port_ocean.bootstrap import create_default_app
 from port_ocean.context.event import EventType, event_context
 from port_ocean.config.dynamic import default_config_factory
+from port_ocean.core.models import IntegrationFeatureFlag
 from port_ocean.ocean import Ocean
 from port_ocean.helpers.retry import RetryTransport
 from port_ocean.integration_testing.port_mock import PortMockResponder
@@ -60,6 +61,7 @@ class IntegrationTestHarness:
         port_blueprints: dict[str, dict[str, Any]] | None = None,
         config_overrides: dict[str, Any] | None = None,
         port_search_entities_response: list[dict[str, Any]] | None = None,
+        dsp_enabled: bool = False,
     ) -> None:
         self.integration_path = str(Path(integration_path).resolve())
         self.port_mapping_config = port_mapping_config
@@ -68,6 +70,14 @@ class IntegrationTestHarness:
             mapping_config=port_mapping_config,
             blueprints=port_blueprints or {},
             search_entities_response=port_search_entities_response or [],
+            feature_flags=(
+                [
+                    IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+                    IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
+                ]
+                if dsp_enabled
+                else []
+            ),
         )
         self.config_overrides = config_overrides or {}
         self._ocean: Ocean | None = None
