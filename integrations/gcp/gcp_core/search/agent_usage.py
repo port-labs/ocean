@@ -231,9 +231,11 @@ async def enrich_with_usage(
     """Attach usage to each runtime in place, under `__usage`.
 
     Enrichment, not inventory: a failed lookup leaves the properties null and the entity
-    is still synced, so a missing monitoring grant cannot delete a customer's agents. The
-    catch covers the parse as well as the request: token labels are strings from an OTel
-    exporter, and one that is not an integer must not take the inventory down with it.
+    is still synced. An escaping error would not delete anything — `_resync_reconciliation`
+    skips the delete phase for the whole run once any kind errors — it would fail this
+    kind's resync and stall every other kind's reconciliation behind it, over an opt-in
+    property. The catch covers the parse as well as the request, since the token labels
+    are strings an exporter wrote.
 
     Both APIs take the project number, which is what `__project.name` holds, and one
     call covers every runtime in the project.

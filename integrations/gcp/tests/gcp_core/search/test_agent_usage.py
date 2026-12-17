@@ -64,8 +64,8 @@ async def test_both_flags_off_makes_no_calls(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
-    """Usage is enrichment. If a missing monitoring grant could raise here it would stop
-    the delete phase for every kind in the run, so the entity has to survive untouched."""
+    """Usage is enrichment. An escaping error fails this kind and stalls every other
+    kind's reconciliation behind it, over a property that defaults to off."""
     failing = MagicMock(spec=httpx.Response)
     failing.raise_for_status.side_effect = httpx.HTTPStatusError(
         "403", request=MagicMock(), response=MagicMock()
