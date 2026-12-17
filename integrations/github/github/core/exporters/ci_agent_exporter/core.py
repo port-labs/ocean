@@ -44,8 +44,8 @@ class CiAgentExporter(RestFileExporter):
     async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        # The setup file is repo-wide; look it up once across all batches.
-        setup_steps_by_repo: dict[tuple[str, str, str], CopilotSetupSteps] = {}
+        # Copilot reads setup steps only from the default branch; cache per repo.
+        setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps] = {}
         total = 0
         async for file_batch in super().get_paginated_resources(options):
             agents: list[dict[str, Any]] = []
@@ -70,20 +70,24 @@ class CiAgentExporter(RestFileExporter):
     async def _get_setup_steps(
         self,
         file_obj: dict[str, Any],
-        cache: dict[tuple[str, str, str], CopilotSetupSteps],
+        cache: dict[tuple[str, str], CopilotSetupSteps],
     ) -> CopilotSetupSteps:
-        """Fetch ``copilot-setup-steps.yml`` once per repo and branch."""
+        """Fetch ``copilot-setup-steps.yml`` once per repo from its default branch.
+
+        GitHub applies this workflow only from the repository default branch,
+        regardless of which branch agent profiles were synced from.
+        """
         organization = file_obj["organization"]
         repo_name = file_obj["repository"]["name"]
-        branch = file_obj["branch"]
-        key = (organization, repo_name, branch)
+        default_branch = file_obj["repository"]["default_branch"]
+        key = (organization, repo_name)
         if key not in cache:
             setup_file = await self.get_resource(
                 FileContentOptions(
                     organization=organization,
                     repo_name=repo_name,
                     file_path=COPILOT_SETUP_STEPS_PATH,
-                    branch=branch,
+                    branch=default_branch,
                 )
             )
             cache[key] = parse_copilot_setup_steps(
@@ -95,7 +99,7 @@ class CiAgentExporter(RestFileExporter):
         self,
         file_obj: dict[str, Any],
         repo_full_name: str,
-        setup_steps_by_repo: dict[tuple[str, str, str], CopilotSetupSteps],
+        setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps],
     ) -> list[CiAgent]:
         path = file_obj["path"]
         content = file_obj.get("content")

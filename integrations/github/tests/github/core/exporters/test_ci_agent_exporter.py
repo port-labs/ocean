@@ -1,13 +1,17 @@
 from typing import Any
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.ci_agent_exporter.core import CiAgentExporter
 from github.core.exporters.file_exporter.core import RestFileExporter
 from github.core.options import FileSearchOptions, ListFileSearchOptions
 
-TEST_REPOSITORY = {"name": "repo1", "full_name": "test-org/repo1"}
+TEST_REPOSITORY = {
+    "name": "repo1",
+    "full_name": "test-org/repo1",
+    "default_branch": "main",
+}
 
 CLAUDE_WORKFLOW = {
     "name": "Claude",
@@ -250,3 +254,36 @@ class TestCopilotSetupSteps:
         )
 
         assert batches[0][0]["ci_agent"]["runs_on"] == "ubuntu-latest"
+
+    async def test_setup_steps_are_fetched_from_default_branch(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        profile_on_feature = {
+            **_file_object(PROFILE, PROFILE_CONTENT),
+            "branch": "feature",
+            "repository": {**TEST_REPOSITORY, "default_branch": "main"},
+        }
+
+        async def fake_files(
+            _self: RestFileExporter, _options: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [profile_on_feature]
+
+        get_resource = AsyncMock(return_value={"content": SETUP_STEPS})
+        exporter = CiAgentExporter(rest_client)
+        with (
+            patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+            patch.object(RestFileExporter, "get_resource", get_resource),
+        ):
+            batches = [
+                batch
+                async for batch in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                )
+            ]
+
+        assert batches[0][0]["ci_agent"]["runs_on"] == "ubuntu-4-core"
+        assert batches[0][0]["__branch"] == "feature"
+        (options,) = get_resource.call_args.args
+        assert options["branch"] == "main"
+        assert options["file_path"] == ".github/workflows/copilot-setup-steps.yml"
