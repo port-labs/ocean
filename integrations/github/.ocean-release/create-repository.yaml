@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added a create_repository action that creates a repository in a GitHub organization (private by default) and returns its id, full name and URL
