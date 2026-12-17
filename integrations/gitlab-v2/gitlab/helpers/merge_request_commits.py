@@ -82,9 +82,7 @@ def normalize_merge_request_commit(
         "authored_at": parsed.authored_date,
         "author_name": parsed.author_name,
         "author_email": parsed.author_email,
-        "author_login": (
-            parsed.author.username if parsed.author is not None else None
-        ),
+        "author_login": (parsed.author.username if parsed.author is not None else None),
         "author_role": _author_identity_for_role(parsed).author_role(
             coding_agent_logins=coding_agent_logins
         ),

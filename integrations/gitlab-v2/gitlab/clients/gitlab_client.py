@@ -67,9 +67,7 @@ def _apply_merge_request_commits_enrichment(
         merge_request["__commits"] = None
         return
     merge_request["__commits"] = [
-        normalize_merge_request_commit(
-            commit, coding_agent_logins=coding_agent_logins
-        )
+        normalize_merge_request_commit(commit, coding_agent_logins=coding_agent_logins)
         for commit in result
     ]
 

@@ -261,9 +261,7 @@ class TestEnrichMergeRequests:
                 ),
             )
 
-        assert result[0]["__commits"] == [
-            normalize_merge_request_commit(commits[0])
-        ]
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         assert result[0]["__notes"] == notes
 
     async def test_single_mr_fetch_failure_does_not_abort_batch(
@@ -295,9 +293,7 @@ class TestEnrichMergeRequests:
             )
 
         assert result[0]["__commits"] is None
-        assert result[1]["__commits"] == [
-            normalize_merge_request_commit(commits[0])
-        ]
+        assert result[1]["__commits"] == [normalize_merge_request_commit(commits[0])]
 
     async def test_head_detail_failure_does_not_skip_commits(
         self, client: GitLabClient
@@ -333,9 +329,7 @@ class TestEnrichMergeRequests:
                 resync=True,
             )
 
-        assert result[0]["__commits"] == [
-            normalize_merge_request_commit(commits[0])
-        ]
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         mock_commits.assert_awaited_once()
         mock_notes.assert_not_called()
 
@@ -369,9 +363,7 @@ class TestEnrichMergeRequests:
                 ),
             )
 
-        assert result[0]["__commits"] == [
-            normalize_merge_request_commit(commits[0])
-        ]
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         assert "__notes" not in result[0]
         assert "__comments" not in result[0]
 
