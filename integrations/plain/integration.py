@@ -25,18 +25,6 @@ class PlainSelector(Selector):
     )
 
 
-class CompanyResourceConfig(ResourceConfig):
-    kind: Literal[ObjectKind.COMPANY] = Field(
-        description="Plain company",
-        title="Company",
-    )
-    selector: PlainSelector = Field(
-        description="Company selector",
-        title="Selector",
-    )
-    probe_permissions: ClassVar[tuple[str, ...]] = ("company:read",)
-
-
 class AccountSelector(PlainSelector):
     sources: (
         list[Literal["API", "SALESFORCE", "HUBSPOT", "ATTIO", "EMAIL_DOMAIN"]] | None
@@ -218,7 +206,7 @@ class DiscussionMessageResourceConfig(ResourceConfig):
 
 class PlainPortAppConfig(PortAppConfig):
     resources: list[
-        CompanyResourceConfig
+        AccountResourceConfig
         | AccountResourceConfig
         | UserResourceConfig
         | MachineUserResourceConfig

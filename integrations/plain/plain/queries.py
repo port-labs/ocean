@@ -1,15 +1,3 @@
-_COMPANY_FIELDS = """
-id
-name
-domainName
-createdAt {
-  iso8601
-}
-updatedAt {
-  iso8601
-}
-""".strip()
-
 _ACCOUNT_FIELDS = """
 id
 externalId
@@ -102,30 +90,6 @@ def _indent(selection: str, spaces: int) -> str:
     return "\n".join(prefix + line for line in selection.splitlines())
 
 
-LIST_COMPANIES = f"""
-query ListCompanies($first: Int, $after: String) {{
-  companies(first: $first, after: $after) {{
-    pageInfo {{
-      hasNextPage
-      endCursor
-    }}
-    edges {{
-      node {{
-{_indent(_COMPANY_FIELDS, 8)}
-      }}
-    }}
-  }}
-}}
-""".strip()
-
-GET_COMPANY = f"""
-query GetCompany($companyId: ID!) {{
-  company(companyId: $companyId) {{
-{_indent(_COMPANY_FIELDS, 4)}
-  }}
-}}
-""".strip()
-
 LIST_ACCOUNTS = f"""
 query ListAccounts($first: Int, $after: String, $filters: AccountsFilter) {{
   accounts(first: $first, after: $after, filters: $filters) {{
@@ -205,9 +169,6 @@ fullName
 shortName
 email {
   email
-}
-company {
-  id
 }
 accountMemberships(first: 100) {
   edges {
