@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Improvements
 
-- Security: bumped the transitive dependency oauthlib from 3.3.1 to 4.0.1 to fix CVE-2026-118669 and CVE-2026-49272
+- Bumped ocean version to ^0.67.3
 
 
 ## 0.10.3 (2026-12-15)
