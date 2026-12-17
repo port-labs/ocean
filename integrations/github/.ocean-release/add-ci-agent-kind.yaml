@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
