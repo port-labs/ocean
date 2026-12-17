@@ -15,7 +15,7 @@ from port_ocean.core.handlers.port_app_config.validators import (
 )
 from port_ocean.core.handlers.port_app_config.models import PortAppConfig, Selector
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.utils.misc import get_integration_class
+from port_ocean.integration_settings import load_integration
 
 
 def _get_config_class(
@@ -27,26 +27,22 @@ def _get_config_class(
 
 
 def _load_integration_class(path: str) -> type[BaseIntegration]:
-    """Load the integration class from *path*, handling errors."""
-    should_cleanup_sys_path = False
-    if path not in sys.path:
-        sys.path.append(path)
-        should_cleanup_sys_path = True
-    try:
-        cls = get_integration_class(path)
-        if cls is None:
-            click.echo(f"No integration class found in {path}", err=True)
-            sys.exit(1)
-        return cls
-    except FileNotFoundError:
+    """The shared loader, with the CLI's exit policy on top.
+
+    The loader returns why it found nothing; only the boundary decides that
+    "nothing" means exit one rather than fall back to the committed spec.
+    """
+    loaded = load_integration(path)
+    if loaded.integration_class is not None:
+        return loaded.integration_class
+
+    if loaded.module_raised:
+        click.echo(f"Failed to load integration from {path}", err=True)
+    elif Path(path or ".", "integration.py").is_file():
+        click.echo(f"No integration class found in {path}", err=True)
+    else:
         click.echo(f"Integration class not found for {path}", err=True)
-        sys.exit(1)
-    except Exception as e:
-        click.echo(f"Failed to load integration from {path}: {e}", err=True)
-        sys.exit(1)
-    finally:
-        if should_cleanup_sys_path:
-            sys.path.remove(path)
+    sys.exit(1)
 
 
 def _flatten_single_allof(obj: Any) -> Any:

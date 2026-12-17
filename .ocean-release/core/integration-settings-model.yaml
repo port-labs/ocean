@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added `ocean integration-config` to generate the `configurations` array of `.port/spec.json` from a Pydantic settings model, and `ocean.settings_as(Model)` to read those settings as the model rather than a dict. Integrations that declare no model are unaffected.

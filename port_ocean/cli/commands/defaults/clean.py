@@ -49,7 +49,8 @@ def clean(path: str, force: bool, wait: bool, destroy: bool) -> None:
         console.print(
             "Deleting entities forcefully I sure hope you know what you are doing 🚨 🚨 🚨 ",
         )
-    default_app = create_default_app(path)
+    # Defaults need no integration settings, and so get no secret masking.
+    default_app = create_default_app(path, validate_settings=False)
 
     main_path = f"{path}/main.py" if path else "main.py"
 

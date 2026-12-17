@@ -22,7 +22,8 @@ def dock(path: str) -> None:
 
     console.print("Unloading cargo at the dock... 📦🚢")
 
-    default_app = create_default_app(path)
+    # Defaults need no integration settings, and so get no secret masking.
+    default_app = create_default_app(path, validate_settings=False)
 
     main_path = f"{path}/main.py" if path else "main.py"
 
