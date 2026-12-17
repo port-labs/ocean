@@ -25,13 +25,28 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 
 class CiAgentExporter(RestFileExporter):
-    """Discovers workflow files and Copilot agent profiles and emits one entity per AI agent."""
+    """Discovers workflow files and Copilot agent profiles and emits one entity per AI agent.
+
+    Flow: the file search (``DEFAULT_CI_AGENT_PATHS``) returns candidate files
+    with their content -> each file is routed by path to the workflow detector
+    or the Copilot profile detector -> every detected ``CiAgent`` becomes one
+    raw item. Files that do not define an agent produce nothing.
+
+    Cases worth verifying end to end:
+      * a workflow with one agent step, and one with several agent jobs
+      * a workflow that runs no agent (must be ignored)
+      * an unparseable workflow that still references an agent (``unconfirmed``)
+      * a Copilot profile, a plain markdown file in ``agents/`` (ignored), and a
+        profile with broken frontmatter (``unconfirmed``)
+      * the same repo name in two organizations (identifiers must stay distinct)
+    """
 
     async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         # The setup file is repo-wide; look it up once across all batches.
         setup_steps_by_repo: dict[tuple[str, str, str], CopilotSetupSteps] = {}
+        total = 0
         async for file_batch in super().get_paginated_resources(options):
             agents: list[dict[str, Any]] = []
             for file_obj in file_batch:
@@ -48,7 +63,9 @@ class CiAgentExporter(RestFileExporter):
                         )
                     )
             if agents:
+                total += len(agents)
                 yield agents
+        logger.info(f"ci-agent discovery finished: {total} agent(s) found")
 
     async def _get_setup_steps(
         self,

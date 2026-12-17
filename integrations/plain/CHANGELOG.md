@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.0.2-beta (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 2.0.1-beta (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 2.0.0-beta (2026-12-16)
+
+
+### Breaking Changes
+
+- >-
+    Removed the company kind, because Plain's companies are its accounts and the company API is going away (it already answers 403 for some API keys). Use the account kind instead. The company kind, the plainCompany blueprint and the customer company relation are no longer part of the integration. To migrate, remove `kind: company` from the mapping and the `company` relation from the customer mapping. Existing plainCompany entities are not deleted automatically.
+
+
 ## 1.0.4-beta (2026-12-15)
 
 

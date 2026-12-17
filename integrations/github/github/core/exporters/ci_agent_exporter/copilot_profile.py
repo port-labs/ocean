@@ -62,8 +62,10 @@ def detect_copilot_profile(
 ) -> CiAgent | None:
     """Detect a Copilot custom agent profile (``.github/agents/NAME.agent.md``).
 
-    A profile needs a frontmatter ``description``. A file in an agents folder
-    whose frontmatter cannot be read is returned as ``unconfirmed``.
+    A profile needs a frontmatter ``description``, so a plain markdown file
+    in an agents folder (a README, for example) is not a profile. Only a file
+    that opens a frontmatter block with broken YAML is returned as
+    ``unconfirmed``, since it is most likely a profile with a typo.
 
     ``setup_steps`` is the repo-wide runner and timeout of the Copilot coding
     agent; it is copied onto the agent.
@@ -71,10 +73,8 @@ def detect_copilot_profile(
     if not isinstance(content, str):
         return None
 
-    identifier = f"{repo_full_name}/{path}"
-    frontmatter, body = parse_markdown_frontmatter(content)
     base: dict[str, Any] = {
-        "identifier": identifier,
+        "identifier": f"{repo_full_name}/{path}",
         "path": path,
         "provider": COPILOT_PROFILE_PROVIDER,
         "vendor": COPILOT_PROFILE_VENDOR,
@@ -83,10 +83,13 @@ def detect_copilot_profile(
         "timeout_minutes": setup_steps.timeout_minutes,
     }
 
-    if frontmatter is None:
+    try:
+        frontmatter, body = parse_markdown_frontmatter(content)
+    except YAMLError as exc:
+        logger.warning(f"Failed to parse agent profile frontmatter in {path}: {exc}")
         return CiAgent(**base, name=_profile_name(path), detection="unconfirmed")
 
-    if not non_empty_str(frontmatter.get("description")):
+    if frontmatter is None or not non_empty_str(frontmatter.get("description")):
         return None
 
     model = frontmatter.get("model")

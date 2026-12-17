@@ -1,10 +1,9 @@
+import json
 import re
 import shlex
 from typing import Any, TypedDict
 
-from loguru import logger
 from ruamel.yaml import YAML
-from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import MAX_PROMPT_LENGTH
 
@@ -51,6 +50,27 @@ def _flag_groups(tokens: list[str]) -> list[tuple[str, list[str]]]:
     return groups
 
 
+INLINE_MCP_CONFIG = "<inline-mcp-config>"
+
+
+def _redact_mcp_config(value: str) -> str:
+    """Make one ``--mcp-config`` value safe to store.
+
+    The flag takes a file path or inline JSON, and inline JSON can embed
+    tokens, headers or env credentials. Paths pass through; inline JSON is
+    reduced to its server names, never its values.
+    """
+    if not value.lstrip().startswith("{"):
+        return value
+    try:
+        servers = json.loads(value).get("mcpServers")
+    except (ValueError, AttributeError):
+        servers = None
+    if isinstance(servers, dict) and servers:
+        return f"{INLINE_MCP_CONFIG}: {', '.join(servers)}"
+    return INLINE_MCP_CONFIG
+
+
 class ClaudeArgs(TypedDict):
     model: str | None
     allowed_tools: list[str]
@@ -64,15 +84,20 @@ def parse_claude_args(claude_args: Any) -> ClaudeArgs:
         return result
     try:
         tokens = shlex.split(claude_args)
+        can_read_mcp_config = True
     except ValueError:
+        # Plain splitting shreds inline JSON into fragments that may hold
+        # secrets, so --mcp-config can't be trusted in this case.
         tokens = claude_args.split()
+        can_read_mcp_config = False
 
     for flag, values in _flag_groups(tokens):
         if flag == "--model":
             if values:
                 result["model"] = values[0]
         elif flag == "--mcp-config":
-            result["mcp_config"].extend(values)
+            if can_read_mcp_config:
+                result["mcp_config"].extend(_redact_mcp_config(v) for v in values if v)
         elif flag in ("--allowedTools", "--allowed-tools"):
             for value in values:
                 result["allowed_tools"].extend(_split_tools(value))
@@ -111,16 +136,13 @@ _FRONTMATTER = re.compile(
 def parse_markdown_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
     """Split a markdown file into YAML frontmatter and body.
 
-    Returns ``(None, text)`` when the frontmatter is missing or invalid.
+    Returns ``(None, text)`` when there is no frontmatter mapping. Raises
+    ``YAMLError`` when a frontmatter block exists but is not valid YAML.
     """
     text = content.replace("\r\n", "\n")
     match = _FRONTMATTER.match(text)
     if not match:
         return None, text
     body = text[match.end() :].lstrip("\n")
-    try:
-        parsed = YAML(typ="safe").load(match.group("yaml") or "")
-    except YAMLError as exc:
-        logger.warning(f"Failed to parse agent profile frontmatter: {exc}")
-        return None, body
+    parsed = YAML(typ="safe").load(match.group("yaml") or "")
     return (parsed, body) if isinstance(parsed, dict) else (None, body)

@@ -17,7 +17,7 @@ def test_list_customers_query_includes_relation_ids() -> None:
     assert "externalId" in selection
     assert "fullName" in selection
     assert "email" in selection
-    assert "company" in selection
+    assert "company" not in selection
     assert "accountMemberships" in selection
     assert "account" in selection
     assert "hasNextPage" in LIST_CUSTOMERS
@@ -47,7 +47,6 @@ async def test_get_customers_yields_mocked_pages() -> None:
             {
                 "id": "c_1",
                 "fullName": "Ada Lovelace",
-                "company": {"id": "co_1"},
                 "accountMemberships": {
                     "edges": [{"node": {"account": {"id": "te_1"}}}]
                 },
@@ -60,7 +59,6 @@ async def test_get_customers_yields_mocked_pages() -> None:
     assert seen["query"] is LIST_CUSTOMERS
     assert seen["operation_name"] == "ListCustomers"
     assert seen["connection_path"] == "data.customers"
-    assert batches[0][0]["company"]["id"] == "co_1"
     assert batches[0][0]["accountMemberships"]["edges"][0]["node"]["account"]["id"] == (
         "te_1"
     )

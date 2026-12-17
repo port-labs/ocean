@@ -421,6 +421,29 @@ class TestParseClaudeArgs:
             "mcp_config": ["a.json", "b.json"],
         }
 
+    def test_inline_mcp_config_never_stores_secrets(self) -> None:
+        inline = (
+            '{"mcpServers": {"gh": {"url": "https://x", '
+            '"headers": {"Authorization": "Bearer ghp_SECRET"}}, '
+            '"db": {"env": {"KEY": "SECRET2"}}}}'
+        )
+        parsed = parse_claude_args(f"--mcp-config a.json --mcp-config '{inline}'")
+        assert parsed["mcp_config"] == ["a.json", "<inline-mcp-config>: gh, db"]
+        assert "SECRET" not in str(parsed)
+
+    def test_malformed_or_unnamed_inline_mcp_config_is_a_placeholder(self) -> None:
+        parsed = parse_claude_args(
+            "--mcp-config '{\"token\": \"SECRET\"' --mcp-config '{}'"
+        )
+        assert parsed["mcp_config"] == ["<inline-mcp-config>"] * 2
+
+    def test_unparseable_quoting_drops_mcp_config(self) -> None:
+        parsed = parse_claude_args(
+            '--model opus --mcp-config \'{"env": {"K": "SECRET"}}'
+        )
+        assert parsed["model"] == "opus"
+        assert parsed["mcp_config"] == []
+
     @pytest.mark.parametrize("value", [None, "", "   ", 42, {"a": 1}])
     def test_ignores_missing_or_invalid_input(self, value: Any) -> None:
         assert parse_claude_args(value) == {
@@ -474,29 +497,6 @@ class TestParseCopilotSetupSteps:
 
 
 class TestDetectCopilotProfile:
-    def test_setup_steps_are_copied_onto_the_agent(self) -> None:
-        agent = detect_copilot_profile(
-            path=".github/agents/a.agent.md",
-            content="---\ndescription: d\n---\nbody",
-            repo_full_name="test-org/repo1",
-            setup_steps=CopilotSetupSteps("self-hosted", 20),
-        )
-
-        assert agent is not None
-        assert (agent.runs_on, agent.timeout_minutes) == ("self-hosted", 20)
-
-    def test_unconfirmed_profile_also_gets_setup_steps(self) -> None:
-        agent = detect_copilot_profile(
-            path=".github/agents/a.agent.md",
-            content="no frontmatter",
-            repo_full_name="test-org/repo1",
-            setup_steps=CopilotSetupSteps("self-hosted", 20),
-        )
-
-        assert agent is not None
-        assert agent.detection == "unconfirmed"
-        assert agent.runs_on == "self-hosted"
-
     def _detect(
         self, content: Any, path: str = ".github/agents/reviewer.agent.md"
     ) -> CiAgent | None:
@@ -541,12 +541,47 @@ class TestDetectCopilotProfile:
     def test_missing_description_is_not_a_profile(self) -> None:
         assert self._detect("---\nname: x\n---\nbody") is None
 
-    def test_unreadable_frontmatter_is_unconfirmed(self) -> None:
-        for content in ("no frontmatter at all", "---\n: : [bad\n---\nbody"):
-            agent = self._detect(content)
-            assert agent is not None
-            assert agent.detection == "unconfirmed"
-            assert agent.name == "reviewer"
+    def test_setup_steps_are_copied_onto_the_agent(self) -> None:
+        agent = detect_copilot_profile(
+            path=".github/agents/a.agent.md",
+            content="---\ndescription: d\n---\nbody",
+            repo_full_name="test-org/repo1",
+            setup_steps=CopilotSetupSteps("self-hosted", 20),
+        )
+
+        assert agent is not None
+        assert (agent.runs_on, agent.timeout_minutes) == ("self-hosted", 20)
+
+    def test_unconfirmed_profile_also_gets_setup_steps(self) -> None:
+        agent = detect_copilot_profile(
+            path=".github/agents/a.agent.md",
+            content="---\n: : [bad\n---\nbody",
+            repo_full_name="test-org/repo1",
+            setup_steps=CopilotSetupSteps("self-hosted", 20),
+        )
+
+        assert agent is not None
+        assert agent.detection == "unconfirmed"
+        assert agent.runs_on == "self-hosted"
+
+    def test_broken_frontmatter_is_unconfirmed(self) -> None:
+        agent = self._detect("---\n: : [bad\n---\nbody")
+
+        assert agent is not None
+        assert agent.detection == "unconfirmed"
+        assert agent.name == "reviewer"
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "no frontmatter at all",
+            "# Agents\n\nDocs for the agents in this folder.",
+            "---\njust a string\n---\nbody",
+            "---\n- a\n- list\n---\nbody",
+        ],
+    )
+    def test_plain_markdown_is_not_a_profile(self, content: str) -> None:
+        assert self._detect(content, path=".github/agents/README.md") is None
 
     def test_non_text_content_is_ignored(self) -> None:
         assert self._detect({"description": "x"}) is None

@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Sync LiteLLM agents, MCP servers, proxy-hosted skills, and memory entries. Tokens, credentials, header values, and secrets embedded in MCP URLs are left out of the catalog, and memory values sync only when includeValue is on.

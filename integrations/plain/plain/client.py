@@ -36,7 +36,6 @@ from plain.queries import (
     CREATE_WEBHOOK_TARGET,
     DISCUSSION_MESSAGES,
     GET_ACCOUNT,
-    GET_COMPANY,
     GET_CUSTOMER,
     GET_DISCUSSION,
     GET_THREAD,
@@ -44,7 +43,6 @@ from plain.queries import (
     GET_MACHINE_USER,
     GET_USER,
     LIST_ACCOUNTS,
-    LIST_COMPANIES,
     LIST_CUSTOMERS,
     LIST_MACHINE_USERS,
     LIST_THREAD_IDS,
@@ -476,15 +474,6 @@ class PlainClient:
                 )
             after = end_cursor
 
-    async def get_companies(self) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for batch in self.paginate_connection(
-            LIST_COMPANIES,
-            "ListCompanies",
-            None,
-            "data.companies",
-        ):
-            yield batch
-
     async def get_accounts(self) -> AsyncGenerator[list[dict[str, Any]], None]:
         sources, field_ids = _account_selector_options()
         variables = {"filters": {"sources": sources}} if sources else None
@@ -711,16 +700,6 @@ class PlainClient:
                     [{"message": f"Plain discussion '{discussion_id}' was not found"}]
                 ) from error
             raise
-
-    async def get_company(self, company_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_COMPANY,
-            {"companyId": company_id},
-            "GetCompany",
-            "company",
-            company_id,
-            "company",
-        )
 
     async def get_account(
         self, account_id: str, field_ids: list[str] | None = None
