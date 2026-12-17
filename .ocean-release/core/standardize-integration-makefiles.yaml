@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: improvement
-changelog: Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
