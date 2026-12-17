@@ -18,6 +18,9 @@ PROVIDER_WRAPPER_PATTERN = r"{{ from (.*) }}"
 PROVIDER_CONFIG_PATTERN = r"^[a-zA-Z0-9]+ .*$"
 
 
+some = "x"
+
+
 def read_yaml_config_settings_source(settings: "BaseOceanSettings") -> dict[str, Any]:
     yaml_file = settings.yaml_file
 
