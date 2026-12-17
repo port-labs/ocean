@@ -1,4 +1,5 @@
 import json
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,8 @@ INTEGRATION_ROOT = Path(__file__).parent.parent
 # project kind they relate to comes from the shipped default mapping.
 EXAMPLE_MAPPINGS = INTEGRATION_ROOT / "examples" / "mappings.yaml"
 DEFAULT_MAPPINGS = INTEGRATION_ROOT / ".port" / "resources" / "port-app-config.yaml"
+EXAMPLE_BLUEPRINTS = INTEGRATION_ROOT / "examples" / "blueprints.json"
+DEFAULT_BLUEPRINTS = INTEGRATION_ROOT / ".port" / "resources" / "blueprints.json"
 
 PROJECT: dict[str, Any] = {
     "name": "projects/308151239094",
@@ -261,12 +264,36 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
 }
 
 
+@cache
+def _resources() -> dict[str, dict[str, Any]]:
+    """Every mapped kind, example and default alike, keyed by kind.
+
+    Read once: the shipped files are what is under test, so re-parsing them per
+    assertion would only make the suite slower.
+    """
+    return {
+        resource["kind"]: resource
+        for path in (EXAMPLE_MAPPINGS, DEFAULT_MAPPINGS)
+        for resource in yaml.safe_load(path.read_text())["resources"]
+    }
+
+
+@cache
+def _blueprints() -> dict[str, dict[str, Any]]:
+    return {
+        blueprint["identifier"]: blueprint
+        for path in (EXAMPLE_BLUEPRINTS, DEFAULT_BLUEPRINTS)
+        for blueprint in json.loads(path.read_text())
+    }
+
+
 def _mappings(kind: str) -> dict[str, Any]:
-    for path in (EXAMPLE_MAPPINGS, DEFAULT_MAPPINGS):
-        for resource in yaml.safe_load(path.read_text())["resources"]:
-            if resource["kind"] == kind:
-                return resource["port"]["entity"]["mappings"]
-    raise AssertionError(f"{kind} is in neither the example nor the default mapping")
+    resource = _resources().get(kind)
+    if resource is None:
+        raise AssertionError(
+            f"{kind} is in neither the example nor the default mapping"
+        )
+    return resource["port"]["entity"]["mappings"]
 
 
 def _apply(expression: str, data: dict[str, Any]) -> Any:
@@ -448,14 +475,7 @@ def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> No
 def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
     """A mapping pointing at a blueprint nobody ships fails the way a broken relation
     does: no error, a stub entity, and a catalogue that looks populated."""
-    by_identifier = {
-        blueprint["identifier"]: blueprint
-        for path in (
-            INTEGRATION_ROOT / "examples" / "blueprints.json",
-            INTEGRATION_ROOT / ".port" / "resources" / "blueprints.json",
-        )
-        for blueprint in json.loads(path.read_text())
-    }
+    by_identifier = _blueprints()
 
     for resource in yaml.safe_load(EXAMPLE_MAPPINGS.read_text())["resources"]:
         mappings = resource["port"]["entity"]["mappings"]
@@ -493,3 +513,23 @@ def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
 
     for name in ("requestCount", "inputTokens", "models"):
         assert _apply(properties[name], RUNTIME_FROM_GIT) is None
+
+
+def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
+    """`GCPResourceConfig` ends the union with an open `kind: str`, so a kind whose own
+    config fails validation is silently absorbed by it and loses its selector. The three
+    Cloud Asset kinds are meant to land there; the ones with selectors are not."""
+    from gcp_core.overrides import GCPPortAppConfig
+
+    config = GCPPortAppConfig(**yaml.safe_load(EXAMPLE_MAPPINGS.read_text()))
+    by_kind = {resource.kind: type(resource).__name__ for resource in config.resources}
+
+    assert by_kind["aiplatform.googleapis.com/ReasoningEngine"] == (
+        "GCPAgentRuntimeResourceConfig"
+    )
+    assert by_kind["gcpRegistryAgent"] == "GCPRegistryAgentResourceConfig"
+    assert by_kind["gcpMcpServer"] == "GCPMcpServerResourceConfig"
+
+    # No selector of their own, so the generic Cloud Asset path is the right home.
+    assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"
+    assert by_kind["agentregistry.googleapis.com/Service"] == "GCPResourceConfig"

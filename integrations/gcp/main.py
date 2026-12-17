@@ -23,8 +23,8 @@ from gcp_core.overrides import (
     GCPIamPolicySelector,
 )
 from gcp_core.probe.probe import GcpPermissionProbe
-from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.agent_usage import enrich_with_usage
+from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
     list_all_mcp_servers_per_project,
     list_all_registry_agents_per_project,
@@ -159,9 +159,9 @@ async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     ):
         await enrich_with_usage(
             batch,
-            selector.include_request_metrics,
-            selector.include_token_usage,
-            selector.usage_lookback_hours,
+            include_request_metrics=selector.include_request_metrics,
+            include_token_usage=selector.include_token_usage,
+            lookback_hours=selector.usage_lookback_hours,
         )
         yield batch
 

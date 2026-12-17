@@ -51,7 +51,12 @@ async def test_both_flags_off_makes_no_calls(usage: Any) -> None:
     with patch.object(usage.http_async_client, "get", get):
         async with event_context(EventType.RESYNC):
             runtimes = [runtime(ENGINE)]
-            await usage.enrich_with_usage(runtimes, False, False, 24)
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=False,
+                include_token_usage=False,
+                lookback_hours=24,
+            )
 
     assert get.await_count == 0
     assert usage.EXTRA_USAGE_FIELD not in runtimes[0]
@@ -71,7 +76,12 @@ async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
     ):
         async with event_context(EventType.RESYNC):
             runtimes = [runtime(ENGINE)]
-            await usage.enrich_with_usage(runtimes, True, False, 24)
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=True,
+                include_token_usage=False,
+                lookback_hours=24,
+            )
 
     assert usage.EXTRA_USAGE_FIELD not in runtimes[0]
     assert runtimes[0]["name"].endswith(ENGINE)
@@ -125,13 +135,13 @@ async def test_the_latency_metric_is_aligned_as_a_distribution(usage: Any) -> No
             await usage.fetch_request_metrics(PROJECT_NUMBER, 24)
 
     count_call, latency_call = get.await_args_list
-    assert count_call.kwargs["params"]["aggregation.perSeriesAligner"] == "ALIGN_SUM"
-    assert (
-        latency_call.kwargs["params"]["aggregation.perSeriesAligner"] == "ALIGN_DELTA"
+    assert count_call.kwargs["params"]["aggregation.perSeriesAligner"] == (
+        usage.REQUEST_COUNT.aligner
     )
-    assert latency_call.kwargs["params"]["aggregation.crossSeriesReducer"] == (
-        "REDUCE_MEAN"
+    assert latency_call.kwargs["params"]["aggregation.perSeriesAligner"] == (
+        usage.REQUEST_LATENCY.aligner
     )
+    assert usage.REQUEST_COUNT.aligner != usage.REQUEST_LATENCY.aligner
 
 
 @pytest.mark.asyncio

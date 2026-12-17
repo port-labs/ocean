@@ -1,31 +1,71 @@
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple, TypedDict
 
+import httpx
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.cache import cache_coroutine_result
-from gcp_core.utils import EXTRA_PROJECT_FIELD, _get_oauth_token
-
-EXTRA_USAGE_FIELD = "__usage"
+from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
+from gcp_core.utils import (
+    CLOUD_PLATFORM_SCOPE,
+    EXTRA_PROJECT_FIELD,
+    EXTRA_USAGE_FIELD,
+    _get_oauth_token,
+)
 
 MONITORING_BASE_URL = "https://monitoring.googleapis.com/v3"
 TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
-USAGE_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
-REQUEST_TIMEOUT: float = 120
+# These two read Monitoring and Trace, which hold their own quotas, while every limiter
+# the integration builds represents the quota of the service that kind lists from. Rather
+# than pace one service against another's budget, the call count is bounded instead: two
+# requests per project for the metrics and at most MAX_TRACE_PAGES for the traces.
+
+
+class _Metric(NamedTuple):
+    """One Cloud Monitoring read.
+
+    The aligner belongs to the metric rather than the call: `request_count` is an INT64
+    counter and `request_latencies` is a DISTRIBUTION, which rejects ALIGN_MEAN with a
+    400, so the two cannot share one aggregation.
+    """
+
+    type: str
+    aligner: str
+    reducer: str
+
 
 # One request per metric: a filter matching more than one is rejected with "TimeSeries
 # data are limited to a single metric per request". Each call covers every engine in the
 # project, so the cost is per metric rather than per agent.
-REQUEST_COUNT_METRIC = "aiplatform.googleapis.com/reasoning_engine/request_count"
-REQUEST_LATENCY_METRIC = "aiplatform.googleapis.com/reasoning_engine/request_latencies"
+REQUEST_COUNT = _Metric(
+    "aiplatform.googleapis.com/reasoning_engine/request_count",
+    "ALIGN_SUM",
+    "REDUCE_SUM",
+)
+REQUEST_LATENCY = _Metric(
+    "aiplatform.googleapis.com/reasoning_engine/request_latencies",
+    "ALIGN_DELTA",
+    "REDUCE_MEAN",
+)
 
 # Cloud Trace pages at 100 and the volume follows how often the agents were called, not
 # how many there are, so the page count is capped rather than followed to the end.
 TRACE_PAGE_SIZE = 100
 MAX_TRACE_PAGES = 20
+
+
+class RequestMetrics(TypedDict):
+    requestCount: int
+    requestLatencyMs: float
+
+
+class TokenUsage(TypedDict):
+    inputTokens: int
+    outputTokens: int
+    models: list[str]
 
 
 def _interval(lookback_hours: int) -> tuple[str, str]:
@@ -45,29 +85,32 @@ def _engine_id(resource_id: str) -> str | None:
     return tail.split("/")[0] or None
 
 
+def _point_value(point: dict[str, Any]) -> float:
+    value = point["value"]
+    if "int64Value" in value:
+        return float(value["int64Value"])
+    return float(value.get("doubleValue", 0))
+
+
 async def _aggregated_metric(
-    project_id: str,
-    metric_type: str,
-    aligner: str,
-    reducer: str,
-    lookback_hours: int,
-    token: str,
+    project_id: str, metric: _Metric, lookback_hours: int, token: str
 ) -> dict[str, float]:
+    """One metric, summed or averaged per engine over the whole lookback window."""
     start, end = _interval(lookback_hours)
     params = {
-        "filter": f'metric.type="{metric_type}"',
+        "filter": f'metric.type="{metric.type}"',
         "interval.startTime": start,
         "interval.endTime": end,
         "aggregation.alignmentPeriod": f"{lookback_hours * 3600}s",
-        "aggregation.perSeriesAligner": aligner,
-        "aggregation.crossSeriesReducer": reducer,
+        "aggregation.perSeriesAligner": metric.aligner,
+        "aggregation.crossSeriesReducer": metric.reducer,
         "aggregation.groupByFields": "resource.labels.reasoning_engine_id",
     }
     response = await http_async_client.get(
         f"{MONITORING_BASE_URL}/projects/{project_id}/timeSeries",
         headers={"Authorization": f"Bearer {token}"},
         params=params,
-        timeout=REQUEST_TIMEOUT,
+        timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
 
@@ -75,50 +118,33 @@ async def _aggregated_metric(
     for series in response.json().get("timeSeries", []):
         engine = series["resource"]["labels"].get("reasoning_engine_id")
         points = series.get("points", [])
-        if not engine or not points:
-            continue
-        value = points[0]["value"]
-        totals[engine] = float(value.get("int64Value") or value.get("doubleValue") or 0)
+        if engine and points:
+            totals[engine] = _point_value(points[0])
     return totals
 
 
 @cache_coroutine_result()
 async def fetch_request_metrics(
     project_id: str, lookback_hours: int
-) -> dict[str, dict[str, float]]:
+) -> dict[str, RequestMetrics]:
     """Request counts and mean latency per engine, from Cloud Monitoring."""
-    token = await _get_oauth_token(USAGE_SCOPE)
+    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
     if not token:
         logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
 
-    counts = await _aggregated_metric(
-        project_id,
-        REQUEST_COUNT_METRIC,
-        "ALIGN_SUM",
-        "REDUCE_SUM",
-        lookback_hours,
-        token,
-    )
-    # request_latencies is a DISTRIBUTION, which ALIGN_MEAN rejects with a 400; the
-    # distribution has to be aligned as a delta and reduced to its mean instead.
+    counts = await _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token)
     latencies = await _aggregated_metric(
-        project_id,
-        REQUEST_LATENCY_METRIC,
-        "ALIGN_DELTA",
-        "REDUCE_MEAN",
-        lookback_hours,
-        token,
+        project_id, REQUEST_LATENCY, lookback_hours, token
     )
 
-    usage: dict[str, dict[str, float]] = {}
-    for engine in set(counts) | set(latencies):
-        usage[engine] = {
-            "requestCount": counts.get(engine, 0),
-            "requestLatencyMs": round(latencies[engine], 2)
-            if engine in latencies
-            else 0,
+    usage: dict[str, RequestMetrics] = {
+        engine: {
+            "requestCount": int(counts.get(engine, 0)),
+            "requestLatencyMs": round(latencies.get(engine, 0), 2),
         }
+        for engine in set(counts) | set(latencies)
+    }
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage
 
@@ -126,22 +152,23 @@ async def fetch_request_metrics(
 @cache_coroutine_result()
 async def fetch_token_usage(
     project_id: str, lookback_hours: int
-) -> dict[str, dict[str, Any]]:
-    """Token counts and model per engine, summed over the traces in the lookback.
+) -> dict[str, TokenUsage]:
+    """Token counts and models per engine, summed over the traces in the lookback.
 
     Tokens exist only here: `agentregistry` publishes no metric descriptors and none of
     aiplatform's reasoning_engine metrics counts tokens.
     """
-    token = await _get_oauth_token(USAGE_SCOPE)
+    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
     if not token:
         logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}
 
     start, end = _interval(lookback_hours)
-    usage: dict[str, dict[str, Any]] = {}
+    usage: dict[str, TokenUsage] = {}
     page_token: str | None = None
+    page = 0
 
-    for page in range(MAX_TRACE_PAGES):
+    while page < MAX_TRACE_PAGES:
         params: dict[str, Any] = {
             "startTime": start,
             "endTime": end,
@@ -155,33 +182,21 @@ async def fetch_token_usage(
             f"{TRACE_BASE_URL}/projects/{project_id}/traces",
             headers={"Authorization": f"Bearer {token}"},
             params=params,
-            timeout=REQUEST_TIMEOUT,
+            timeout=DEFAULT_REQUEST_TIMEOUT,
         )
         response.raise_for_status()
         body = response.json()
+        page += 1
 
         for trace in body.get("traces", []):
             for span in trace.get("spans", []):
-                labels = span.get("labels", {})
-                resource_id = labels.get("cloud.resource_id", "")
-                engine = _engine_id(resource_id) if resource_id else None
-                if not engine:
-                    continue
-                entry = usage.setdefault(
-                    engine, {"inputTokens": 0, "outputTokens": 0, "models": []}
-                )
-                entry["inputTokens"] += int(labels.get("gen_ai.usage.input_tokens", 0))
-                entry["outputTokens"] += int(
-                    labels.get("gen_ai.usage.output_tokens", 0)
-                )
-                model = labels.get("gen_ai.request.model")
-                if model and model not in entry["models"]:
-                    entry["models"].append(model)
+                _record_span(usage, span.get("labels", {}))
 
         page_token = body.get("nextPageToken")
         if not page_token:
             break
-    else:
+
+    if page_token:
         logger.warning(
             f"Stopped reading Cloud Trace for {project_id} at {MAX_TRACE_PAGES} pages; "
             f"token counts cover only the traces read so far"
@@ -191,8 +206,23 @@ async def fetch_token_usage(
     return usage
 
 
+def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
+    engine = _engine_id(labels.get("cloud.resource_id", ""))
+    if not engine:
+        return
+    entry = usage.setdefault(
+        engine, {"inputTokens": 0, "outputTokens": 0, "models": []}
+    )
+    entry["inputTokens"] += int(labels.get("gen_ai.usage.input_tokens", 0))
+    entry["outputTokens"] += int(labels.get("gen_ai.usage.output_tokens", 0))
+    model = labels.get("gen_ai.request.model")
+    if model and model not in entry["models"]:
+        entry["models"].append(model)
+
+
 async def enrich_with_usage(
     resources: list[dict[str, Any]],
+    *,
     include_request_metrics: bool,
     include_token_usage: bool,
     lookback_hours: int,
@@ -216,17 +246,17 @@ async def enrich_with_usage(
             by_project[project.rsplit("/", 1)[-1]].append(resource)
 
     for project_id, runtimes in by_project.items():
-        metrics: dict[str, dict[str, float]] = {}
-        tokens: dict[str, dict[str, Any]] = {}
+        metrics: dict[str, RequestMetrics] = {}
+        tokens: dict[str, TokenUsage] = {}
         try:
             if include_request_metrics:
                 metrics = await fetch_request_metrics(project_id, lookback_hours)
             if include_token_usage:
                 tokens = await fetch_token_usage(project_id, lookback_hours)
-        except Exception as error:
+        except httpx.HTTPError as error:
             logger.warning(
-                f"Could not read agent usage for project {project_id}, so the usage "
-                f"properties are left empty: {error}"
+                f"Could not read agent usage for project {project_id}, so its runtimes "
+                f"sync without usage properties: {error}"
             )
             continue
 

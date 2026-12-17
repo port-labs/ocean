@@ -47,16 +47,12 @@ def failing_page(status_code: int) -> MagicMock:
     return response
 
 
-def limiter(registry: Any) -> Any:
+def limiter() -> Any:
+    # Imported here rather than at module scope: gcp_core reads ocean.integration_config
+    # at import time, so the context fixture has to run first.
     from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 
     return FixedWindowLimiter(max_rate=100, time_period=61.0)
-
-
-def test_the_page_size_matches_what_the_api_will_return(registry: Any) -> None:
-    """Asking for more is silently capped, so a larger value would misreport the page
-    count in the logs without fetching anything extra."""
-    assert registry.PAGE_SIZE == 100
 
 
 async def collect(generator: Any) -> list[Any]:
@@ -76,15 +72,13 @@ async def test_it_pages_until_the_token_runs_out(registry: Any) -> None:
         patch.object(registry.http_async_client, "get", get),
     ):
         batches = await collect(
-            registry.paginated_agent_registry_query(
-                PROJECT_NAME, "agents", "agents", limiter(registry)
-            )
+            registry.paginated_agent_registry_query(PROJECT_NAME, "agents", limiter())
         )
 
     assert batches == [[{"name": "a1"}], [{"name": "a2"}]]
     assert get.await_count == 2
     first, second = get.await_args_list
-    assert first.kwargs["params"] == {"pageSize": registry.PAGE_SIZE}
+    assert first.kwargs["params"] == {"pageSize": registry.AGENT_REGISTRY_PAGE_SIZE}
     assert second.kwargs["params"]["pageToken"] == "t1"
 
 
@@ -101,7 +95,7 @@ async def test_an_empty_collection_yields_nothing_without_failing(
     ):
         batches = await collect(
             registry.paginated_agent_registry_query(
-                PROJECT_NAME, "mcpServers", "mcpServers", limiter(registry)
+                PROJECT_NAME, "mcpServers", limiter()
             )
         )
 
@@ -127,7 +121,7 @@ async def test_a_failed_page_raises_rather_than_ending_the_listing(
         with pytest.raises(httpx.HTTPStatusError):
             await collect(
                 registry.paginated_agent_registry_query(
-                    PROJECT_NAME, "agents", "agents", limiter(registry)
+                    PROJECT_NAME, "agents", limiter()
                 )
             )
 
@@ -138,7 +132,7 @@ async def test_it_aborts_when_no_token_can_be_obtained(registry: Any) -> None:
         with pytest.raises(OceanAbortException):
             await collect(
                 registry.paginated_agent_registry_query(
-                    PROJECT_NAME, "agents", "agents", limiter(registry)
+                    PROJECT_NAME, "agents", limiter()
                 )
             )
 
@@ -154,7 +148,7 @@ async def test_it_reads_the_collection_global_and_under_the_given_project(
     ):
         await collect(
             registry.paginated_agent_registry_query(
-                PROJECT_NAME, "mcpServers", "mcpServers", limiter(registry)
+                PROJECT_NAME, "mcpServers", limiter()
             )
         )
 

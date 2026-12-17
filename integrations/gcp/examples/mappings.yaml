@@ -46,23 +46,23 @@ resources:
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".id"
+          identifier: .name
+          title: .id
           blueprint: '"gcpAgent"'
           properties:
-            description: ".description"
-            instructions: ".system_instruction"
-            model: ".modelConfig.model"
-            baseAgent: ".base_agent"
+            description: .description
+            instructions: .system_instruction
+            model: .modelConfig.model
+            baseAgent: .base_agent
             toolTypes: "[(.tools // [])[].type]"
-            status: ".status.state"
-            effectiveIdentity: ".effectiveIdentity"
-            observabilityEnabled: ".observabilityConfig.observabilityEnabled"
-            metadata: ".metadata"
-            createdAt: ".created"
-            updatedAt: ".updated"
+            status: .status.state
+            effectiveIdentity: .effectiveIdentity
+            observabilityEnabled: .observabilityConfig.observabilityEnabled
+            metadata: .metadata
+            createdAt: .created
+            updatedAt: .updated
           relations:
-            project: ".__project.name"
+            project: .__project.name
             # The agent names its MCP server tools by project id, while the MCP server
             # kind is listed by project number. Both id spellings are read: the project
             # sweep is cached for the whole run and parsed with whichever case style the
@@ -83,90 +83,90 @@ resources:
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".displayName"
+          identifier: .name
+          title: .displayName
           blueprint: '"gcpAgentRuntime"'
           properties:
-            description: ".description"
-            framework: ".spec.agentFramework"
+            description: .description
+            framework: .spec.agentFramework
             location: '.name | split("/") | .[3]'
-            effectiveIdentity: ".spec.effectiveIdentity"
-            repositoryUrl: ".spec.sourceCodeSpec.gitSource.url"
-            repositoryRevision: ".spec.sourceCodeSpec.gitSource.revision"
-            entrypointModule: ".spec.sourceCodeSpec.pythonSpec.entrypointModule"
-            pythonVersion: ".spec.sourceCodeSpec.pythonSpec.version"
+            effectiveIdentity: .spec.effectiveIdentity
+            repositoryUrl: .spec.sourceCodeSpec.gitSource.url
+            repositoryRevision: .spec.sourceCodeSpec.gitSource.revision
+            entrypointModule: .spec.sourceCodeSpec.pythonSpec.entrypointModule
+            pythonVersion: .spec.sourceCodeSpec.pythonSpec.version
             telemetryEnabled: >-
               [.spec.deploymentSpec.env[]
                | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
                | .value] | first == "true"
-            createdAt: ".createTime"
-            updatedAt: ".updateTime"
+            createdAt: .createTime
+            updatedAt: .updateTime
             # Null unless the matching selector flag is set, which is what an agent with
             # no traffic in the window also looks like.
-            requestCount: ".__usage.requestCount"
-            requestLatencyMs: ".__usage.requestLatencyMs"
-            inputTokens: ".__usage.inputTokens"
-            outputTokens: ".__usage.outputTokens"
-            models: ".__usage.models"
+            requestCount: .__usage.requestCount
+            requestLatencyMs: .__usage.requestLatencyMs
+            inputTokens: .__usage.inputTokens
+            outputTokens: .__usage.outputTokens
+            models: .__usage.models
           relations:
-            project: ".__project.name"
+            project: .__project.name
   - kind: agentregistry.googleapis.com/Service
     selector:
       query: "true"
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".displayName"
+          identifier: .name
+          title: .displayName
           blueprint: '"gcpRegistryService"'
           properties:
-            description: ".description"
-            cardType: ".agentSpec.type"
-            cardVersion: ".agentSpec.content.version"
-            protocolVersion: ".agentSpec.content.protocolVersion"
-            preferredTransport: ".agentSpec.content.preferredTransport"
-            endpointUrl: ".agentSpec.content.url"
+            description: .description
+            cardType: .agentSpec.type
+            cardVersion: .agentSpec.content.version
+            protocolVersion: .agentSpec.content.protocolVersion
+            preferredTransport: .agentSpec.content.preferredTransport
+            endpointUrl: .agentSpec.content.url
             skills: "[.agentSpec.content.skills[].id]"
-            defaultInputModes: ".agentSpec.content.defaultInputModes"
-            defaultOutputModes: ".agentSpec.content.defaultOutputModes"
-            streamingSupported: ".agentSpec.content.capabilities.streaming"
-            createdAt: ".createTime"
-            updatedAt: ".updateTime"
+            defaultInputModes: .agentSpec.content.defaultInputModes
+            defaultOutputModes: .agentSpec.content.defaultOutputModes
+            streamingSupported: .agentSpec.content.capabilities.streaming
+            createdAt: .createTime
+            updatedAt: .updateTime
           relations:
-            project: ".__project.name"
+            project: .__project.name
   - kind: gcpMcpServer
     selector:
       query: "true"
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".displayName"
+          identifier: .name
+          title: .displayName
           blueprint: '"gcpMcpServer"'
           properties:
-            description: ".description"
-            mcpServerId: ".mcpServerId"
+            description: .description
+            mcpServerId: .mcpServerId
             endpointUrls: "[.interfaces[].url]"
             protocolBindings: "[.interfaces[].protocolBinding]"
             toolNames: "[.tools[].name]"
-            createdAt: ".createTime"
-            updatedAt: ".updateTime"
+            createdAt: .createTime
+            updatedAt: .updateTime
           relations:
-            project: ".__project.name"
+            project: .__project.name
   - kind: gcpRegistryAgent
     selector:
       query: "true"
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".displayName"
+          identifier: .name
+          title: .displayName
           blueprint: '"gcpRegistryAgent"'
           properties:
-            description: ".description"
-            agentUrn: ".agentId"
-            version: ".version"
-            location: ".location"
+            description: .description
+            agentUrn: .agentId
+            version: .version
+            location: .location
             protocolTypes: "[(.protocols // [])[].type]"
             endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
             skillIds: "[(.skills // [])[].id]"
@@ -175,10 +175,10 @@ resources:
             # Google's catalogue entries carry no attributes at all; an entry the
             # organization published carries at least one.
             isOrganizationOwned: "(.attributes | length) > 0"
-            createdAt: ".createTime"
-            updatedAt: ".updateTime"
+            createdAt: .createTime
+            updatedAt: .updateTime
           relations:
-            project: ".__project.name"
+            project: .__project.name
             # A registry entry points home through one RuntimeReference, and the target is
             # either an agent or a service. aiplatform names in project-number form, the
             # same form the agent kind is listed under, so that one needs no rewrite.

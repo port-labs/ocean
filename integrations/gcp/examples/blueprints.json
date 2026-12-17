@@ -104,55 +104,67 @@
   },
   {
     "identifier": "gcpAgent",
+    "description": "An agent defined in Vertex AI, read through Cloud Asset Inventory",
     "title": "GCP Vertex Agent",
     "icon": "GoogleCloud",
     "schema": {
       "properties": {
         "description": {
           "type": "string",
-          "title": "Description"
+          "title": "Description",
+          "description": "The agent's description"
         },
         "instructions": {
           "type": "string",
-          "title": "Instructions"
+          "title": "Instructions",
+          "description": "The system instruction the agent runs with"
         },
         "model": {
           "type": "string",
-          "title": "Model"
+          "title": "Model",
+          "description": "The publisher model the agent calls"
         },
         "baseAgent": {
           "type": "string",
-          "title": "Base Agent"
+          "title": "Base Agent",
+          "description": "The base agent this one is built on"
         },
         "toolTypes": {
           "type": "array",
-          "title": "Tool Types"
+          "title": "Tool Types",
+          "description": "The kinds of tool the agent is wired to, such as google_search or mcp_server"
         },
         "status": {
           "type": "string",
-          "title": "Status"
+          "title": "Status",
+          "description": "Lifecycle state; absent until the agent is activated"
         },
         "effectiveIdentity": {
           "type": "string",
-          "title": "Effective Identity"
+          "title": "Effective Identity",
+          "description": "The identity the agent runs as"
         },
         "observabilityEnabled": {
           "type": "boolean",
-          "title": "Observability Enabled"
+          "title": "Observability Enabled",
+          "description": "Whether the agent emits observability data"
         },
         "metadata": {
           "type": "object",
-          "title": "Metadata"
+          "title": "Metadata",
+          "description": "Free-form labels set on the agent"
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Created At"
+          "title": "Created At",
+          "description": "When the agent was created"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Updated At"
+          "title": "Updated At",
+          "description": "When the agent was last updated"
         }
       },
       "required": []
@@ -177,57 +189,69 @@
   },
   {
     "identifier": "gcpAgentRuntime",
+    "description": "An agent deployed to Vertex AI Agent Runtime, read through Cloud Asset Inventory",
     "title": "GCP Agent Runtime",
     "icon": "GoogleCloud",
     "schema": {
       "properties": {
         "description": {
           "type": "string",
-          "title": "Description"
+          "title": "Description",
+          "description": "The deployment's description"
         },
         "framework": {
           "type": "string",
-          "title": "Agent Framework"
+          "title": "Agent Framework",
+          "description": "The agent framework the deployment was built with, such as google-adk"
         },
         "location": {
           "icon": "Home",
           "type": "string",
-          "title": "Location"
+          "title": "Location",
+          "description": "The region the agent runs in"
         },
         "effectiveIdentity": {
           "type": "string",
-          "title": "Effective Identity"
+          "title": "Effective Identity",
+          "description": "The service account the deployment runs as"
         },
         "repositoryUrl": {
           "type": "string",
           "format": "url",
-          "title": "Repository URL"
+          "title": "Repository URL",
+          "description": "The repository the agent was deployed from, when it was not uploaded as a package"
         },
         "repositoryRevision": {
           "type": "string",
-          "title": "Repository Revision"
+          "title": "Repository Revision",
+          "description": "The revision deployed from that repository"
         },
         "entrypointModule": {
           "type": "string",
-          "title": "Entrypoint Module"
+          "title": "Entrypoint Module",
+          "description": "The Python module the deployment starts from"
         },
         "pythonVersion": {
           "type": "string",
-          "title": "Python Version"
+          "title": "Python Version",
+          "description": "The Python version the deployment runs"
         },
         "telemetryEnabled": {
           "type": "boolean",
-          "title": "Telemetry Enabled"
+          "title": "Telemetry Enabled",
+          "description": "Whether the deployment was given GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY, without which no token usage is recorded"
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Created At"
+          "title": "Created At",
+          "description": "When the deployment was created"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Updated At"
+          "title": "Updated At",
+          "description": "When the deployment was last updated"
         },
         "requestCount": {
           "type": "number",
@@ -271,39 +295,47 @@
   },
   {
     "identifier": "gcpMcpServer",
+    "description": "An MCP server published to the GCP Agent Registry",
     "title": "GCP MCP Server",
     "icon": "GoogleCloud",
     "schema": {
       "properties": {
         "description": {
           "type": "string",
-          "title": "Description"
+          "title": "Description",
+          "description": "The MCP server's description"
         },
         "mcpServerId": {
           "type": "string",
-          "title": "MCP Server ID"
+          "title": "MCP Server ID",
+          "description": "The registry's URN for this server"
         },
         "endpointUrls": {
           "type": "array",
-          "title": "Endpoint URLs"
+          "title": "Endpoint URLs",
+          "description": "Where the server is reachable"
         },
         "protocolBindings": {
           "type": "array",
-          "title": "Protocol Bindings"
+          "title": "Protocol Bindings",
+          "description": "The protocol binding of each interface"
         },
         "toolNames": {
           "type": "array",
-          "title": "Tools"
+          "title": "Tools",
+          "description": "The tools the server exposes"
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Created At"
+          "title": "Created At",
+          "description": "When the server was published"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Updated At"
+          "title": "Updated At",
+          "description": "When the server was last updated"
         }
       },
       "required": []
@@ -322,46 +354,56 @@
   },
   {
     "identifier": "gcpRegistryAgent",
+    "description": "An agent published to the GCP Agent Registry",
     "title": "GCP Agent Registry Agent",
     "icon": "GoogleCloud",
     "schema": {
       "properties": {
         "description": {
           "type": "string",
-          "title": "Description"
+          "title": "Description",
+          "description": "The registry entry's description"
         },
         "agentUrn": {
           "type": "string",
-          "title": "Agent URN"
+          "title": "Agent URN",
+          "description": "The registry's URN for this agent"
         },
         "version": {
           "type": "string",
-          "title": "Version"
+          "title": "Version",
+          "description": "Version declared on the entry; Google's own entries and service registrations carry one, auto-published entries do not"
         },
         "location": {
           "icon": "Home",
           "type": "string",
-          "title": "Location"
+          "title": "Location",
+          "description": "The location the entry is registered in, which is always global"
         },
         "protocolTypes": {
           "type": "array",
-          "title": "Protocols"
+          "title": "Protocols",
+          "description": "Protocols the entry declares; empty for an entry auto-published from a Vertex agent"
         },
         "endpointUrls": {
           "type": "array",
-          "title": "Endpoint URLs"
+          "title": "Endpoint URLs",
+          "description": "Where the agent is reachable, from the entry's protocol interfaces"
         },
         "skillIds": {
           "type": "array",
-          "title": "Skills"
+          "title": "Skills",
+          "description": "Ids of the skills the entry declares"
         },
         "framework": {
           "type": "string",
-          "title": "Framework"
+          "title": "Framework",
+          "description": "The framework attribute Google sets on an auto-published entry"
         },
         "runtimeIdentity": {
           "type": "string",
-          "title": "Runtime Identity"
+          "title": "Runtime Identity",
+          "description": "The principal the published runtime acts as"
         },
         "isOrganizationOwned": {
           "type": "boolean",
@@ -371,12 +413,14 @@
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Created At"
+          "title": "Created At",
+          "description": "When the entry was published"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Updated At"
+          "title": "Updated At",
+          "description": "When the entry was last updated"
         }
       },
       "required": []
@@ -407,60 +451,73 @@
   },
   {
     "identifier": "gcpRegistryService",
+    "description": "A service registering an A2A agent into the GCP Agent Registry",
     "title": "GCP Agent Registry Service",
     "icon": "GoogleCloud",
     "schema": {
       "properties": {
         "description": {
           "type": "string",
-          "title": "Description"
+          "title": "Description",
+          "description": "The service's description"
         },
         "cardType": {
           "type": "string",
-          "title": "Agent Spec Type"
+          "title": "Agent Spec Type",
+          "description": "The kind of agent spec the service carries"
         },
         "cardVersion": {
           "type": "string",
-          "title": "Card Version"
+          "title": "Card Version",
+          "description": "Version declared on the agent card"
         },
         "protocolVersion": {
           "type": "string",
-          "title": "Protocol Version"
+          "title": "Protocol Version",
+          "description": "The A2A protocol version the agent speaks"
         },
         "preferredTransport": {
           "type": "string",
-          "title": "Preferred Transport"
+          "title": "Preferred Transport",
+          "description": "The transport the agent prefers"
         },
         "endpointUrl": {
           "type": "string",
           "format": "url",
-          "title": "Endpoint URL"
+          "title": "Endpoint URL",
+          "description": "Where the agent is reachable"
         },
         "skills": {
           "type": "array",
-          "title": "Skills"
+          "title": "Skills",
+          "description": "Ids of the skills the agent card declares"
         },
         "defaultInputModes": {
           "type": "array",
-          "title": "Default Input Modes"
+          "title": "Default Input Modes",
+          "description": "Content types the agent accepts by default"
         },
         "defaultOutputModes": {
           "type": "array",
-          "title": "Default Output Modes"
+          "title": "Default Output Modes",
+          "description": "Content types the agent returns by default"
         },
         "streamingSupported": {
           "type": "boolean",
-          "title": "Streaming Supported"
+          "title": "Streaming Supported",
+          "description": "Whether the agent supports streaming responses"
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Created At"
+          "title": "Created At",
+          "description": "When the service was registered"
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "title": "Updated At"
+          "title": "Updated At",
+          "description": "When the service was last updated"
         }
       },
       "required": []

@@ -179,7 +179,7 @@ class GCPRegistryAgentResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
     kind: Literal["gcpRegistryAgent"] = Field(
         title="GCP Agent Registry Agent",
-        description="Agent published to the GCP Agent Registry. Mostly Google's own catalogue: an agent the organisation owns carries an attributes field, which a selector query can filter on.",
+        description="Agent published to the GCP Agent Registry. Mostly Google's own catalogue: an entry the organization published carries an attributes field, which Google's own entries do not.",
     )
     selector: GCPResourceSelector = Field(
         title="Registry Agent Selector",

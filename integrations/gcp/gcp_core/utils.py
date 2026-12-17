@@ -31,11 +31,12 @@ pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerPro
 project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProject()
 
 EXTRA_PROJECT_FIELD = "__project"
+EXTRA_USAGE_FIELD = "__usage"
 DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )
 
-CLOUD_QUOTAS_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
 _INITIAL_QUOTA_MAX_RETRIES = 3
@@ -256,7 +257,7 @@ async def resolve_request_controllers(
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> str | None:
+async def _get_oauth_token(scope: str = CLOUD_PLATFORM_SCOPE) -> str | None:
     """
     Get OAuth token for the given scope.
     """

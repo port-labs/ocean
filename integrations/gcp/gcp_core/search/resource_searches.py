@@ -359,14 +359,13 @@ async def _list_agent_registry_collection(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
     collection: str,
-    items_field: str,
-    **kwargs: Any,
+    rate_limiter: FixedWindowLimiter,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """List one Agent Registry collection, stamping the project onto every item.
 
     The query goes out by `project["name"]`, the project-number form, and the API names
-    every resource it returns with the same form, which is what the default mapping's
-    relations are written against.
+    every resource it returns with the same form, which is what the mapping's relations
+    are written against.
 
     Nothing is caught here. These kinds are inventory, so a failed listing has to reach
     `iterate_per_project` and be deferred into its `ExceptionGroup` rather than leave the
@@ -375,7 +374,7 @@ async def _list_agent_registry_collection(
     project_name = project["name"]
     logger.info(f"Searching all {kind}'s in project {project_name}")
     async for items in paginated_agent_registry_query(
-        project_name, collection, items_field, kwargs["rate_limiter"]
+        project_name, collection, rate_limiter
     ):
         for item in items:
             item[EXTRA_PROJECT_FIELD] = project
@@ -384,27 +383,25 @@ async def _list_agent_registry_collection(
 
 
 async def list_all_registry_agents_per_project(
-    project: dict[str, Any], **kwargs: Any
+    project: dict[str, Any], rate_limiter: FixedWindowLimiter, **kwargs: Any
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for agents in _list_agent_registry_collection(
         project,
         AssetTypesWithSpecialHandling.REGISTRY_AGENT,
         "agents",
-        "agents",
-        **kwargs,
+        rate_limiter,
     ):
         yield agents
 
 
 async def list_all_mcp_servers_per_project(
-    project: dict[str, Any], **kwargs: Any
+    project: dict[str, Any], rate_limiter: FixedWindowLimiter, **kwargs: Any
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for servers in _list_agent_registry_collection(
         project,
         AssetTypesWithSpecialHandling.MCP_SERVER,
         "mcpServers",
-        "mcpServers",
-        **kwargs,
+        rate_limiter,
     ):
         yield servers
 
