@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints and derives entities from the raw data posted to the lakehouse
