@@ -2,9 +2,7 @@ import re
 import shlex
 from typing import Any, TypedDict
 
-from loguru import logger
 from ruamel.yaml import YAML
-from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import MAX_PROMPT_LENGTH
 
@@ -111,16 +109,13 @@ _FRONTMATTER = re.compile(
 def parse_markdown_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
     """Split a markdown file into YAML frontmatter and body.
 
-    Returns ``(None, text)`` when the frontmatter is missing or invalid.
+    Returns ``(None, text)`` when there is no frontmatter mapping. Raises
+    ``YAMLError`` when a frontmatter block exists but is not valid YAML.
     """
     text = content.replace("\r\n", "\n")
     match = _FRONTMATTER.match(text)
     if not match:
         return None, text
     body = text[match.end() :].lstrip("\n")
-    try:
-        parsed = YAML(typ="safe").load(match.group("yaml") or "")
-    except YAMLError as exc:
-        logger.warning(f"Failed to parse agent profile frontmatter: {exc}")
-        return None, body
+    parsed = YAML(typ="safe").load(match.group("yaml") or "")
     return (parsed, body) if isinstance(parsed, dict) else (None, body)

@@ -43,7 +43,12 @@ class _AgentStep:
 
 
 def _match_signature(uses: Any) -> tuple[AgentActionSignature, str, str | None] | None:
-    """Match a step's ``uses`` against the catalogue by exact ``owner/repo``."""
+    """Match a step's ``uses`` against the catalogue by exact ``owner/repo``.
+
+    Exact match (or a sub-path like ``owner/repo/subdir``) so lookalikes such as
+    ``someone/anthropics/claude-code-action`` or local/docker actions are not
+    mistaken for an agent.
+    """
     if not isinstance(uses, str):
         return None
     action, _, version = uses.strip().partition("@")
@@ -135,6 +140,8 @@ def _build_action_agent(
     prompt = non_empty_str(with_inputs.get("prompt"))
 
     mode = None
+    # claude-code-action: with a ``prompt`` it runs unattended (automation);
+    # without one it reacts to @claude mentions (interactive).
     if signature.provider == "claude-code-action":
         mode = "automation" if prompt else "interactive"
 
@@ -217,11 +224,17 @@ def detect_workflow_agents(
     One agent per file; when several jobs run an agent, one per job
     (``repo/path#job``). A file that cannot be parsed but visibly references an
     agent action is returned as ``unconfirmed`` with its path only.
+
+    Only the first agent step of each job is considered. Secret *names* are
+    recorded (never values), and only from the env/inputs of the agent step,
+    its job and the workflow, not from unrelated steps.
     """
     base_identifier = f"{repo_full_name}/{path}"
     workflow = _workflow_document(content)
 
     if workflow is None:
+        # Not valid YAML (or not a workflow mapping): fall back to scanning the
+        # raw text so a typo does not hide an agent, but trust nothing else.
         signature = _raw_text_signature(content)
         if not signature:
             return []

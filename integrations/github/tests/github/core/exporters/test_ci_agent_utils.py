@@ -490,12 +490,24 @@ class TestDetectCopilotProfile:
     def test_missing_description_is_not_a_profile(self) -> None:
         assert self._detect("---\nname: x\n---\nbody") is None
 
-    def test_unreadable_frontmatter_is_unconfirmed(self) -> None:
-        for content in ("no frontmatter at all", "---\n: : [bad\n---\nbody"):
-            agent = self._detect(content)
-            assert agent is not None
-            assert agent.detection == "unconfirmed"
-            assert agent.name == "reviewer"
+    def test_broken_frontmatter_is_unconfirmed(self) -> None:
+        agent = self._detect("---\n: : [bad\n---\nbody")
+
+        assert agent is not None
+        assert agent.detection == "unconfirmed"
+        assert agent.name == "reviewer"
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "no frontmatter at all",
+            "# Agents\n\nDocs for the agents in this folder.",
+            "---\njust a string\n---\nbody",
+            "---\n- a\n- list\n---\nbody",
+        ],
+    )
+    def test_plain_markdown_is_not_a_profile(self, content: str) -> None:
+        assert self._detect(content, path=".github/agents/README.md") is None
 
     def test_non_text_content_is_ignored(self) -> None:
         assert self._detect({"description": "x"}) is None
