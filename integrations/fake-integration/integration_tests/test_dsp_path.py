@@ -115,9 +115,9 @@ class TestDspKindFailure(TestFakeIntegrationErrorHandling):
         person_index = next(
             i for i, r in enumerate(mapping) if r["kind"] == "fake-person"
         )
-        assert [
-            event["kind_identifier"] for event in resync.lifecycle_failures
-        ] == [f"fake-person-{person_index}"]
+        assert [event["kind_identifier"] for event in resync.lifecycle_failures] == [
+            f"fake-person-{person_index}"
+        ]
         assert resync.errors
         assert not resync.reconciliation_success
 
