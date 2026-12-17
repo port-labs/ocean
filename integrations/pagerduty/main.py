@@ -5,6 +5,7 @@ from webhook_processors.incidents import IncidentWebhookProcessor
 from webhook_processors.services import ServiceWebhookProcessor
 from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
+from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
 
@@ -33,6 +34,7 @@ async def probe(context: ProbeContext) -> ProbeContext:
     return context
 
 
+@ocean.on_incremental_resync(Kinds.INCIDENTS)
 @ocean.on_resync(Kinds.INCIDENTS)
 async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     logger.info(f"Listing Pagerduty resource: {kind}")
@@ -42,11 +44,10 @@ async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyIncidentResourceConfig, event.resource_config
     ).selector
 
-    query_params = selector.api_query_params
+    sync_cursor = active_incremental_cursor()
 
-    async for incidents in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.INCIDENTS,
-        params=query_params.generate_request_params() if query_params else None,
+    async for incidents in pager_duty_client.paginate_incidents(
+        selector.api_query_params, changed_since=sync_cursor
     ):
         logger.info(f"Received batch with {len(incidents)} incidents")
 
