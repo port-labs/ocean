@@ -68,7 +68,7 @@ async def test_it_pages_until_the_token_runs_out(registry: Any) -> None:
         ]
     )
     with (
-        patch.object(registry, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(registry._access_token, "get", AsyncMock(return_value="token")),
         patch.object(registry.http_async_client, "get", get),
     ):
         batches = await collect(
@@ -88,7 +88,7 @@ async def test_an_empty_collection_yields_nothing_without_failing(
 ) -> None:
     """A project with the API enabled and no agents is a normal state, not an error."""
     with (
-        patch.object(registry, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(registry._access_token, "get", AsyncMock(return_value="token")),
         patch.object(
             registry.http_async_client, "get", AsyncMock(return_value=page({}))
         ),
@@ -115,7 +115,7 @@ async def test_a_failed_page_raises_rather_than_ending_the_listing(
         ]
     )
     with (
-        patch.object(registry, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(registry._access_token, "get", AsyncMock(return_value="token")),
         patch.object(registry.http_async_client, "get", get),
     ):
         with pytest.raises(httpx.HTTPStatusError):
@@ -128,7 +128,7 @@ async def test_a_failed_page_raises_rather_than_ending_the_listing(
 
 @pytest.mark.asyncio
 async def test_it_aborts_when_no_token_can_be_obtained(registry: Any) -> None:
-    with patch.object(registry, "_get_oauth_token", AsyncMock(return_value=None)):
+    with patch.object(registry._access_token, "get", AsyncMock(return_value=None)):
         with pytest.raises(OceanAbortException):
             await collect(
                 registry.paginated_agent_registry_query(
@@ -143,7 +143,7 @@ async def test_it_reads_the_collection_global_and_under_the_given_project(
 ) -> None:
     get = AsyncMock(return_value=page({}))
     with (
-        patch.object(registry, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(registry._access_token, "get", AsyncMock(return_value="token")),
         patch.object(registry.http_async_client, "get", get),
     ):
         await collect(

@@ -7,16 +7,18 @@ from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.cache import cache_coroutine_result
+from gcp_core.helpers.access_token import AccessToken
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import (
     CLOUD_PLATFORM_SCOPE,
     EXTRA_PROJECT_FIELD,
     EXTRA_USAGE_FIELD,
-    _get_oauth_token,
 )
 
 MONITORING_BASE_URL = "https://monitoring.googleapis.com/v3"
 TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
+
+_access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 
 # These two read Monitoring and Trace, which hold their own quotas, while every limiter
 # the integration builds represents the quota of the service that kind lists from. Rather
@@ -128,7 +130,7 @@ async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
     """Request counts and mean latency per engine, from Cloud Monitoring."""
-    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
+    token = await _access_token.get()
     if not token:
         logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
@@ -158,7 +160,7 @@ async def fetch_token_usage(
     Tokens exist only here: `agentregistry` publishes no metric descriptors and none of
     aiplatform's reasoning_engine metrics counts tokens.
     """
-    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
+    token = await _access_token.get()
     if not token:
         logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}

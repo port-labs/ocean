@@ -71,7 +71,7 @@ async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
         "403", request=MagicMock(), response=MagicMock()
     )
     with (
-        patch.object(usage, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
         patch.object(usage.http_async_client, "get", AsyncMock(return_value=failing)),
     ):
         async with event_context(EventType.RESYNC):
@@ -110,7 +110,7 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
         }
     )
     with (
-        patch.object(usage, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
         patch.object(
             usage.http_async_client, "get", AsyncMock(side_effect=[counts, latencies])
         ),
@@ -128,7 +128,7 @@ async def test_the_latency_metric_is_aligned_as_a_distribution(usage: Any) -> No
     empty = response({"timeSeries": []})
     get = AsyncMock(side_effect=[empty, empty])
     with (
-        patch.object(usage, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):
@@ -168,7 +168,7 @@ async def test_tokens_are_attributed_by_the_engine_id_in_the_trace(usage: Any) -
         }
     )
     with (
-        patch.object(usage, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
         patch.object(
             usage.http_async_client, "get", AsyncMock(return_value=trace_page)
         ),
@@ -192,7 +192,7 @@ async def test_trace_paging_stops_at_the_cap(usage: Any) -> None:
     endless = response({"traces": [], "nextPageToken": "more"})
     get = AsyncMock(return_value=endless)
     with (
-        patch.object(usage, "_get_oauth_token", AsyncMock(return_value="token")),
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):

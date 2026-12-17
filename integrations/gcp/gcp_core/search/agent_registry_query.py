@@ -5,11 +5,14 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 
+from gcp_core.helpers.access_token import AccessToken
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
-from gcp_core.utils import CLOUD_PLATFORM_SCOPE, _get_oauth_token
+from gcp_core.utils import CLOUD_PLATFORM_SCOPE
 
 AGENT_REGISTRY_BASE_URL = "https://agentregistry.googleapis.com/v1"
+
+_access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 
 # Every agentregistry collection is addressed under locations/global. The regional
 # endpoints answer 503, and every resource the API returns is named locations/global.
@@ -39,7 +42,7 @@ async def paginated_agent_registry_query(
     indistinguishable at the consumer from a project that genuinely holds nothing, which
     reconciles the project's entities away.
     """
-    token = await _get_oauth_token(CLOUD_PLATFORM_SCOPE)
+    token = await _access_token.get()
     if not token:
         raise OceanAbortException(
             f"Could not obtain a Google access token for {CLOUD_PLATFORM_SCOPE}, "
