@@ -50,8 +50,13 @@ class GithubRestClient(AbstractGithubClient):
         params: dict[str, Any] | None = None,
         method: str = "GET",
         ignored_errors: list[IgnoredError] | None = None,
+        ignore_default_errors: bool = True,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Handle GitHub's pagination for API requests."""
+        """Handle GitHub's pagination for API requests.
+
+        With ``ignore_default_errors=False`` a 403 or 404 raises instead of ending
+        the pagination early, for callers that must not mistake it for no data.
+        """
         if params is None:
             params = {}
 
@@ -65,6 +70,7 @@ class GithubRestClient(AbstractGithubClient):
                 method=method,
                 params=params,
                 ignored_errors=ignored_errors,
+                ignore_default_errors=ignore_default_errors,
             )
 
             if not response or not (items := response.json()):
