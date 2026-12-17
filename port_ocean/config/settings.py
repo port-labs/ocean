@@ -424,6 +424,7 @@ class IntegrationConfiguration(BaseOceanSettings):
     trusted_outbound_hosts: list[str] = Field(default_factory=list)
     lakehouse_buffer_interval_seconds: float = 10.0
     lakehouse_buffer_max_count: int = 50
+    lakehouse_buffer_max_post_body_bytes: int = 140 * 1024 * 1024
     processing_mode: ProcessingMode = ProcessingMode.dsp
     yield_items_to_parse_batch_size: int = 200
     process_in_queue_timeout: int = 120
