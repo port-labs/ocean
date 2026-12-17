@@ -1,10 +1,13 @@
+import typing
+
 from loguru import logger
 
 from gcp_core.errors import AssetHasNoProjectAncestorError
 from gcp_core.feed_event import FeedContent, get_project_name_from_ancestors
-from gcp_core.overrides import ProtoConfig
+from gcp_core.overrides import GCPAgentRuntimeSelector, ProtoConfig
+from gcp_core.search.agent_usage import enrich_with_usage
 from gcp_core.search.resource_searches import feed_event_to_resource
-from gcp_core.utils import resolve_request_controllers
+from gcp_core.utils import AssetTypesWithSpecialHandling, resolve_request_controllers
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from gcp_core.webhook.webhook_processors.base_webhook_processor import (
     BaseWebhookProcessor,
@@ -77,6 +80,17 @@ class ResourceFeedProcessor(BaseWebhookProcessor):
             return WebhookEventRawResults(
                 updated_raw_results=[],
                 deleted_raw_results=[asset_resource_data],
+            )
+
+        if asset_type == AssetTypesWithSpecialHandling.REASONING_ENGINE:
+            # The mapping reads usage off the raw item, so an event that arrived without
+            # it would write null over what the last resync measured.
+            selector = typing.cast(GCPAgentRuntimeSelector, resource_config.selector)
+            await enrich_with_usage(
+                [asset_resource_data],
+                include_request_metrics=selector.include_request_metrics,
+                include_token_usage=selector.include_token_usage,
+                lookback_hours=selector.usage_lookback_hours,
             )
 
         logger.info(

@@ -232,3 +232,107 @@ def test_the_registry_kinds_can_never_be_fed(mock_ocean_context: None) -> None:
     blocks are named for readability rather than routing."""
     assert {"gcpRegistryAgent", "gcpMcpServer"} <= _example_mapping_kinds()
     assert not {"gcpRegistryAgent", "gcpMcpServer"} & set(AGENT_ASSET_TYPES)
+
+
+RUNTIME_ASSET_TYPE = "aiplatform.googleapis.com/ReasoningEngine"
+
+
+@pytest.mark.asyncio
+async def test_a_runtime_feed_event_carries_the_usage_the_resync_measured(
+    mock_ocean_context: None,
+) -> None:
+    """The mapping reads usage off the raw item, so an event arriving without it writes
+    null over the numbers the last resync measured."""
+    from gcp_core.webhook.webhook_processors.resource_feed_processor import (
+        ResourceFeedProcessor,
+    )
+
+    runtime = {
+        "name": "projects/308151239094/locations/us-east1/reasoningEngines/684115035290599424",
+        "__project": {"name": "projects/308151239094"},
+    }
+    payload = _pubsub_payload(
+        {
+            "asset": {
+                "assetType": RUNTIME_ASSET_TYPE,
+                "name": f"//aiplatform.googleapis.com/{runtime['name']}",
+                "ancestors": [ASSET_PROJECT],
+                "resource": {"data": runtime},
+            },
+            "deleted": False,
+        }
+    )
+    event = WebhookEvent(trace_id="t", headers={}, payload=payload)
+    config = MagicMock()
+    config.kind = RUNTIME_ASSET_TYPE
+    config.selector = MagicMock(
+        preserve_api_response_case_style=False,
+        include_request_metrics=True,
+        include_token_usage=False,
+        usage_lookback_hours=24,
+    )
+
+    async def fake_enrich(resources: Any, **_: Any) -> None:
+        for resource in resources:
+            resource["__usage"] = {"requestCount": 5}
+
+    module = "gcp_core.webhook.webhook_processors.resource_feed_processor"
+    with (
+        patch(f"{module}.feed_event_to_resource", AsyncMock(return_value=runtime)),
+        patch(
+            f"{module}.resolve_request_controllers",
+            AsyncMock(return_value=(None, None)),
+        ),
+        patch(
+            f"{module}.enrich_with_usage", AsyncMock(side_effect=fake_enrich)
+        ) as enrich,
+    ):
+        results = await ResourceFeedProcessor(event=event).handle_event(
+            event.payload, config
+        )
+
+    enrich.assert_awaited_once()
+    assert results.updated_raw_results[0]["__usage"] == {"requestCount": 5}
+
+
+@pytest.mark.asyncio
+async def test_other_kinds_are_not_sent_for_usage(mock_ocean_context: None) -> None:
+    """Only the runtime kind has usage to attach; every other asset type would pay two
+    API calls for nothing."""
+    from gcp_core.webhook.webhook_processors.resource_feed_processor import (
+        ResourceFeedProcessor,
+    )
+
+    event = WebhookEvent(
+        trace_id="t",
+        headers={},
+        payload=_pubsub_payload(
+            {
+                "asset": {
+                    "assetType": ASSET_TYPE,
+                    "name": ASSET_NAME,
+                    "ancestors": [ASSET_PROJECT],
+                    "resource": {"data": ASSET_RESOURCE_DATA},
+                },
+                "deleted": False,
+            }
+        ),
+    )
+    config = MagicMock()
+    config.kind = ASSET_TYPE
+    config.selector = MagicMock(preserve_api_response_case_style=False)
+
+    module = "gcp_core.webhook.webhook_processors.resource_feed_processor"
+    with (
+        patch(
+            f"{module}.feed_event_to_resource", AsyncMock(return_value={"name": "x"})
+        ),
+        patch(
+            f"{module}.resolve_request_controllers",
+            AsyncMock(return_value=(None, None)),
+        ),
+        patch(f"{module}.enrich_with_usage", AsyncMock()) as enrich,
+    ):
+        await ResourceFeedProcessor(event=event).handle_event(event.payload, config)
+
+    enrich.assert_not_awaited()

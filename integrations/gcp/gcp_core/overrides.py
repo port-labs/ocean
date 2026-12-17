@@ -143,13 +143,13 @@ class GCPAgentRuntimeSelector(GCPResourceSelector):
         default=False,
         alias="includeRequestMetrics",
         title="Include Request Metrics",
-        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync; a live event for the same agent carries no usage and clears it until the next one.",
+        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant.",
     )
     include_token_usage: bool = Field(
         default=False,
         alias="includeTokenUsage",
         title="Include Token Usage",
-        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list. Filled on a resync; a live event for the same agent carries no usage and clears it until the next one.",
+        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list.",
     )
     usage_lookback_hours: int = Field(
         default=24,
