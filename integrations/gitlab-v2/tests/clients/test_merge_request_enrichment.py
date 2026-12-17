@@ -7,6 +7,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
 from integration import GitlabMergeRequestSelector
 
 
@@ -151,17 +152,19 @@ class TestEnrichMergeRequests:
         mock_commits.assert_not_called()
         mock_notes.assert_not_called()
 
-    async def test_commits_flag_attaches_raw_commits(
+    async def test_commits_flag_attaches_normalized_commits(
         self, client: GitLabClient
     ) -> None:
         batch = [_merge_request()]
         later = {
             "id": "later",
-            "created_at": "2026-09-09T18:25:11.000+00:00",
+            "authored_date": "2026-09-09T18:25:11.000+00:00",
+            "author_name": "Later Author",
         }
         earlier = {
             "id": "earlier",
-            "created_at": "2026-09-08T10:00:00.000+00:00",
+            "authored_date": "2026-09-08T10:00:00.000+00:00",
+            "author_name": "Earlier Author",
         }
 
         with (
@@ -176,7 +179,10 @@ class TestEnrichMergeRequests:
                 batch, selector=_mr_selector(enrichWithCommits=True)
             )
 
-        assert result[0]["__commits"] == [later, earlier]
+        assert result[0]["__commits"] == [
+            normalize_merge_request_commit(later),
+            normalize_merge_request_commit(earlier),
+        ]
         assert "__notes" not in result[0]
         mock_commits.assert_called_once_with(123, 2)
         mock_notes.assert_not_called()
@@ -223,7 +229,13 @@ class TestEnrichMergeRequests:
         self, client: GitLabClient
     ) -> None:
         batch = [_merge_request()]
-        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+        commits = [
+            {
+                "id": "sha",
+                "authored_date": "2026-09-09T18:25:11.000+00:00",
+                "author_name": "Author",
+            }
+        ]
         notes = [
             {
                 "body": "approved this merge request",
@@ -249,7 +261,7 @@ class TestEnrichMergeRequests:
                 ),
             )
 
-        assert result[0]["__commits"] == commits
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         assert result[0]["__notes"] == notes
 
     async def test_single_mr_fetch_failure_does_not_abort_batch(
@@ -257,7 +269,13 @@ class TestEnrichMergeRequests:
     ) -> None:
         failing = _merge_request(mr_id=1, iid=1)
         succeeding = _merge_request(mr_id=2, iid=2)
-        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+        commits = [
+            {
+                "id": "sha",
+                "authored_date": "2026-09-09T18:25:11.000+00:00",
+                "author_name": "Author",
+            }
+        ]
 
         async def commits_side_effect(
             project_id: int, iid: int
@@ -275,13 +293,19 @@ class TestEnrichMergeRequests:
             )
 
         assert result[0]["__commits"] is None
-        assert result[1]["__commits"] == commits
+        assert result[1]["__commits"] == [normalize_merge_request_commit(commits[0])]
 
     async def test_head_detail_failure_does_not_skip_commits(
         self, client: GitLabClient
     ) -> None:
         batch = [{**_merge_request(), "state": "opened"}]
-        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+        commits = [
+            {
+                "id": "sha",
+                "authored_date": "2026-09-09T18:25:11.000+00:00",
+                "author_name": "Author",
+            }
+        ]
 
         with (
             patch.object(
@@ -305,7 +329,7 @@ class TestEnrichMergeRequests:
                 resync=True,
             )
 
-        assert result[0]["__commits"] == commits
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         mock_commits.assert_awaited_once()
         mock_notes.assert_not_called()
 
@@ -313,7 +337,13 @@ class TestEnrichMergeRequests:
         self, client: GitLabClient
     ) -> None:
         batch = [_merge_request()]
-        commits = [{"id": "sha", "created_at": "2026-09-09T18:25:11.000+00:00"}]
+        commits = [
+            {
+                "id": "sha",
+                "authored_date": "2026-09-09T18:25:11.000+00:00",
+                "author_name": "Author",
+            }
+        ]
 
         with (
             patch.object(
@@ -333,7 +363,7 @@ class TestEnrichMergeRequests:
                 ),
             )
 
-        assert result[0]["__commits"] == commits
+        assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
         assert "__notes" not in result[0]
         assert "__comments" not in result[0]
 
