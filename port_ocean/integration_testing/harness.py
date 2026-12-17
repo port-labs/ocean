@@ -280,13 +280,13 @@ class IntegrationTestHarness:
         errors = raised or self._errors_from_lifecycle_failures()
         errors = [*errors, *mapping_errors]
         if self._ran_through_dsp() and not errors:
-            self._simulate_dsp_deletions()
+            await self._simulate_dsp_deletions()
 
         return ResyncResult(
             upserted_entities=list(self.port_mock.upserted_entities),
             deleted_entities=list(self.port_mock.deleted_entities),
             errors=errors,
-            reconciliation_success=reconciliation_success and not mapping_errors,
+            reconciliation_success=reconciliation_success and not errors,
             lifecycle_failures=self._lifecycle_failures(),
         )
 
@@ -390,13 +390,53 @@ class IntegrationTestHarness:
         else:
             self.port_mock.upserted_entities.extend(entities)
 
-    def _simulate_dsp_deletions(self) -> None:
+    async def _protected_from_deletion(self) -> tuple[set[Any], bool]:
+        """Blueprints a resource with `enableDelete` off may produce.
+
+        Taken from the mapping, so a resource that returned nothing still protects
+        its blueprint. A blueprint that is not a literal cannot be resolved without
+        data, in which case every deletion is skipped (second value).
+        """
+        if not self._ocean:
+            return set(), False
+        async with event_context(EventType.RESYNC, trigger_type="machine"):
+            resources = (
+                await self._ocean.integration.port_app_config_handler.get_port_app_config()
+            ).resources
+        protected: set[Any] = set(self._delete_disabled_blueprints)
+        unresolved = False
+        for resource in resources:
+            if resource.enable_delete:
+                continue
+            blueprint = str(resource.port.entity.mappings.blueprint or "").strip()
+            if len(blueprint) >= 2 and blueprint[0] == blueprint[-1] == '"':
+                protected.add(blueprint[1:-1])
+            else:
+                unresolved = True
+        return protected, unresolved
+
+    @staticmethod
+    def _related_identifiers(entities: list[dict[str, Any]]) -> set[str] | None:
+        """Identifiers the upserted entities relate to; None if any is a search query."""
+        related: set[str] = set()
+        for entity in entities:
+            for value in (entity.get("relations") or {}).values():
+                for identifier in value if isinstance(value, list) else [value]:
+                    if identifier is None:
+                        continue
+                    if not isinstance(identifier, str):
+                        return None
+                    related.add(identifier)
+        return related
+
+    async def _simulate_dsp_deletions(self) -> None:
         """Approximate the DSP removing entities that no longer come back.
 
         Only meaningful after a clean resync. Skipped when an upserted identifier
-        is a search query (it can match existing entities), for blueprints whose
-        resource has `enableDelete` off, and when the deletion rate exceeds
-        `entityDeletionThreshold`.
+        or relation is a search query (it can match existing entities), for
+        blueprints whose resource has `enableDelete` off, and when the deletion
+        rate exceeds `entityDeletionThreshold`. With `createMissingRelatedEntities`
+        on, entities that kept entities relate to are kept as well.
         """
         existing = self.port_mock.search_entities_response
         if not existing or not self._ocean:
@@ -405,12 +445,21 @@ class IntegrationTestHarness:
         if any(not isinstance(e.get("identifier"), str) for e in upserted):
             return
 
+        protected, unresolved = await self._protected_from_deletion()
+        related = self._related_identifiers(upserted)
+        keeps_related = bool(
+            self.port_mapping_config.get("createMissingRelatedEntities", True)
+        )
+        if unresolved or (keeps_related and related is None):
+            return
+
         kept = {(e.get("blueprint"), e.get("identifier")) for e in upserted}
         to_delete = [
             e
             for e in existing
             if (e.get("blueprint"), e.get("identifier")) not in kept
-            and e.get("blueprint") not in self._delete_disabled_blueprints
+            and e.get("blueprint") not in protected
+            and not (keeps_related and e.get("identifier") in (related or set()))
         ]
         threshold = self._deletion_threshold()
         if not to_delete or len(to_delete) / len(existing) > threshold:
