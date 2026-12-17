@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
 SCRIPT_BASE="$(cd -P "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd -P "${SCRIPT_BASE}/../" && pwd)"
 CURRENT_DIR=$(pwd)
 VERSION="^${1:-$(pip index versions port-ocean | grep 'port-ocean' | cut -d' ' -f2 | tr -d '()')}"
+
+export POETRY_VIRTUALENVS_CREATE=false
 
 echo "Going to bump ocean core to version ${VERSION} for all integrations"
 
@@ -25,16 +28,10 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
 
     echo "Bumping integration ${INTEGRATION} (${CURRENT_OCEAN} -> ${VERSION})"
 
-    cd "${FOLDER}" || return
+    cd "${FOLDER}" || exit 1
 
-    echo "Run 'make install'"
-    make install
-
-    echo "Enter the Python virtual environment in the .venv folder"
-    source .venv/bin/activate
-
-    echo "Bump the version ocean version using Poetry"
-    poetry add "port-ocean@${VERSION}" -E cli --no-cache
+    echo "Bump the ocean version using Poetry"
+    poetry add "port-ocean@${VERSION}" -E cli --lock
 
     echo "Run towncrier create"
     towncrier create --content "Bumped ocean version to ${VERSION}" +random.improvement.md
@@ -62,7 +59,7 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
     if [[ -n "${SUFFIX}" && "${SUFFIX}" =~ ${NUMERIC_SUFFIX_REGEX} ]]; then
         SUFFIX_PREFIX=${BASH_REMATCH[1]}   # e.g., post
         SUFFIX_NUMBER=${BASH_REMATCH[2]}   # e.g., 1
-        ((SUFFIX_NUMBER++))
+        SUFFIX_NUMBER=$((SUFFIX_NUMBER + 1))
         SUFFIX="${SUFFIX_PREFIX}${SUFFIX_NUMBER}"
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}.${SUFFIX}"
 
@@ -70,13 +67,13 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
     elif [[ ! ${PATCH_VERSION} =~ ${NUMBER_ONLY} && ${PATCH_VERSION} =~ ${PATCH_WITH_SUFFIX} ]]; then
         NUMERIC_PART=${BASH_REMATCH[1]}
         NON_NUMERIC=${BASH_REMATCH[2]}
-        ((NUMERIC_PART++))
+        NUMERIC_PART=$((NUMERIC_PART + 1))
         PATCH_VERSION="${NUMERIC_PART}${NON_NUMERIC}"
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}"
 
     # Case 3: regular version, just bump patch
     else
-        ((PATCH_VERSION++))
+        PATCH_VERSION=$((PATCH_VERSION + 1))
         NEW_VERSION="${MAJOR_VERSION}.${MINOR_VERSION}.${PATCH_VERSION}"
     fi
 
@@ -90,6 +87,5 @@ for FOLDER in "${ROOT_DIR}"/integrations/*; do
     git add poetry.lock pyproject.toml CHANGELOG.md
     echo "Committing ${INTEGRATION}"
     SKIP="trailing-whitespace,end-of-file-fixer" git commit -m "Bumped ocean version to ${VERSION} for ${INTEGRATION}"
-    deactivate
 done
-cd "${CURRENT_DIR}" || return
+cd "${CURRENT_DIR}" || exit 1

@@ -15,6 +15,7 @@ from port_ocean.helpers.retry import RetryConfig
 from pydantic import ValidationError
 
 from plain.exceptions import (
+    PlainEntityNotFoundError,
     PlainGraphQLError,
     PlainHTTPError,
     PlainRateLimitError,
@@ -34,18 +35,16 @@ from plain.constants import (
 from plain.queries import (
     CREATE_WEBHOOK_TARGET,
     DISCUSSION_MESSAGES,
-    GET_COMPANY,
+    GET_ACCOUNT,
     GET_CUSTOMER,
     GET_DISCUSSION,
-    GET_TENANT,
     GET_THREAD,
     GET_TIMELINE_ENTRY,
     GET_MACHINE_USER,
     GET_USER,
-    LIST_COMPANIES,
+    LIST_ACCOUNTS,
     LIST_CUSTOMERS,
     LIST_MACHINE_USERS,
-    LIST_TENANTS,
     LIST_THREAD_IDS,
     LIST_THREAD_TIMELINES,
     LIST_THREADS,
@@ -62,7 +61,12 @@ from plain.queries import (
 from plain.models import ThreadFieldSchema
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
-from plain.utils import edges_to_nodes, get_nested, is_ai_discussion
+from plain.utils import (
+    edges_to_nodes,
+    flatten_account,
+    get_nested,
+    is_ai_discussion,
+)
 
 
 def _nested_connection(
@@ -470,23 +474,16 @@ class PlainClient:
                 )
             after = end_cursor
 
-    async def get_companies(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+    async def get_accounts(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+        sources, field_ids = _account_selector_options()
+        variables = {"filters": {"sources": sources}} if sources else None
         async for batch in self.paginate_connection(
-            LIST_COMPANIES,
-            "ListCompanies",
-            None,
-            "data.companies",
+            LIST_ACCOUNTS,
+            "ListAccounts",
+            variables,
+            "data.accounts",
         ):
-            yield batch
-
-    async def get_tenants(self) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for batch in self.paginate_connection(
-            LIST_TENANTS,
-            "ListTenants",
-            None,
-            "data.tenants",
-        ):
-            yield batch
+            yield [flatten_account(account, field_ids) for account in batch]
 
     async def get_users(self) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for batch in self.paginate_connection(
@@ -704,25 +701,18 @@ class PlainClient:
                 ) from error
             raise
 
-    async def get_company(self, company_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_COMPANY,
-            {"companyId": company_id},
-            "GetCompany",
-            "company",
-            company_id,
-            "company",
+    async def get_account(
+        self, account_id: str, field_ids: list[str] | None = None
+    ) -> dict[str, Any]:
+        account = await self._get_single_entity(
+            GET_ACCOUNT,
+            {"accountId": account_id},
+            "GetAccount",
+            "account",
+            account_id,
+            "account",
         )
-
-    async def get_tenant(self, tenant_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_TENANT,
-            {"tenantId": tenant_id},
-            "GetTenant",
-            "tenant",
-            tenant_id,
-            "tenant",
-        )
+        return flatten_account(account, field_ids)
 
     async def get_user(self, user_id: str) -> dict[str, Any]:
         return await self._get_single_entity(
@@ -914,9 +904,7 @@ class PlainClient:
         data = await self.execute(query, variables, operation_name)
         entity = data.get(field)
         if not isinstance(entity, dict):
-            raise PlainGraphQLError(
-                [{"message": f"Plain {label} '{entity_id}' was not found"}]
-            )
+            raise PlainEntityNotFoundError(label, entity_id)
         return entity
 
 
@@ -967,6 +955,15 @@ def _page_size() -> int:
         return int(getattr(resource.resource_config.selector, "page_size", 100))
     except ResourceContextNotFoundError:
         return 100
+
+
+def _account_selector_options() -> tuple[list[str] | None, list[str] | None]:
+    """``sources`` and ``fieldIds`` from the account selector, if in resource context."""
+    try:
+        selector = resource.resource_config.selector
+    except ResourceContextNotFoundError:
+        return None, None
+    return getattr(selector, "sources", None), getattr(selector, "field_ids", None)
 
 
 def _connection_lookup_path(connection_path: str) -> str:

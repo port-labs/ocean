@@ -1,20 +1,51 @@
-_COMPANY_FIELDS = """
-id
-name
-domainName
-createdAt {
-  iso8601
-}
-updatedAt {
-  iso8601
-}
-""".strip()
-
-_TENANT_FIELDS = """
+_ACCOUNT_FIELDS = """
 id
 externalId
 name
 url
+source
+primaryDomain
+alternateDomains
+isDomainAutoJoinEnabled
+tier {
+  id
+  name
+  externalId
+  color
+  isDefault
+  defaultThreadPriority
+}
+accountFields {
+  id
+  source
+  externalFieldId
+  value {
+    __typename
+    ... on AccountFieldStringValue {
+      stringValue
+    }
+    ... on AccountFieldNumberValue {
+      numberValue
+    }
+    ... on AccountFieldBooleanValue {
+      booleanValue
+    }
+    ... on AccountFieldStringArrayValue {
+      arrayValue
+    }
+    ... on AccountFieldDateTimeValue {
+      dateValue {
+        iso8601
+      }
+    }
+    ... on AccountFieldUserReferenceValue {
+      userReferenceValues
+    }
+    ... on AccountFieldAccountReferenceValue {
+      accountReferenceValues
+    }
+  }
+}
 createdAt {
   iso8601
 }
@@ -59,50 +90,26 @@ def _indent(selection: str, spaces: int) -> str:
     return "\n".join(prefix + line for line in selection.splitlines())
 
 
-LIST_COMPANIES = f"""
-query ListCompanies($first: Int, $after: String) {{
-  companies(first: $first, after: $after) {{
+LIST_ACCOUNTS = f"""
+query ListAccounts($first: Int, $after: String, $filters: AccountsFilter) {{
+  accounts(first: $first, after: $after, filters: $filters) {{
     pageInfo {{
       hasNextPage
       endCursor
     }}
     edges {{
       node {{
-{_indent(_COMPANY_FIELDS, 8)}
+{_indent(_ACCOUNT_FIELDS, 8)}
       }}
     }}
   }}
 }}
 """.strip()
 
-GET_COMPANY = f"""
-query GetCompany($companyId: ID!) {{
-  company(companyId: $companyId) {{
-{_indent(_COMPANY_FIELDS, 4)}
-  }}
-}}
-""".strip()
-
-LIST_TENANTS = f"""
-query ListTenants($first: Int, $after: String) {{
-  tenants(first: $first, after: $after) {{
-    pageInfo {{
-      hasNextPage
-      endCursor
-    }}
-    edges {{
-      node {{
-{_indent(_TENANT_FIELDS, 8)}
-      }}
-    }}
-  }}
-}}
-""".strip()
-
-GET_TENANT = f"""
-query GetTenant($tenantId: ID!) {{
-  tenant(tenantId: $tenantId) {{
-{_indent(_TENANT_FIELDS, 4)}
+GET_ACCOUNT = f"""
+query GetAccount($accountId: ID!) {{
+  account(accountId: $accountId) {{
+{_indent(_ACCOUNT_FIELDS, 4)}
   }}
 }}
 """.strip()
@@ -163,13 +170,10 @@ shortName
 email {
   email
 }
-company {
-  id
-}
-tenantMemberships(first: 100) {
+accountMemberships(first: 100) {
   edges {
     node {
-      tenant {
+      account {
         id
       }
     }
@@ -205,7 +209,7 @@ priority
 customer {
   id
 }
-tenant {
+account {
   id
 }
 tier {

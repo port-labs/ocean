@@ -9,8 +9,7 @@ from port_ocean.context.ocean import ocean
 from main import on_start
 
 ALL_KINDS = (
-    "company",
-    "tenant",
+    "account",
     "user",
     "customer",
     "thread",

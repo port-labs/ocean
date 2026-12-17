@@ -10,12 +10,11 @@ from plain.probe import PlainPermissionProbe
 from plain.utils import ObjectKind
 from plain.webhook_setup import register_webhook_target
 from webhook_processors import (
-    CompanyWebhookProcessor,
+    AccountWebhookProcessor,
     CustomerWebhookProcessor,
     DiscussionMessageWebhookProcessor,
     DiscussionWebhookProcessor,
     MachineUserWebhookProcessor,
-    TenantWebhookProcessor,
     ThreadMessageWebhookProcessor,
     ThreadWebhookProcessor,
     UserWebhookProcessor,
@@ -53,20 +52,12 @@ def _exclude_ai_discussions() -> bool:
     )
 
 
-@ocean.on_resync(ObjectKind.COMPANY)
-async def on_resync_companies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+@ocean.on_resync(ObjectKind.ACCOUNT)
+async def on_resync_accounts(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = PlainClient()
-    async for companies in client.get_companies():
-        logger.info(f"Received company batch with {len(companies)} companies")
-        yield companies
-
-
-@ocean.on_resync(ObjectKind.TENANT)
-async def on_resync_tenants(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    client = PlainClient()
-    async for tenants in client.get_tenants():
-        logger.info(f"Received tenant batch with {len(tenants)} tenants")
-        yield tenants
+    async for accounts in client.get_accounts():
+        logger.info(f"Received account batch with {len(accounts)} accounts")
+        yield accounts
 
 
 @ocean.on_resync(ObjectKind.USER)
@@ -161,8 +152,7 @@ async def probe(context: ProbeContext) -> ProbeContext:
     return context
 
 
-ocean.add_webhook_processor("/webhook", CompanyWebhookProcessor)
-ocean.add_webhook_processor("/webhook", TenantWebhookProcessor)
+ocean.add_webhook_processor("/webhook", AccountWebhookProcessor)
 ocean.add_webhook_processor("/webhook", UserWebhookProcessor)
 ocean.add_webhook_processor("/webhook", MachineUserWebhookProcessor)
 ocean.add_webhook_processor("/webhook", CustomerWebhookProcessor)

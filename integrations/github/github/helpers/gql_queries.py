@@ -495,6 +495,8 @@ def resolve_excluded_pr_fields(
     user_excluded = set(options.exclude_graphql_fields)
     if options.include_required_checks_status:
         user_excluded.discard(PR_DRAFT_FIELD_NAME)
+    if not options.include_review_and_check_status:
+        user_excluded.update({"reviewDecision", "statusCheckRollup"})
     return user_excluded | set(extra_excluded_fields or [])
 
 
@@ -631,6 +633,114 @@ def _pr_required_checks_selection(pr_number: int, after: str | None) -> str:
 
 def required_checks_alias(pr_number: int) -> str:
     return f"pr_{pr_number}"
+
+
+_GRAPHQL_COMMENT_AUTHOR = """
+          author {
+            login
+            avatarUrl
+            url
+            __typename
+          }"""
+
+
+def _pr_comments_selection(
+    *,
+    include_issue_comments: bool,
+    include_reviews: bool,
+    include_review_comments: bool,
+) -> str:
+    lines = ["      number"]
+    if include_issue_comments:
+        lines.append(f"""      comments(last: $commentLimit) {{
+        nodes {{
+          databaseId
+          body
+          createdAt
+          updatedAt
+          url
+{_GRAPHQL_COMMENT_AUTHOR}
+        }}
+      }}""")
+    if include_reviews:
+        lines.append(f"""      reviews(last: $commentLimit) {{
+        nodes {{
+          databaseId
+          body
+          submittedAt
+          url
+          state
+{_GRAPHQL_COMMENT_AUTHOR}
+        }}
+      }}""")
+    if include_review_comments:
+        lines.append(f"""      reviewThreads(last: $commentLimit) {{
+        nodes {{
+          comments(last: $commentLimit) {{
+            nodes {{
+              databaseId
+              body
+              createdAt
+              updatedAt
+              url
+              path
+{_GRAPHQL_COMMENT_AUTHOR}
+            }}
+          }}
+        }}
+      }}""")
+    return "\n".join(lines)
+
+
+def generate_pull_requests_review_and_checks_gql(pr_numbers: Iterable[int]) -> str:
+    """Aliased pullRequest selections for reviewDecision and statusCheckRollup only."""
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+      reviewDecision
+      statusCheckRollup {{ state }}
+    }}""" for number in pr_numbers
+    )
+    return f"""
+query PullRequestsReviewAndChecks(
+  $organization: String!,
+  $repo: String!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
+
+
+def generate_pull_requests_comments_gql(
+    pr_numbers: Iterable[int],
+    comment_types: Iterable[str],
+) -> str:
+    """Aliased pullRequest selections for the last-N comment streams per PR."""
+    types = set(comment_types)
+    include_issue = "comment" in types
+    include_reviews = "review-summary" in types
+    include_inline = "review" in types
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+{_pr_comments_selection(
+    include_issue_comments=include_issue,
+    include_reviews=include_reviews,
+    include_review_comments=include_inline,
+)}
+    }}""" for number in pr_numbers
+    )
+    return f"""
+query PullRequestsComments(
+  $organization: String!,
+  $repo: String!,
+  $commentLimit: Int!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
 
 
 def generate_pull_requests_required_checks_gql(

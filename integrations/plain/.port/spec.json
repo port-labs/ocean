@@ -13,10 +13,7 @@
       "section": "Project management",
       "resources": [
         {
-          "kind": "company"
-        },
-        {
-          "kind": "tenant"
+          "kind": "account"
         },
         {
           "kind": "user"

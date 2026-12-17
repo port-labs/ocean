@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.0.0-beta (2026-12-16)
+
+
+### Breaking Changes
+
+- >-
+    Removed the company kind, because Plain's companies are its accounts and the company API is going away (it already answers 403 for some API keys). Use the account kind instead. The company kind, the plainCompany blueprint and the customer company relation are no longer part of the integration. To migrate, remove `kind: company` from the mapping and the `company` relation from the customer mapping. Existing plainCompany entities are not deleted automatically.
+
+
+## 1.0.4-beta (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 1.0.3-beta (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 1.0.2-beta (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 1.0.1-beta (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 1.0.0-beta (2026-12-09)
+
+
+### Breaking Changes
+
+- >-
+    Replaced the tenant kind with a new account kind, because Plain renamed tenants to accounts and deprecated the tenants API. The account kind syncs the account's source (for example HubSpot), domains, tier and the account fields synced from its source as a `fields` object, and supports the `sources` and `fieldIds` selector options. Accounts update live from Plain's account events, and the webhook target now uses version 2026-10-26. To migrate, rename `kind: tenant` to `kind: account` and use the new `plainAccount` blueprint; the customer relation `tenants` is now `accounts` and the thread relation `tenant` is now `account`. The API key needs `account:read`, `accountField:read` and `tier:read` for the account kind, threads also need `account:read`, and customers need `customerAccountMembership:read` (instead of `customerTenantMembership:read`) and `account:read`; the permission probe checks them. Existing `plainTenant` entities are not deleted automatically.
+
+
+## 0.6.1-beta (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
 ## 0.6.0-beta (2026-12-09)
 
 
@@ -501,4 +559,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added selector flags for page size, excluding done threads, optional thread statuses, deleted machine users, and AI/agent-session discussions
 - Added live events gated by the Ocean event listener (`should_process_webhooks`), with webhook registration that continues startup when the API key cannot create the target
 - Opted GraphQL POSTs into Ocean RetryTransport so Plain 429s wait instead of failing the kind
-

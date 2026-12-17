@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.21.0 (2026-12-17)
+
+
+### Breaking Changes
+
+- >-
+    Normalize merge request __comments for software factory: DiffNote items use
+    __commentType review_comment (was review), and add __reviewState, __authorRole,
+    and inline path/commit_sha where available
+
+
+## 0.20.0 (2026-12-17)
+
+
+### Features
+
+- Added incremental sync for file, folder, skill and plugin kinds. Each run only reads projects updated since the last sync, and for each one compares the default branch from the first push after the cursor to its current tip, processing only the changed paths. A project falls back to a full listing when the diff cannot be trusted. Deletions are not processed incrementally; the next full resync removes them.
+
+
+## 0.19.2 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.19.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.19.0 (2026-12-15)
+
+
+### Features
+
+- >-
+    Add enrichWithHeadChecks on merge-request to attach head_pipeline detail on
+    resync and derive factory-oriented __checksSummary.
+
+
+## 0.18.28 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.18.27 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.18.26 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
 ## 0.18.25 (2026-12-09)
 
 

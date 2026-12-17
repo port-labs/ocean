@@ -4,7 +4,9 @@ from github.helpers.gql_queries import (
     generate_list_pull_requests_gql,
     generate_pr_fields,
     generate_pull_request_details_gql,
+    generate_pull_requests_comments_gql,
 )
+from github.helpers.pull_request_comments import ALL_PULL_REQUEST_COMMENT_TYPES
 
 
 class TestGeneratePullRequestDetailsGql:
@@ -87,3 +89,22 @@ class TestRequiredChecksKeepsTheDraftField:
         options = PullRequestGraphQLOptions(include_required_checks_status=True)
         fields = generate_pr_fields(options, extra_excluded_fields=["isDraft"])
         assert "isDraft" not in fields.split("\n")
+
+
+class TestGeneratePullRequestsCommentsGql:
+    def test_includes_selected_comment_streams_and_limit_variable(self) -> None:
+        query = generate_pull_requests_comments_gql(
+            [3, 9], ALL_PULL_REQUEST_COMMENT_TYPES
+        )
+        assert "$commentLimit: Int!" in query
+        assert "comments(last: $commentLimit)" in query
+        assert "reviews(last: $commentLimit)" in query
+        assert "reviewThreads(last: $commentLimit)" in query
+        assert "pr_3: pullRequest(number: 3)" in query
+        assert "pr_9: pullRequest(number: 9)" in query
+
+    def test_omits_unselected_streams(self) -> None:
+        query = generate_pull_requests_comments_gql([1], ["comment"])
+        assert "comments(last: $commentLimit)" in query
+        assert "reviews(last:" not in query
+        assert "reviewThreads(last:" not in query

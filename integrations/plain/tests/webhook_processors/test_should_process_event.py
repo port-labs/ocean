@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
-from webhook_processors.company_webhook_processor import CompanyWebhookProcessor
+from webhook_processors.account_webhook_processor import AccountWebhookProcessor
 from webhook_processors.customer_webhook_processor import CustomerWebhookProcessor
 from webhook_processors.discussion_message_webhook_processor import (
     DiscussionMessageWebhookProcessor,
@@ -12,7 +12,6 @@ from webhook_processors.discussion_webhook_processor import DiscussionWebhookPro
 from webhook_processors.machine_user_webhook_processor import (
     MachineUserWebhookProcessor,
 )
-from webhook_processors.tenant_webhook_processor import TenantWebhookProcessor
 from webhook_processors.thread_message_webhook_processor import (
     ThreadMessageWebhookProcessor,
 )
@@ -53,14 +52,24 @@ def _event(event_type: str) -> WebhookEvent:
             "customer.customer_created",
         ),
         (
-            CompanyWebhookProcessor,
-            "customer.customer_updated",
-            "thread.thread_created",
+            AccountWebhookProcessor,
+            "account.account_updated",
+            "thread.thread_tenant_updated",
         ),
         (
-            TenantWebhookProcessor,
+            AccountWebhookProcessor,
+            "account.account_field_updated",
+            "account.account_membership_changed",
+        ),
+        (
+            CustomerWebhookProcessor,
+            "account.account_membership_changed",
+            "account.account_updated",
+        ),
+        (
+            ThreadWebhookProcessor,
             "thread.thread_tenant_updated",
-            "thread.thread_created",
+            "account.account_updated",
         ),
         (
             ThreadMessageWebhookProcessor,
