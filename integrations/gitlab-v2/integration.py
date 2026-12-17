@@ -533,7 +533,8 @@ class GitlabMergeRequestSelector(GroupSelector):
             "GitLab usernames to mark as coding agents on normalized merge request "
             "comments (__authorRole). GitLab does not expose agent identity on notes; "
             "list accounts your agents use when you need factory autonomy heuristics. "
-            "Defaults to empty."
+            "GitLab bot accounts (including project bots and service accounts) are "
+            "classified as bot before this list is checked. Defaults to empty."
         ),
     )
     enrich_with_commits: bool = Field(
@@ -583,6 +584,10 @@ class GitlabMergeRequestSelector(GroupSelector):
     def updated_after_datetime(self) -> datetime:
         """Convert the created_after days to a timezone-aware datetime object."""
         return datetime.now(UTC) - timedelta(days=self.updated_after)
+
+    @validator("coding_agent_usernames")
+    def _normalize_coding_agent_usernames(cls, value: list[str]) -> list[str]:
+        return [stripped for item in value if (stripped := item.strip().lower())]
 
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):

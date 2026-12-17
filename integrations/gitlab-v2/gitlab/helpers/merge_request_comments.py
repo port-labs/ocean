@@ -1,6 +1,6 @@
 from enum import StrEnum
 from typing import Any, Union
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 
 from pydantic.v1 import BaseModel, Extra
 
@@ -24,12 +24,14 @@ class AuthorRole(StrEnum):
 
 class ReviewState(StrEnum):
     APPROVED = "approved"
+    UNAPPROVED = "unapproved"
     CHANGES_REQUESTED = "changes_requested"
     COMMENTED = "commented"
 
 
 class GitlabNoteType(StrEnum):
     DIFF_NOTE = "DiffNote"
+    LEGACY_DIFF_NOTE = "LegacyDiffNote"
 
 
 class GitlabUserType(StrEnum):
@@ -39,14 +41,16 @@ class GitlabUserType(StrEnum):
 
 class GitlabSystemReviewBody(StrEnum):
     APPROVED = "approved this merge request"
+    UNAPPROVED = "unapproved this merge request"
     CHANGES_REQUESTED = "requested changes"
-    COMMENTED = "commented on this merge request"
+    LEFT_REVIEW_COMMENTS = "left review comments"
 
 
 _SYSTEM_REVIEW_STATE_BY_BODY: dict[str, ReviewState] = {
     GitlabSystemReviewBody.APPROVED: ReviewState.APPROVED,
+    GitlabSystemReviewBody.UNAPPROVED: ReviewState.UNAPPROVED,
     GitlabSystemReviewBody.CHANGES_REQUESTED: ReviewState.CHANGES_REQUESTED,
-    GitlabSystemReviewBody.COMMENTED: ReviewState.COMMENTED,
+    GitlabSystemReviewBody.LEFT_REVIEW_COMMENTS: ReviewState.COMMENTED,
 }
 
 NoteInput = Union["GitlabMergeRequestNote", Mapping[str, Any]]
@@ -63,9 +67,7 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
     class Config:
         extra = Extra.allow
 
-    def author_role(
-        self, *, coding_agent_usernames: Collection[str] = ()
-    ) -> AuthorRole:
+    def author_role(self, *, coding_agent_logins: frozenset[str]) -> AuthorRole:
         member = {
             "bot": self.bot,
             "username": self.username,
@@ -74,9 +76,7 @@ class GitlabMergeRequestNoteAuthor(BaseModel):
             self.user_type is not None and self.user_type in GitlabUserType
         ):
             return AuthorRole.BOT
-        if self.username is not None and self.username.lower() in {
-            name.lower() for name in coding_agent_usernames
-        }:
+        if self.username is not None and self.username.lower() in coding_agent_logins:
             return AuthorRole.AGENT
         if self.username or self.name:
             return AuthorRole.HUMAN
@@ -124,16 +124,21 @@ class GitlabMergeRequestNote(BaseModel):
     def has_non_empty_body(self) -> bool:
         return bool(str(self.resolved_body()).strip())
 
-    def comment_type(self) -> CommentType:
-        if self.type == GitlabNoteType.DIFF_NOTE:
-            return CommentType.REVIEW_COMMENT
-        if (
-            self.system
-            and _SYSTEM_REVIEW_STATE_BY_BODY.get(self.resolved_body().strip())
-            is not None
-        ):
-            return CommentType.REVIEW
-        return CommentType.COMMENT
+    def is_inline_review_comment(self) -> bool:
+        if self.type in (GitlabNoteType.DIFF_NOTE, GitlabNoteType.LEGACY_DIFF_NOTE):
+            return True
+        return self.position is not None
+
+    def comment_type(self) -> tuple[CommentType, ReviewState | None]:
+        if self.is_inline_review_comment():
+            return CommentType.REVIEW_COMMENT, None
+        if self.system:
+            review_state = _SYSTEM_REVIEW_STATE_BY_BODY.get(
+                self.resolved_body().strip()
+            )
+            if review_state is not None:
+                return CommentType.REVIEW, review_state
+        return CommentType.COMMENT, None
 
 
 def _inline_diff_metadata(
@@ -151,7 +156,7 @@ def normalize_merge_request_note(
     note: NoteInput,
     merge_request: dict[str, Any],
     *,
-    coding_agent_usernames: Collection[str] = (),
+    coding_agent_logins: frozenset[str],
 ) -> dict[str, Any]:
     """Normalize a GitLab note for itemsToParse under merge-request.__comments.
 
@@ -164,22 +169,20 @@ def normalize_merge_request_note(
     """
     parsed = GitlabMergeRequestNote.from_mapping(note)
     body = parsed.resolved_body()
-    comment_type = parsed.comment_type()
+    comment_type, review_state = parsed.comment_type()
     normalized: dict[str, Any] = {
         **parsed.dict(exclude_none=True),
         "body": body,
         "__commentId": f"{merge_request['id']}/{parsed.id}",
         "__commentType": comment_type,
         "__authorRole": (
-            parsed.author.author_role(coding_agent_usernames=coding_agent_usernames)
+            parsed.author.author_role(coding_agent_logins=coding_agent_logins)
             if parsed.author is not None
             else AuthorRole.UNKNOWN
         ),
     }
-    if comment_type == CommentType.REVIEW:
-        review_state = _SYSTEM_REVIEW_STATE_BY_BODY.get(body.strip())
-        if review_state is not None:
-            normalized["__reviewState"] = review_state
+    if review_state is not None:
+        normalized["__reviewState"] = review_state
     if comment_type == CommentType.REVIEW_COMMENT:
         path, commit_sha = _inline_diff_metadata(parsed)
         if path is not None:
@@ -204,9 +207,7 @@ def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
     parsed = GitlabMergeRequestNote.from_mapping(note)
     if not parsed.has_non_empty_body():
         return False
+    comment_type, _ = parsed.comment_type()
     if parsed.system:
-        return (
-            _SYSTEM_REVIEW_STATE_BY_BODY.get(parsed.resolved_body().strip())
-            is not None
-        )
+        return comment_type == CommentType.REVIEW
     return True

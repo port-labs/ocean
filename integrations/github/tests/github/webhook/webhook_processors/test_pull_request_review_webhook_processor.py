@@ -198,6 +198,7 @@ class TestPullRequestReviewWebhookProcessor:
                     include_comments=False,
                     comment_types=(),
                     max_comments=50,
+                    include_review_and_check_status=False,
                 )
             )
 

@@ -1,32 +1,5 @@
 [
     {
-        "identifier": "plainCompany",
-        "title": "Plain Company",
-        "icon": "Blueprint",
-        "description": "A company in Plain",
-        "schema": {
-            "properties": {
-                "domainName": {
-                    "type": "string",
-                    "title": "Domain"
-                },
-                "createdAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "title": "Created at"
-                },
-                "updatedAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "title": "Updated at"
-                }
-            },
-            "required": []
-        },
-        "calculationProperties": {},
-        "relations": {}
-    },
-    {
         "identifier": "plainAccount",
         "title": "Plain Account",
         "icon": "Blueprint",
@@ -207,12 +180,6 @@
         },
         "calculationProperties": {},
         "relations": {
-            "company": {
-                "title": "Company",
-                "target": "plainCompany",
-                "required": false,
-                "many": false
-            },
             "accounts": {
                 "title": "Accounts",
                 "target": "plainAccount",

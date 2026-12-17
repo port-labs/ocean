@@ -68,7 +68,7 @@ async def test_probe_401_makes_exactly_one_request_no_retries(
         context = ProbeContext()
         context.reporter = Mock()
         context.reporter.report = AsyncMock()
-        context.available_kinds = ["company"]
+        context.available_kinds = ["machine-user"]
 
         await PlainPermissionProbe(context).run()
 
@@ -119,7 +119,11 @@ async def test_resync_calls_still_retry_on_failures(
                     HTTPStatus.OK,
                     request=request,
                     content=json.dumps(
-                        {"data": {"myPermissions": {"permissions": ["company:read"]}}}
+                        {
+                            "data": {
+                                "myPermissions": {"permissions": ["machineUser:read"]}
+                            }
+                        }
                     ).encode(),
                     headers={"content-type": "application/json"},
                 )
@@ -160,7 +164,7 @@ async def test_resync_calls_still_retry_on_failures(
     ), f"Expected 3 requests (2 retries), got {request_count['count']}"
 
     # Should succeed after retries
-    assert result == {"company:read": True}
+    assert result == {"machineUser:read": True}
 
 
 @pytest.mark.asyncio
@@ -201,7 +205,7 @@ async def test_probe_status_is_failed_not_internal_failure_on_401(
     context = ProbeContext()
     context.reporter = Mock()
     context.reporter.report = AsyncMock()
-    context.available_kinds = ["company"]
+    context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(context).run()
 
@@ -256,7 +260,7 @@ async def test_probe_ssl_error_makes_exactly_one_request_no_retries(
     context = ProbeContext()
     context.reporter = Mock()
     context.reporter.report = AsyncMock()
-    context.available_kinds = ["company"]
+    context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(context).run()
 
@@ -314,7 +318,7 @@ async def test_probe_blocked_ip_is_failed_not_internal_failure(
     context = ProbeContext()
     context.reporter = Mock()
     context.reporter.report = AsyncMock()
-    context.available_kinds = ["company"]
+    context.available_kinds = ["machine-user"]
 
     await PlainPermissionProbe(context).run()
 

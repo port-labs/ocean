@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Bump pyasn1 and setuptools to resolve CRITICAL and HIGH CVEs blocking customer image import (PORT-18969)
