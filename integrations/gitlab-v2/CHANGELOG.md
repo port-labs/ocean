@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.21.0 (2026-12-17)
+
+
+### Breaking Changes
+
+- >-
+    Normalize merge request __comments for software factory: DiffNote items use
+    __commentType review_comment (was review), and add __reviewState, __authorRole,
+    and inline path/commit_sha where available
+
+
 ## 0.20.0 (2026-12-17)
 
 
