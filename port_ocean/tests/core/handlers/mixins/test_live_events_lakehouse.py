@@ -443,7 +443,6 @@ async def test_sync_raw_results_use_lakehouse_when_settings_and_flags_disagree(
     mock_ocean.config.lakehouse_enabled = False
     mock_ocean.port_client.get_organization_feature_flags = flags_mock  # type: ignore[method-assign]
     mock_batch = AsyncMock()
-    mock_live_events_mixin._parse_raw_event_results_to_entities = AsyncMock()  # type: ignore[method-assign]
 
     webhook_results = WebhookEventRawResults(
         updated_raw_results=[{"name": "repo-one"}],
@@ -457,8 +456,13 @@ async def test_sync_raw_results_use_lakehouse_when_settings_and_flags_disagree(
         patch.object(
             mock_ocean.port_client, "post_integration_raw_data_batch", mock_batch
         ),
+        patch.object(
+            mock_live_events_mixin.entity_processor,
+            "parse_items",
+            new_callable=AsyncMock,
+        ) as mock_parse_items,
     ):
         await mock_live_events_mixin.sync_raw_results([webhook_results])
 
     mock_batch.assert_called_once()
-    mock_live_events_mixin._parse_raw_event_results_to_entities.assert_not_called()
+    mock_parse_items.assert_not_called()

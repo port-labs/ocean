@@ -1,4 +1,4 @@
-"""Resources grouped at fetch time: blocks sharing a resourceId fetch once in DSP mode."""
+"""Resources grouped at fetch time: blocks sharing a resourceId fetch once."""
 
 from typing import Any
 from collections.abc import AsyncGenerator, Generator
@@ -66,7 +66,7 @@ class TestGroupResourcesForFetch:
             make_block("pr", "pr_author", "res_pr", query=".draft == false"),
         ]
 
-        units = group_resources_for_fetch(resources, dsp_enabled=True)
+        units = group_resources_for_fetch(resources)
 
         assert _slots(units) == [("pr-0", True), ("issue-1", False)]
         assert units[0].resource is resources[0]
@@ -77,7 +77,7 @@ class TestGroupResourcesForFetch:
             make_block("file", "b", "res_file", items_to_parse=".b"),
         ]
 
-        units = group_resources_for_fetch(resources, dsp_enabled=True)
+        units = group_resources_for_fetch(resources)
 
         assert _slots(units) == [("file-0", False), ("file-1", False)]
 
@@ -100,7 +100,7 @@ class TestGroupResourcesForFetch:
             make_block("file", "b", "res_file", port_fields=other),
         ]
 
-        units = group_resources_for_fetch(resources, dsp_enabled=True)
+        units = group_resources_for_fetch(resources)
 
         assert _slots(units) == [("file-0", True)]
 
@@ -116,24 +116,14 @@ class TestGroupResourcesForFetch:
             make_block("file", "b", "res_file", port_fields=other),
         ]
 
-        units = group_resources_for_fetch(resources, dsp_enabled=True)
+        units = group_resources_for_fetch(resources)
 
         assert _slots(units) == [("file-0", False), ("file-1", False)]
 
     def test_without_ids_every_block_is_its_own_fetch(self) -> None:
         resources = [make_block("pr", "a"), make_block("pr", "b")]
 
-        units = group_resources_for_fetch(resources, dsp_enabled=True)
-
-        assert _slots(units) == [("pr-0", False), ("pr-1", False)]
-
-    def test_ids_are_ignored_outside_dsp_mode(self) -> None:
-        resources = [
-            make_block("pr", "a", "res_pr"),
-            make_block("pr", "b", "res_pr"),
-        ]
-
-        units = group_resources_for_fetch(resources, dsp_enabled=False)
+        units = group_resources_for_fetch(resources)
 
         assert _slots(units) == [("pr-0", False), ("pr-1", False)]
 
@@ -177,8 +167,6 @@ def lifecycle_client(mock_ocean: Ocean) -> MagicMock:
     mock_ocean.lifecycle_client = client
     mock_ocean.config.integration.identifier = "integration-id"
     mock_ocean.config.integration.type = "integration-type"
-    mock_ocean.metrics.report_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
-    mock_ocean.metrics.report_kind_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
     mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore[method-assign]
     return client
 
@@ -201,17 +189,13 @@ async def test_dsp_resync_fetches_a_grouped_resource_once_under_its_head_slot(
     _serve_config(mixin, config)
     mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
 
-    with patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=True)):
-        await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
+    await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
 
     calls = mixin.process_resource.await_args_list
     assert [(call.args[0], call.args[1], call.kwargs) for call in calls] == [
         (resources[0], 0, {"grouped": True}),
         (resources[1], 1, {"grouped": False}),
     ]
-    reported = mock_ocean.metrics.report_sync_metrics.await_args_list[0].kwargs  # type: ignore[attr-defined]
-    assert reported["kinds"] == ["pr-0", "issue-1"]
-    assert reported["blueprints"] == ['"pr_title"', '"issue"']
     started = lifecycle_client.notify_resync_started.await_args.kwargs
     assert started["mapping"] == config.to_dsp_lifecycle_mapping()
     assert [r.get("resourceId") for r in started["mapping"]["resources"]] == [
@@ -228,16 +212,13 @@ async def test_dsp_resync_without_ids_processes_every_block(
     _serve_config(mixin, PortAppConfig(resources=resources))
     mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
 
-    with patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=True)):
-        await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
+    await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
 
     calls = mixin.process_resource.await_args_list
     assert [(call.args[1], call.kwargs) for call in calls] == [
         (0, {"grouped": False}),
         (1, {"grouped": False}),
     ]
-    reported = mock_ocean.metrics.report_sync_metrics.await_args_list[0].kwargs  # type: ignore[attr-defined]
-    assert reported["kinds"] == ["pr-0", "pr-1"]
 
 
 async def test_abortion_reports_the_pending_units(
@@ -249,14 +230,18 @@ async def test_abortion_reports_the_pending_units(
         FetchUnit(3, make_block("team", "team")),
     ]
 
-    await mixin._handle_resync_abortion([([], [])], units, dsp_enabled=True)
+    await mixin._handle_resync_abortion([([], [])], units)
 
     reported = [
         call.kwargs["kind"]
-        for call in mock_ocean.metrics.report_kind_sync_metrics.await_args_list  # type: ignore[attr-defined]
+        for call in mock_ocean.metrics.send_metrics_to_webhook.await_args_list  # type: ignore[attr-defined]
     ]
-    assert reported == ["issue-1", "team-3"]
-    assert MetricResourceKind.RECONCILIATION not in reported
+    assert reported == [
+        MetricResourceKind.RUNTIME,
+        "issue-1",
+        "team-3",
+        MetricResourceKind.RECONCILIATION,
+    ]
 
 
 @pytest.fixture
@@ -264,11 +249,7 @@ def lakehouse_buffer() -> Generator[MagicMock, None, None]:
     buffer = MagicMock()
     buffer.add = AsyncMock()
     buffer.flush = AsyncMock()
-    with (
-        patch(f"{SYNC_RAW}.LakehouseBuffer", MagicMock(return_value=buffer)),
-        patch(f"{SYNC_RAW}.is_lakehouse_data_enabled", AsyncMock(return_value=True)),
-        patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=True)),
-    ):
+    with (patch(f"{SYNC_RAW}.LakehouseBuffer", MagicMock(return_value=buffer)),):
         yield buffer
 
 
@@ -285,7 +266,7 @@ async def _register_pages(
         event.port_app_config = PortAppConfig(resources=[resource])
         async with resource_context(resource, 0):
             await mixin._register_in_batches(
-                resource, UserAgentType.exporter, 0, dsp_enabled=True, grouped=grouped
+                resource, UserAgentType.exporter, 0, grouped=grouped
             )
 
 

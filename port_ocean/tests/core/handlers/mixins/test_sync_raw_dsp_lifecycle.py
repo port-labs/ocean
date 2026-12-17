@@ -77,8 +77,7 @@ def _assert_only(client: MagicMock, notified: str) -> None:
 
 
 async def _run(mixin: SyncRawMixin) -> Any:
-    with patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=True)):
-        return await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
+    return await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
 
 
 async def test_a_clean_resync_is_reported_finished(

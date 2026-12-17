@@ -425,9 +425,8 @@ class Metrics:
         metric_name: str | None = None,
         kinds: list[str] | None = None,
         blueprints: list[str | None] | None = None,
-        dsp_enabled: bool = False,
     ) -> None:
-        if dsp_enabled or kinds is None:
+        if kinds is None:
             return None
 
         metrics = []
@@ -458,10 +457,7 @@ class Metrics:
         metric_name: str | None = None,
         kind: str | None = None,
         blueprint: str | None = None,
-        dsp_enabled: bool = False,
     ) -> None:
-        if dsp_enabled:
-            return None
         metrics = self.generate_metrics(metric_name, kind, blueprint)
         if not metrics:
             return None

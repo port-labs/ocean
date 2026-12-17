@@ -1,11 +1,10 @@
 import asyncio
 import time
 from datetime import datetime, timedelta, UTC
-from graphlib import CycleError
 import inspect
 import typing
 from typing import Any, cast
-from collections.abc import AsyncGenerator, Callable, Awaitable
+from collections.abc import Callable, Awaitable
 import httpx
 import json
 from loguru import logger
@@ -23,9 +22,7 @@ from port_ocean.core.integrations.mixins.utils import (
     FetchUnit,
     build_lakehouse_data_entry,
     group_resources_for_fetch,
-    is_dsp_mode_enabled,
-    is_lakehouse_data_enabled,
-    post_raw_to_lakehouse_and_should_skip_ocean_core,
+    post_raw_to_lakehouse,
     raw_kind_resource_mappings,
     selector_hash_from_resource,
     start_kind_tracking,
@@ -50,9 +47,8 @@ from port_ocean.core.ocean_types import (
     ETLPhase,
 )
 from port_ocean.core.utils.utils import (
-    resolve_entities_diff,
-    zip_and_sum,
     gather_and_split_errors_from_results,
+    zip_and_sum,
 )
 from port_ocean.core.incremental.cursor_context import with_active_incremental_cursor
 from port_ocean.core.incremental.cursor_store import CursorStore
@@ -65,7 +61,7 @@ from port_ocean.helpers.metric.metric import (
     MetricType,
     MetricPhase,
 )
-from port_ocean.helpers.metric.utils import TimeMetric, TimeMetricWithResourceKind
+from port_ocean.helpers.metric.utils import TimeMetric
 from port_ocean.helpers.monitor.monitor import start_monitoring, stop_monitoring
 
 SEND_RAW_DATA_EXAMPLES_AMOUNT = 5
@@ -197,9 +193,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     resync_generator_wrapper(
                         task,
                         resource_config.kind,
-                        resource_config.port.items_to_parse_name,
-                        resource_config.port.items_to_parse,
-                        resource_config.port.items_to_parse_top_level_transform,
                         send_raw_data_examples_amount=send_raw_data_examples_amount,
                     )
                 )
@@ -245,242 +238,12 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             )
         )
 
-    def _construct_search_query_for_entities(self, entities: list[Entity]) -> dict:
-        """Create a query to search for entities by their identifiers.
-
-        Args:
-            entities (list[Entity]): List of entities to search for.
-
-        Returns:
-            dict: Query structure for searching entities by identifier and blueprint.
-        """
-        return {
-            "combinator": "and",
-            "rules": [
-                {
-                    "property": "$identifier",
-                    "operator": "in",
-                    "value": [entity.identifier for entity in entities],
-                },
-                {
-                    "property": "$blueprint",
-                    "operator": "=",
-                    "value": entities[0].blueprint,
-                },
-            ],
-        }
-
-    async def _map_entities_compared_with_port(
-        self,
-        entities: list[Entity],
-        resource: ResourceConfig,
-        user_agent_type: UserAgentType,
-    ) -> list[Entity]:
-        if not entities:
-            return []
-
-        if (
-            entities[0].is_using_search_identifier
-            or entities[0].is_using_search_relation
-        ):
-            return entities
-
-        MIN_ENTITIES_TO_MAP = 10
-        if len(entities) <= MIN_ENTITIES_TO_MAP:
-            return entities
-
-        BATCH_SIZE = 50
-
-        async def async_generator_target_entities(
-            _entities: list[Entity],
-        ) -> AsyncGenerator[list[Entity], None]:
-            # fetch entities from port in batches
-            logger.info(
-                "Fetching entities from port in batches for diff calculation, using non paginated api",
-                batch_size=BATCH_SIZE,
-            )
-            for start_index in range(0, len(_entities), BATCH_SIZE):
-                entities_batch = _entities[start_index : start_index + BATCH_SIZE]
-                batch_results = await self._fetch_entities_batch_from_port(
-                    entities_batch, resource, user_agent_type
-                )
-                yield batch_results
-
-        return await resolve_entities_diff(
-            entities, async_generator_target_entities(entities)
-        )
-
-    async def _fetch_entities_batch_from_port(
-        self,
-        entities_batch: list[Entity],
-        resource: ResourceConfig,
-        user_agent_type: UserAgentType,
-    ) -> list[Entity]:
-        query = self._construct_search_query_for_entities(entities_batch)
-        return await ocean.port_client.search_entities(
-            user_agent_type,
-            parameters_to_include=["blueprint", "identifier"]
-            + (["title"] if resource.port.entity.mappings.title is not None else [])
-            + (["team"] if resource.port.entity.mappings.team is not None else [])
-            + [
-                f"properties.{prop}"
-                for prop in resource.port.entity.mappings.properties
-            ]
-            + [
-                f"relations.{relation}"
-                for relation in resource.port.entity.mappings.relations
-            ],
-            query=query,
-        )
-
-    async def _register_resource_raw(
-        self,
-        resource: ResourceConfig,
-        results: list[dict[Any, Any]],
-        user_agent_type: UserAgentType,
-        parse_all: bool = False,
-        batch_index: int = 1,
-    ) -> CalculationResult:
-        with logger.contextualize(etl_phase=ETLPhase.TRANSFORM):
-            logger.info(
-                "Starting transform phase",
-                batch_index=batch_index,
-                raw_items=len(results),
-            )
-            objects_diff = await self._calculate_raw([(resource, results)], parse_all)
-            entities_transformed = len(objects_diff[0].entity_selector_diff.passed)
-            entities_failed = len(objects_diff[0].entity_selector_diff.failed)
-            logger.info(
-                "Transform phase complete",
-                batch_index=batch_index,
-                entities_transformed=entities_transformed,
-                entities_failed=entities_failed,
-            )
-
-        ocean.metrics.inc_metric(
-            name=MetricType.OBJECT_COUNT_NAME,
-            labels=[
-                ocean.metrics.current_resource_kind(),
-                MetricPhase.TRANSFORM,
-                MetricPhase.TransformResult.FAILED,
-            ],
-            value=entities_failed,
-        )
-
-        with logger.contextualize(etl_phase=ETLPhase.LOAD):
-            logger.info(
-                "Starting load phase",
-                batch_index=batch_index,
-                entities_to_load=entities_transformed,
-            )
-            modified_objects = []
-
-            if event.event_type == EventType.RESYNC:
-                try:
-                    changed_entities = await self._map_entities_compared_with_port(
-                        objects_diff[0].entity_selector_diff.passed,
-                        resource,
-                        user_agent_type,
-                    )
-                    if changed_entities:
-                        logger.info(
-                            "Upserting changed entities",
-                            changed_entities=len(changed_entities),
-                            total_entities=len(
-                                objects_diff[0].entity_selector_diff.passed
-                            ),
-                        )
-                        ocean.metrics.inc_metric(
-                            name=MetricType.OBJECT_COUNT_NAME,
-                            labels=[
-                                ocean.metrics.current_resource_kind(),
-                                MetricPhase.LOAD,
-                                MetricPhase.LoadResult.SKIPPED,
-                            ],
-                            value=len(objects_diff[0].entity_selector_diff.passed)
-                            - len(changed_entities),
-                        )
-                        await self.entities_state_applier.upsert(
-                            changed_entities, user_agent_type
-                        )
-
-                    else:
-                        logger.info(
-                            "Entities in batch didn't change since last sync, skipping",
-                            total_entities=len(
-                                objects_diff[0].entity_selector_diff.passed
-                            ),
-                        )
-                        ocean.metrics.inc_metric(
-                            name=MetricType.OBJECT_COUNT_NAME,
-                            labels=[
-                                ocean.metrics.current_resource_kind(),
-                                MetricPhase.LOAD,
-                                MetricPhase.LoadResult.SKIPPED,
-                            ],
-                            value=len(objects_diff[0].entity_selector_diff.passed),
-                        )
-                    modified_objects = [
-                        ocean.port_client._reduce_entity(entity)
-                        for entity in objects_diff[0].entity_selector_diff.passed
-                    ]
-                except Exception as e:
-                    logger.warning(
-                        f"Failed to resolve batch entities with Port, falling back to upserting all entities: {str(e)}"
-                    )
-                    modified_objects = await self.entities_state_applier.upsert(
-                        objects_diff[0].entity_selector_diff.passed, user_agent_type
-                    )
-            else:
-                modified_objects = await self.entities_state_applier.upsert(
-                    objects_diff[0].entity_selector_diff.passed, user_agent_type
-                )
-
-            logger.info(
-                "Load phase complete",
-                batch_index=batch_index,
-                entities_upserted=len(modified_objects),
-            )
-
-        return CalculationResult(
-            number_of_transformed_entities=len(
-                objects_diff[0].entity_selector_diff.passed
-            ),
-            entity_selector_diff=objects_diff[0].entity_selector_diff._replace(
-                passed=modified_objects
-            ),
-            errors=objects_diff[0].errors,
-            misconfigured_entity_keys=objects_diff[0].misconfigured_entity_keys,
-        )
-
-    async def _unregister_resource_raw(
-        self,
-        resource: ResourceConfig,
-        results: list[RAW_ITEM],
-        user_agent_type: UserAgentType,
-    ) -> tuple[list[Entity], list[Exception]]:
-        if resource.port.entity.mappings.is_using_search_identifier:
-            logger.info(
-                f"Skip unregistering resource of kind {resource.kind}, as mapping defined with search identifier"
-            )
-            return [], []
-
-        objects_diff = await self._calculate_raw([(resource, results)])
-        entities_selector_diff, errors, _, _ = objects_diff[0]
-
-        await self.entities_state_applier.delete(
-            entities_selector_diff.passed, user_agent_type
-        )
-        logger.info("Finished unregistering change")
-        return entities_selector_diff.passed, errors
-
     @TimeMetric(MetricPhase.RESYNC)
     async def _register_in_batches(
         self,
         resource_config: ResourceConfig,
         user_agent_type: UserAgentType,
         index: int,
-        dsp_enabled: bool = False,
         grouped: bool = False,
     ) -> tuple[list[Entity], list[Exception]]:
         # The DSP maps an entry that carries a resource id through every block of that
@@ -497,7 +260,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             )
             async_generators: list[ASYNC_GENERATOR_RESYNC_TYPE] = []
             raw_results: RAW_RESULT = []
-            lakehouse_data_enabled = await is_lakehouse_data_enabled()
 
             for result in results:
                 if isinstance(result, dict):
@@ -505,18 +267,14 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 else:
                     async_generators.append(result)
 
-            buffer: LakehouseBuffer | None = (
-                LakehouseBuffer(
-                    sync_id=event.id,
-                    kind=resource_config.kind,
-                    resync_start_time=event.attributes.get("resync_start_time"),
-                    event_type=LakehouseEventType.RESYNC,
-                    flush_interval_seconds=ocean.config.lakehouse_buffer_interval_seconds,
-                    max_buffer_count=ocean.config.lakehouse_buffer_max_count,
-                    fatal=dsp_enabled,
-                )
-                if lakehouse_data_enabled
-                else None
+            buffer = LakehouseBuffer(
+                sync_id=event.id,
+                kind=resource_config.kind,
+                resync_start_time=event.attributes.get("resync_start_time"),
+                event_type=LakehouseEventType.RESYNC,
+                flush_interval_seconds=ocean.config.lakehouse_buffer_interval_seconds,
+                max_buffer_count=ocean.config.lakehouse_buffer_max_count,
+                fatal=True,
             )
 
             logger.info(
@@ -525,92 +283,51 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 async_generators=len(async_generators),
             )
 
-        passed_entities = []
         number_of_raw_results = 0
-        number_of_transformed_entities = 0
-        batch_index = 0
 
         if raw_results:
-            if lakehouse_data_enabled and buffer:
-                metadata = LakehouseDataEntryMetadata(
-                    operation=LakehouseOperation.UPSERT,
-                    resource_index=index,
-                    extraction_timestamp=int(datetime.now().timestamp() * 1000),
-                    selector_hash=selector_hash_from_resource(resource_config),
-                )
-                if entry_resource_id:
-                    metadata["resource_id"] = entry_resource_id
-                lakehouse_data_entry = build_lakehouse_data_entry(
-                    items=raw_results,
-                    metadata=metadata,
-                    export_env_variables=resource_config.selector.export_env_variables,
-                )
-                await buffer.add(lakehouse_data_entry)
-            batch_index += 1
+            metadata = LakehouseDataEntryMetadata(
+                operation=LakehouseOperation.UPSERT,
+                resource_index=index,
+                extraction_timestamp=int(datetime.now().timestamp() * 1000),
+                selector_hash=selector_hash_from_resource(resource_config),
+            )
+            if entry_resource_id:
+                metadata["resource_id"] = entry_resource_id
+            lakehouse_data_entry = build_lakehouse_data_entry(
+                items=raw_results,
+                metadata=metadata,
+                export_env_variables=resource_config.selector.export_env_variables,
+            )
+            await buffer.add(lakehouse_data_entry)
             number_of_raw_results += len(raw_results)
-
-            # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
-            if not await is_dsp_mode_enabled():
-                calculation_result = await self._register_resource_raw(
-                    resource_config,
-                    raw_results,
-                    user_agent_type,
-                    batch_index=batch_index,
-                )
-                errors.extend(calculation_result.errors)
-                passed_entities = list(calculation_result.entity_selector_diff.passed)
-                number_of_transformed_entities += (
-                    calculation_result.number_of_transformed_entities
-                )
-                logger.info(
-                    f"Finished registering change for {len(raw_results)} raw results for kind: {resource_config.kind}. {len(passed_entities)} entities were affected"
-                )
 
         for generator in async_generators:
             try:
                 async for items in generator:
-                    batch_index += 1
-                    if lakehouse_data_enabled and buffer:
-                        metadata = LakehouseDataEntryMetadata(
-                            operation=LakehouseOperation.UPSERT,
-                            resource_index=index,
-                            extraction_timestamp=int(datetime.now().timestamp() * 1000),
-                            selector_hash=selector_hash_from_resource(resource_config),
-                        )
-                        if entry_resource_id:
-                            metadata["resource_id"] = entry_resource_id
-                        lakehouse_data_entry = build_lakehouse_data_entry(
-                            items=items,
-                            metadata=metadata,
-                            export_env_variables=resource_config.selector.export_env_variables,
-                        )
-                        await buffer.add(lakehouse_data_entry)
+                    metadata = LakehouseDataEntryMetadata(
+                        operation=LakehouseOperation.UPSERT,
+                        resource_index=index,
+                        extraction_timestamp=int(datetime.now().timestamp() * 1000),
+                        selector_hash=selector_hash_from_resource(resource_config),
+                    )
+                    if entry_resource_id:
+                        metadata["resource_id"] = entry_resource_id
+                    lakehouse_data_entry = build_lakehouse_data_entry(
+                        items=items,
+                        metadata=metadata,
+                        export_env_variables=resource_config.selector.export_env_variables,
+                    )
+                    await buffer.add(lakehouse_data_entry)
                     number_of_raw_results += len(items)
-
-                    # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
-                    if not await is_dsp_mode_enabled():
-                        calculation_result = await self._register_resource_raw(
-                            resource_config,
-                            items,
-                            user_agent_type,
-                            batch_index=batch_index,
-                        )
-                        passed_entities.extend(
-                            calculation_result.entity_selector_diff.passed
-                        )
-                        errors.extend(calculation_result.errors)
-                        number_of_transformed_entities += (
-                            calculation_result.number_of_transformed_entities
-                        )
             except* OceanAbortException as error:
                 ocean.metrics.sync_state = SyncState.FAILED
                 errors.append(error)
 
-        if buffer:
-            await buffer.flush()
+        await buffer.flush()
 
         logger.info(
-            f"Finished registering kind: {resource_config.kind}-{resource.resource.index} ,{len(passed_entities)} entities out of {number_of_raw_results} raw results"
+            f"Finished extracting kind: {resource_config.kind}-{resource.resource.index}, {number_of_raw_results} raw results handed off"
         )
 
         ocean.metrics.set_metric(
@@ -629,27 +346,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             value=number_of_raw_results,
         )
 
-        ocean.metrics.inc_metric(
-            name=MetricType.OBJECT_COUNT_NAME,
-            labels=[
-                ocean.metrics.current_resource_kind(),
-                MetricPhase.TRANSFORM,
-                MetricPhase.TransformResult.TRANSFORMED,
-            ],
-            value=number_of_transformed_entities,
-        )
-        if number_of_raw_results > number_of_transformed_entities:
-            ocean.metrics.inc_metric(
-                name=MetricType.OBJECT_COUNT_NAME,
-                labels=[
-                    ocean.metrics.current_resource_kind(),
-                    MetricPhase.TRANSFORM,
-                    MetricPhase.TransformResult.FILTERED_OUT,
-                ],
-                value=number_of_raw_results - number_of_transformed_entities,
-            )
-
-        return passed_entities, errors
+        return [], errors
 
     async def register_raw(
         self,
@@ -659,10 +356,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
     ) -> list[Entity]:
         """Register raw entities of a specific kind.
 
-        This method registers raw entities of a specific kind into Port.
-        When lakehouse is enabled, raw items are posted first. In DSP mode with
-        lakehouse enabled, Ocean-core transform/load is skipped (DSP processes
-        via lakehouse), matching live events.
+        The raw items are posted to the lakehouse, where the DSP transforms and
+        loads them.
 
         Args:
             kind (str): The kind of raw entities being registered.
@@ -670,77 +365,17 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             user_agent_type (UserAgentType): The type of user agent.
 
         Returns:
-            list[Entity]: A list of registered entities. Empty when DSP mode
-            handles processing via lakehouse.
+            list[Entity]: Always empty; processing happens in the DSP.
         """
         logger.info(f"Registering state for {kind}")
         config = await self.port_app_config_handler.get_port_app_config()
         resource_mappings = raw_kind_resource_mappings(config.resources, kind)
 
-        if not resource_mappings:
-            return []
-
-        if await post_raw_to_lakehouse_and_should_skip_ocean_core(
-            kind,
-            results,
-            LakehouseOperation.UPSERT,
-            resource_mappings,
-        ):
-            return []
-
-        mappings_only = [resource for _, resource in resource_mappings]
-        diffs, errors, _, misconfigured_entity_keys = zip(
-            *await asyncio.gather(
-                *(
-                    self._register_resource_raw(
-                        resource, results, user_agent_type, True
-                    )
-                    for resource in mappings_only
-                )
+        if resource_mappings:
+            await post_raw_to_lakehouse(
+                kind, results, LakehouseOperation.UPSERT, resource_mappings
             )
-        )
-
-        diffs = list(diffs)
-        errors = sum(errors, [])
-        misconfigured_entity_keys = list(misconfigured_entity_keys)
-
-        if errors:
-            message = f"Failed to register {len(errors)} entities. Skipping delete phase due to incomplete state"
-            logger.error(message, exc_info=errors)
-            raise ExceptionGroup(
-                message,
-                errors,
-            )
-
-        registered_entities, entities_to_delete = zip_and_sum(diffs)
-
-        registered_entities_attributes = {
-            (entity.identifier, entity.blueprint) for entity in registered_entities
-        }
-
-        filtered_entities_to_delete: list[Entity] = (
-            await ocean.port_client.search_batch_entities(
-                user_agent_type,
-                [
-                    entity
-                    for entity in entities_to_delete
-                    if not entity.is_using_search_identifier
-                    and (entity.identifier, entity.blueprint)
-                    not in registered_entities_attributes
-                ],
-            )
-        )
-
-        if filtered_entities_to_delete:
-            logger.info(
-                f"Deleting {len(filtered_entities_to_delete)} entities that didn't pass any of the selectors"
-            )
-
-            await self.entities_state_applier.delete(
-                filtered_entities_to_delete, user_agent_type
-            )
-
-        return registered_entities
+        return []
 
     async def unregister_raw(
         self,
@@ -750,10 +385,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
     ) -> list[Entity]:
         """Unregister raw entities of a specific kind.
 
-        This method unregisters raw entities of a specific kind from Port.
-        When lakehouse is enabled, raw items are posted as DELETE first. In DSP
-        mode with lakehouse enabled, Ocean-core delete is skipped (DSP processes
-        via lakehouse), matching live events.
+        The raw items are posted to the lakehouse as DELETE, where the DSP
+        processes them.
 
         Args:
             kind (str): The kind of raw entities being unregistered.
@@ -761,43 +394,17 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             user_agent_type (UserAgentType): The type of user agent.
 
         Returns:
-            list[Entity]: A list of unregistered entities. Empty when DSP mode
-            handles processing via lakehouse.
+            list[Entity]: Always empty; processing happens in the DSP.
         """
         logger.info(f"Unregistering state for {kind}")
         config = await self.port_app_config_handler.get_port_app_config()
         resource_mappings = raw_kind_resource_mappings(config.resources, kind)
 
-        if not resource_mappings:
-            return []
-
-        if await post_raw_to_lakehouse_and_should_skip_ocean_core(
-            kind,
-            results,
-            LakehouseOperation.DELETE,
-            resource_mappings,
-        ):
-            return []
-
-        mappings_only = [resource for _, resource in resource_mappings]
-        entities, errors = zip_and_sum(
-            await asyncio.gather(
-                *(
-                    self._unregister_resource_raw(resource, results, user_agent_type)
-                    for resource in mappings_only
-                )
+        if resource_mappings:
+            await post_raw_to_lakehouse(
+                kind, results, LakehouseOperation.DELETE, resource_mappings
             )
-        )
-
-        if errors:
-            message = f"Failed to unregister all entities with {len(errors)} errors"
-            logger.error(message, exc_info=errors)
-            raise ExceptionGroup(
-                message,
-                errors,
-            )
-
-        return entities
+        return []
 
     async def update_raw_diff(
         self,
@@ -857,39 +464,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 user_agent_type,
             )
 
-    async def sort_and_upsert_failed_entities(
-        self, user_agent_type: UserAgentType
-    ) -> None:
-        try:
-            if not event.entity_topological_sorter.should_execute():
-                return None
-            logger.info(
-                f"Executings topological sort of {event.entity_topological_sorter.get_entities_count()} entities failed to upsert.",
-                failed_toupsert_entities_count=event.entity_topological_sorter.get_entities_count(),
-            )
-
-            for entity in event.entity_topological_sorter.get_entities():
-                await self.entities_state_applier.context.port_client.upsert_entity(
-                    entity,
-                    event.port_app_config.get_port_request_options(),
-                    user_agent_type,
-                    should_raise=False,
-                )
-
-        except OceanAbortException as ocean_abort:
-            logger.info(
-                f"Failed topological sort of failed to upsert entities - trying to upsert unordered {event.entity_topological_sorter.get_entities_count()} entities.",
-                failed_topological_sort_entities_count=event.entity_topological_sorter.get_entities_count(),
-            )
-            if isinstance(ocean_abort.__cause__, CycleError):
-                for entity in event.entity_topological_sorter.get_entities(False):
-                    await self.entities_state_applier.context.port_client.upsert_entity(
-                        entity,
-                        event.port_app_config.get_port_request_options(),
-                        user_agent_type,
-                        should_raise=False,
-                    )
-
     async def _process_resource(
         self,
         resource: ResourceConfig,
@@ -908,17 +482,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             # Start monitoring resource usage for this kind
             start_kind_tracking(resource_kind_id)
 
-            dsp_enabled = await is_dsp_mode_enabled()
-
-            if not is_incremental:
-                await ocean.metrics.report_kind_sync_metrics(
-                    kind=resource_kind_id,
-                    blueprint=resource.port.entity.mappings.blueprint,
-                    dsp_enabled=dsp_enabled,
-                )
-
             resync_id = ocean.metrics.event_id
-            if dsp_enabled and resync_id:
+            if resync_id:
                 await ocean.app.lifecycle_client.notify_started(
                     event_id=resync_id,
                     integration_id=ocean.config.integration.identifier,
@@ -928,9 +493,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
             task = asyncio.create_task(
-                self._register_in_batches(
-                    resource, user_agent_type, index, dsp_enabled, grouped
-                )
+                self._register_in_batches(resource, user_agent_type, index, grouped)
             )
             event.on_abort(lambda: task.cancel())
 
@@ -944,7 +507,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     raise
                 logger.warning(f"Resource {resource.kind} processing was aborted")
                 ocean.metrics.sync_state = SyncState.ABORTED
-                if dsp_enabled and resync_id:
+                if resync_id:
                     await ocean.app.lifecycle_client.notify_aborted(
                         event_id=resync_id,
                         granularity=GranularityType.KIND,
@@ -964,13 +527,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
             if not is_incremental:
                 await ocean.metrics.send_metrics_to_webhook(kind=resource_kind_id)
-                await ocean.metrics.report_kind_sync_metrics(
-                    kind=resource_kind_id,
-                    blueprint=resource.port.entity.mappings.blueprint,
-                    dsp_enabled=dsp_enabled,
-                )
 
-            if dsp_enabled and resync_id:
+            if resync_id:
                 if ocean.metrics.sync_state == SyncState.FAILED:
                     _log_kind_fetch_failure(resource_kind_id, kind_results[1])
                     await ocean.app.lifecycle_client.notify_failed(
@@ -1000,110 +558,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 resource, index, user_agent_type, grouped
             )
 
-    @TimeMetricWithResourceKind(MetricPhase.RESYNC)
-    async def _resync_reconciliation(
-        self,
-        creation_results: list[tuple[list[Entity], list[Exception]]],
-        did_fetched_current_state: bool,
-        user_agent_type: UserAgentType,
-        app_config: Any,
-        silent: bool = True,
-    ) -> bool:
-        """Handle the reconciliation phase of the resync process.
-
-        This method handles:
-        1. Sorting and upserting failed entities
-        2. Checking if current state was fetched
-        3. Calculating resync diff
-        4. Handling errors
-        5. Deleting entities that are no longer needed
-        6. Executing resync complete hooks
-
-        Args:
-            creation_results (list[tuple[list[Entity], list[Exception]]]): Results from entity creation
-            did_fetched_current_state (bool): Whether the current state was successfully fetched
-            user_agent_type (UserAgentType): The type of user agent
-            app_config (Any): The application configuration
-            silent (bool): Whether to raise exceptions or handle them silently
-
-        """
-        with logger.contextualize(etl_phase=ETLPhase.RECONCILIATION):
-            logger.info("Starting reconciliation phase")
-
-            await self.sort_and_upsert_failed_entities(user_agent_type)
-
-            if not did_fetched_current_state:
-                logger.warning(
-                    "Due to an error before the resync, the previous state of entities at Port is unknown."
-                    " Skipping delete phase due to unknown initial state."
-                )
-                return False
-
-            logger.info("Starting resync diff calculation")
-            generated_entities, errors = zip_and_sum(creation_results) or [
-                [],
-                [],
-            ]
-
-            if errors:
-                message = f"Resync failed with {len(errors)} errors, skipping delete phase due to incomplete state"
-                error_group = ExceptionGroup(
-                    message,
-                    errors,
-                )
-                if not silent:
-                    raise error_group
-
-                logger.error(message, exc_info=error_group)
-                return False
-
-            logger.info(
-                f"Running resync diff calculation, number of entities created during sync: {len(generated_entities)}"
-            )
-            resync_start_time: datetime | None = event.attributes.get(
-                "resync_start_time"
-            )
-            if not (resync_start_time and isinstance(resync_start_time, datetime)):
-                logger.warning(
-                    "Resync start time is not set, fetching all entities from Port with no updatedAt filter"
-                )
-                before: str | None = None
-            else:
-                before = resync_start_time.isoformat()
-            logger.info(
-                "Fetching current entity state from Port",
-                entities_synced=len(generated_entities),
-            )
-            entities_at_port = await ocean.port_client.search_entities(
-                user_agent_type, before=before
-            )
-            entities_to_delete = max(0, len(entities_at_port) - len(generated_entities))
-            logger.info(
-                "Calculating diff and deleting stale entities",
-                entities_at_port=len(entities_at_port),
-                entities_synced=len(generated_entities),
-                entities_to_delete=entities_to_delete,
-            )
-
-            await self.entities_state_applier.delete_diff(
-                {"before": entities_at_port, "after": generated_entities},
-                user_agent_type,
-                app_config.entity_deletion_threshold,
-            )
-
-            logger.info(
-                "Reconciliation phase complete",
-                entities_at_port=len(entities_at_port),
-                entities_synced=len(generated_entities),
-                entities_to_delete=entities_to_delete,
-            )
-
-            logger.info("Resync finished successfully")
-
-            await self._run_resync_complete_hooks()
-
-            return True
-
     async def _run_resync_complete_hooks(self) -> None:
         """Run the functions registered with `on_resync_complete`."""
         logger.info("Executing resync_complete hooks")
@@ -1120,27 +574,10 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
         logger.info("Finished executing resync_complete hooks")
 
-    async def resync_reconciliation(
-        self,
-        creation_results: list[tuple[list[Entity], list[Exception]]],
-        did_fetched_current_state: bool,
-        user_agent_type: UserAgentType,
-        app_config: Any,
-        silent: bool = True,
-    ) -> bool:
-        return await self._resync_reconciliation(
-            creation_results,
-            did_fetched_current_state,
-            user_agent_type,
-            app_config,
-            silent,
-        )
-
     async def _handle_resync_abortion(
         self,
         creation_results: list[tuple[list[Entity], list[Exception]]],
         fetch_units: list[FetchUnit],
-        dsp_enabled: bool = False,
     ) -> None:
         """Handle resync abortion by updating metrics for runtime, pending resources, and reconciliation.
 
@@ -1151,21 +588,12 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         async with metric_resource_context(MetricResourceKind.RUNTIME):
             ocean.metrics.sync_state = SyncState.ABORTED
             await ocean.metrics.send_metrics_to_webhook(kind=MetricResourceKind.RUNTIME)
-            await ocean.metrics.report_sync_metrics(
-                kinds=[MetricResourceKind.RUNTIME], dsp_enabled=dsp_enabled
-            )
 
         for pending_unit in fetch_units[len(creation_results) :]:
-            pending_resource = pending_unit.resource
             pending_kind_id = pending_unit.kind_identifier
             async with metric_resource_context(pending_kind_id):
                 ocean.metrics.sync_state = SyncState.ABORTED
                 await ocean.metrics.send_metrics_to_webhook(kind=pending_kind_id)
-                await ocean.metrics.report_kind_sync_metrics(
-                    kind=pending_kind_id,
-                    blueprint=pending_resource.port.entity.mappings.blueprint,
-                    dsp_enabled=dsp_enabled,
-                )
 
         async with metric_resource_context(MetricResourceKind.RECONCILIATION):
             ocean.metrics.sync_state = SyncState.ABORTED
@@ -1176,9 +604,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             )
             await ocean.metrics.send_metrics_to_webhook(
                 kind=MetricResourceKind.RECONCILIATION
-            )
-            await ocean.metrics.report_sync_metrics(
-                kinds=[MetricResourceKind.RECONCILIATION], dsp_enabled=dsp_enabled
             )
 
     async def _poll_for_lifecycle_abort(self, resync_id: str) -> None:
@@ -1307,7 +732,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 event_id=event.id,
                 interval_seconds=interval_seconds,
             )
-            dsp_enabled = await is_dsp_mode_enabled()
             run_started_at_monotonic = time.monotonic()
             kinds_succeeded = 0
             kind_identifier: str | None = None
@@ -1320,9 +744,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 # A grouped resource syncs under its head block, with the head's cursor.
                 incremental_units = [
                     unit
-                    for unit in group_resources_for_fetch(
-                        app_config.resources, dsp_enabled
-                    )
+                    for unit in group_resources_for_fetch(app_config.resources)
                     if self.event_strategy.incremental.get(unit.resource.kind)
                     or self.event_strategy.incremental.get(None)
                 ]
@@ -1348,18 +770,17 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 run_started_at = datetime.now(UTC)
                 kinds_total = len(incremental_units)
 
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_started(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(UTC),
-                        mapping=app_config.to_dsp_lifecycle_mapping(),
-                        sync_type=SyncType.INCREMENTAL_RESYNC.value,
-                        kind_identifiers=[
-                            unit.kind_identifier for unit in incremental_units
-                        ],
-                    )
+                await ocean.app.lifecycle_client.notify_resync_started(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                    started_at=datetime.now(UTC),
+                    mapping=app_config.to_dsp_lifecycle_mapping(),
+                    sync_type=SyncType.INCREMENTAL_RESYNC.value,
+                    kind_identifiers=[
+                        unit.kind_identifier for unit in incremental_units
+                    ],
+                )
 
                 for unit in incremental_units:
                     index, resource_cfg = unit.index, unit.resource
@@ -1411,21 +832,19 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                             kinds_succeeded=kinds_succeeded,
                             success=False,
                         )
-                        if dsp_enabled:
-                            await ocean.app.lifecycle_client.notify_resync_failed(
-                                resync_id=event.id,
-                                integration_id=ocean.config.integration.identifier,
-                                integration_type=ocean.config.integration.type,
-                            )
+                        await ocean.app.lifecycle_client.notify_resync_failed(
+                            resync_id=event.id,
+                            integration_id=ocean.config.integration.identifier,
+                            integration_type=ocean.config.integration.type,
+                        )
                         return
                     kinds_succeeded += 1
 
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_finished(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
+                await ocean.app.lifecycle_client.notify_resync_finished(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                )
 
                 logger.info(
                     "Incremental sync completed",
@@ -1456,12 +875,11 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     kinds_succeeded=kinds_succeeded,
                     during_kind=kind_identifier,
                 )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_aborted(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
+                await ocean.app.lifecycle_client.notify_resync_aborted(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                )
                 raise
             except Exception as e:
                 ocean.metrics.inc_metric(
@@ -1476,12 +894,11 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     event_id=event.id,
                     error=str(e),
                 )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_failed(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
+                await ocean.app.lifecycle_client.notify_resync_failed(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                )
                 raise
             finally:
                 ocean.metrics.clear_sync_context()
@@ -1519,21 +936,19 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             app_config = await self.port_app_config_handler.get_port_app_config(
                 use_cache=False
             )
-            dsp_enabled = await is_dsp_mode_enabled()
             if not app_config.resources:
                 logger.info(
                     "Port app config has no resources configured; "
                     "skipping resync as no-op until mapping is configured"
                 )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_started(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                        started_at=datetime.now(UTC),
-                        mapping=app_config.to_dsp_lifecycle_mapping(),
-                        sync_type=SyncType.FULL_SYNC.value,
-                    )
+                await ocean.app.lifecycle_client.notify_resync_started(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                    started_at=datetime.now(UTC),
+                    mapping=app_config.to_dsp_lifecycle_mapping(),
+                    sync_type=SyncType.FULL_SYNC.value,
+                )
                 ocean.metrics.initialize_metrics([MetricResourceKind.RUNTIME])
                 async with metric_resource_context(MetricResourceKind.RUNTIME):
                     ocean.metrics.sync_state = SyncState.COMPLETED
@@ -1545,16 +960,11 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     await ocean.metrics.send_metrics_to_webhook(
                         kind=MetricResourceKind.RUNTIME
                     )
-                    await ocean.metrics.report_sync_metrics(
-                        kinds=[MetricResourceKind.RUNTIME],
-                        dsp_enabled=dsp_enabled,
-                    )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_finished(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
+                await ocean.app.lifecycle_client.notify_resync_finished(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                )
                 return True
 
             logger.info(
@@ -1562,21 +972,11 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             )
 
             lifecycle_poll_task: asyncio.Task[None] | None = None
-            if dsp_enabled:
-                logger.bind(local_only=True).info(
-                    "DSP mode active: ocean-core will skip transform, load and reconciliation"
-                )
 
-            # In DSP mode a grouped resource is fetched once, under its head block's slot.
-            fetch_units = group_resources_for_fetch(app_config.resources, dsp_enabled)
+            # A grouped resource is fetched once, under its head block's slot.
+            fetch_units = group_resources_for_fetch(app_config.resources)
             kinds = [unit.kind_identifier for unit in fetch_units]
-            blueprints = [
-                unit.resource.port.entity.mappings.blueprint for unit in fetch_units
-            ]
             ocean.metrics.initialize_metrics(kinds)
-            await ocean.metrics.report_sync_metrics(
-                kinds=kinds, blueprints=blueprints, dsp_enabled=dsp_enabled
-            )
 
             async with metric_resource_context(MetricResourceKind.RUNTIME):
                 ocean.metrics.sync_state = SyncState.SYNCING
@@ -1589,42 +989,35 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 await ocean.metrics.send_metrics_to_webhook(
                     kind=MetricResourceKind.RUNTIME
                 )
-                await ocean.metrics.report_sync_metrics(
-                    kinds=[MetricResourceKind.RUNTIME], dsp_enabled=dsp_enabled
-                )
 
             # Clear cache
             await ocean.app.cache_provider.clear()
             ocean.port_client.clear_blueprint_cache()
 
-            if dsp_enabled:
-                await ocean.app.lifecycle_client.notify_resync_started(
-                    resync_id=event.id,
-                    integration_id=ocean.config.integration.identifier,
-                    integration_type=ocean.config.integration.type,
-                    started_at=datetime.now(UTC),
-                    mapping=app_config.to_dsp_lifecycle_mapping(),
-                    sync_type=SyncType.FULL_SYNC.value,
-                )
-                lifecycle_poll_task = asyncio.create_task(
-                    self._poll_for_lifecycle_abort(event.id)
-                )
+            await ocean.app.lifecycle_client.notify_resync_started(
+                resync_id=event.id,
+                integration_id=ocean.config.integration.identifier,
+                integration_type=ocean.config.integration.type,
+                started_at=datetime.now(UTC),
+                mapping=app_config.to_dsp_lifecycle_mapping(),
+                sync_type=SyncType.FULL_SYNC.value,
+            )
+            lifecycle_poll_task = asyncio.create_task(
+                self._poll_for_lifecycle_abort(event.id)
+            )
 
             try:
                 # Execute resync_start hooks
                 for resync_start_fn in self.event_strategy.resync_start:
                     await resync_start_fn()
 
-                did_fetched_current_state = True
             except httpx.HTTPError as e:
                 logger.warning(
-                    "Failed to fetch the current state of entities at Port. "
-                    "Skipping delete phase due to unknown initial state. "
+                    "A resync_start hook failed with an HTTP error. "
                     f"Error: {e}\n"
                     f"Response status code: {e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None}\n"
                     f"Response content: {e.response.text if isinstance(e, httpx.HTTPStatusError) else None}\n"
                 )
-                did_fetched_current_state = False
 
             creation_results: list[tuple[list[Entity], list[Exception]]] = []
 
@@ -1649,27 +1042,21 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 logger.warning(
                     "Resync aborted successfully, skipping delete phase. This leads to an incomplete state"
                 )
-                await self._handle_resync_abortion(
-                    creation_results, fetch_units, dsp_enabled=dsp_enabled
+                await self._handle_resync_abortion(creation_results, fetch_units)
+                await ocean.app.lifecycle_client.notify_resync_aborted(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
                 )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_aborted(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
                 raise
             except Exception as e:
                 logger.error(f"Error in resync: {e}")
-                await self._handle_resync_abortion(
-                    creation_results, fetch_units, dsp_enabled=dsp_enabled
+                await self._handle_resync_abortion(creation_results, fetch_units)
+                await ocean.app.lifecycle_client.notify_resync_failed(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
                 )
-                if dsp_enabled:
-                    await ocean.app.lifecycle_client.notify_resync_failed(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
                 raise
             else:
                 async with metric_resource_context(MetricResourceKind.RECONCILIATION):
@@ -1682,90 +1069,35 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     await ocean.metrics.send_metrics_to_webhook(
                         kind=MetricResourceKind.RECONCILIATION
                     )
-                    await ocean.metrics.report_sync_metrics(
-                        kinds=[MetricResourceKind.RECONCILIATION],
-                        dsp_enabled=dsp_enabled,
-                    )
-
-                if dsp_enabled:
-                    logger.bind(local_only=True).info(
-                        "DSP mode active: skipping reconciliation, raw data handed off to external processor"
-                    )
-                    async with metric_resource_context(
-                        MetricResourceKind.RECONCILIATION
-                    ):
-                        ocean.metrics.sync_state = SyncState.COMPLETED
-                        ocean.metrics.set_metric(
-                            name=MetricType.SUCCESS_NAME,
-                            labels=[
-                                MetricResourceKind.RECONCILIATION,
-                                MetricPhase.RESYNC,
-                            ],
-                            value=1,
-                        )
-                        await ocean.metrics.send_metrics_to_webhook(
-                            kind=MetricResourceKind.RECONCILIATION
-                        )
-                        await ocean.metrics.report_kind_sync_metrics(
-                            kind=MetricResourceKind.RECONCILIATION,
-                            dsp_enabled=dsp_enabled,
-                        )
-
-                    await ocean.app.lifecycle_client.notify_resync_finished(
-                        resync_id=event.id,
-                        integration_id=ocean.config.integration.identifier,
-                        integration_type=ocean.config.integration.type,
-                    )
-                    _, kind_errors = zip_and_sum(creation_results) or ([], [])
-                    if kind_errors:
-                        logger.warning(
-                            "Skipping resync_complete hooks, "
-                            f"{len(kind_errors)} kind errors were reported during the resync"
-                        )
-                    else:
-                        await self._run_resync_complete_hooks()
-                    return True
-
-                success = await self.resync_reconciliation(
-                    creation_results,
-                    did_fetched_current_state,
-                    user_agent_type,
-                    app_config,
-                    silent,
-                )
 
                 async with metric_resource_context(MetricResourceKind.RECONCILIATION):
-                    ocean.metrics.sync_state = (
-                        SyncState.COMPLETED if success else SyncState.FAILED
-                    )
+                    ocean.metrics.sync_state = SyncState.COMPLETED
                     ocean.metrics.set_metric(
                         name=MetricType.SUCCESS_NAME,
-                        labels=[MetricResourceKind.RECONCILIATION, MetricPhase.RESYNC],
-                        value=1 if success else 0,
+                        labels=[
+                            MetricResourceKind.RECONCILIATION,
+                            MetricPhase.RESYNC,
+                        ],
+                        value=1,
                     )
                     await ocean.metrics.send_metrics_to_webhook(
                         kind=MetricResourceKind.RECONCILIATION
                     )
-                    await ocean.metrics.report_kind_sync_metrics(
-                        kind=MetricResourceKind.RECONCILIATION,
-                        dsp_enabled=dsp_enabled,
+
+                await ocean.app.lifecycle_client.notify_resync_finished(
+                    resync_id=event.id,
+                    integration_id=ocean.config.integration.identifier,
+                    integration_type=ocean.config.integration.type,
+                )
+                _, kind_errors = zip_and_sum(creation_results) or ([], [])
+                if kind_errors:
+                    logger.warning(
+                        "Skipping resync_complete hooks, "
+                        f"{len(kind_errors)} kind errors were reported during the resync"
                     )
-
-                if dsp_enabled:
-                    if success:
-                        await ocean.app.lifecycle_client.notify_resync_finished(
-                            resync_id=event.id,
-                            integration_id=ocean.config.integration.identifier,
-                            integration_type=ocean.config.integration.type,
-                        )
-                    else:
-                        await ocean.app.lifecycle_client.notify_resync_failed(
-                            resync_id=event.id,
-                            integration_id=ocean.config.integration.identifier,
-                            integration_type=ocean.config.integration.type,
-                        )
-
-                return success
+                else:
+                    await self._run_resync_complete_hooks()
+                return True
             finally:
                 if lifecycle_poll_task is not None:
                     lifecycle_poll_task.cancel()

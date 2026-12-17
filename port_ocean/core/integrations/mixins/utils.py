@@ -1,7 +1,9 @@
+import asyncio
 import hashlib
 import json
 import os
 import re
+import socket
 import time
 import uuid
 import warnings
@@ -11,6 +13,7 @@ from datetime import datetime
 from typing import Any, cast
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
+import httpx
 from loguru import logger
 
 from port_ocean.clients.dsp.lifecycle_http import (
@@ -106,6 +109,7 @@ class _UnsetBatchEventId:
 
 
 _UNSET_BATCH_EVENT_ID = _UnsetBatchEventId()
+DSP_PROBE_TIMEOUT_SECONDS = 5.0
 
 
 async def post_live_event_batch_to_lakehouse(
@@ -209,41 +213,26 @@ def raw_kind_resource_mappings(
     ]
 
 
-async def post_raw_to_lakehouse_and_should_skip_ocean_core(
+async def post_raw_to_lakehouse(
     kind: str,
     results: list[dict[Any, Any]],
     operation: LakehouseOperation,
     resource_mappings: list[tuple[int, ResourceConfig]],
-) -> bool:
-    """Post raw items to lakehouse when enabled. Returns True to skip Ocean-core.
+) -> None:
+    """Post raw items to the lakehouse for the DSP to process.
 
     Posts with a dedicated ``sync_id`` (never the ambient event/resync id) so
-    LIVE_EVENT batches are not attributed to an in-flight resync.
-
-    Unlike live events, raw posts are ``fatal`` so a failed lakehouse write
-    cannot drop data silently.
+    LIVE_EVENT batches are not attributed to an in-flight resync. A failed
+    post is fatal so data is never silently dropped.
     """
-    lakehouse_enabled = await is_lakehouse_data_enabled()
-    dsp_enabled = await is_dsp_mode_enabled()
-
-    if lakehouse_enabled:
-        await post_raw_kind_to_lakehouse(
-            kind,
-            results,
-            operation,
-            resource_mappings,
-            event_id=str(uuid.uuid4()),
-            fatal=dsp_enabled,
-        )
-
-    if dsp_enabled and lakehouse_enabled:
-        action = "upsert" if operation == LakehouseOperation.UPSERT else "delete"
-        logger.debug(
-            f"DSP mode active: skipping Ocean-core {action} for "
-            f"{operation.value} kind '{kind}' ({len(results)} raw items)"
-        )
-        return True
-    return False
+    await post_raw_kind_to_lakehouse(
+        kind,
+        results,
+        operation,
+        resource_mappings,
+        event_id=str(uuid.uuid4()),
+        fatal=True,
+    )
 
 
 def selector_query_from_resource(resource: ResourceConfig) -> str | None:
@@ -314,20 +303,14 @@ def _fetch_settings(resource: ResourceConfig) -> tuple[str | None, str, bool]:
     )
 
 
-def group_resources_for_fetch(
-    resources: list[ResourceConfig], dsp_enabled: bool
-) -> list[FetchUnit]:
+def group_resources_for_fetch(resources: list[ResourceConfig]) -> list[FetchUnit]:
     """The fetches of a resync, in block order.
 
-    In DSP mode, blocks sharing a ``resource_id`` are one resource: it is fetched once,
-    under its first (head) block, and the DSP maps the pages through every block of
-    the resource. A resource whose blocks disagree on ``itemsToParse*`` is not grouped:
-    each of its blocks is fetched on its own, as are blocks without an id. Outside DSP
-    mode every block is fetched on its own, as before.
+    Blocks sharing a ``resource_id`` are one resource: it is fetched once, under its
+    first (head) block, and the DSP maps the pages through every block of the
+    resource. A resource whose blocks disagree on ``itemsToParse*`` is not grouped:
+    each of its blocks is fetched on its own, as are blocks without an id.
     """
-    if not dsp_enabled:
-        return [FetchUnit(index, block) for index, block in enumerate(resources)]
-
     groups: dict[str, list[int]] = {}
     for index, block in enumerate(resources):
         if block.resource_id:
@@ -344,23 +327,6 @@ def group_resources_for_fetch(
         elif group[0] == index:
             units.append(FetchUnit(index, block, grouped=True))
     return units
-
-
-async def is_lakehouse_data_enabled() -> bool:
-    """Lakehouse delivery is always on.
-
-    Deprecated: always returns True and will be removed in an upcoming change.
-    """
-    return True
-
-
-async def is_dsp_mode_enabled() -> bool:
-    """DSP processing is always on.
-
-    Deprecated: always returns True and will be removed in an upcoming change,
-    together with the ocean-core processing path it used to select.
-    """
-    return True
 
 
 def warn_if_deprecated_dsp_settings_overridden(
@@ -384,6 +350,59 @@ def warn_if_deprecated_dsp_settings_overridden(
             f"{', '.join(overridden)} {verb} deprecated and ignored: "
             "processing always uses the DSP path"
         )
+
+
+async def _probe_ingest_endpoint() -> None:
+    try:
+        attributes = await ocean.port_client.get_ingest_attributes()
+        response = await ocean.port_client.client.get(attributes["ingestUrl"])
+        if response.status_code in (401, 403) or response.status_code >= 500:
+            logger.error(
+                f"Ingest endpoint rejected the request (HTTP {response.status_code}); "
+                "data delivery may fail"
+            )
+    except (httpx.ConnectError, socket.gaierror) as e:
+        logger.error(
+            f"Ingest endpoint is unreachable (DNS or connection failure): {e}; "
+            "data delivery will fail"
+        )
+    except Exception as e:
+        logger.error(f"Failed to check the ingest endpoint: {e}")
+
+
+async def _probe_organization_flags() -> None:
+    try:
+        flags = await ocean.port_client.get_organization_feature_flags()
+        required = (
+            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+            IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
+        )
+        missing = [str(flag) for flag in required if flag not in flags]
+        if missing:
+            logger.error(
+                f"Organization feature flags are missing: {', '.join(missing)}"
+            )
+    except Exception as e:
+        logger.error(f"Failed to read organization feature flags: {e}")
+
+
+async def probe_dsp_prerequisites() -> None:
+    """Log an error naming the cause when ingest or the org flags are unavailable.
+
+    Bounded by ``DSP_PROBE_TIMEOUT_SECONDS`` and never raises, so it cannot
+    delay or block startup.
+    """
+    try:
+        async with asyncio.timeout(DSP_PROBE_TIMEOUT_SECONDS):
+            await _probe_ingest_endpoint()
+            await _probe_organization_flags()
+    except TimeoutError:
+        logger.error(
+            f"DSP prerequisites check timed out after {DSP_PROBE_TIMEOUT_SECONDS}s; "
+            "ingest endpoint or organization feature flags may be unavailable"
+        )
+    except Exception as e:
+        logger.error(f"Failed to check DSP prerequisites: {e}")
 
 
 async def is_live_event_payload_logging_enabled() -> bool:
@@ -582,9 +601,6 @@ async def send_raw_data_examples(result: RAW_RESULT, kind: str, amount: int) -> 
 async def resync_generator_wrapper(
     fn: Callable[[str], ASYNC_GENERATOR_RESYNC_TYPE],
     kind: str,
-    items_to_parse_name: str,
-    items_to_parse: str | None = None,
-    items_to_parse_top_level_transform: bool = True,
     send_raw_data_examples_amount: int = 0,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     generator = fn(kind)
@@ -602,19 +618,7 @@ async def resync_generator_wrapper(
                         0, remaining_examples_to_send - sent_examples
                     )
 
-                    # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
-                    if items_to_parse and not await is_dsp_mode_enabled():
-                        items_to_parse_generator = handle_items_to_parse(
-                            result,
-                            items_to_parse_name,
-                            items_to_parse,
-                            items_to_parse_top_level_transform,
-                        )
-                        del result
-                        async for batch in items_to_parse_generator:
-                            yield batch
-                    else:
-                        yield result
+                    yield result
 
             except OceanAbortException as error:
                 errors.append(error)
