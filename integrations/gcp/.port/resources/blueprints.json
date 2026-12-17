@@ -49,5 +49,213 @@
         "many": false
       }
     }
+  },
+  {
+    "identifier": "gcpAgent",
+    "title": "GCP Vertex Agent",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "instructions": {
+          "type": "string",
+          "title": "Instructions"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model"
+        },
+        "baseAgent": {
+          "type": "string",
+          "title": "Base Agent"
+        },
+        "toolTypes": {
+          "type": "array",
+          "title": "Tool Types"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status"
+        },
+        "effectiveIdentity": {
+          "type": "string",
+          "title": "Effective Identity"
+        },
+        "observabilityEnabled": {
+          "type": "boolean",
+          "title": "Observability Enabled"
+        },
+        "metadata": {
+          "type": "object",
+          "title": "Metadata"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentRuntime",
+    "title": "GCP Agent Runtime",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "framework": {
+          "type": "string",
+          "title": "Agent Framework"
+        },
+        "location": {
+          "icon": "Home",
+          "type": "string",
+          "title": "Location"
+        },
+        "effectiveIdentity": {
+          "type": "string",
+          "title": "Effective Identity"
+        },
+        "repositoryUrl": {
+          "type": "string",
+          "format": "url",
+          "title": "Repository URL"
+        },
+        "repositoryRevision": {
+          "type": "string",
+          "title": "Repository Revision"
+        },
+        "entrypointModule": {
+          "type": "string",
+          "title": "Entrypoint Module"
+        },
+        "pythonVersion": {
+          "type": "string",
+          "title": "Python Version"
+        },
+        "telemetryEnabled": {
+          "type": "boolean",
+          "title": "Telemetry Enabled"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpRegistryService",
+    "title": "GCP Agent Registry Service",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "cardType": {
+          "type": "string",
+          "title": "Agent Spec Type"
+        },
+        "cardVersion": {
+          "type": "string",
+          "title": "Card Version"
+        },
+        "protocolVersion": {
+          "type": "string",
+          "title": "Protocol Version"
+        },
+        "preferredTransport": {
+          "type": "string",
+          "title": "Preferred Transport"
+        },
+        "endpointUrl": {
+          "type": "string",
+          "format": "url",
+          "title": "Endpoint URL"
+        },
+        "skills": {
+          "type": "array",
+          "title": "Skills"
+        },
+        "defaultInputModes": {
+          "type": "array",
+          "title": "Default Input Modes"
+        },
+        "defaultOutputModes": {
+          "type": "array",
+          "title": "Default Output Modes"
+        },
+        "streamingSupported": {
+          "type": "boolean",
+          "title": "Streaming Supported"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
   }
 ]

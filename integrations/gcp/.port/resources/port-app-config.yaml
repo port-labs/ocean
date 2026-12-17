@@ -100,3 +100,76 @@ resources:
             labels: ".labels"
           relations:
             project: ".__project.name"
+  - kind: aiplatform.googleapis.com/Agent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".id"
+          blueprint: '"gcpAgent"'
+          properties:
+            description: ".description"
+            instructions: ".system_instruction"
+            model: ".modelConfig.model"
+            baseAgent: ".base_agent"
+            toolTypes: "[.tools[].type]"
+            status: ".status.state"
+            effectiveIdentity: ".effectiveIdentity"
+            observabilityEnabled: ".observabilityConfig.observabilityEnabled"
+            metadata: ".metadata"
+            createdAt: ".created"
+            updatedAt: ".updated"
+          relations:
+            project: ".__project.name"
+  - kind: aiplatform.googleapis.com/ReasoningEngine
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpAgentRuntime"'
+          properties:
+            description: ".description"
+            framework: ".spec.agentFramework"
+            location: '.name | split("/") | .[3]'
+            effectiveIdentity: ".spec.effectiveIdentity"
+            repositoryUrl: ".spec.sourceCodeSpec.gitSource.url"
+            repositoryRevision: ".spec.sourceCodeSpec.gitSource.revision"
+            entrypointModule: ".spec.sourceCodeSpec.pythonSpec.entrypointModule"
+            pythonVersion: ".spec.sourceCodeSpec.pythonSpec.version"
+            telemetryEnabled: >-
+              [.spec.deploymentSpec.env[]
+               | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
+               | .value] | first == "true"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: agentregistry.googleapis.com/Service
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpRegistryService"'
+          properties:
+            description: ".description"
+            cardType: ".agentSpec.type"
+            cardVersion: ".agentSpec.content.version"
+            protocolVersion: ".agentSpec.content.protocolVersion"
+            preferredTransport: ".agentSpec.content.preferredTransport"
+            endpointUrl: ".agentSpec.content.url"
+            skills: "[.agentSpec.content.skills[].id]"
+            defaultInputModes: ".agentSpec.content.defaultInputModes"
+            defaultOutputModes: ".agentSpec.content.defaultOutputModes"
+            streamingSupported: ".agentSpec.content.capabilities.streaming"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
