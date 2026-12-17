@@ -1,0 +1,92 @@
+{
+  "repo": "payments-docker-prod-local",
+  "path": "fraud-scoring/1.6.1",
+  "name": "manifest.json",
+  "size": 2197,
+  "created": "2026-12-07T17:27:57.847Z",
+  "modified": "2026-12-07T17:27:57.847Z",
+  "imageName": "fraud-scoring",
+  "tag": "1.6.1",
+  "projectKey": "payments",
+  "properties": {
+    "artifactory.content-type": "application/vnd.docker.distribution.manifest.v2+json",
+    "build.name": "fraud-scoring",
+    "build.number": "705",
+    "build.timestamp": "1796664482441",
+    "docker.architecture": "arm64",
+    "docker.config.media.type": "application/vnd.docker.container.image.v1+json",
+    "docker.label.org.opencontainers.image.description": "Real-time fraud risk scoring API",
+    "docker.label.org.opencontainers.image.source": "https://git.acme.internal/payments/fraud-scoring",
+    "docker.label.org.opencontainers.image.title": "fraud-scoring",
+    "docker.label.org.opencontainers.image.vendor": "Acme",
+    "docker.label.org.opencontainers.image.version": "1.6.1",
+    "docker.manifest": "1.6.1",
+    "docker.manifest.digest": "sha256:00f15e5e28636ddc4737469092d7dc295ee9b79d0960f421b3784f852fcd58b1",
+    "docker.manifest.type": "application/vnd.docker.distribution.manifest.v2+json",
+    "docker.os": "linux",
+    "docker.repoName": "fraud-scoring",
+    "oci.artifact.type": "application/vnd.docker.container.image.v1+json",
+    "sha256": "00f15e5e28636ddc4737469092d7dc295ee9b79d0960f421b3784f852fcd58b1",
+    "deployed.by": "argo-cd",
+    "environment": "production"
+  },
+  "labels": {
+    "org.opencontainers.image.description": "Real-time fraud risk scoring API",
+    "org.opencontainers.image.source": "https://git.acme.internal/payments/fraud-scoring",
+    "org.opencontainers.image.title": "fraud-scoring",
+    "org.opencontainers.image.vendor": "Acme",
+    "org.opencontainers.image.version": "1.6.1"
+  },
+  "__xray": {
+    "sec_issues": {
+      "critical": 10,
+      "high": 101,
+      "low": 69,
+      "medium": 130,
+      "total": 320,
+      "unknown": 10
+    },
+    "scans_status": {
+      "overall": {
+        "status": "DONE",
+        "time": "2026-12-07T19:20:59Z"
+      },
+      "details": {
+        "sca": {
+          "status": "DONE",
+          "time": "2026-12-07T19:20:58Z"
+        },
+        "contextual_analysis": {
+          "status": "NOT_SCANNED",
+          "time": "2026-12-07T18:21:47Z"
+        },
+        "exposures": {
+          "status": "NOT_SCANNED",
+          "time": "2026-12-07T18:21:47Z",
+          "categories": {
+            "iac": {
+              "time": "2026-12-07T18:21:47Z",
+              "status": "NOT_SUPPORTED"
+            },
+            "secrets": {
+              "time": "2026-12-07T18:21:47Z",
+              "status": "NOT_SCANNED"
+            },
+            "services": {
+              "time": "2026-12-07T18:21:47Z",
+              "status": "NOT_SCANNED"
+            },
+            "applications": {
+              "time": "2026-12-07T18:21:47Z",
+              "status": "NOT_SCANNED"
+            }
+          }
+        },
+        "violations": {
+          "status": "DONE",
+          "time": "2026-12-07T19:20:59Z"
+        }
+      }
+    }
+  }
+}

@@ -16,8 +16,8 @@ from jfrog.helpers.utils import aql_or, chunked
 
 # Keeps each `$or` of repository keys well under AQL's 6,000 character limit.
 REPOS_PER_QUERY = 50
-# Docker repositories hold image layers, not packages. Build-info
-# repositories hold build JSON; JFrog leaves them out of the repository
+# Docker images are synced by the docker-tag kind. Build-info repositories
+# hold build JSON, not packages; JFrog leaves them out of the repository
 # list, but not every version is guaranteed to.
 EXCLUDED_PACKAGE_TYPES = {"docker", "buildinfo"}
 

@@ -40,6 +40,65 @@ resources:
           relations:
             project: .__projectKey
 
+  - kind: build
+    selector:
+      query: "true"
+      lookbackDays: 90
+      # Add "vcs" for the latest run's revision and branch (1 API call per build).
+      enrichments: []
+    port:
+      entity:
+        mappings:
+          identifier: .buildRepo + "/" + .name
+          title: .name
+          blueprint: '"jfrogBuild"'
+          properties:
+            name: .name
+            buildRepo: .buildRepo
+            latestNumber: .latest.number
+            lastStarted: .latest.started
+            runCount: .runCount
+            ciUrl: .latest.url
+            status: .latest.promotion.status
+            createdBy: .latest.createdBy
+            vcsRevision: .__vcs[0].revision
+            branch: .__vcs[0].branch
+          relations:
+            project: .projectKey
+
+  - kind: docker-tag
+    selector:
+      query: "true"
+      includeRemoteCache: false
+    port:
+      entity:
+        mappings:
+          identifier: .repo + "/" + .imageName + ":" + .tag
+          title: .imageName + ":" + .tag
+          blueprint: '"jfrogDockerTag"'
+          properties:
+            imageName: .imageName
+            tag: .tag
+            path: .repo + "/" + .path
+            digest: .properties["docker.manifest.digest"]
+            os: .properties["docker.os"]
+            architecture: .properties["docker.architecture"]
+            createdAt: .created
+            updatedAt: .modified
+            size: .size
+            labels: .labels
+            criticalVulns: .__xray.sec_issues.critical
+            highVulns: .__xray.sec_issues.high
+            mediumVulns: .__xray.sec_issues.medium
+            lowVulns: .__xray.sec_issues.low
+            vulnerabilityCount: .__xray.sec_issues.total
+            scanStatus: .__xray.scans_status.overall.status
+            lastScanned: .__xray.scans_status.overall.time
+          relations:
+            repository: .repo
+            # A project's builds live in `<project>-build-info`; others in `artifactory-build-info`.
+            build: if .properties["build.name"] then (if .projectKey then .projectKey + "-build-info" else "artifactory-build-info" end) + "/" + .properties["build.name"] else null end
+
   - kind: artifact
     selector:
       query: "true"
@@ -63,3 +122,31 @@ resources:
             modifiedBy: .modified_by
           relations:
             repository: .repo
+
+  - kind: vulnerability
+    selector:
+      query: "true"
+      severities:
+        - Critical
+        - High
+    port:
+      entity:
+        mappings:
+          identifier: .__tagData.repo + "/" + .__tagData.imageName + ":" + .__tagData.tag + "/" + .issue_id
+          title: (.cves[0].cve // .issue_id) + " in " + .__tagData.imageName + ":" + .__tagData.tag
+          blueprint: '"jfrogVulnerability"'
+          properties:
+            issueId: .issue_id
+            cves: '[.cves[]?.cve | select(. != null and . != "")]'
+            severity: .severity
+            # Scores look like "9.1/CVSS:3.1/..."; v3, else v4, else v2.
+            cvssScore: '[.cves[]? | (.cvss_v3 // .cvss_v4 // .cvss_v2) | select(. != null) | split("/")[0] | tonumber?] | max'
+            summary: .summary
+            # "<layer>.tar.gz/openssl:1.1.1w" -> "openssl:1.1.1w"
+            components: '[.component_physical_paths[]? | split("/") | last] | unique'
+            published: .created
+            artifactPath: .__tagData.manifestPath
+            lastScanned: .__tagData.lastScanned
+          relations:
+            dockerTag: .__tagData.repo + "/" + .__tagData.imageName + ":" + .__tagData.tag
+            projects: '[.__tagData.projectKey | select(. != null)]'
