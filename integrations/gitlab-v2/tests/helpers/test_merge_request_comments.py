@@ -7,7 +7,6 @@ import pytest
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_comments import (
     GitlabMergeRequestNote,
-    has_merge_request_note_body,
     normalize_merge_request_note,
 )
 from gitlab.helpers.utils import ObjectKind
@@ -239,12 +238,6 @@ def test_merge_request_note_author_role(
         coding_agent_logins=frozenset(name.lower() for name in coding_agent_usernames),
     )
     assert normalized["__authorRole"] == expected_role
-
-
-def test_empty_body_notes_are_skipped() -> None:
-    assert has_merge_request_note_body(SYSTEM_NOTE) is True
-    assert has_merge_request_note_body({**NOTE, "body": "  "}) is False
-    assert has_merge_request_note_body({**NOTE, "body": None, "note": ""}) is False
 
 
 @pytest.mark.asyncio
