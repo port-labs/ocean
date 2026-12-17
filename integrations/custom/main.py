@@ -132,6 +132,7 @@ async def fetch_endpoint_data(
 
     except Exception as e:
         logger.error(f"Error fetching data from {endpoint}: {str(e)}")
+        raise
 
 
 @ocean.on_resync()
