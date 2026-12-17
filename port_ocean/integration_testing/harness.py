@@ -8,6 +8,7 @@ import httpx
 from loguru import logger
 
 from port_ocean.bootstrap import create_default_app
+from port_ocean.context.event import EventType, event_context
 from port_ocean.config.dynamic import default_config_factory
 from port_ocean.ocean import Ocean
 from port_ocean.helpers.retry import RetryTransport
@@ -293,9 +294,10 @@ class IntegrationTestHarness:
             for entry in batch.get("data", []):
                 metadata = entry["metadata"]
                 resource = resources[metadata["resourceIndex"]]
-                result = await integration.entity_processor.parse_items(
-                    resource, entry["items"]
-                )
+                async with event_context(EventType.RESYNC, trigger_type="machine"):
+                    result = await integration.entity_processor.parse_items(
+                        resource, entry["items"]
+                    )
                 entities = [
                     entity.dict(exclude_unset=True, by_alias=True)
                     for entity in result.entity_selector_diff.passed
