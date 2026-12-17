@@ -410,9 +410,11 @@ def test_the_mcp_relation_reads_both_spellings_of_the_project_id(id_key: str) ->
     ]
 
 
-def test_an_mcp_reference_to_another_project_is_left_alone() -> None:
-    """Another project's number is not knowable from this payload, so rewriting it would
-    point the relation at a server that does not exist."""
+def test_an_mcp_reference_to_another_project_in_id_form_is_dropped() -> None:
+    """Another project's number is not knowable from this payload, and the MCP server kind
+    is listed by number, so an id-form reference matches nothing. Emitting it anyway would
+    not leave the relation empty - `createMissingRelatedEntities` defaults true, so Port
+    would create a second, empty MCP server beside the real one."""
     agent = {
         **AGENT,
         "tools": [
@@ -423,8 +425,24 @@ def test_an_mcp_reference_to_another_project_is_left_alone() -> None:
         ],
     }
     relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
+    assert _apply(relation, agent) == []
+
+
+def test_an_mcp_reference_to_another_project_in_number_form_resolves() -> None:
+    """The guard tests the form, not the project: another project's servers are listed by
+    the same sweep, under the same number form, so such a reference is kept."""
+    agent = {
+        **AGENT,
+        "tools": [
+            {
+                "type": "mcp_server",
+                "name": "projects/999888777/locations/global/mcpServers/s1",
+            }
+        ],
+    }
+    relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
     assert _apply(relation, agent) == [
-        "projects/other-project/locations/global/mcpServers/s1"
+        "projects/999888777/locations/global/mcpServers/s1"
     ]
 
 

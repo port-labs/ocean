@@ -15,6 +15,7 @@ from gcp_core.overrides import GCPCloudResourceConfig, ProtoConfig
 from port_ocean.context.ocean import ocean
 import json
 from pathlib import Path
+from gcp_core.helpers.access_token import AccessToken
 from gcp_core.helpers.ratelimiter.overrides import (
     SearchAllResourcesQpmPerProject,
     PubSubAdministratorPerMinutePerProject,
@@ -37,6 +38,8 @@ DEFAULT_CREDENTIALS_FILE_PATH = (
 )
 
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+# The one credential for this scope. `_get_oauth_token` below serves the audit-log scope.
+cloud_platform_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
 _INITIAL_QUOTA_MAX_RETRIES = 3

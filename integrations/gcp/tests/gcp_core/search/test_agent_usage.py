@@ -71,7 +71,9 @@ async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
         "403", request=MagicMock(), response=MagicMock()
     )
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(usage.http_async_client, "get", AsyncMock(return_value=failing)),
     ):
         async with event_context(EventType.RESYNC):
@@ -110,7 +112,9 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
         }
     )
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(
             usage.http_async_client, "get", AsyncMock(side_effect=[counts, latencies])
         ),
@@ -128,7 +132,9 @@ async def test_the_latency_metric_is_aligned_as_a_distribution(usage: Any) -> No
     empty = response({"timeSeries": []})
     get = AsyncMock(side_effect=[empty, empty])
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):
@@ -168,7 +174,9 @@ async def test_tokens_are_attributed_by_the_engine_id_in_the_trace(usage: Any) -
         }
     )
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(
             usage.http_async_client, "get", AsyncMock(return_value=trace_page)
         ),
@@ -192,7 +200,9 @@ async def test_trace_paging_stops_at_the_cap(usage: Any) -> None:
     endless = response({"traces": [], "nextPageToken": "more"})
     get = AsyncMock(return_value=endless)
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):
@@ -235,7 +245,9 @@ async def test_an_unparsable_token_label_leaves_the_runtime_synced(usage: Any) -
         }
     )
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(
             usage.http_async_client, "get", AsyncMock(return_value=trace_page)
         ),
@@ -259,7 +271,9 @@ async def test_a_malformed_metric_point_leaves_the_runtime_synced(usage: Any) ->
     expects nulls the properties rather than failing the kind."""
     malformed = response({"timeSeries": [{"points": [{"novalue": 1}]}]})
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(usage.http_async_client, "get", AsyncMock(return_value=malformed)),
     ):
         async with event_context(EventType.RESYNC):
@@ -295,7 +309,9 @@ async def test_one_failed_lookup_keeps_the_other_one(usage: Any) -> None:
         "403", request=MagicMock(), response=MagicMock()
     )
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(
             usage.http_async_client,
             "get",
@@ -321,7 +337,9 @@ async def test_the_trace_read_asks_only_for_agent_traces(usage: Any) -> None:
     that carry an engine id, and the page cap then truncates the token totals."""
     get = AsyncMock(return_value=response({"traces": []}))
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(usage.http_async_client, "get", get),
     ):
         async with event_context(EventType.RESYNC):
@@ -359,7 +377,9 @@ async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
     )
     empty = response({"timeSeries": []})
     with (
-        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
         patch.object(
             usage.http_async_client,
             "get",

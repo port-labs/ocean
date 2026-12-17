@@ -51,6 +51,8 @@ resources:
           blueprint: '"gcpAgent"'
           properties:
             description: .description
+            # The agent's whole system prompt. Drop this line if prompts should not
+            # leave the project; everything below it is configuration, not content.
             instructions: .system_instruction
             model: .modelConfig.model
             baseAgent: .base_agent
@@ -71,7 +73,8 @@ resources:
               [.__project as $p
                | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
                | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
-                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")]
+                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")
+               | select(test("^projects/[0-9]+/"))]
   - kind: aiplatform.googleapis.com/ReasoningEngine
     selector:
       query: "true"
@@ -192,8 +195,9 @@ resources:
               (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
               | if startswith("//aiplatform.googleapis.com/")
                 then ltrimstr("//aiplatform.googleapis.com/") else null end
-            # The service kind comes from Cloud Asset, which names it by project id, while
-            # this uri carries the project number.
+            # Cloud Asset names a service by project id while this uri carries the number,
+            # and a service always registers into its own project, so the one rewrite is
+            # from this project's number.
             registryService: >-
               .__project as $p
               | (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")

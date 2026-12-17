@@ -1,16 +1,16 @@
 from collections import defaultdict
+from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
-from typing import Any, NamedTuple, TypedDict
+from typing import Any, NamedTuple, TypedDict, TypeVar
 
 import httpx
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.cache import cache_coroutine_result
-from gcp_core.helpers.access_token import AccessToken
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import (
-    CLOUD_PLATFORM_SCOPE,
+    cloud_platform_token,
     EXTRA_PROJECT_FIELD,
     EXTRA_USAGE_FIELD,
 )
@@ -18,28 +18,20 @@ from gcp_core.utils import (
 MONITORING_BASE_URL = "https://monitoring.googleapis.com/v3"
 TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
 
-_access_token = AccessToken(CLOUD_PLATFORM_SCOPE)
+_Usage = TypeVar("_Usage")
 
-# Unlimited: the only limiter available here is the Cloud Asset one every kind without
-# its own arm falls back to, and these read Monitoring and Trace. The call count is
-# bounded instead, two requests per project plus at most MAX_TRACE_PAGES.
+# No limiter: the only one available paces Cloud Asset, and these read Monitoring and Trace.
 
 
 class _Metric(NamedTuple):
-    """One Cloud Monitoring read.
-
-    The aligner belongs to the metric: `request_count` is an INT64 counter and
-    `request_latencies` a DISTRIBUTION, which rejects ALIGN_MEAN with a 400.
-    """
+    """One Cloud Monitoring read. A DISTRIBUTION metric rejects ALIGN_MEAN with a 400."""
 
     type: str
     aligner: str
     reducer: str
 
 
-# One request per metric: a filter matching more than one is rejected with "TimeSeries
-# data are limited to a single metric per request". Each covers every engine in the
-# project.
+# One request per metric: a filter matching more than one is rejected.
 REQUEST_COUNT = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_count",
     "ALIGN_SUM",
@@ -51,12 +43,7 @@ REQUEST_LATENCY = _Metric(
     "REDUCE_MEAN",
 )
 
-# Trace volume follows how often the agents were called, not how many there are, so the
-# read is bounded rather than followed to the end. The API returns fewer than pageSize
-# and still hands back a token - 3 against a page of 100, 10 against a page of 1000 over
-# the same window - so a bigger page buys fewer requests for the same traces, and the cap
-# counts requests rather than traces. Twenty is a chosen ceiling, not a measured one; the
-# warning below says when it truncates a total.
+# Trace volume follows how often the agents were called, so the read is capped.
 TRACE_PAGE_SIZE = 1000
 MAX_TRACE_PAGES = 20
 
@@ -82,11 +69,7 @@ def _interval(lookback_hours: int) -> tuple[str, str]:
 
 
 def _engine_id(resource_id: str) -> str | None:
-    """The numeric id out of a trace's cloud.resource_id.
-
-    The label names the engine by project id while the kind is listed by project number,
-    so only the id itself is shared between them.
-    """
+    """The engine id out of a trace label, the only part it shares with the kind."""
     _, _, tail = resource_id.partition("/reasoningEngines/")
     return tail.split("/")[0] or None
 
@@ -147,7 +130,7 @@ async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
     """Request counts and mean latency per engine, from Cloud Monitoring."""
-    token = await _access_token.get()
+    token = await cloud_platform_token.get()
     if not token:
         logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
@@ -172,11 +155,8 @@ async def fetch_request_metrics(
 async def fetch_token_usage(
     project_id: str, lookback_hours: int
 ) -> dict[str, TokenUsage]:
-    """Token counts and models per engine, summed over the traces in the lookback.
-
-    Tokens exist only here: none of aiplatform's reasoning_engine metrics counts them.
-    """
-    token = await _access_token.get()
+    """Token counts and models per engine. Cloud Trace is the only place GCP records them."""
+    token = await cloud_platform_token.get()
     if not token:
         logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}
@@ -239,13 +219,8 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
         entry["models"].append(model)
 
 
-async def _read(lookup: Any, what: str) -> Any:
-    """Run one usage lookup, or give up on it alone.
-
-    The two lookups need permissions from different roles, so holding one and not the
-    other is ordinary rather than exceptional: a failure here must not discard the result
-    the other one already returned.
-    """
+async def _read(lookup: Awaitable[dict[str, _Usage]], what: str) -> dict[str, _Usage]:
+    """Run one usage lookup, or give up on it alone: each needs its own permission."""
     try:
         return await lookup
     except (httpx.HTTPError, KeyError, ValueError) as error:
@@ -262,24 +237,19 @@ async def enrich_with_usage(
 ) -> None:
     """Attach usage to each runtime in place, under `__usage`.
 
-    Enrichment, not inventory: a failed lookup leaves the properties null and the entity
-    is still synced. An escaping error would not delete anything — `_resync_reconciliation`
-    skips the delete phase for the whole run once any kind errors — it would fail this
-    kind's resync and stall every other kind's reconciliation behind it, over an opt-in
-    property. The catch covers the parse as well as the request, since the token labels
-    are strings an exporter wrote.
+    Enrichment, not inventory: a failed lookup leaves the properties null and the entity is
+    still synced, rather than failing this kind's resync over an opt-in property.
 
-    Both APIs take the project number, which is what `__project.name` holds, and one
-    call covers every runtime in the project.
+    Both APIs take the project number, which is what `__project.name` holds, and one call
+    covers every runtime in the project.
     """
     if not (include_request_metrics or include_token_usage):
         return
 
     by_project: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for resource in resources:
-        project = resource.get(EXTRA_PROJECT_FIELD, {}).get("name")
-        if project:
-            by_project[project.rsplit("/", 1)[-1]].append(resource)
+        project = resource[EXTRA_PROJECT_FIELD]["name"]
+        by_project[project.rsplit("/", 1)[-1]].append(resource)
 
     for project_id, runtimes in by_project.items():
         metrics: dict[str, RequestMetrics] = {}
