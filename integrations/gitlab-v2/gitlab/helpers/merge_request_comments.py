@@ -209,7 +209,6 @@ def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
         return False
     if parsed.system:
         return (
-            _SYSTEM_REVIEW_STATE_BY_BODY.get(parsed.resolved_body().strip())
-            is not None
+            _SYSTEM_REVIEW_STATE_BY_BODY.get(parsed.resolved_body().strip()) is not None
         )
     return True
