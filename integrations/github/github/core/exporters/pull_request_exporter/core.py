@@ -40,6 +40,9 @@ from github.core.exporters.pull_request_exporter.required_checks import (
 from github.core.exporters.pull_request_exporter.comments_enricher import (
     GraphQLPullRequestCommentsEnricher,
 )
+from github.core.exporters.pull_request_exporter.commits_enricher import (
+    GraphQLPullRequestCommitsEnricher,
+)
 from github.core.exporters.pull_request_exporter.required_checks_enricher import (
     GraphQLRequiredChecksEnricher,
 )
@@ -50,7 +53,9 @@ from github.core.exporters.pull_request_exporter.review_and_checks import (
 from github.helpers.pull_request_comments import CommentType
 from github.core.exporters.pull_request_exporter.utils import (
     attach_comments_to_pull_request,
+    attach_commits_to_pull_request,
     enrich_pull_requests_with_comments,
+    enrich_pull_requests_with_commits,
     paginate_closed_pull_requests,
 )
 from port_ocean.core.incremental.strategies import (
@@ -137,6 +142,10 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                 organization=organization,
                 comment_types=comment_types,
             )
+        if options.get("include_commits"):
+            pull_request = await attach_commits_to_pull_request(
+                self.client, pull_request, organization=organization
+            )
         if include_review_and_check_status:
             pull_request = (
                 await enrich_pull_requests_with_review_and_checks(
@@ -192,6 +201,10 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         organization=organization,
                         comment_types=comment_types,
                     )
+                if options.get("include_commits"):
+                    batch = await enrich_pull_requests_with_commits(
+                        self.client, batch, organization=organization
+                    )
                 if include_review_and_check_status:
                     batch = await enrich_pull_requests_with_review_and_checks(
                         batch,
@@ -218,6 +231,10 @@ class RestPullRequestExporter(AbstractGithubExporter[GithubRestClient]):
                         batch,
                         organization=organization,
                         comment_types=comment_types,
+                    )
+                if options.get("include_commits"):
+                    batch = await enrich_pull_requests_with_commits(
+                        self.client, batch, organization=organization
                     )
                 if include_review_and_check_status:
                     batch = await enrich_pull_requests_with_review_and_checks(
@@ -374,6 +391,10 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                 comment_types=comment_types,
                 max_per_kind=max_comments,
             )
+        if options.get("include_commits"):
+            await GraphQLPullRequestCommitsEnricher(
+                self.client, organization, cast(str, repo_name)
+            ).enrich([pull_request])
         return pull_request
 
     async def get_paginated_resources[self, ExporterOptionsT: ListPullRequestOptions](
@@ -418,6 +439,10 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                         comment_types=comment_types,
                         max_per_kind=max_comments,
                     )
+                if options.get("include_commits"):
+                    await GraphQLPullRequestCommitsEnricher(
+                        self.client, organization, repo_name
+                    ).enrich(batch)
                 yield batch
 
         if "closed" in states:
@@ -440,6 +465,10 @@ class GraphQLPullRequestExporter(AbstractGithubExporter[GithubGraphQLClient]):
                         comment_types=comment_types,
                         max_per_kind=max_comments,
                     )
+                if options.get("include_commits"):
+                    await GraphQLPullRequestCommitsEnricher(
+                        self.client, organization, repo_name
+                    ).enrich(batch)
                 yield batch
 
     def _build_pr_queries(
