@@ -1,6 +1,0 @@
-bump: minor
-changelog-type: breaking
-changelog: >-
-  Normalize merge request __comments for software factory: DiffNote items use
-  __commentType review_comment (was review), and add __reviewState, __authorRole,
-  and inline path/commit_sha where available
