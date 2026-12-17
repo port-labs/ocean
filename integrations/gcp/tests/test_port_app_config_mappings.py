@@ -555,3 +555,18 @@ def test_a_service_card_without_skills_maps_to_an_empty_list() -> None:
         "agentSpec": {"type": "A2A_AGENT_CARD", "content": {"version": "0.1.0"}},
     }
     assert _apply(properties["skills"], no_skills) == []
+
+
+def test_an_mcp_server_without_tools_or_interfaces_maps_without_raising() -> None:
+    """All 18 live servers are Google's own API wrappers, so they all carry both. A
+    server published by the organization need not, and an expression that raises drops
+    the entity, which the next sync then deletes."""
+    properties = _mappings("gcpMcpServer")["properties"]
+    bare = {
+        "name": "projects/308151239094/locations/global/mcpServers/bare",
+        "displayName": "bare",
+        "__project": PROJECT,
+    }
+    assert _apply(properties["toolNames"], bare) == []
+    assert _apply(properties["endpointUrls"], bare) == []
+    assert _apply(properties["protocolBindings"], bare) == []

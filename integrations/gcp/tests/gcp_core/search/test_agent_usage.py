@@ -272,3 +272,61 @@ async def test_a_malformed_metric_point_leaves_the_runtime_synced(usage: Any) ->
             )
 
     assert usage.EXTRA_USAGE_FIELD not in runtimes[0]
+
+
+@pytest.mark.asyncio
+async def test_one_failed_lookup_keeps_the_other_one(usage: Any) -> None:
+    """The two need permissions from different roles, so holding one and not the other
+    is ordinary. Losing the metrics because the trace read failed would make the common
+    case look like a total failure."""
+    counts = response(
+        {
+            "timeSeries": [
+                {
+                    "resource": {"labels": {"reasoning_engine_id": ENGINE}},
+                    "points": [{"value": {"int64Value": "5"}}],
+                }
+            ]
+        }
+    )
+    latencies = response({"timeSeries": []})
+    denied = MagicMock(spec=httpx.Response)
+    denied.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "403", request=MagicMock(), response=MagicMock()
+    )
+    with (
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(
+            usage.http_async_client,
+            "get",
+            AsyncMock(side_effect=[counts, latencies, denied]),
+        ),
+    ):
+        async with event_context(EventType.RESYNC):
+            runtimes = [runtime(ENGINE)]
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=True,
+                include_token_usage=True,
+                lookback_hours=24,
+            )
+
+    assert runtimes[0][usage.EXTRA_USAGE_FIELD]["requestCount"] == 5
+    assert "inputTokens" not in runtimes[0][usage.EXTRA_USAGE_FIELD]
+
+
+@pytest.mark.asyncio
+async def test_the_trace_read_asks_only_for_agent_traces(usage: Any) -> None:
+    """Without the filter this reads the project's whole trace stream to find the few
+    that carry an engine id, and the page cap then truncates the token totals."""
+    get = AsyncMock(return_value=response({"traces": []}))
+    with (
+        patch.object(usage._access_token, "get", AsyncMock(return_value="token")),
+        patch.object(usage.http_async_client, "get", get),
+    ):
+        async with event_context(EventType.RESYNC):
+            await usage.fetch_token_usage(PROJECT_NUMBER, 24)
+
+    assert get.await_args_list[0].kwargs["params"]["filter"] == (
+        usage.AGENT_TRACE_FILTER
+    )

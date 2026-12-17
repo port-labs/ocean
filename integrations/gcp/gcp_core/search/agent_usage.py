@@ -58,6 +58,12 @@ REQUEST_LATENCY = _Metric(
 TRACE_PAGE_SIZE = 100
 MAX_TRACE_PAGES = 20
 
+# Every span this reads is attributed by cloud.resource_id, so asking Cloud Trace for the
+# traces carrying that label leaves the project's unrelated traces on the server. A label
+# that stopped being set would return nothing, but it would also leave nothing to
+# attribute, so the filter adds no failure the parse does not already have.
+AGENT_TRACE_FILTER = "label:cloud.resource_id"
+
 
 class RequestMetrics(TypedDict):
     requestCount: int
@@ -122,6 +128,8 @@ async def _aggregated_metric(
         points = series.get("points", [])
         if engine and points:
             totals[engine] = _point_value(points[0])
+        else:
+            logger.debug(f"Skipping a {metric.type} series with no engine or points")
     return totals
 
 
@@ -175,6 +183,7 @@ async def fetch_token_usage(
             "endTime": end,
             "view": "COMPLETE",
             "pageSize": TRACE_PAGE_SIZE,
+            "filter": AGENT_TRACE_FILTER,
         }
         if page_token:
             params["pageToken"] = page_token
@@ -221,6 +230,20 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
         entry["models"].append(model)
 
 
+async def _read(lookup: Any, what: str) -> Any:
+    """Run one usage lookup, or give up on it alone.
+
+    The two lookups need permissions from different roles, so holding one and not the
+    other is ordinary rather than exceptional: a failure here must not discard the result
+    the other one already returned.
+    """
+    try:
+        return await lookup
+    except (httpx.HTTPError, KeyError, ValueError) as error:
+        logger.warning(f"Could not read {what}, left empty: {error}")
+        return {}
+
+
 async def enrich_with_usage(
     resources: list[dict[str, Any]],
     *,
@@ -252,17 +275,16 @@ async def enrich_with_usage(
     for project_id, runtimes in by_project.items():
         metrics: dict[str, RequestMetrics] = {}
         tokens: dict[str, TokenUsage] = {}
-        try:
-            if include_request_metrics:
-                metrics = await fetch_request_metrics(project_id, lookback_hours)
-            if include_token_usage:
-                tokens = await fetch_token_usage(project_id, lookback_hours)
-        except (httpx.HTTPError, KeyError, ValueError) as error:
-            logger.warning(
-                f"Could not read agent usage for project {project_id}, so its runtimes "
-                f"sync without usage properties: {error}"
+        if include_request_metrics:
+            metrics = await _read(
+                fetch_request_metrics(project_id, lookback_hours),
+                f"Cloud Monitoring metrics for project {project_id}",
             )
-            continue
+        if include_token_usage:
+            tokens = await _read(
+                fetch_token_usage(project_id, lookback_hours),
+                f"Cloud Trace token usage for project {project_id}",
+            )
 
         for runtime in runtimes:
             engine_id = runtime["name"].rsplit("/", 1)[-1]

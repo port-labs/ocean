@@ -149,9 +149,9 @@ resources:
           properties:
             description: .description
             mcpServerId: .mcpServerId
-            endpointUrls: "[.interfaces[].url]"
-            protocolBindings: "[.interfaces[].protocolBinding]"
-            toolNames: "[.tools[].name]"
+            endpointUrls: "[(.interfaces // [])[].url]"
+            protocolBindings: "[(.interfaces // [])[].protocolBinding]"
+            toolNames: "[(.tools // [])[].name]"
             createdAt: .createTime
             updatedAt: .updateTime
           relations:

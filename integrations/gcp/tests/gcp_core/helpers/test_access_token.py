@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Generator
-from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -29,65 +28,63 @@ def access_token(mock_ocean_context: None) -> Any:
     return gcp_core.helpers.access_token
 
 
+class FakeCredentials:
+    """Stands in for google.auth credentials: valid until it says otherwise."""
+
+    def __init__(self, token: str = "token", valid: bool = True) -> None:
+        self.token = token
+        self.valid = valid
+        self.refreshes = 0
+
+    def refresh(self, _request: Any) -> None:
+        self.refreshes += 1
+        self.valid = True
+        self.token = f"token-{self.refreshes}"
+
+
 @pytest.mark.asyncio
-async def test_a_token_is_minted_once_and_then_reused(access_token: Any) -> None:
-    """Rebuilding Application Default Credentials costs about 0.7s a call."""
-    mint = AsyncMock(return_value="token")
-    with patch.object(access_token, "_get_oauth_token", mint):
+async def test_credentials_are_built_once_and_then_reused(access_token: Any) -> None:
+    """Building Application Default Credentials costs about 0.7s a call."""
+    build = MagicMock(return_value=(FakeCredentials(), "project"))
+    with patch.object(access_token, "google_auth_default", build):
         token = access_token.AccessToken(SCOPE)
         assert [await token.get() for _ in range(5)] == ["token"] * 5
 
-    assert mint.await_count == 1
+    assert build.call_count == 1
 
 
 @pytest.mark.asyncio
-async def test_concurrent_projects_mint_once_between_them(access_token: Any) -> None:
-    """`iterate_per_project` runs ten projects at once, and without the lock each would
-    start its own mint before any of them finished."""
-    started = asyncio.Event()
-
-    async def slow_mint(_: str) -> str:
-        started.set()
-        await asyncio.sleep(0.01)
-        return "token"
-
-    mint = AsyncMock(side_effect=slow_mint)
-    with patch.object(access_token, "_get_oauth_token", mint):
+async def test_concurrent_projects_build_once_between_them(access_token: Any) -> None:
+    """`iterate_per_project` runs ten projects at once."""
+    build = MagicMock(return_value=(FakeCredentials(), "project"))
+    with patch.object(access_token, "google_auth_default", build):
         token = access_token.AccessToken(SCOPE)
         results = await asyncio.gather(*(token.get() for _ in range(10)))
 
     assert results == ["token"] * 10
-    assert mint.await_count == 1
+    assert build.call_count == 1
 
 
 @pytest.mark.asyncio
-async def test_a_token_is_replaced_before_it_can_expire(access_token: Any) -> None:
-    """Google access tokens last an hour and an org-wide resync can outlive one."""
-    mint = AsyncMock(side_effect=["first", "second"])
-    with patch.object(access_token, "_get_oauth_token", mint):
-        token = access_token.AccessToken(SCOPE)
-        assert await token.get() == "first"
-
-        token._minted_at = datetime.now(UTC) - access_token.TOKEN_LIFETIME
-        assert await token.get() == "second"
-
-    assert mint.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_the_lifetime_stays_inside_the_hour_google_gives(
+async def test_an_expired_credential_is_refreshed_rather_than_rebuilt(
     access_token: Any,
 ) -> None:
-    assert access_token.TOKEN_LIFETIME < timedelta(hours=1)
+    """The credential tracks its own expiry, so nothing here guesses a lifetime."""
+    credentials = FakeCredentials()
+    build = MagicMock(return_value=(credentials, "project"))
+    with patch.object(access_token, "google_auth_default", build):
+        token = access_token.AccessToken(SCOPE)
+        assert await token.get() == "token"
+
+        credentials.valid = False
+        assert await token.get() == "token-1"
+
+    assert credentials.refreshes == 1
+    assert build.call_count == 1
 
 
 @pytest.mark.asyncio
-async def test_a_failed_mint_is_not_cached(access_token: Any) -> None:
-    """A transient credential failure must not pin the run to no token at all."""
-    mint = AsyncMock(side_effect=[None, "token"])
-    with patch.object(access_token, "_get_oauth_token", mint):
-        token = access_token.AccessToken(SCOPE)
-        assert await token.get() is None
-        assert await token.get() == "token"
-
-    assert mint.await_count == 2
+async def test_a_credential_with_no_token_reads_as_no_token(access_token: Any) -> None:
+    build = MagicMock(return_value=(FakeCredentials(token=""), "project"))
+    with patch.object(access_token, "google_auth_default", build):
+        assert await access_token.AccessToken(SCOPE).get() is None
