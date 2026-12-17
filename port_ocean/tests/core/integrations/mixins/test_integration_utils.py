@@ -1,5 +1,6 @@
 import hashlib
 import json
+import asyncio
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1268,6 +1269,43 @@ class TestProcessingModes:
 
         mock_logger.error.assert_called_once()
         assert "503" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_on_http_client_error(self) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context, status_code=403)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.bind.assert_not_called()
+        mock_logger.error.assert_called_once()
+        assert "403" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_is_bounded_and_logs_error_on_timeout(self) -> None:
+        async def hang(*_: Any, **__: Any) -> None:
+            await asyncio.sleep(60)
+
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context, patch(
+            "port_ocean.core.integrations.mixins.utils.DSP_PROBE_TIMEOUT_SECONDS",
+            0.05,
+        ):
+            _configure_probe(mock_ocean_context)
+            mock_ocean_context.port_client.client.get = AsyncMock(side_effect=hang)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await asyncio.wait_for(probe_dsp_prerequisites(), timeout=5)
+
+        mock_logger.bind.assert_not_called()
+        mock_logger.error.assert_called()
+        assert "timed out" in mock_logger.error.call_args.args[0]
 
     @pytest.mark.asyncio
     async def test_is_live_event_payload_logging_config_off_skips_feature_flags(

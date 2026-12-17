@@ -188,7 +188,7 @@ class LiveEventsMixin(HandlerMixin):
                 fatal=False,
             )
         except Exception as e:
-            logger.warning(
+            logger.error(
                 f"Failed to send webhook raw data to lakehouse (best-effort operation): {e}"
             )
 
