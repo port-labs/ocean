@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.3 (2026-12-17)
+
+
+### Improvements
+
+- Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
+
+
 ## 0.67.2 (2026-12-15)
 
 
