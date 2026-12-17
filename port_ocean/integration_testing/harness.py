@@ -42,6 +42,10 @@ class ResyncResult:
     deleted_entities: list[dict[str, Any]] = field(default_factory=list)
     errors: list[Exception] = field(default_factory=list)
     reconciliation_success: bool = True
+    # Lifecycle notifications with status "failed" (per kind or for the resync).
+    # When Ocean processes through the DSP, a failed kind is reported here
+    # instead of being raised.
+    lifecycle_failures: list[dict[str, Any]] = field(default_factory=list)
 
 
 class IntegrationTestHarness:
@@ -239,6 +243,7 @@ class IntegrationTestHarness:
         self.port_mock.deleted_entity_ids.clear()
         self.port_mock.deleted_entities.clear()
         self.port_mock.raw_batches.clear()
+        self.port_mock.lifecycle_events.clear()
 
         try:
             # Call with silent=False so errors are raised and can be captured
@@ -255,6 +260,7 @@ class IntegrationTestHarness:
                 deleted_entities=list(self.port_mock.deleted_entities),
                 errors=errors,
                 reconciliation_success=False,
+                lifecycle_failures=self._lifecycle_failures(),
             )
         except Exception as e:
             await self._materialize_dsp_entities()
@@ -264,6 +270,7 @@ class IntegrationTestHarness:
                 deleted_entities=list(self.port_mock.deleted_entities),
                 errors=[e],
                 reconciliation_success=False,
+                lifecycle_failures=self._lifecycle_failures(),
             )
 
         await self._materialize_dsp_entities()
@@ -272,7 +279,15 @@ class IntegrationTestHarness:
             deleted_entities=list(self.port_mock.deleted_entities),
             errors=[],
             reconciliation_success=reconciliation_success,
+            lifecycle_failures=self._lifecycle_failures(),
         )
+
+    def _lifecycle_failures(self) -> list[dict[str, Any]]:
+        return [
+            event
+            for event in self.port_mock.lifecycle_events
+            if event.get("status") == "failed"
+        ]
 
     async def _materialize_dsp_entities(self) -> None:
         """Turn raw batches posted to the lakehouse into entities.

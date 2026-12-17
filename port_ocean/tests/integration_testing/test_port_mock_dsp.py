@@ -32,3 +32,16 @@ async def test_port_mock_accepts_lifecycle_calls() -> None:
 
     assert post.status_code == 200
     assert get.json()["status"] == "running"
+
+
+@pytest.mark.asyncio
+async def test_port_mock_records_lifecycle_notifications() -> None:
+    mock = PortMockResponder(mapping_config={"resources": []})
+
+    async with httpx.AsyncClient(transport=mock.transport) as client:
+        await client.post(
+            "http://localhost:5555/v1/lifecycle/abc/kind",
+            json={"status": "failed", "kind_identifier": "repo"},
+        )
+
+    assert mock.lifecycle_events == [{"status": "failed", "kind_identifier": "repo"}]
