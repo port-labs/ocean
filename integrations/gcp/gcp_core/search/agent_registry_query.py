@@ -40,18 +40,10 @@ async def paginated_agent_registry_query(
     A failed page raises: these kinds are inventory, and an empty yield reads at the
     consumer as a project that holds nothing.
     """
-    token = await _access_token.get()
-    if not token:
-        raise OceanAbortException(
-            f"Could not obtain a Google access token for {CLOUD_PLATFORM_SCOPE}, "
-            f"so {collection} cannot be read from {AGENT_REGISTRY_BASE_URL}"
-        )
-
     url = (
         f"{AGENT_REGISTRY_BASE_URL}/{project_name}"
         f"/locations/{AGENT_REGISTRY_LOCATION}/{collection}"
     )
-    headers = {"Authorization": f"Bearer {token}"}
     page_token: str | None = None
     page = 0
 
@@ -62,9 +54,21 @@ async def paginated_agent_registry_query(
         if page_token:
             params["pageToken"] = page_token
 
+        # Asked per page rather than once: the credential is cached, so this costs
+        # nothing and a long listing never sends a token that expired mid-way.
+        token = await _access_token.get()
+        if not token:
+            raise OceanAbortException(
+                f"Could not obtain a Google access token for {CLOUD_PLATFORM_SCOPE}, "
+                f"so {collection} cannot be read from {AGENT_REGISTRY_BASE_URL}"
+            )
+
         async with rate_limiter:
             response = await http_async_client.get(
-                url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                params=params,
+                timeout=DEFAULT_REQUEST_TIMEOUT,
             )
         response.raise_for_status()
         body = response.json()

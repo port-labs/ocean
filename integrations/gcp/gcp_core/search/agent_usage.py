@@ -99,7 +99,7 @@ def _point_value(point: dict[str, Any]) -> float:
 
 
 async def _aggregated_metric(
-    project_id: str, metric: _Metric, lookback_hours: int, token: str
+    project_id: str, metric: _Metric, lookback_hours: int
 ) -> dict[str, float]:
     """One metric, summed or averaged per engine over the whole lookback window."""
     start, end = _interval(lookback_hours)
@@ -118,6 +118,10 @@ async def _aggregated_metric(
     while True:
         if page_token:
             params["pageToken"] = page_token
+        token = await _access_token.get()
+        if not token:
+            logger.warning("No access token for Cloud Monitoring; skipping agent usage")
+            return totals
         response = await http_async_client.get(
             f"{MONITORING_BASE_URL}/projects/{project_id}/timeSeries",
             headers={"Authorization": f"Bearer {token}"},
@@ -147,15 +151,8 @@ async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
     """Request counts and mean latency per engine, from Cloud Monitoring."""
-    token = await _access_token.get()
-    if not token:
-        logger.warning("No access token for Cloud Monitoring; skipping agent usage")
-        return {}
-
-    counts = await _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token)
-    latencies = await _aggregated_metric(
-        project_id, REQUEST_LATENCY, lookback_hours, token
-    )
+    counts = await _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours)
+    latencies = await _aggregated_metric(project_id, REQUEST_LATENCY, lookback_hours)
 
     usage: dict[str, RequestMetrics] = {
         engine: {
@@ -176,11 +173,6 @@ async def fetch_token_usage(
 
     Tokens exist only here: none of aiplatform's reasoning_engine metrics counts them.
     """
-    token = await _access_token.get()
-    if not token:
-        logger.warning("No access token for Cloud Trace; skipping token usage")
-        return {}
-
     start, end = _interval(lookback_hours)
     usage: dict[str, TokenUsage] = {}
     page_token: str | None = None
@@ -197,6 +189,10 @@ async def fetch_token_usage(
         if page_token:
             params["pageToken"] = page_token
 
+        token = await _access_token.get()
+        if not token:
+            logger.warning("No access token for Cloud Trace; skipping token usage")
+            return usage
         response = await http_async_client.get(
             f"{TRACE_BASE_URL}/projects/{project_id}/traces",
             headers={"Authorization": f"Bearer {token}"},
