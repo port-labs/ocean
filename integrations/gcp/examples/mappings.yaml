@@ -40,3 +40,147 @@ resources:
           relations:
             project: .project
             cloudResource: 'select(.asset_type != "cloudresourcemanager.googleapis.com/Project") | (.resource | sub("^//[^/]+/"; ""))'
+  - kind: aiplatform.googleapis.com/Agent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".id"
+          blueprint: '"gcpAgent"'
+          properties:
+            description: ".description"
+            instructions: ".system_instruction"
+            model: ".modelConfig.model"
+            baseAgent: ".base_agent"
+            toolTypes: "[(.tools // [])[].type]"
+            status: ".status.state"
+            effectiveIdentity: ".effectiveIdentity"
+            observabilityEnabled: ".observabilityConfig.observabilityEnabled"
+            metadata: ".metadata"
+            createdAt: ".created"
+            updatedAt: ".updated"
+          relations:
+            project: ".__project.name"
+            # The agent names its MCP server tools by project id, while the MCP server
+            # kind is listed by project number. Both id spellings are read: the project
+            # sweep is cached for the whole run and parsed with whichever case style the
+            # kind that filled it asked for.
+            mcpServers: >-
+              [.__project as $p
+               | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
+               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
+                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")]
+  - kind: aiplatform.googleapis.com/ReasoningEngine
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpAgentRuntime"'
+          properties:
+            description: ".description"
+            framework: ".spec.agentFramework"
+            location: '.name | split("/") | .[3]'
+            effectiveIdentity: ".spec.effectiveIdentity"
+            repositoryUrl: ".spec.sourceCodeSpec.gitSource.url"
+            repositoryRevision: ".spec.sourceCodeSpec.gitSource.revision"
+            entrypointModule: ".spec.sourceCodeSpec.pythonSpec.entrypointModule"
+            pythonVersion: ".spec.sourceCodeSpec.pythonSpec.version"
+            telemetryEnabled: >-
+              [.spec.deploymentSpec.env[]
+               | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
+               | .value] | first == "true"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: agentregistry.googleapis.com/Service
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpRegistryService"'
+          properties:
+            description: ".description"
+            cardType: ".agentSpec.type"
+            cardVersion: ".agentSpec.content.version"
+            protocolVersion: ".agentSpec.content.protocolVersion"
+            preferredTransport: ".agentSpec.content.preferredTransport"
+            endpointUrl: ".agentSpec.content.url"
+            skills: "[.agentSpec.content.skills[].id]"
+            defaultInputModes: ".agentSpec.content.defaultInputModes"
+            defaultOutputModes: ".agentSpec.content.defaultOutputModes"
+            streamingSupported: ".agentSpec.content.capabilities.streaming"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: gcpMcpServer
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpMcpServer"'
+          properties:
+            description: ".description"
+            mcpServerId: ".mcpServerId"
+            endpointUrls: "[.interfaces[].url]"
+            protocolBindings: "[.interfaces[].protocolBinding]"
+            toolNames: "[.tools[].name]"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+  - kind: gcpRegistryAgent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: ".name"
+          title: ".displayName"
+          blueprint: '"gcpRegistryAgent"'
+          properties:
+            description: ".description"
+            agentUrn: ".agentId"
+            version: ".version"
+            location: ".location"
+            protocolTypes: "[(.protocols // [])[].type]"
+            endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
+            skillIds: "[(.skills // [])[].id]"
+            framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
+            runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
+            # Google's catalogue entries carry no attributes at all; an entry the
+            # organization published carries at least one.
+            isOrganizationOwned: "(.attributes | length) > 0"
+            createdAt: ".createTime"
+            updatedAt: ".updateTime"
+          relations:
+            project: ".__project.name"
+            # A registry entry points home through one RuntimeReference, and the target is
+            # either an agent or a service. aiplatform names in project-number form, the
+            # same form the agent kind is listed under, so that one needs no rewrite.
+            vertexAgent: >-
+              (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if startswith("//aiplatform.googleapis.com/")
+                then ltrimstr("//aiplatform.googleapis.com/") else null end
+            # The service kind comes from Cloud Asset, which names it by project id, while
+            # this uri carries the project number.
+            registryService: >-
+              .__project as $p
+              | (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if startswith("//agentregistry.googleapis.com/")
+                then ltrimstr("//agentregistry.googleapis.com/")
+                     | sub("^projects/" + ($p.name | ltrimstr("projects/")) + "/";
+                           "projects/" + ($p.project_id // $p.projectId // "") + "/")
+                else null end

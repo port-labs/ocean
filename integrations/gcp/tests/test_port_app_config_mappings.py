@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -5,9 +6,13 @@ import jq  # type: ignore
 import pytest
 import yaml  # type: ignore
 
-CONFIG_PATH = (
-    Path(__file__).parent.parent / ".port" / "resources" / "port-app-config.yaml"
-)
+INTEGRATION_ROOT = Path(__file__).parent.parent
+
+# The agent kinds are opt-in, documented in examples/ the way iamPolicy and the
+# Subscription kind are, so a customer copies them rather than receiving them. Only the
+# project kind they relate to comes from the shipped default mapping.
+EXAMPLE_MAPPINGS = INTEGRATION_ROOT / "examples" / "mappings.yaml"
+DEFAULT_MAPPINGS = INTEGRATION_ROOT / ".port" / "resources" / "port-app-config.yaml"
 
 PROJECT: dict[str, Any] = {
     "name": "projects/308151239094",
@@ -257,11 +262,11 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
 
 
 def _mappings(kind: str) -> dict[str, Any]:
-    config = yaml.safe_load(CONFIG_PATH.read_text())
-    for resource in config["resources"]:
-        if resource["kind"] == kind:
-            return resource["port"]["entity"]["mappings"]
-    raise AssertionError(f"{kind} is not in the shipped default mapping")
+    for path in (EXAMPLE_MAPPINGS, DEFAULT_MAPPINGS):
+        for resource in yaml.safe_load(path.read_text())["resources"]:
+            if resource["kind"] == kind:
+                return resource["port"]["entity"]["mappings"]
+    raise AssertionError(f"{kind} is in neither the example nor the default mapping")
 
 
 def _apply(expression: str, data: dict[str, Any]) -> Any:
@@ -438,3 +443,30 @@ def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> No
     assert _apply(properties["framework"], REGISTRY_AGENT_AUTO_PUBLISHED) == (
         "google-managed-agents"
     )
+
+
+def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
+    """A mapping pointing at a blueprint nobody ships fails the way a broken relation
+    does: no error, a stub entity, and a catalogue that looks populated."""
+    by_identifier = {
+        blueprint["identifier"]: blueprint
+        for path in (
+            INTEGRATION_ROOT / "examples" / "blueprints.json",
+            INTEGRATION_ROOT / ".port" / "resources" / "blueprints.json",
+        )
+        for blueprint in json.loads(path.read_text())
+    }
+
+    for resource in yaml.safe_load(EXAMPLE_MAPPINGS.read_text())["resources"]:
+        mappings = resource["port"]["entity"]["mappings"]
+        blueprint = mappings["blueprint"].strip("\"'")
+        assert (
+            blueprint in by_identifier
+        ), f"{resource['kind']} maps to unknown blueprint {blueprint}"
+
+        declared = set(by_identifier[blueprint].get("relations") or {})
+        used = set(mappings.get("relations") or {})
+        assert used <= declared, (
+            f"{resource['kind']} maps relations {sorted(used - declared)} "
+            f"that {blueprint} does not declare"
+        )

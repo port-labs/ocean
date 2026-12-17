@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Added five agent kinds, syncing Vertex agents, their deployed Agent Runtime engines and A2A registry services from Cloud Asset Inventory, and Agent Registry agents and MCP servers from the Agent Registry API, so an organization's agents appear in the catalogue alongside the infrastructure they run on and are related to the MCP servers and services they use; resync-only, and existing installations are unchanged until the kinds are added to their mapping.
+changelog: Added the gcpRegistryAgent and gcpMcpServer kinds, which read Google Agent Registry agents and MCP servers through the Agent Registry API, and example blueprints and mappings for Vertex agents, Agent Runtime engines and A2A registry services, which Cloud Asset Inventory already serves through the custom kind. All five are opt-in through examples/ and existing installations are unchanged.
