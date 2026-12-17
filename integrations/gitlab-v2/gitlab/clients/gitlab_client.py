@@ -20,8 +20,8 @@ from gitlab.helpers.merge_request_checks import (
     should_fetch_head_detail_on_resync,
 )
 from gitlab.helpers.merge_request_comments import (
-    has_merge_request_note_body,
     normalize_merge_request_note,
+    should_include_merge_request_note_in_comments,
 )
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
@@ -91,7 +91,7 @@ def _apply_merge_request_notes_enrichment(
             coding_agent_logins=agent_logins,
         )
         for note in result
-        if has_merge_request_note_body(note)
+        if should_include_merge_request_note_in_comments(note)
     ]
 
 

@@ -196,6 +196,18 @@ def normalize_merge_request_note(
     return normalized
 
 
-def has_merge_request_note_body(note: NoteInput) -> bool:
-    """Return True when the note has non-empty body or note text."""
-    return GitlabMergeRequestNote.from_mapping(note).has_non_empty_body()
+def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
+    """Return True when a note should appear under merge-request ``__comments``.
+
+    Human and DiffNotes are included when they have body text. System notes are
+    included only when they encode review state (approval, changes requested, or
+    review comment), so activity notes like \"added 1 commit\" stay in ``__notes``
+    only.
+    """
+    parsed = GitlabMergeRequestNote.from_mapping(note)
+    if not parsed.has_non_empty_body():
+        return False
+    comment_type, _ = parsed.comment_type()
+    if parsed.system:
+        return comment_type == CommentType.REVIEW
+    return True
