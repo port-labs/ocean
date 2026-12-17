@@ -419,6 +419,29 @@ class TestParseClaudeArgs:
             "mcp_config": ["a.json", "b.json"],
         }
 
+    def test_inline_mcp_config_never_stores_secrets(self) -> None:
+        inline = (
+            '{"mcpServers": {"gh": {"url": "https://x", '
+            '"headers": {"Authorization": "Bearer ghp_SECRET"}}, '
+            '"db": {"env": {"KEY": "SECRET2"}}}}'
+        )
+        parsed = parse_claude_args(f"--mcp-config a.json --mcp-config '{inline}'")
+        assert parsed["mcp_config"] == ["a.json", "<inline-mcp-config>: gh, db"]
+        assert "SECRET" not in str(parsed)
+
+    def test_malformed_or_unnamed_inline_mcp_config_is_a_placeholder(self) -> None:
+        parsed = parse_claude_args(
+            "--mcp-config '{\"token\": \"SECRET\"' --mcp-config '{}'"
+        )
+        assert parsed["mcp_config"] == ["<inline-mcp-config>"] * 2
+
+    def test_unparseable_quoting_drops_mcp_config(self) -> None:
+        parsed = parse_claude_args(
+            '--model opus --mcp-config \'{"env": {"K": "SECRET"}}'
+        )
+        assert parsed["model"] == "opus"
+        assert parsed["mcp_config"] == []
+
     @pytest.mark.parametrize("value", [None, "", "   ", 42, {"a": 1}])
     def test_ignores_missing_or_invalid_input(self, value: Any) -> None:
         assert parse_claude_args(value) == {

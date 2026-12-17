@@ -1,3 +1,4 @@
+import json
 import re
 import shlex
 from typing import Any, TypedDict
@@ -49,6 +50,27 @@ def _flag_groups(tokens: list[str]) -> list[tuple[str, list[str]]]:
     return groups
 
 
+INLINE_MCP_CONFIG = "<inline-mcp-config>"
+
+
+def _redact_mcp_config(value: str) -> str:
+    """Make one ``--mcp-config`` value safe to store.
+
+    The flag takes a file path or inline JSON, and inline JSON can embed
+    tokens, headers or env credentials. Paths pass through; inline JSON is
+    reduced to its server names, never its values.
+    """
+    if not value.lstrip().startswith("{"):
+        return value
+    try:
+        servers = json.loads(value).get("mcpServers")
+    except (ValueError, AttributeError):
+        servers = None
+    if isinstance(servers, dict) and servers:
+        return f"{INLINE_MCP_CONFIG}: {', '.join(servers)}"
+    return INLINE_MCP_CONFIG
+
+
 class ClaudeArgs(TypedDict):
     model: str | None
     allowed_tools: list[str]
@@ -62,15 +84,20 @@ def parse_claude_args(claude_args: Any) -> ClaudeArgs:
         return result
     try:
         tokens = shlex.split(claude_args)
+        can_read_mcp_config = True
     except ValueError:
+        # Plain splitting shreds inline JSON into fragments that may hold
+        # secrets, so --mcp-config can't be trusted in this case.
         tokens = claude_args.split()
+        can_read_mcp_config = False
 
     for flag, values in _flag_groups(tokens):
         if flag == "--model":
             if values:
                 result["model"] = values[0]
         elif flag == "--mcp-config":
-            result["mcp_config"].extend(values)
+            if can_read_mcp_config:
+                result["mcp_config"].extend(_redact_mcp_config(v) for v in values if v)
         elif flag in ("--allowedTools", "--allowed-tools"):
             for value in values:
                 result["allowed_tools"].extend(_split_tools(value))
