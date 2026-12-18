@@ -163,6 +163,7 @@ class TestGithubRestClient:
                 method="GET",
                 params=expected_params,
                 ignored_errors=None,
+                ignore_default_errors=True,
             )
 
     @pytest.mark.parametrize(
