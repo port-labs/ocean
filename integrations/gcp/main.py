@@ -3,6 +3,7 @@ import tempfile
 import typing
 from datetime import datetime
 
+from gcp_core.actions.registry import register_action_executors
 from gcp_core.webhook.registry import register_webhook_processors
 from google.api_core.exceptions import PermissionDenied
 from loguru import logger
@@ -306,3 +307,4 @@ async def resync_iam_policies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 
 register_webhook_processors()
+register_action_executors()
