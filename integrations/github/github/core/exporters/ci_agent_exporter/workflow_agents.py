@@ -27,7 +27,10 @@ from github.core.exporters.ci_agent_exporter.constants import (
     COPILOT_ASSIGN_VENDOR,
     COPILOT_ASSIGNEE_PATTERN,
     COPILOT_BOT_LOGIN,
+    COPILOT_ASSIGNEES,
     COPILOT_GRAPHQL_ASSIGN_PATTERN,
+    GH_ASSIGNEE_FLAGS,
+    API_CLIENT_COMMANDS,
     GH_AW_PROVIDER,
     AgentActionSignature,
     AgentRole,
@@ -54,15 +57,16 @@ from github.core.exporters.ci_agent_exporter.parsing import (
 )
 from github.core.exporters.ci_agent_exporter.shell import (
     cli_prompt,
+    command_name,
     flag_value,
-    iter_commands,
     match_agent_cli,
+    parse_commands,
 )
 
 _SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z0-9_]+)")
 _SKILL_REFERENCE = re.compile(r"(?<!\S)/([A-Za-z0-9][A-Za-z0-9_:.-]*)(?=\s|$)")
 _RAW_USES_REFERENCE = re.compile(r"""\buses\s*:\s*["']?([^\s"'#,\]}]+)""")
-_COPILOT_ASSIGNEE = re.compile(COPILOT_ASSIGNEE_PATTERN)
+_COPILOT_ASSIGNEE = re.compile(COPILOT_ASSIGNEE_PATTERN, re.IGNORECASE)
 _COPILOT_GRAPHQL_ASSIGN = re.compile(COPILOT_GRAPHQL_ASSIGN_PATTERN)
 _BASE_URL_SUFFIX = "_BASE_URL"
 _CLOUD_PROVIDER_FLAGS = {
@@ -212,12 +216,16 @@ def _cli_sign(step: dict[str, Any], job_text: str) -> _Sign | None:
     run = step.get("run")
     if not isinstance(run, str):
         return None
-    for command in iter_commands(run):
+    for parsed in parse_commands(run):
+        command = parsed.tokens
         signature = match_agent_cli(command, job_text)
         if not signature:
             continue
         flags = parse_claude_args(" ".join(_quote(token) for token in command[1:]))
         model = flags["model"] or flag_value(command, "-m")
+        if not model and signature.vendor == "anthropic":
+            # ``ANTHROPIC_MODEL=... claude -p`` overrides the step's env.
+            model = non_empty_str(parsed.env.get(_ANTHROPIC_MODEL_ENV))
         prompt = cli_prompt(signature, command)
         return _Sign(
             provider=signature.provider,
@@ -243,27 +251,71 @@ def _quote(token: str) -> str:
 # --- signal 3: Copilot coding agent assignment ---------------------------------
 
 
-def _copilot_assign_sign(job: dict[str, Any]) -> _Sign | None:
-    """A step that assigns an issue or PR to the Copilot coding agent.
+def _assignee_values(command: list[str]) -> set[str]:
+    """Lower-cased logins given to ``--add-assignee`` / ``--assignee``."""
+    values: list[str] = []
+    for index, token in enumerate(command):
+        name, has_inline, inline = token.partition("=")
+        if name not in GH_ASSIGNEE_FLAGS:
+            continue
+        if has_inline:
+            values.append(inline)
+        elif index + 1 < len(command):
+            values.append(command[index + 1])
+    return {login.strip().lower() for value in values for login in value.split(",")}
 
-    Either the step names the bot as an assignee itself, or it runs a GraphQL
-    assignment mutation in a job that looks up the ``copilot-swe-agent`` actor.
+
+def _assigns_copilot(step: dict[str, Any]) -> bool:
+    """Whether the step itself assigns the Copilot coding agent.
+
+    ``github-script`` code is matched as text. In ``run:``, only commands that
+    are executed count (``gh``, ``curl``), so an ``echo`` or a heredoc that
+    merely shows the command is not an assignment.
     """
-    steps = _steps(job)
+    if _COPILOT_ASSIGNEE.search(_serialize(step.get("with"))):
+        return True
+    run = step.get("run")
+    if not isinstance(run, str):
+        return False
+    for parsed in parse_commands(run):
+        command = parsed.tokens
+        if command_name(command[0]) not in API_CLIENT_COMMANDS:
+            continue
+        if _assignee_values(command) & COPILOT_ASSIGNEES:
+            return True
+        if _COPILOT_ASSIGNEE.search(" ".join(command)):
+            return True
+    return False
+
+
+def _graphql_assignment_step(steps: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The step that assigns Copilot through GraphQL, GitHub's documented way:
+    one step looks up the ``copilot-swe-agent`` actor id, and the mutation
+    uses it. The mutation must name the bot or read that lookup's outputs;
+    the mutation alone can assign anyone.
+    """
     texts = [_serialize(step.get("with"), step.get("run")) for step in steps]
-    assigning = next(
-        (step for step, text in zip(steps, texts) if _COPILOT_ASSIGNEE.search(text)),
-        None,
-    )
-    if assigning is None and COPILOT_BOT_LOGIN in "".join(texts):
-        assigning = next(
-            (
-                step
-                for step, text in zip(steps, texts)
-                if _COPILOT_GRAPHQL_ASSIGN.search(text)
-            ),
-            None,
-        )
+    lookups = [
+        str(step["id"])
+        for step, text in zip(steps, texts)
+        if step.get("id") and COPILOT_BOT_LOGIN in text.lower()
+    ]
+    for step, text in zip(steps, texts):
+        if not _COPILOT_GRAPHQL_ASSIGN.search(text):
+            continue
+        if COPILOT_BOT_LOGIN in text.lower() or any(
+            f"steps.{lookup}.outputs" in text for lookup in lookups
+        ):
+            return step
+    return None
+
+
+def _copilot_assign_sign(job: dict[str, Any]) -> _Sign | None:
+    """A step that assigns an issue or PR to the Copilot coding agent."""
+    steps = _steps(job)
+    assigning = next((step for step in steps if _assigns_copilot(step)), None)
+    if assigning is None:
+        assigning = _graphql_assignment_step(steps)
     if assigning is None:
         return None
     return _Sign(

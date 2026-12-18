@@ -445,3 +445,125 @@ class TestShellCommandForms:
     def test_backticks_in_single_quoted_markdown_are_not_commands(self) -> None:
         run = "gh pr comment 1 --body 'Run `claude -p fix` locally'"
         assert _detect(_run_workflow(run)) == []
+
+
+class TestCliArguments:
+    @pytest.mark.parametrize(
+        ("run", "prompt", "model"),
+        [
+            ("codex -m gpt-5 exec 'fix it'", "fix it", "gpt-5"),
+            ("codex exec --model gpt-5 'fix it'", "fix it", "gpt-5"),
+            (
+                "codex --sandbox read-only exec -m gpt-5 --json 'fix it'",
+                "fix it",
+                "gpt-5",
+            ),
+        ],
+    )
+    def test_codex_options_around_exec(self, run: str, prompt: str, model: str) -> None:
+        [agent] = _detect(_run_workflow(run, env="OPENAI_API_KEY"))
+        assert (agent.provider, agent.prompt, agent.model) == (
+            "codex-cli",
+            prompt,
+            model,
+        )
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            "claude -p --model m 'fix it'",
+            "claude 'fix it' -p --model m",
+            "claude --allowedTools Read Edit --model m -p 'fix it'",
+        ],
+    )
+    def test_claude_prompt_anywhere(self, run: str) -> None:
+        [agent] = _detect(_run_workflow(run))
+        assert (agent.prompt, agent.model) == ("fix it", "m")
+
+    def test_cursor_prompt_after_other_flags(self) -> None:
+        [agent] = _detect(
+            _run_workflow(
+                "cursor-agent -p --model gpt-5 'fix it'", env="CURSOR_API_KEY"
+            )
+        )
+        assert (agent.prompt, agent.model) == ("fix it", "gpt-5")
+
+    def test_inline_anthropic_model_wins_over_env(self) -> None:
+        workflow = _run_workflow("ANTHROPIC_MODEL=inline claude -p go").replace(
+            "    runs-on: ubuntu-latest\n",
+            "    runs-on: ubuntu-latest\n    env:\n      ANTHROPIC_MODEL: from-env\n",
+        )
+        [agent] = _detect(workflow)
+        assert agent.model == "inline"
+
+    def test_line_continuation_joins_without_space(self) -> None:
+        assert iter_commands("cla\\\nude -p go") == [["claude", "-p", "go"]]
+        assert iter_commands("claude -p go \\\n  --model m") == [
+            ["claude", "-p", "go", "--model", "m"]
+        ]
+
+    def test_unquoted_heredoc_runs_its_substitutions(self) -> None:
+        run = "cat <<EOF > out.md\nResult: $(claude -p go)\nEOF"
+        [agent] = _detect(_run_workflow(run))
+        assert agent.prompt == "go"
+
+    def test_quoted_heredoc_substitutions_are_text(self) -> None:
+        run = "cat <<'EOF' > out.md\nRun $(claude -p go) yourself\nEOF"
+        assert _detect(_run_workflow(run)) == []
+
+
+def _assign_workflow(run: str) -> str:
+    indented = "\n".join(f"          {line}" for line in run.splitlines())
+    return f"""
+on: issues
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+{indented}
+"""
+
+
+class TestCopilotAssigneeForms:
+    @pytest.mark.parametrize(
+        "run",
+        [
+            "gh issue edit 1 --add-assignee \\\n  @copilot",
+            "gh issue edit 1 --add-assignee\t@copilot",
+            "gh issue edit 1 --add-assignee octocat,@copilot",
+            "gh issue edit 1 --add-assignee @Copilot",
+            "gh issue edit 1 --add-assignee=Copilot-SWE-Agent",
+            "gh issue create --title t --assignee @copilot",
+        ],
+    )
+    def test_assignment_forms(self, run: str) -> None:
+        [agent] = _detect(_assign_workflow(run))
+        assert agent.role == "trigger"
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            'echo "gh issue edit 1 --add-assignee @copilot"',
+            "cat <<EOF\nRun: gh issue edit 1 --add-assignee @copilot\nEOF",
+            "gh issue edit 1 --add-assignee octocat",
+        ],
+    )
+    def test_text_that_does_not_assign(self, run: str) -> None:
+        assert _detect(_assign_workflow(run)) == []
+
+    def test_graphql_mutation_unrelated_to_copilot(self) -> None:
+        workflow = """
+on: pull_request
+jobs:
+  reviewers:
+    runs-on: ubuntu-latest
+    steps:
+      - id: check
+        run: |
+          if [ "$AUTHOR" = "copilot-swe-agent" ]; then echo bot; fi
+      - id: reassign
+        run: |
+          gh api graphql -f query='mutation { replaceActorsForAssignable(input: {assignableId: "${{ steps.lookup.outputs.id }}", actorIds: ["U1"]}) { clientMutationId } }'
+"""
+        assert _detect(workflow) == []
