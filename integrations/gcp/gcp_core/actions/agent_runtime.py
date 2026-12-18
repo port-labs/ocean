@@ -80,8 +80,8 @@ async def create_session(
 async def delete_session(
     name: str, class_method: str, session_id: str, user_id: str, token: str
 ) -> None:
-    """Drop a session opened for one message. The engine's own expiry is a year out, so a session
-    nothing can continue would otherwise outlive the run by that long."""
+    """Drop a session opened for one message, which the engine would otherwise keep until its own
+    expiry."""
     await _query(
         name, class_method, {"user_id": user_id, "session_id": session_id}, token
     )

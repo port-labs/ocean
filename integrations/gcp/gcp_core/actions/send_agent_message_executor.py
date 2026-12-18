@@ -9,14 +9,11 @@ import httpx
 from google.auth import exceptions as auth_exceptions
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
-from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
-    AbstractWebhookProcessor,
-)
 from port_ocean.core.models import IntegrationRun
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
+from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.exceptions import (
     AgentNotTriggerableError,
     AgentTaskFailedError,
@@ -28,7 +25,7 @@ from gcp_core.actions.exceptions import (
     WaitNotSupportedError,
     error_message,
 )
-from gcp_core.agent_runtime import (
+from gcp_core.actions.agent_runtime import (
     RESOURCE_NAME_PATTERN,
     SESSION_ID_PATTERN,
     create_session,
@@ -467,25 +464,14 @@ def _delivery_summary(
     return summary
 
 
-class SendAgentMessageExecutor(AbstractExecutor):
+class SendAgentMessageExecutor(AbstractGCPExecutor):
     ACTION_NAME = "send_agent_message"
-    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         # Turns within a conversation are ordered, so runs carrying a session run in sequence. This
         # runs outside the code that reports failures, so anything unusable reads as None.
         session_id = run.execution_properties.get("sessionId")
         return session_id if isinstance(session_id, str) else None
-
-    async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
-        """`aiplatform` publishes no quota headers, and the only limiter the integration builds
-        paces Cloud Asset. Raising here would escape the run's error reporting."""
-        return False
-
-    async def get_remaining_seconds_until_rate_limit(
-        self, run: IntegrationRun
-    ) -> float:
-        return 0.0
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = SendAgentMessageInputs.from_execution_properties(

@@ -652,14 +652,14 @@ async def test_a_non_json_streaming_body_is_not_a_failed_send(
 ) -> None:
     """`:streamQuery` answers with `GoogleApiHttpBody`, which need not be JSON. The client reads
     that as no body, so the run reports what it knows rather than raising."""
-    import gcp_core.agent_runtime as runtime
+    import gcp_core.actions.agent_runtime as runtime
 
     response = MagicMock(spec=httpx.Response)
     response.content = b"not json\nnot json either"
     response.json.side_effect = json.JSONDecodeError("nope", "doc", 0)
 
     with patch(
-        "gcp_core.agent_runtime.http_async_client.post",
+        "gcp_core.actions.agent_runtime.http_async_client.post",
         AsyncMock(return_value=response),
     ):
         assert (
@@ -821,7 +821,7 @@ async def test_the_client_refuses_to_build_a_host_from_an_unchecked_name(
 ) -> None:
     """The check lives beside the interpolation, so a caller that skips the input model cannot
     redirect the request or crash on an index."""
-    import gcp_core.agent_runtime as runtime
+    import gcp_core.actions.agent_runtime as runtime
 
     with pytest.raises(ValueError):
         await runtime.read_engine(name, "tok")
@@ -878,7 +878,7 @@ async def run_with_turn(
     engine: dict[str, Any],
     reads: list[Any],
     opened: str | None = "session-1",
-) -> tuple[MagicMock, MagicMock, MagicMock]:
+) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
     """`reads` scripts successive event listings. Returns the listing, send and open mocks."""
     read_events = AsyncMock(side_effect=reads)
     send = AsyncMock(return_value=None)
