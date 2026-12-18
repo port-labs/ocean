@@ -98,7 +98,7 @@
           "name": "userId",
           "title": "User ID",
           "type": "string",
-          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so each run without this leaves behind a session no later run can continue. Set it when the conversation is meant to be continued.",
+          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so a session opened under it cannot be continued by a later run and is deleted when the run ends. Set it when the conversation is meant to be continued, and the session is kept.",
           "required": false
         },
         {

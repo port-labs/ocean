@@ -32,6 +32,7 @@ from gcp_core.agent_runtime import (
     RESOURCE_NAME_PATTERN,
     SESSION_ID_PATTERN,
     create_session,
+    delete_session,
     read_engine,
     read_session_events,
     read_task,
@@ -49,6 +50,7 @@ STREAM_QUERY_ENDPOINT = ":streamQuery"
 # rather than the platform, so an agent built any other way is reached through `classMethod`.
 MESSAGE_METHOD_PREFERENCE = ("stream_query", "async_stream_query")
 SESSION_CREATE_METHOD = "create_session"
+SESSION_DELETE_METHOD = "delete_session"
 
 # Every event names its author, which is the agent's own name for anything it said.
 USER_AUTHOR = "user"
@@ -336,6 +338,22 @@ async def _open_session(name: str, user_id: str, token: str) -> str:
     return session_id
 
 
+async def _discard_session(name: str, session_id: str, user_id: str) -> None:
+    """Best effort: the message was sent and whatever came back is already reported, so failing to
+    tidy up must not fail the run."""
+    try:
+        await delete_session(
+            name, SESSION_DELETE_METHOD, session_id, user_id, await _access_token()
+        )
+    except (
+        Exception
+    ) as error:  # noqa: BLE001 - nothing here may fail a delivered message
+        logger.warning(
+            f"Could not delete session {session_id} on agent runtime {name}, which will expire "
+            f"on the engine's own schedule: {error}"
+        )
+
+
 async def _newest_event(name: str, session_id: str, token: str) -> str | None:
     """When the session already holds a conversation, the wait starts after its newest event
     rather than reading an older turn as this message's reply."""
@@ -504,6 +522,9 @@ class SendAgentMessageExecutor(AbstractExecutor):
         # The session this run reads a reply from, set only where there is one to read.
         watched: str | None = None
         after: str | None = None
+        # A session opened here under a user id no later run can present, so nothing can continue
+        # it and it is dropped when the run ends. One the caller can address is left alone.
+        throwaway: tuple[str, str] | None = None
 
         if is_a2a:
             if inputs.sessionId:
@@ -525,6 +546,10 @@ class SendAgentMessageExecutor(AbstractExecutor):
                     after = await _newest_event(name, watched, token)
                 elif _publishes(engine, SESSION_CREATE_METHOD):
                     watched = await _open_session(name, user_id, token)
+                    if inputs.userId is None and _publishes(
+                        engine, SESSION_DELETE_METHOD
+                    ):
+                        throwaway = (watched, user_id)
                 else:
                     raise WaitNotSupportedError(
                         f"Agent runtime '{name}' publishes no '{SESSION_CREATE_METHOD}', so a "
@@ -539,111 +564,118 @@ class SendAgentMessageExecutor(AbstractExecutor):
             send_timeout = STREAM_SEND_TIMEOUT
 
         try:
-            body = await send_message(name, endpoint, payload, token, send_timeout)
-        except httpx.HTTPStatusError as error:
-            raise SendAgentMessageError.from_response(
-                error.response, f"Could not send a message to agent runtime '{name}'"
-            ) from error
-        except (httpx.ConnectTimeout, httpx.PoolTimeout) as error:
-            # Raised before the request leaves, so the agent was never reached.
-            raise SendAgentMessageError(
-                f"Could not reach agent runtime '{name}' to send a message: {error}"
-            ) from error
-        except httpx.TimeoutException as error:
-            # The send was cut off before the API answered, so the message may well have arrived.
-            # Reported as unknown rather than failed: a retry would invoke the agent a second time.
-            raise SendAgentMessageIndeterminateError(
-                f"The send to agent runtime '{name}' via {via} did not answer in time, so "
-                f"whether the message arrived is unknown. Check the agent before resending."
-            ) from error
-        except httpx.HTTPError as error:
-            # Not a timeout and not a reply, so nothing was sent: safe to report as a failure.
-            raise SendAgentMessageError(
-                f"Could not reach agent runtime '{name}' to send a message: {error}"
-            ) from error
+            try:
+                body = await send_message(name, endpoint, payload, token, send_timeout)
+            except httpx.HTTPStatusError as error:
+                raise SendAgentMessageError.from_response(
+                    error.response,
+                    f"Could not send a message to agent runtime '{name}'",
+                ) from error
+            except (httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+                # Raised before the request leaves, so the agent was never reached.
+                raise SendAgentMessageError(
+                    f"Could not reach agent runtime '{name}' to send a message: {error}"
+                ) from error
+            except httpx.TimeoutException as error:
+                # The send was cut off before the API answered, so the message may well have arrived.
+                # Reported as unknown rather than failed: a retry would invoke the agent a second time.
+                raise SendAgentMessageIndeterminateError(
+                    f"The send to agent runtime '{name}' via {via} did not answer in time, so "
+                    f"whether the message arrived is unknown. Check the agent before resending."
+                ) from error
+            except httpx.HTTPError as error:
+                # Not a timeout and not a reply, so nothing was sent: safe to report as a failure.
+                raise SendAgentMessageError(
+                    f"Could not reach agent runtime '{name}' to send a message: {error}"
+                ) from error
 
-        # A 2xx means accepted, not arrived. Before the wait branch, so a refused send reports
-        # itself rather than a transport that carries no task.
-        reported = error_message(body)
-        if reported:
-            raise SendAgentMessageError(
-                f"Agent runtime '{name}' answered the message with an error: {reported}"
-            )
+            # A 2xx means accepted, not arrived. Before the wait branch, so a refused send reports
+            # itself rather than a transport that carries no task.
+            reported = error_message(body)
+            if reported:
+                raise SendAgentMessageError(
+                    f"Agent runtime '{name}' answered the message with an error: {reported}"
+                )
 
-        logger.info(f"Sent a message to agent runtime {name} via {via}")
+            logger.info(f"Sent a message to agent runtime {name} via {via}")
 
-        if not inputs.waitForCompletion:
-            await ocean.port_client.report_run_completed(
-                run,
-                success=True,
-                message=_delivery_summary(name, via, watched or inputs.sessionId, body),
-                status_label=SENT_STATUS_LABEL,
-            )
-            return
+            if not inputs.waitForCompletion:
+                await ocean.port_client.report_run_completed(
+                    run,
+                    success=True,
+                    message=_delivery_summary(
+                        name, via, watched or inputs.sessionId, body
+                    ),
+                    status_label=SENT_STATUS_LABEL,
+                )
+                return
 
-        if watched is not None:
+            if watched is not None:
+                await ocean.port_client.post_run_log(
+                    run,
+                    f"Waiting for a reply in session {watched} on agent runtime {name}",
+                    status_label=WAITING_STATUS_LABEL,
+                    should_raise=False,
+                )
+
+                reply = await _wait_for_turn(name, watched, after)
+                failed = _event_error(reply)
+                if failed:
+                    raise AgentTaskFailedError(
+                        f"The agent on '{name}' failed to answer in session {watched}: {failed}"
+                    )
+                if (reply.get("eventMetadata") or {}).get("interrupted"):
+                    raise AgentTaskFailedError(
+                        f"The agent on '{name}' was interrupted while answering in session {watched}"
+                    )
+
+                said = _event_text(reply)
+                await ocean.port_client.report_run_completed(
+                    run,
+                    success=True,
+                    message=f"The agent on {name} answered in session {watched}"
+                    + (f": {said}" if said else ""),
+                    status_label=COMPLETED_STATUS_LABEL,
+                )
+                return
+
+            task = (body or {}).get("task")
+            task_id = task.get("id") if task else None
+            if not task_id:
+                raise SendAgentMessageIndeterminateError(
+                    f"Agent runtime '{name}' accepted the message over A2A but answered with no task, "
+                    "so its outcome cannot be reported. Check the agent before resending."
+                )
+
             await ocean.port_client.post_run_log(
                 run,
-                f"Waiting for a reply in session {watched} on agent runtime {name}",
+                f"Waiting for task {task_id} on agent runtime {name}",
                 status_label=WAITING_STATUS_LABEL,
                 should_raise=False,
             )
 
-            reply = await _wait_for_turn(name, watched, after)
-            failed = _event_error(reply)
-            if failed:
+            settled = await _wait_for_task(name, task_id)
+            state = _task_state(settled)
+            said = _task_text(settled)
+
+            if state != TASK_STATE_COMPLETED:
                 raise AgentTaskFailedError(
-                    f"The agent on '{name}' failed to answer in session {watched}: {failed}"
-                )
-            if (reply.get("eventMetadata") or {}).get("interrupted"):
-                raise AgentTaskFailedError(
-                    f"The agent on '{name}' was interrupted while answering in session {watched}"
+                    f"Task {task_id} on agent runtime '{name}' ended as {state}"
+                    + (f": {said}" if said else ""),
+                    status_label=(
+                        INPUT_REQUIRED_STATUS_LABEL
+                        if state in INTERRUPTED_TASK_STATES
+                        else None
+                    ),
                 )
 
-            said = _event_text(reply)
             await ocean.port_client.report_run_completed(
                 run,
                 success=True,
-                message=f"The agent on {name} answered in session {watched}"
+                message=f"Task {task_id} on {name} completed"
                 + (f": {said}" if said else ""),
                 status_label=COMPLETED_STATUS_LABEL,
             )
-            return
-
-        task = (body or {}).get("task")
-        task_id = task.get("id") if task else None
-        if not task_id:
-            raise SendAgentMessageIndeterminateError(
-                f"Agent runtime '{name}' accepted the message over A2A but answered with no task, "
-                "so its outcome cannot be reported. Check the agent before resending."
-            )
-
-        await ocean.port_client.post_run_log(
-            run,
-            f"Waiting for task {task_id} on agent runtime {name}",
-            status_label=WAITING_STATUS_LABEL,
-            should_raise=False,
-        )
-
-        settled = await _wait_for_task(name, task_id)
-        state = _task_state(settled)
-        said = _task_text(settled)
-
-        if state != TASK_STATE_COMPLETED:
-            raise AgentTaskFailedError(
-                f"Task {task_id} on agent runtime '{name}' ended as {state}"
-                + (f": {said}" if said else ""),
-                status_label=(
-                    INPUT_REQUIRED_STATUS_LABEL
-                    if state in INTERRUPTED_TASK_STATES
-                    else None
-                ),
-            )
-
-        await ocean.port_client.report_run_completed(
-            run,
-            success=True,
-            message=f"Task {task_id} on {name} completed"
-            + (f": {said}" if said else ""),
-            status_label=COMPLETED_STATUS_LABEL,
-        )
+        finally:
+            if throwaway is not None:
+                await _discard_session(name, *throwaway)

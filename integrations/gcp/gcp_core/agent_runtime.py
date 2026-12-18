@@ -52,23 +52,39 @@ async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     return response.json()
 
 
-async def create_session(
-    name: str, class_method: str, user_id: str, token: str
-) -> str | None:
-    """Open a session the caller can be told about, so a streaming turn has somewhere to be read
-    back from. `class_method` is the engine's own name for it.
-
-    `:query` answers with whatever the method returned, which carries the new session's id.
-    """
+async def _query(
+    name: str, class_method: str, method_input: dict[str, Any], token: str
+) -> Any:
+    """`:query` serves the methods an engine publishes that are not streamed, answering with
+    whatever the method itself returned, under `output`."""
     response = await http_async_client.post(
         f"{_base_url(name)}{QUERY_ENDPOINT}",
         headers={"Authorization": f"Bearer {token}"},
-        json={"classMethod": class_method, "input": {"user_id": user_id}},
+        json={"classMethod": class_method, "input": method_input},
         timeout=REQUEST_TIMEOUT,
     )
     response.raise_for_status()
-    session_id = (response.json().get("output") or {}).get("id")
+    return response.json().get("output")
+
+
+async def create_session(
+    name: str, class_method: str, user_id: str, token: str
+) -> str | None:
+    """Open a session, so a streaming turn has somewhere to be read back from. `class_method` is
+    the engine's own name for it."""
+    output = await _query(name, class_method, {"user_id": user_id}, token)
+    session_id = (output or {}).get("id")
     return str(session_id) if session_id else None
+
+
+async def delete_session(
+    name: str, class_method: str, session_id: str, user_id: str, token: str
+) -> None:
+    """Drop a session opened for one message. The engine's own expiry is a year out, so a session
+    nothing can continue would otherwise outlive the run by that long."""
+    await _query(
+        name, class_method, {"user_id": user_id, "session_id": session_id}, token
+    )
 
 
 async def read_session_events(
@@ -102,8 +118,8 @@ async def read_session_events(
 async def send_message(
     name: str, endpoint: str, payload: dict[str, Any], token: str, timeout: float
 ) -> dict[str, Any] | None:
-    """Sent without the `retryable` extension: the shared transport would otherwise retry this
-    POST, and a retried send invokes the agent a second time.
+    """Never marked `retryable`: that extension is what would bring a POST into the shared
+    transport's retry policy, and a retried send invokes the agent a second time.
 
     A2A answers with a task. The streaming endpoint's response type is `GoogleApiHttpBody`, so it
     is under no obligation to be JSON, and an empty or unparsable body reads as None rather than
