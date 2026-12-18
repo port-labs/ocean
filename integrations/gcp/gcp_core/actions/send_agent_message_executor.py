@@ -1,9 +1,11 @@
 import asyncio
 import json
-from typing import Any, Self
+from collections.abc import Awaitable, Callable
+from typing import Any, Self, TypeVar
 from uuid import uuid4
 
 import httpx
+from google.auth import exceptions as auth_exceptions
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
@@ -27,7 +29,10 @@ from gcp_core.actions.exceptions import (
 )
 from gcp_core.agent_runtime import (
     RESOURCE_NAME_PATTERN,
+    SESSION_ID_PATTERN,
+    create_session,
     read_engine,
+    read_session_events,
     read_task,
     send_message,
 )
@@ -42,6 +47,10 @@ STREAM_QUERY_ENDPOINT = ":streamQuery"
 # What an engine deployed with google-adk publishes. `spec.agentFramework` decides these names
 # rather than the platform, so an agent built any other way is reached through `classMethod`.
 MESSAGE_METHOD_PREFERENCE = ("stream_query", "async_stream_query")
+SESSION_CREATE_METHOD = "create_session"
+
+# Every event names its author, which is the agent's own name for anything it said.
+USER_AUTHOR = "user"
 
 # Google classifies completed, failed, cancelled and rejected as terminal, and input- and
 # auth-required as interrupted: the agent is waiting on a person, so polling past them is pointless.
@@ -97,6 +106,13 @@ class SendAgentMessageInputs(AbstractActionInput):
             )
         return value
 
+    @field_validator("sessionId")
+    @classmethod
+    def validate_session_id(cls, value: str | None) -> str | None:
+        if value is not None and not SESSION_ID_PATTERN.match(value):
+            raise ValueError("sessionId must be a session id, with no path separators")
+        return value
+
     @model_validator(mode="after")
     def require_user_for_session(self) -> Self:
         # A session is addressed by user and session together, and reading one under the wrong user
@@ -118,15 +134,19 @@ class SendAgentMessageInputs(AbstractActionInput):
             }
         }
 
-    def to_class_method_body(self, class_method: str, user_id: str) -> dict[str, Any]:
+    def to_class_method_body(
+        self, class_method: str, user_id: str, session_id: str | None
+    ) -> dict[str, Any]:
         method_input: dict[str, Any] = {"message": self.message, "user_id": user_id}
-        if self.sessionId:
-            method_input["session_id"] = self.sessionId
+        if session_id:
+            method_input["session_id"] = session_id
         return {"classMethod": class_method, "input": method_input}
 
 
 # A read that cannot succeed on a later attempt: retrying it only spends the poll budget.
 PERMANENT_READ_STATUSES = frozenset({401, 403, 404})
+
+T = TypeVar("T")
 
 
 async def _access_token() -> str:
@@ -219,31 +239,33 @@ def _task_text(task: dict[str, Any]) -> str:
     return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
 
 
-async def _poll_task(name: str, task_id: str, attempt: int) -> dict[str, Any] | None:
+async def _read_or_retry(
+    read: Callable[[str], Awaitable[T]], subject: str, attempt: int
+) -> T | None:
     """One reading, or `None` when the reading failed in a way a later attempt could survive.
 
-    The task is unaffected by our inability to read it, so a transient error costs this attempt
-    rather than the whole wait. A refusal or a missing task is raised instead: retrying cannot
-    change it, and spending the budget would report it as the agent timing out.
+    What is being waited on is unaffected by our inability to read it, so a transient error costs
+    this attempt rather than the whole wait. A refusal or a missing resource is raised instead:
+    retrying cannot change it, and spending the budget would report it as the agent timing out.
+
+    The credential is read inside the attempt, so a transient failure refreshing it is retried
+    like any other, as the integration's resync retries it.
     """
     try:
-        return await read_task(name, task_id, await _access_token())
+        return await read(await _access_token())
     except httpx.HTTPStatusError as error:
         if error.response.status_code in PERMANENT_READ_STATUSES:
             raise SendAgentMessageError.from_response(
-                error.response,
-                f"Could not read task {task_id} on agent runtime '{name}'",
+                error.response, f"Could not read {subject}"
             ) from error
-        logger.warning(
-            f"Failed to read task {task_id} on agent runtime {name} "
-            f"(attempt {attempt}): {error}"
-        )
+        logger.warning(f"Failed to read {subject} (attempt {attempt}): {error}")
         return None
-    except (httpx.HTTPError, json.JSONDecodeError) as error:
-        logger.warning(
-            f"Failed to read task {task_id} on agent runtime {name} "
-            f"(attempt {attempt}): {error}"
-        )
+    except (
+        httpx.HTTPError,
+        json.JSONDecodeError,
+        auth_exceptions.TransportError,
+    ) as error:
+        logger.warning(f"Failed to read {subject} (attempt {attempt}): {error}")
         return None
 
 
@@ -252,7 +274,11 @@ async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
     an unexpected one times out rather than passing for success."""
     last_state = "unread"
     for attempt in range(1, MAX_POLL_ATTEMPTS + 1):
-        task = await _poll_task(name, task_id, attempt)
+        task = await _read_or_retry(
+            lambda token: read_task(name, task_id, token),
+            f"task {task_id} on agent runtime '{name}'",
+            attempt,
+        )
         if task is not None:
             last_state = _task_state(task) or "stateless"
             logger.debug(
@@ -271,6 +297,119 @@ async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
     raise AgentTaskTimedOutError(
         f"Timed out waiting for task {task_id} on agent runtime '{name}' after "
         f"{int(MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS)}s; it last read {last_state}"
+    )
+
+
+def _publishes(engine: dict[str, Any], class_method: str) -> bool:
+    return any(
+        method["name"] == class_method
+        for method in engine["spec"].get("classMethods", [])
+    )
+
+
+async def _open_session(name: str, user_id: str, token: str) -> str:
+    """A streaming send answers with nothing at all, not even the session the engine opened for
+    itself, so one is opened here for the reply to be read back from."""
+    try:
+        session_id = await create_session(name, SESSION_CREATE_METHOD, user_id, token)
+    except httpx.HTTPStatusError as error:
+        raise SendAgentMessageError.from_response(
+            error.response, f"Could not open a session on agent runtime '{name}'"
+        ) from error
+    except (httpx.HTTPError, json.JSONDecodeError) as error:
+        raise SendAgentMessageError(
+            f"Could not open a session on agent runtime '{name}': {error}"
+        ) from error
+
+    if not session_id:
+        raise SendAgentMessageError(
+            f"Agent runtime '{name}' answered '{SESSION_CREATE_METHOD}' with no session id"
+        )
+    return session_id
+
+
+async def _newest_event(name: str, session_id: str, token: str) -> str | None:
+    """When the session already holds a conversation, the wait starts after its newest event
+    rather than reading an older turn as this message's reply."""
+    try:
+        held = await read_session_events(name, session_id, token, None, page_size=1)
+    except httpx.HTTPStatusError as error:
+        raise SendAgentMessageError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        ) from error
+    except (httpx.HTTPError, json.JSONDecodeError) as error:
+        raise SendAgentMessageError(
+            f"Could not read session {session_id} on agent runtime '{name}': {error}"
+        ) from error
+
+    return held[0].get("timestamp") if held else None
+
+
+def _event_text(event: dict[str, Any]) -> str:
+    """Whatever the agent said in this event. Optional: an event may carry an error instead, or
+    actions with no words at all."""
+    parts = event.get("content", {}).get("parts", [])
+    texts = [part["text"] for part in parts if isinstance(part.get("text"), str)]
+    joined = " ".join(texts)
+    return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
+
+
+def _event_error(event: dict[str, Any]) -> str | None:
+    """An event reports its own failure beside the content, rather than through a state."""
+    message = event.get("errorMessage")
+    code = event.get("errorCode")
+    if message or code:
+        return str(message or code)
+    return None
+
+
+def _finished_turn(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The agent's own event that ends the turn, or `None` while the turn is still arriving.
+
+    Events are read newest first, and `partial` is the flag that positively marks a chunk of an
+    unfinished stream, so the newest agent event without it is the turn's last word. `turnComplete`
+    is not required for the same reason it cannot be relied on: it is optional and scoped to
+    streaming mode, so its absence does not mean the turn is unfinished.
+    """
+    for event in events:
+        if event.get("author") == USER_AUTHOR:
+            continue
+        if (event.get("eventMetadata") or {}).get("partial"):
+            continue
+        return event
+    return None
+
+
+async def _wait_for_turn(
+    name: str, session_id: str, after: str | None
+) -> dict[str, Any]:
+    """Polls the session until the agent's reply lands.
+
+    An agent that fails to answer appends nothing, so there is no failed reading to settle on and
+    a silent agent is reported as a timeout.
+    """
+    for attempt in range(1, MAX_POLL_ATTEMPTS + 1):
+        events = await _read_or_retry(
+            lambda token: read_session_events(name, session_id, token, after),
+            f"session {session_id} on agent runtime '{name}'",
+            attempt,
+        )
+        if events:
+            finished = _finished_turn(events)
+            if finished is not None:
+                logger.info(
+                    f"Session {session_id} on agent runtime {name} carried a reply "
+                    f"after {attempt} poll(s)"
+                )
+                return finished
+        if attempt < MAX_POLL_ATTEMPTS:
+            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+
+    raise AgentTaskTimedOutError(
+        f"Timed out waiting for a reply in session {session_id} on agent runtime '{name}' after "
+        f"{int(MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS)}s. An agent that cannot answer records "
+        "nothing, so the message may still have been received."
     )
 
 
@@ -352,8 +491,12 @@ class SendAgentMessageExecutor(AbstractExecutor):
             ) from error
 
         method = _select_method(engine, name, inputs.classMethod)
+        is_a2a = method["api_mode"] == A2A_API_MODE
+        # The session this run reads a reply from, set only where there is one to read.
+        watched: str | None = None
+        after: str | None = None
 
-        if method["api_mode"] == A2A_API_MODE:
+        if is_a2a:
             if inputs.sessionId:
                 raise SessionNotSupportedError(
                     f"Agent runtime '{name}' is reached over A2A, which threads a conversation by "
@@ -364,9 +507,24 @@ class SendAgentMessageExecutor(AbstractExecutor):
             via = "A2A"
             send_timeout = A2A_SEND_TIMEOUT
         else:
+            user_id = inputs.userId or run.id
+            if inputs.waitForCompletion:
+                # Settled before the send: an agent with nowhere to record its reply must not be
+                # given the message and then told the run cannot report what it did with it.
+                if inputs.sessionId:
+                    watched = inputs.sessionId
+                    after = await _newest_event(name, watched, token)
+                elif _publishes(engine, SESSION_CREATE_METHOD):
+                    watched = await _open_session(name, user_id, token)
+                else:
+                    raise WaitNotSupportedError(
+                        f"Agent runtime '{name}' publishes no '{SESSION_CREATE_METHOD}', so a "
+                        "reply has nowhere to be read from. Unset waitForCompletion, or pass a "
+                        "sessionId it already holds."
+                    )
             endpoint = STREAM_QUERY_ENDPOINT
             payload = inputs.to_class_method_body(
-                method["name"], inputs.userId or run.id
+                method["name"], user_id, watched or inputs.sessionId
             )
             via = method["name"]
             send_timeout = STREAM_SEND_TIMEOUT
@@ -376,6 +534,11 @@ class SendAgentMessageExecutor(AbstractExecutor):
         except httpx.HTTPStatusError as error:
             raise SendAgentMessageError.from_response(
                 error.response, f"Could not send a message to agent runtime '{name}'"
+            ) from error
+        except (httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+            # Raised before the request leaves, so the agent was never reached.
+            raise SendAgentMessageError(
+                f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
         except httpx.TimeoutException as error:
             # The send was cut off before the API answered, so the message may well have arrived.
@@ -404,18 +567,46 @@ class SendAgentMessageExecutor(AbstractExecutor):
             await ocean.port_client.report_run_completed(
                 run,
                 success=True,
-                message=_delivery_summary(name, via, inputs.sessionId, body),
+                message=_delivery_summary(name, via, watched or inputs.sessionId, body),
                 status_label=SENT_STATUS_LABEL,
+            )
+            return
+
+        if watched is not None:
+            await ocean.port_client.post_run_log(
+                run,
+                f"Waiting for a reply in session {watched} on agent runtime {name}",
+                status_label=WAITING_STATUS_LABEL,
+                should_raise=False,
+            )
+
+            reply = await _wait_for_turn(name, watched, after)
+            failed = _event_error(reply)
+            if failed:
+                raise AgentTaskFailedError(
+                    f"The agent on '{name}' failed to answer in session {watched}: {failed}"
+                )
+            if (reply.get("eventMetadata") or {}).get("interrupted"):
+                raise AgentTaskFailedError(
+                    f"The agent on '{name}' was interrupted while answering in session {watched}"
+                )
+
+            said = _event_text(reply)
+            await ocean.port_client.report_run_completed(
+                run,
+                success=True,
+                message=f"The agent on {name} answered in session {watched}"
+                + (f": {said}" if said else ""),
+                status_label=COMPLETED_STATUS_LABEL,
             )
             return
 
         task = (body or {}).get("task")
         task_id = task.get("id") if task else None
         if not task_id:
-            raise WaitNotSupportedError(
-                f"Agent runtime '{name}' was reached over {via}, which answers with no task and "
-                "carries no state to wait on. Unset waitForCompletion, or send to an agent that "
-                "speaks A2A."
+            raise SendAgentMessageIndeterminateError(
+                f"Agent runtime '{name}' accepted the message over A2A but answered with no task, "
+                "so its outcome cannot be reported. Check the agent before resending."
             )
 
         await ocean.port_client.post_run_log(
