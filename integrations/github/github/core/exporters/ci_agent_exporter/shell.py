@@ -1,4 +1,4 @@
-"""Read the commands in a ``run:`` step well enough to spot agent CLIs.
+"""Read the commands in a ``run:`` step well enough to spot agent CLIs and scripts.
 
 This is not a shell parser. It splits each line into simple commands on
 ``&&``, ``||``, ``;``, ``|`` and ``&``, drops leading ``VAR=value``
@@ -19,6 +19,8 @@ from github.core.exporters.ci_agent_exporter.constants import (
     COMMAND_WRAPPERS,
     CURSOR_EVIDENCE,
     CURSOR_GENERIC_COMMAND,
+    SCRIPT_EXTENSIONS,
+    SCRIPT_RUNNERS,
     SUBCOMMAND_WRAPPERS,
     AgentCliSignature,
 )
@@ -30,6 +32,11 @@ _LINE_CONTINUATION = re.compile(r"\\\r?\n")
 _QUOTED_HEREDOC = re.compile(r"""<<-?\s*(?:["']|\\)""")
 _EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.DOTALL)
 _EXPRESSION_PLACEHOLDER = re.compile(r"__GHEXPR(\d+)__")
+_WORKSPACE_EXPRESSION = re.compile(r"\$\{\{\s*github\.workspace\s*\}\}")
+_WORKSPACE_PREFIXES = ("$GITHUB_WORKSPACE/", "${GITHUB_WORKSPACE}/")
+# Scripts named from the checkout root keep this prefix, so callers resolve
+# them from the root rather than the working directory.
+WORKSPACE_ROOT_PREFIX = "$GITHUB_WORKSPACE/"
 _HEREDOC_OPERATOR = "<<"
 # Quoted strings may continue over this many lines before we give up.
 _MAX_QUOTED_LINES = 50
@@ -46,12 +53,33 @@ _WRAPPER_VALUE_FLAGS: dict[str, frozenset[str]] = {
     "timeout": frozenset({"-s", "--signal", "-k", "--kill-after"}),
     "uv": frozenset({"--with", "--from", "-p", "--python", "--directory"}),
 }
+# Wrapper flags that run the command in another directory.
+_WRAPPER_DIRECTORY_FLAGS: dict[str, frozenset[str]] = {
+    "uv": frozenset({"--directory"}),
+    "env": frozenset({"-C", "--chdir"}),
+}
 # Wrappers followed by positional arguments of their own (``timeout 30m``).
 _WRAPPER_POSITIONALS = {"timeout": 1}
 # Shell keywords that may start a line in front of a command.
 _SHELL_KEYWORDS = frozenset(
     {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 )
+_PYTHON_RUNNER = re.compile(r"python3?(?:\.\d+)?")
+_PYTHON_NON_SCRIPT_FLAGS = frozenset({"-m", "-c"})
+_NODE_NON_SCRIPT_FLAGS = frozenset({"-e", "--eval", "-p", "--print"})
+_SCRIPT_SUBCOMMANDS = frozenset({"run"})
+# Runner flags whose value is a file but not the program
+# (``node --require ./setup.js app.js``).
+_NODE_VALUE_FLAGS = frozenset(
+    {"-r", "--require", "--import", "--loader", "--experimental-loader", "--env-file"}
+)
+_RUNNER_VALUE_FLAGS: dict[str, frozenset[str]] = {
+    "node": _NODE_VALUE_FLAGS,
+    "tsx": _NODE_VALUE_FLAGS | {"--tsconfig"},
+    "ts-node": _NODE_VALUE_FLAGS | {"-P", "--project"},
+    "bun": frozenset({"-r", "--preload", "--env-file", "-c", "--config"}),
+    "deno": frozenset({"-c", "--config", "--import-map"}),
+}
 
 
 @dataclass
@@ -60,6 +88,10 @@ class Command:
 
     tokens: list[str]
     env: dict[str, str] = field(default_factory=dict)
+    # Directory a wrapper runs the command in (``uv run --directory d``).
+    cwd: str | None = None
+    # Subshell nesting: ``(cd d && x)`` runs ``x`` one level deep.
+    depth: int = 0
 
 
 def _tokenize(text: str) -> list[str] | None:
@@ -71,12 +103,16 @@ def _tokenize(text: str) -> list[str] | None:
         return None
 
 
-def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
+def _strip_prefixes(
+    tokens: list[str],
+) -> tuple[list[str], dict[str, str], str | None]:
     """Drop ``VAR=value`` assignments and wrapper commands in front of a command.
 
-    Returns the command and the assignments, which are its environment.
+    Returns the command, the assignments (its environment) and the directory
+    a wrapper runs it in.
     """
     env: dict[str, str] = {}
+    cwd: str | None = None
     index = 0
     while index < len(tokens):
         token = tokens[index]
@@ -97,10 +133,15 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
             break
         index += 1
         value_flags = _WRAPPER_VALUE_FLAGS.get(token, frozenset())
+        directory_flags = _WRAPPER_DIRECTORY_FLAGS.get(token, frozenset())
         positionals = _WRAPPER_POSITIONALS.get(token, 0)
         while index < len(tokens):
             arg = tokens[index]
-            if arg in wrapper_args or arg == "--":
+            name, has_inline, inline = arg.partition("=")
+            if name in directory_flags:
+                cwd = inline if has_inline else _at(tokens, index + 1)
+                index += 1 if has_inline else 2
+            elif arg in wrapper_args or arg == "--":
                 index += 1
             elif arg in value_flags:
                 index += 2
@@ -111,7 +152,11 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
                 index += 1
             else:
                 break
-    return tokens[index:], env
+    return tokens[index:], env, cwd
+
+
+def _at(tokens: list[str], index: int) -> str | None:
+    return tokens[index] if index < len(tokens) else None
 
 
 def _heredoc_terminator(line: str) -> str | None:
@@ -229,8 +274,12 @@ def iter_commands(run: str) -> list[list[str]]:
     return [command.tokens for command in parse_commands(run)]
 
 
-def parse_commands(run: str) -> list[Command]:
-    """Split a ``run:`` script into simple commands with their environment."""
+def parse_commands(run: str, depth: int = 0) -> list[Command]:
+    """Split a ``run:`` script into simple commands with their environment.
+
+    ``depth`` counts subshells: ``( ... )`` and ``$( ... )`` run one level
+    deeper, so a ``cd`` inside them does not apply to what follows.
+    """
     expressions: list[str] = []
 
     def protect(match: re.Match[str]) -> str:
@@ -242,7 +291,7 @@ def parse_commands(run: str) -> list[Command]:
             lambda match: expressions[int(match.group(1))], token
         )
 
-    text = _EXPRESSION.sub(protect, run)
+    text = _EXPRESSION.sub(protect, _WORKSPACE_EXPRESSION.sub("$GITHUB_WORKSPACE", run))
     commands: list[Command] = []
     for line in _logical_lines(text):
         tokens = _tokenize(line)
@@ -250,19 +299,25 @@ def parse_commands(run: str) -> list[Command]:
             # Quotes never closed: fall back to words, without stray quotes.
             tokens = [word.strip("\"'") for word in line.split()]
         for inner in _substitutions(line):
-            commands.extend(parse_commands(restore(inner)))
+            commands.extend(parse_commands(restore(inner), depth + 1))
         current: list[str] = []
         for token in tokens + [";"]:
             if token in _OPERATORS:
-                command, env = _strip_prefixes(current)
+                command, env, cwd = _strip_prefixes(current)
                 if command:
                     commands.append(
                         Command(
                             tokens=[restore(t) for t in command],
                             env={k: restore(v) for k, v in env.items()},
+                            cwd=restore(cwd) if cwd else None,
+                            depth=depth,
                         )
                     )
                 current = []
+                if token == "(":
+                    depth += 1
+                elif token == ")" and depth > 0:
+                    depth -= 1
             elif token:
                 current.append(token)
     return commands
@@ -354,3 +409,52 @@ def flag_value(command: list[str], *flags: str) -> str | None:
             if index + 1 < len(command) and not command[index + 1].startswith("-"):
                 return command[index + 1]
     return None
+
+
+def _rooted(token: str) -> str:
+    """``${GITHUB_WORKSPACE}/a.mjs`` -> ``$GITHUB_WORKSPACE/a.mjs``."""
+    for prefix in _WORKSPACE_PREFIXES:
+        if token.startswith(prefix):
+            return WORKSPACE_ROOT_PREFIX + token[len(prefix) :]
+    return token
+
+
+def script_argument(command: list[str]) -> str | None:
+    """The repository script a command executes (``node scripts/agent.mjs``).
+
+    Returns None for inline code (``python -c``, ``node -e``), modules
+    (``python -m``) and paths built from expressions or variables. A path
+    from the checkout root keeps the ``$GITHUB_WORKSPACE/`` prefix.
+    """
+    command = [_rooted(token) for token in command]
+    name = command_name(command[0])
+    if command[0].endswith(SCRIPT_EXTENSIONS):
+        candidate: str | None = command[0]
+    elif name in SCRIPT_RUNNERS or _PYTHON_RUNNER.fullmatch(name):
+        stop_flags = (
+            _PYTHON_NON_SCRIPT_FLAGS
+            if name.startswith("python")
+            else _NODE_NON_SCRIPT_FLAGS
+        )
+        value_flags = _RUNNER_VALUE_FLAGS.get(name, frozenset())
+        candidate = None
+        args = iter(command[1:])
+        for arg in args:
+            if arg in stop_flags:
+                return None
+            if arg in value_flags:
+                next(args, None)
+                continue
+            if arg.startswith("-") or arg in _SCRIPT_SUBCOMMANDS:
+                continue
+            if arg.endswith(SCRIPT_EXTENSIONS):
+                candidate = arg
+                break
+    else:
+        return None
+    if not candidate:
+        return None
+    unrooted = candidate.removeprefix(WORKSPACE_ROOT_PREFIX)
+    if "$" in unrooted or "{{" in unrooted:
+        return None
+    return candidate

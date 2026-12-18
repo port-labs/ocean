@@ -1,6 +1,11 @@
+import base64
 from typing import Any
+from urllib.parse import unquote
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
 
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.ci_agent_exporter.core import CiAgentExporter
@@ -287,3 +292,202 @@ class TestCopilotSetupSteps:
         (options,) = get_resource.call_args.args
         assert options["branch"] == "main"
         assert options["file_path"] == ".github/workflows/copilot-setup-steps.yml"
+
+
+SDK_WORKFLOW = {
+    "on": "workflow_dispatch",
+    "jobs": {
+        "agent": {
+            "runs-on": "ubuntu-latest",
+            "env": {"ANTHROPIC_API_KEY": "${{ secrets.ANTHROPIC_API_KEY }}"},
+            "steps": [{"run": "node scripts/claude-agent.mjs"}],
+        }
+    },
+}
+
+
+def _contents_api(
+    files: dict[str, Any],
+    requests: list[tuple[str, Any]] | None = None,
+    blobs: dict[str, str] | None = None,
+) -> Any:
+    """A fake ``send_api_request`` serving the Contents and Git blob APIs.
+
+    ``files`` maps a path to its text, to a response dict, or to an exception
+    to raise. Missing paths answer ``{}``, as the client does for an ignored 404.
+    """
+
+    async def send_api_request(resource: str, params: Any = None, **_: Any) -> Any:
+        if requests is not None:
+            requests.append((resource, params))
+        if "/git/blobs/" in resource:
+            text = (blobs or {})[resource.rsplit("/", 1)[-1]]
+            return {
+                "content": base64.b64encode(text.encode()).decode(),
+                "encoding": "base64",
+            }
+        path = unquote(resource.split("/contents/", 1)[1])
+        value = files.get(path)
+        if isinstance(value, Exception):
+            raise value
+        if isinstance(value, dict):
+            return value
+        if value is None:
+            return {}
+        return {
+            "type": "file",
+            "sha": "abc",
+            "encoding": "base64",
+            "content": base64.b64encode(value.encode()).decode(),
+        }
+
+    return send_api_request
+
+
+async def _agents(
+    exporter: CiAgentExporter, *file_objects: dict[str, Any]
+) -> list[dict[str, Any]]:
+    async def fake_files(
+        _self: RestFileExporter, _options: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        yield list(file_objects)
+
+    with patch.object(RestFileExporter, "get_paginated_resources", fake_files):
+        return [
+            item
+            async for batch in exporter.get_paginated_resources(
+                _search_options(".github/workflows/*.yml")
+            )
+            for item in batch
+        ]
+
+
+SDK_SCRIPT = 'import { query } from "@anthropic-ai/claude-agent-sdk"'
+
+
+class TestRelatedFiles:
+    async def test_script_is_fetched_once_from_the_synced_branch(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        requests: list[tuple[str, Any]] = []
+        api = _contents_api({"scripts/claude-agent.mjs": SDK_SCRIPT}, requests)
+        with patch.object(rest_client, "send_api_request", api):
+            items = await _agents(
+                CiAgentExporter(rest_client),
+                _file_object(".github/workflows/a.yml", SDK_WORKFLOW),
+                _file_object(".github/workflows/b.yml", SDK_WORKFLOW),
+            )
+
+        assert [item["ci_agent"]["provider"] for item in items] == [
+            "claude-agent-sdk",
+            "claude-agent-sdk",
+        ]
+        assert items[0]["ci_agent"]["entrypoint"] == "scripts/claude-agent.mjs"
+        assert len(requests) == 1
+        resource, params = requests[0]
+        assert resource.endswith("/contents/scripts/claude-agent.mjs")
+        assert params == {"ref": "main"}
+
+    async def test_local_action_falls_back_to_action_yaml(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        workflow = {
+            "on": "push",
+            "jobs": {
+                "a": {
+                    "steps": [
+                        {
+                            "uses": "./.github/actions/agent",
+                            "with": {"key": "${{ secrets.OPENAI_API_KEY }}"},
+                        }
+                    ]
+                }
+            },
+        }
+        action = (
+            "runs:\n  using: composite\n  steps:\n    - uses: openai/codex-action@v1\n"
+        )
+        api = _contents_api({".github/actions/agent/action.yaml": action})
+        with patch.object(rest_client, "send_api_request", api):
+            [item] = await _agents(
+                CiAgentExporter(rest_client),
+                _file_object(".github/workflows/a.yml", workflow),
+            )
+        assert item["ci_agent"]["provider"] == "codex-action"
+        assert item["ci_agent"]["source_path"] == ".github/actions/agent/action.yaml"
+        assert item["ci_agent"]["secret_names"] == ["OPENAI_API_KEY"]
+
+    @pytest.mark.parametrize("status", [403, 502])
+    async def test_failed_fetch_fails_the_kind_instead_of_dropping_agents(
+        self, rest_client: GithubRestClient, status: int
+    ) -> None:
+        # A forbidden or failed read must not look like "no agent here": that
+        # would let the resync delete the agent. Failing the kind skips the
+        # delete phase.
+        error = httpx.HTTPStatusError(
+            str(status),
+            request=httpx.Request("GET", "https://api.github.com"),
+            response=httpx.Response(status),
+        )
+        api = _contents_api({"scripts/claude-agent.mjs": error})
+        with (
+            patch.object(rest_client, "send_api_request", api),
+            pytest.raises(httpx.HTTPStatusError),
+        ):
+            await _agents(
+                CiAgentExporter(rest_client),
+                _file_object(".github/workflows/sdk.yml", SDK_WORKFLOW),
+                _file_object(".github/workflows/claude.yml", CLAUDE_WORKFLOW),
+            )
+
+    async def test_large_file_is_read_as_a_blob(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        exporter = CiAgentExporter(rest_client)
+        large = {"type": "file", "sha": "b1", "encoding": "none", "content": ""}
+        api = _contents_api(
+            {"scripts/claude-agent.mjs": large}, blobs={"b1": SDK_SCRIPT}
+        )
+        with patch.object(rest_client, "send_api_request", api):
+            [item] = await _agents(
+                exporter, _file_object(".github/workflows/a.yml", SDK_WORKFLOW)
+            )
+        assert item["ci_agent"]["provider"] == "claude-agent-sdk"
+
+    async def test_directory_is_not_a_script(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        api = _contents_api({"scripts/claude-agent.mjs": {"type": "dir"}})
+        with patch.object(rest_client, "send_api_request", api):
+            items = await _agents(
+                CiAgentExporter(rest_client),
+                _file_object(".github/workflows/a.yml", SDK_WORKFLOW),
+            )
+        assert items == []
+
+
+class TestIncrementalChanges:
+    @pytest.mark.parametrize(
+        ("changed", "expected"),
+        [
+            ({".github/workflows/agent.yml"}, True),
+            ({"scripts/claude-agent.mjs"}, True),
+            ({".github/actions/agent/action.yml"}, True),
+            ({".github/workflows/weekly.md"}, True),
+            ({"README.md"}, False),
+            ({"docs/agents.md"}, False),
+        ],
+    )
+    def test_workflow_is_re_read_when_a_related_file_changes(
+        self, rest_client: GithubRestClient, changed: set[str], expected: bool
+    ) -> None:
+        exporter = CiAgentExporter(rest_client)
+        assert exporter._changed(".github/workflows/agent.yml", changed) is expected
+
+    def test_profiles_only_follow_their_own_changes(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        exporter = CiAgentExporter(rest_client)
+        profile = ".github/agents/reviewer.agent.md"
+        assert exporter._changed(profile, {"scripts/a.mjs"}) is False
+        assert exporter._changed(profile, {profile}) is True

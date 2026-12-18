@@ -191,7 +191,53 @@ CURSOR_GENERIC_COMMAND = "agent"
 CURSOR_EVIDENCE = ("CURSOR_API_KEY", "cursor.com/install")
 
 
-# Prefixes that wrap the real command (``npx @anthropic-ai/claude-code``, ``uv run``),
+@dataclass(frozen=True)
+class AgentSdkSignature:
+    """An agent SDK whose import in a script started by a ``run:`` step marks an agent."""
+
+    provider: str
+    vendor: str
+    pattern: str
+
+
+# Only imports of an agent loop count: a script that imports a model client for
+# one call (``generateText``, ``anthropic``) is not an agent.
+AGENT_SDKS: tuple[AgentSdkSignature, ...] = (
+    AgentSdkSignature(
+        provider="claude-agent-sdk",
+        vendor="anthropic",
+        pattern=(
+            # import ... from / import(...) / require(...) of the package
+            r"""(?:\bfrom|\bimport|\brequire)\s*\(?\s*["']@anthropic-ai/claude-agent-sdk(?:/[^"']*)?["']"""
+            r"|^\s*(?:from|import)\s+claude_agent_sdk\b"
+        ),
+    ),
+    AgentSdkSignature(
+        provider="vercel-ai-sdk",
+        vendor="vercel",
+        pattern=(
+            r"""\bimport\s*\{[^}]*\b(?:ToolLoopAgent|Experimental_Agent)\b[^}]*\}"""
+            r"""\s*from\s*["']ai["']"""
+            r"""|\{[^}]*\b(?:ToolLoopAgent|Experimental_Agent)\b[^}]*\}"""
+            r"""\s*=\s*require\(\s*["']ai["']\s*\)"""
+        ),
+    ),
+    AgentSdkSignature(
+        provider="pydantic-ai",
+        vendor="pydantic",
+        # The ``Agent`` class, not a model client (``pydantic_ai.models.openai``).
+        pattern=(
+            r"^\s*from\s+pydantic_ai(?:\.agent)?\s+import\s+(?:\([^)]*|[^\n]*)\bAgent\b"
+            r"|\bpydantic_ai\.Agent\b"
+        ),
+    ),
+)
+
+# Interpreters whose first file argument is the script they run.
+SCRIPT_RUNNERS = frozenset(
+    {"node", "tsx", "ts-node", "bun", "deno", "python", "python3"}
+)
+# Prefixes that wrap the real command (``uv run python x.py``, ``npx tsx x.ts``),
 # with the arguments to skip after them.
 COMMAND_WRAPPERS: dict[str, frozenset[str]] = {
     "npx": frozenset({"-y", "--yes"}),
@@ -212,12 +258,15 @@ COMMAND_WRAPPERS: dict[str, frozenset[str]] = {
 # Wrappers that only wrap through one of their arguments: ``npm exec x`` wraps
 # ``x`` but ``npm test`` is npm itself.
 SUBCOMMAND_WRAPPERS = frozenset({"npm", "uv", "poetry", "pipenv", "pnpm", "yarn"})
+SCRIPT_EXTENSIONS = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".py")
 
 # GitHub Agentic Workflows (gh-aw): compiled ``.lock.yml`` files.
 GH_AW_PROVIDER = "gh-aw"
 GH_AW_ACTION_PREFIXES = ("github/gh-aw-actions/", "github/gh-aw/", "githubnext/gh-aw/")
 GH_AW_ENGINE_ENV = "GH_AW_INFO_ENGINE_ID"
 GH_AW_AGENT_JOB = "agent"
+GH_AW_LOCK_SUFFIX = ".lock.yml"
+GH_AW_DEFAULT_ENGINE = "copilot"
 GH_AW_ENGINE_VENDORS: dict[str, str] = {
     "copilot": "github",
     "claude": "anthropic",
@@ -249,4 +298,18 @@ API_CLIENT_COMMANDS = frozenset({"gh", "curl"})
 COPILOT_BOT_LOGIN = "copilot-swe-agent"
 COPILOT_GRAPHQL_ASSIGN_PATTERN = (
     r"\b(?:replaceActorsForAssignable|addAssigneesToAssignable)\b"
+)
+
+# A job must reach a model before the scripts or local actions it runs are
+# opened (one API call each). Matched against env keys and secret names.
+MODEL_CREDENTIAL_HINT = (
+    r"ANTHROPIC|CLAUDE|OPENAI|CODEX|GEMINI|GOOGLE_GENERATIVE_AI|GOOGLE_API_KEY"
+    r"|VERTEX|BEDROCK"
+    r"|AZURE_AI|MISTRAL|GROQ|OPENROUTER|AI_GATEWAY|COHERE|DEEPSEEK|XAI_API"
+    r"|LLM|CURSOR_API_KEY|COPILOT_GITHUB_TOKEN"
+)
+# Cloud logins that give a job model access without an API key (Bedrock, Vertex).
+MODEL_CREDENTIAL_ACTIONS = (
+    "aws-actions/configure-aws-credentials",
+    "google-github-actions/auth",
 )
