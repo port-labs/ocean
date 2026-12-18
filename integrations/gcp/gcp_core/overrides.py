@@ -138,6 +138,75 @@ class GCPFolderResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentRuntimeSelector(GCPResourceSelector):
+    include_request_metrics: bool = Field(
+        default=False,
+        alias="includeRequestMetrics",
+        title="Include Request Metrics",
+        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+    )
+    include_token_usage: bool = Field(
+        default=False,
+        alias="includeTokenUsage",
+        title="Include Token Usage",
+        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+    )
+    usage_lookback_hours: int = Field(
+        default=24,
+        alias="usageLookbackHours",
+        ge=1,
+        le=720,
+        title="Usage Lookback Hours",
+        description="How far back request metrics and token usage are summed. Longer windows read more traces. The ceiling is 30 days, Cloud Trace's default retention.",
+    )
+
+
+class GCPAgentRuntimeResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+    )
+    kind: Literal["aiplatform.googleapis.com/ReasoningEngine"] = Field(
+        title="GCP Agent Runtime",
+        description="Agent deployed to Vertex AI Agent Runtime, read through Cloud Asset Inventory.",
+    )
+    selector: GCPAgentRuntimeSelector = Field(
+        title="Agent Runtime Selector",
+        description="Selector for the GCP Agent Runtime resource.",
+    )
+
+
+class GCPAgentRegistrySelector(GCPResourceSelector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the Agent Registry listing, e.g. displayName!="agentregistry.googleapis.com" to leave out one of Google\'s own entries. Supports equality, negation and the substring operator; an unknown field is rejected with a 400. Unset sends no filter and lists the whole collection.',
+    )
+
+
+class GCPRegistryAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.agents.list",)
+    kind: Literal["gcpRegistryAgent"] = Field(
+        title="GCP Agent Registry Agent",
+        description="Agent published to the GCP Agent Registry. Mostly Google's own catalog: an entry the organization published carries an attributes field, which Google's own entries do not.",
+    )
+    selector: GCPAgentRegistrySelector = Field(
+        title="Registry Agent Selector",
+        description="Selector for the GCP Agent Registry agent resource.",
+    )
+
+
+class GCPMcpServerResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
+    kind: Literal["gcpMcpServer"] = Field(
+        title="GCP MCP Server",
+        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, which carry no attribute marking them as such, so a displayName filter is the way to leave them out.",
+    )
+    selector: GCPAgentRegistrySelector = Field(
+        title="MCP Server Selector",
+        description="Selector for the GCP Agent Registry MCP server resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -187,6 +256,9 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPFolderResourceConfig
         | GCPCloudFunctionResourceConfig
         | GCPIamPolicyResourceConfig
+        | GCPAgentRuntimeResourceConfig
+        | GCPRegistryAgentResourceConfig
+        | GCPMcpServerResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",

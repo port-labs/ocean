@@ -2,6 +2,7 @@ from asyncio import BoundedSemaphore
 from typing import Any
 from collections.abc import Generator
 from unittest.mock import AsyncMock, patch, MagicMock
+import httpx
 import pytest
 import sys
 from port_ocean.context.event import event_context
@@ -602,5 +603,160 @@ async def test_search_all_iam_policies_per_project_propagates_permission_denied(
             {"name": "projects/123"},
             ["iam.googleapis.com/ServiceAccount"],
             BoundedSemaphore(1),
+        ):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every relation the agent kinds declare resolves through `__project`, so an item
+    that reaches the mapping without it loses its project relation silently."""
+    from gcp_core.search import resource_searches
+
+    async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [{"name": "agents/one"}, {"name": "agents/two"}]
+        yield [{"name": "agents/three"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
+    items: list[Any] = []
+    async for batch in resource_searches.list_all_registry_agents_per_project(
+        project, rate_limiter=MagicMock(), asset_type="gcpRegistryAgent"
+    ):
+        items.extend(batch)
+
+    assert len(items) == 3
+    assert all(item["__project"] is project for item in items)
+
+
+@pytest.mark.asyncio
+async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The API echoes whichever project form it is asked with into every resource name,
+    so this call sets the identifiers the kind emits."""
+    from gcp_core.search import resource_searches
+
+    asked: dict[str, Any] = {}
+
+    async def fake_pages(
+        project_name: str,
+        collection: str,
+        rate_limiter: Any,
+        listing_filter: str | None = None,
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked["project_name"] = project_name
+        asked["collection"] = collection
+        asked["rate_limiter"] = rate_limiter
+        asked["filter"] = listing_filter
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+
+    limiter = MagicMock()
+    project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
+    async for _ in resource_searches.list_all_mcp_servers_per_project(
+        project,
+        rate_limiter=limiter,
+        listing_filter='displayName!="x"',
+        asset_type="gcpMcpServer",
+    ):
+        pass
+
+    assert asked["project_name"] == "projects/308151239094"
+    assert asked["collection"] == "mcpServers"
+    assert asked["rate_limiter"] is limiter
+    assert asked["filter"] == 'displayName!="x"'
+
+
+@pytest.mark.asyncio
+async def test_the_agent_registry_listing_lets_a_failure_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """These kinds are inventory. Swallowing the error here would hand Ocean a project
+    that looks empty, and the delete phase would reconcile its agents away."""
+    from gcp_core.search import resource_searches
+
+    async def failing_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [{"name": "agents/one"}]
+        raise PermissionError("caller lacks agentregistry.agents.list")
+
+    monkeypatch.setattr(
+        resource_searches, "paginated_agent_registry_query", failing_pages
+    )
+
+    with pytest.raises(PermissionError):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="x"
+        ):
+            pass
+
+
+def _forbidden(reason: str) -> Any:
+    """The live shape of an agentregistry 403, which is PERMISSION_DENIED either way."""
+    body = {
+        "error": {
+            "code": 403,
+            "status": "PERMISSION_DENIED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": reason,
+                    "metadata": {"service": "agentregistry.googleapis.com"},
+                }
+            ],
+        }
+    }
+    request = httpx.Request("GET", "https://agentregistry.googleapis.com/v1/x")
+    return httpx.HTTPStatusError(
+        "403", request=request, response=httpx.Response(403, json=body, request=request)
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_project_without_the_registry_api_is_skipped_not_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Most projects in an org-wide install never enable the Agent Registry, and they
+    return SERVICE_DISABLED. Raising there would fail the kind on every resync."""
+    from gcp_core.search import resource_searches
+
+    async def disabled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("SERVICE_DISABLED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", disabled)
+
+    batches = [
+        batch
+        async for batch in resource_searches.list_all_mcp_servers_per_project(
+            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="gcpMcpServer"
+        )
+    ]
+    assert batches == []
+
+
+@pytest.mark.asyncio
+async def test_a_project_refusing_the_listing_still_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The same status code covers a missing grant, which must not read as an empty
+    project: that is how a kind silently deletes everything it synced before."""
+    from gcp_core.search import resource_searches
+
+    async def denied(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("IAM_PERMISSION_DENIED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", denied)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"},
+            rate_limiter=MagicMock(),
+            asset_type="gcpRegistryAgent",
         ):
             pass

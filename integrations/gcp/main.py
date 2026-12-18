@@ -17,13 +17,18 @@ from port_ocean.utils.signal import signal_handler
 from gcp_core.audit_log import get_projects_in_scope
 from gcp_core.cloud_function.resync import resync_cloud_function_resources
 from gcp_core.overrides import (
+    GCPAgentRegistrySelector,
+    GCPAgentRuntimeSelector,
     GCPCloudFunctionResourceConfig,
     GCPCloudResourceSelector,
     GCPIamPolicySelector,
 )
 from gcp_core.probe.probe import GcpPermissionProbe
+from gcp_core.search.agent_usage import enrich_with_usage
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    list_all_mcp_servers_per_project,
+    list_all_registry_agents_per_project,
     list_all_subscriptions_per_project,
     list_all_topics_per_project,
     search_all_folders,
@@ -131,6 +136,69 @@ async def resync_organizations(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.PROJECT)
 async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for batch in get_projects_in_scope(active_incremental_cursor()):
+        yield batch
+
+
+@ocean.on_incremental_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
+async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Cloud Asset listing plus the opt-in usage lookups.
+
+    The handler exists for the selector; without the usage flags the generic path serves
+    this kind unchanged.
+    """
+    selector = typing.cast(
+        GCPAgentRuntimeSelector, get_current_resource_config().selector
+    )
+    rate_limiter, semaphore = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        search_all_resources,
+        get_projects_in_scope(active_incremental_cursor()),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+        semaphore=semaphore,
+    ):
+        await enrich_with_usage(
+            batch,
+            include_request_metrics=selector.include_request_metrics,
+            include_token_usage=selector.include_token_usage,
+            lookback_hours=selector.usage_lookback_hours,
+        )
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
+async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Full resync only. An agent published into the registry of an otherwise quiet
+    project leaves no Cloud Audit Logs entry for the incremental cursor to select.
+    """
+    selector = typing.cast(
+        GCPAgentRegistrySelector, get_current_resource_config().selector
+    )
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_registry_agents_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+        listing_filter=selector.filter,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.MCP_SERVER)
+async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    selector = typing.cast(
+        GCPAgentRegistrySelector, get_current_resource_config().selector
+    )
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_mcp_servers_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+        listing_filter=selector.filter,
+    ):
         yield batch
 
 

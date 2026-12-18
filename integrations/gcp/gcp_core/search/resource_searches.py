@@ -2,6 +2,7 @@ from typing import Any
 import typing
 
 from google.api_core.exceptions import NotFound, PermissionDenied
+from httpx import HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_iterator_result
@@ -17,6 +18,7 @@ from gcp_core.utils import (
     parse_protobuf_messages,
     parse_latest_resource_from_asset,
 )
+from gcp_core.search.agent_registry_query import paginated_agent_registry_query
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -352,6 +354,88 @@ async def list_all_subscriptions_per_project(
         logger.info(
             f"Successfully listed all subscriptions within project {project_name}"
         )
+
+
+def _is_service_disabled(error: HTTPStatusError) -> bool:
+    """A 403 is `PERMISSION_DENIED` whether the API is off or the caller lacks the grant,
+    so only the error reason separates a project that cannot hold these resources from one
+    whose listing is being refused.
+    """
+    if error.response.status_code != codes.FORBIDDEN:
+        return False
+    try:
+        details = error.response.json()["error"]["details"]
+    except (ValueError, KeyError):
+        return False
+    return any(detail.get("reason") == "SERVICE_DISABLED" for detail in details)
+
+
+async def _list_agent_registry_collection(
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Stamps the project onto every item.
+
+    The query goes out by `project["name"]`, the project-number form, and the API names
+    every resource it returns the same way.
+
+    A project without the Agent Registry API enabled holds none of these resources, so it
+    is skipped rather than failed. Every other error is deferred by `iterate_per_project`:
+    these kinds are inventory, and a listing that failed for any other reason reads at the
+    consumer as a project that holds nothing.
+    """
+    project_name = project["name"]
+    logger.info(f"Searching all {kind}'s in project {project_name}")
+    try:
+        async for items in paginated_agent_registry_query(
+            project_name, collection, rate_limiter, listing_filter
+        ):
+            for item in items:
+                item[EXTRA_PROJECT_FIELD] = project
+            yield items
+    except HTTPStatusError as error:
+        if not _is_service_disabled(error):
+            raise
+        logger.info(
+            f"The Agent Registry API is not enabled on project {project_name}, "
+            f"so it holds no {kind}'s"
+        )
+    logger.info(f"Successfully listed all {kind}'s within project {project_name}")
+
+
+async def list_all_registry_agents_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for agents in _list_agent_registry_collection(
+        project,
+        AssetTypesWithSpecialHandling.REGISTRY_AGENT,
+        "agents",
+        rate_limiter,
+        listing_filter,
+    ):
+        yield agents
+
+
+async def list_all_mcp_servers_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for servers in _list_agent_registry_collection(
+        project,
+        AssetTypesWithSpecialHandling.MCP_SERVER,
+        "mcpServers",
+        rate_limiter,
+        listing_filter,
+    ):
+        yield servers
 
 
 @cache_iterator_result()
