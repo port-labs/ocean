@@ -254,7 +254,7 @@ async def test_override_must_accept_a_message(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE)
 
-    assert "does not accept a message" in str(error.value)
+    assert "is not one a message can be sent through" in str(error.value)
 
 
 async def test_override_must_be_published(module: Any, port_client: MagicMock) -> None:
@@ -624,7 +624,7 @@ async def test_an_override_naming_it_is_refused(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE)
 
-    assert "does not accept a message" in str(error.value)
+    assert "is not one a message can be sent through" in str(error.value)
 
 
 async def test_a_non_adk_streaming_method_is_reached_on_its_own_name(
@@ -1105,3 +1105,83 @@ async def test_a_session_id_cannot_walk_the_request_path(
 
     with pytest.raises(InvalidActionParametersError):
         await run_executor(module, port_client, run, ADK_ENGINE)
+
+
+async def test_an_a2a_method_cannot_be_named_as_the_class_method(
+    module: Any, port_client: MagicMock
+) -> None:
+    """One endpoint serves every A2A method an engine publishes, so a name would be accepted and
+    then play no part in where the message went."""
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        classMethod="handle_authenticated_agent_card",
+    )
+    engine = {
+        "spec": {
+            "agentFramework": "custom",
+            "classMethods": [
+                method("on_message_send", "a2a_extension"),
+                method("handle_authenticated_agent_card", "a2a_extension"),
+            ],
+        }
+    }
+
+    send = AsyncMock(return_value=None)
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=engine)),
+        patch.object(module, "send_message", send),
+        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.AgentNotTriggerableError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+    send.assert_not_awaited()
+
+
+async def test_a_refused_token_mid_wait_costs_one_attempt_not_the_run(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A token endpoint answering 4xx or 5xx raises RefreshError, which descends from neither
+    TransportError nor httpx, so it would otherwise escape as a bare exception after the message
+    was already sent."""
+    from google.auth import exceptions as auth_exceptions
+
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+
+    reads = await run_with_wait(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        [
+            auth_exceptions.RefreshError("the token endpoint answered 503"),
+            task_body("TASK_STATE_COMPLETED", "done"),
+        ],
+    )
+
+    assert reads.await_count == 2
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_the_timeout_reports_the_time_it_actually_waited(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Each poll is a GET through the retrying transport, so the elapsed time is not the poll
+    budget multiplied out."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+
+    with patch.object(module, "MAX_POLL_ATTEMPTS", 2):
+        with pytest.raises(module.AgentTaskTimedOutError) as error:
+            await run_with_wait(
+                module,
+                port_client,
+                run,
+                A2A_ENGINE,
+                [task_body("TASK_STATE_WORKING")] * 2,
+            )
+
+    # asyncio.sleep is patched out, so a budget-derived figure would read 10s here.
+    assert "after 0s" in str(error.value)

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Self, TypeVar
 from uuid import uuid4
@@ -186,13 +187,16 @@ def _select_method(
                 f"Agent runtime '{name}' publishes no method named '{override}'. "
                 f"It publishes: {sorted(published) or 'nothing'}"
             )
-        api_mode = chosen["api_mode"]
-        usable = api_mode == A2A_API_MODE or (
-            api_mode in STREAMING_API_MODES and _accepts_a_message(chosen)
-        )
-        if not usable:
+        # Only a streaming method can be named: an engine's A2A methods are all served by the one
+        # endpoint, so naming one would be accepted and then play no part in where the message
+        # goes, and the remaining modes are served by an endpoint taking different arguments.
+        if chosen["api_mode"] not in STREAMING_API_MODES or not _accepts_a_message(
+            chosen
+        ):
             raise AgentNotTriggerableError(
-                f"Method '{override}' on agent runtime '{name}' does not accept a message."
+                f"Method '{override}' on agent runtime '{name}' is not one a message can be sent "
+                "through. Name a streaming method that takes a message, or remove classMethod to "
+                "let the engine's own methods choose."
             )
         return chosen
 
@@ -263,7 +267,10 @@ async def _read_or_retry(
     except (
         httpx.HTTPError,
         json.JSONDecodeError,
-        auth_exceptions.TransportError,
+        # Both halves of a credential failure, which do not descend from one another: the
+        # connection dropping, and the token endpoint refusing. Either escaping here would lose
+        # the outcome of a message already sent, and report it as a stack trace.
+        auth_exceptions.GoogleAuthError,
     ) as error:
         logger.warning(f"Failed to read {subject} (attempt {attempt}): {error}")
         return None
@@ -273,6 +280,7 @@ async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
     """Polls until the task settles. A state this does not recognise is never read as settled, so
     an unexpected one times out rather than passing for success."""
     last_state = "unread"
+    started = time.monotonic()
     for attempt in range(1, MAX_POLL_ATTEMPTS + 1):
         task = await _read_or_retry(
             lambda token: read_task(name, task_id, token),
@@ -296,7 +304,7 @@ async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
 
     raise AgentTaskTimedOutError(
         f"Timed out waiting for task {task_id} on agent runtime '{name}' after "
-        f"{int(MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS)}s; it last read {last_state}"
+        f"{int(time.monotonic() - started)}s; it last read {last_state}"
     )
 
 
@@ -389,6 +397,7 @@ async def _wait_for_turn(
     An agent that fails to answer appends nothing, so there is no failed reading to settle on and
     a silent agent is reported as a timeout.
     """
+    started = time.monotonic()
     for attempt in range(1, MAX_POLL_ATTEMPTS + 1):
         events = await _read_or_retry(
             lambda token: read_session_events(name, session_id, token, after),
@@ -408,8 +417,8 @@ async def _wait_for_turn(
 
     raise AgentTaskTimedOutError(
         f"Timed out waiting for a reply in session {session_id} on agent runtime '{name}' after "
-        f"{int(MAX_POLL_ATTEMPTS * POLL_INTERVAL_SECONDS)}s. An agent that cannot answer records "
-        "nothing, so the message may still have been received."
+        f"{int(time.monotonic() - started)}s. An agent that cannot answer records nothing, so the "
+        "message may still have been received."
     )
 
 
