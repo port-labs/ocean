@@ -6,20 +6,30 @@ signal makes the job an agent):
 1. ``uses:`` of a known agent action (``anthropics/claude-code-action``...).
 2. A ``run:`` line that starts an agent CLI headless (``claude -p``,
    ``codex exec``, ``gemini -p``, ``copilot -p``, Cursor ``agent -p``).
-3. Only when no step matched: a step assigning the Copilot coding agent
+3. ``uses: ./path`` of a local composite action whose own steps match 1 or 2.
+4. A ``run:`` line that executes a repository script importing an agent SDK
+   (Claude Agent SDK, Vercel AI SDK agents, Pydantic AI).
+5. Only when no step matched: a step assigning the Copilot coding agent
    (``copilot-swe-agent[bot]``) - a trigger for a GitHub-hosted agent.
 
 A compiled GitHub Agentic Workflow (gh-aw) is one agent for the whole file.
+
+Signals 3 and 4 need a second file. ``related_file_requests`` lists them so
+the caller can fetch them; ``detect_workflow_agents`` then receives their
+contents in ``related_files``. A file that was not fetched is not a signal.
 """
 
 import json
+import posixpath
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
 from loguru import logger
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import (
     AGENT_ACTIONS,
@@ -32,6 +42,9 @@ from github.core.exporters.ci_agent_exporter.constants import (
     GH_ASSIGNEE_FLAGS,
     API_CLIENT_COMMANDS,
     GH_AW_PROVIDER,
+    MODEL_CREDENTIAL_HINT,
+    MODEL_CREDENTIAL_ACTIONS,
+    SCRIPT_EXTENSIONS,
     AgentActionSignature,
     AgentRole,
 )
@@ -39,6 +52,7 @@ from github.core.exporters.ci_agent_exporter.gh_aw import (
     UNKNOWN_VENDOR,
     gh_aw_agent_job,
     gh_aw_details,
+    gh_aw_source_path,
     gh_aw_vendor,
     is_gh_aw_uses,
     is_gh_aw_workflow,
@@ -55,19 +69,26 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     split_names,
     truncate,
 )
+from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+    detect_agent_sdk,
+    script_model,
+)
 from github.core.exporters.ci_agent_exporter.shell import (
     cli_prompt,
     command_name,
     flag_value,
     match_agent_cli,
     parse_commands,
+    script_argument,
 )
 
 _SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z0-9_]+)")
 _SKILL_REFERENCE = re.compile(r"(?<!\S)/([A-Za-z0-9][A-Za-z0-9_:.-]*)(?=\s|$)")
 _RAW_USES_REFERENCE = re.compile(r"""\buses\s*:\s*["']?([^\s"'#,\]}]+)""")
+_INPUT_EXPRESSION = re.compile(r"^\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}$")
 _COPILOT_ASSIGNEE = re.compile(COPILOT_ASSIGNEE_PATTERN, re.IGNORECASE)
 _COPILOT_GRAPHQL_ASSIGN = re.compile(COPILOT_GRAPHQL_ASSIGN_PATTERN)
+_MODEL_CREDENTIAL = re.compile(MODEL_CREDENTIAL_HINT, re.IGNORECASE)
 _BASE_URL_SUFFIX = "_BASE_URL"
 _CLOUD_PROVIDER_FLAGS = {
     "use_bedrock": "bedrock",
@@ -76,9 +97,22 @@ _CLOUD_PROVIDER_FLAGS = {
 }
 _CLOUD_PROVIDER_ENV_PREFIX = "CLAUDE_CODE_"
 _TRUTHY_STRINGS = {"true", "1", "yes"}
+_LOCAL_ACTION_FILES = ("action.yml", "action.yaml")
+_WORKFLOWS_DIR = ".github/workflows"
 # Claude Code (and so claude-code-action and the Agent SDK) reads its default
 # model from this variable when no ``--model`` is given.
 _ANTHROPIC_MODEL_ENV = "ANTHROPIC_MODEL"
+
+# ``cd`` targets the scripts after it are relative to; an unknown target is
+# kept as ``${{`` so ``_repo_path`` gives up on the scripts that follow.
+_CHANGE_DIRECTORY = frozenset({"cd", "pushd"})
+_UNKNOWN_DIRECTORY = "${{ unknown }}"
+# The checkout root, as a ``working-directory`` may spell it.
+_WORKSPACE_ROOT = re.compile(
+    r"^(?:\$\{\{\s*github\.workspace\s*\}\}|\$GITHUB_WORKSPACE\b|\$\{GITHUB_WORKSPACE\})(?=/|$)"
+)
+
+RelatedFiles = Mapping[str, str]
 
 
 @dataclass
@@ -148,6 +182,22 @@ def _repository_dispatch_types(workflow: dict[str, Any]) -> list[str]:
 
 def _serialize(*values: Any) -> str:
     return json.dumps(values, default=str)
+
+
+def _uses_model_credentials(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
+    """Whether a job can reach a model: it names a model API credential or
+    configures cloud credentials (Bedrock, Vertex).
+
+    Used only to decide whether to open the scripts and local actions a job
+    runs; an agent needs a model, and without this check every
+    ``node build.js`` in every workflow would cost an API call.
+    """
+    if _MODEL_CREDENTIAL.search(_serialize(workflow.get("env"), job)):
+        return True
+    return any(
+        str(step.get("uses", "")).lower().startswith(MODEL_CREDENTIAL_ACTIONS)
+        for step in _steps(job)
+    )
 
 
 # --- signal 1: agent actions -----------------------------------------------
@@ -248,7 +298,189 @@ def _quote(token: str) -> str:
     return "'" + token.replace("'", "'\"'\"'") + "'"
 
 
-# --- signal 3: Copilot coding agent assignment ---------------------------------
+# --- signal 3: local composite actions -----------------------------------------
+
+
+def _local_action_dir(uses: Any) -> str | None:
+    if not isinstance(uses, str) or not uses.startswith("./"):
+        return None
+    directory = posixpath.normpath(uses.split("@")[0])
+    if directory.startswith("..") or "${{" in directory:
+        return None
+    return "" if directory == "." else directory
+
+
+def _local_action_paths(directory: str) -> tuple[str, ...]:
+    return tuple(posixpath.join(directory, name) for name in _LOCAL_ACTION_FILES)
+
+
+def _resolve_inputs(
+    inner_with: dict[str, Any], caller_with: dict[str, Any], defaults: dict[str, Any]
+) -> dict[str, Any]:
+    """Replace ``${{ inputs.X }}`` in a composite step with the caller's value."""
+    resolved: dict[str, Any] = {}
+    for key, value in inner_with.items():
+        match = _INPUT_EXPRESSION.match(value) if isinstance(value, str) else None
+        if match:
+            name = match.group(1)
+            value = caller_with.get(
+                name, as_dict(defaults.get(name)).get("default", value)
+            )
+        resolved[key] = value
+    return resolved
+
+
+def _composite_sign(
+    step: dict[str, Any], related_files: RelatedFiles, job_text: str
+) -> _Sign | None:
+    directory = _local_action_dir(step.get("uses"))
+    if directory is None:
+        return None
+    action_path = next(
+        (p for p in _local_action_paths(directory) if p in related_files), None
+    )
+    if action_path is None:
+        return None
+    try:
+        action = YAML(typ="safe").load(related_files[action_path])
+    except YAMLError as exc:
+        logger.warning(f"Failed to parse local action {action_path}: {exc}")
+        return None
+    action = as_dict(action)
+    runs = as_dict(action.get("runs"))
+    caller_with = as_dict(step.get("with"))
+    defaults = as_dict(action.get("inputs"))
+    inner_job_text = job_text + _serialize(runs)
+    for inner_step in _steps(runs):
+        inner_with = _resolve_inputs(
+            as_dict(inner_step.get("with")), caller_with, defaults
+        )
+        sign = _action_sign(inner_step, inner_with) or _cli_sign(
+            inner_step, inner_job_text
+        )
+        if sign:
+            # Secrets reach a composite action through the caller's inputs/env.
+            sign.step = step
+            sign.with_inputs = {**caller_with, **inner_with}
+            sign.details = sign.details.model_copy(
+                update={
+                    "source_path": action_path,
+                    "action": sign.details.action or step["uses"],
+                }
+            )
+            return sign
+    return None
+
+
+# --- signal 4: scripts that import an agent SDK -------------------------------
+
+
+def _working_directory(
+    workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]
+) -> str | None:
+    for source in (
+        step.get("working-directory"),
+        as_dict(as_dict(job.get("defaults")).get("run")).get("working-directory"),
+        as_dict(as_dict(workflow.get("defaults")).get("run")).get("working-directory"),
+    ):
+        if isinstance(source, str) and source.strip():
+            return source.strip()
+    return None
+
+
+def _without_workspace_root(directory: str) -> str:
+    """``${{ github.workspace }}/app`` or ``$GITHUB_WORKSPACE/app`` -> ``app``."""
+    match = _WORKSPACE_ROOT.match(directory)
+    return directory[match.end() :].lstrip("/") if match else directory
+
+
+def _repo_path(path: str, working_directory: str | None) -> str | None:
+    """A script path relative to the repository root, or None if unknowable.
+
+    A path from the checkout root (``$GITHUB_WORKSPACE/...``) ignores the
+    working directory.
+    """
+    if _WORKSPACE_ROOT.match(path):
+        path, working_directory = _without_workspace_root(path), None
+    if working_directory:
+        working_directory = _without_workspace_root(working_directory)
+    if working_directory:
+        if "${{" in working_directory or working_directory.startswith(("/", "~")):
+            return None
+        path = posixpath.join(working_directory, path)
+    if path.startswith(("/", "~")):
+        return None
+    normalized = posixpath.normpath(path)
+    return None if normalized.startswith("..") else normalized
+
+
+def _step_scripts(
+    workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]
+) -> list[str]:
+    run = step.get("run")
+    if not isinstance(run, str):
+        return []
+    working_directory: str | None = _working_directory(workflow, job, step)
+    # Directory at each enclosing subshell level, restored when it ends.
+    outer: list[str | None] = []
+    scripts = []
+    for parsed in parse_commands(run):
+        while len(outer) > parsed.depth:
+            working_directory = outer.pop()
+        while len(outer) < parsed.depth:
+            outer.append(working_directory)
+        command = parsed.tokens
+        if command[0] in _CHANGE_DIRECTORY:
+            working_directory = _changed_directory(working_directory, command[1:])
+            continue
+        script = script_argument(command)
+        directory = (
+            _changed_directory(working_directory, [parsed.cwd])
+            if parsed.cwd
+            else working_directory
+        )
+        resolved = _repo_path(script, directory) if script else None
+        if resolved:
+            scripts.append(resolved)
+    return scripts
+
+
+def _changed_directory(current: str | None, args: list[str]) -> str | None:
+    """Working directory after ``cd DIR``; ``${{`` marks it as unknown."""
+    if len(args) != 1:
+        return _UNKNOWN_DIRECTORY
+    target = args[0]
+    if _WORKSPACE_ROOT.match(target):
+        return _without_workspace_root(target) or None
+    if "$" in target or target.startswith(("/", "~", "-")):
+        return _UNKNOWN_DIRECTORY
+    return posixpath.join(current, target) if current else target
+
+
+def _script_sign(
+    workflow: dict[str, Any],
+    job: dict[str, Any],
+    step: dict[str, Any],
+    related_files: RelatedFiles,
+) -> _Sign | None:
+    for script in _step_scripts(workflow, job, step):
+        content = related_files.get(script)
+        signature = detect_agent_sdk(content)
+        if signature and content is not None:
+            return _Sign(
+                provider=signature.provider,
+                vendor=signature.vendor,
+                step=step,
+                details=AgentDetails(
+                    mode="script",
+                    entrypoint=script,
+                    model=script_model(content),
+                ),
+            )
+    return None
+
+
+# --- signal 5: Copilot coding agent assignment ---------------------------------
 
 
 def _assignee_values(command: list[str]) -> set[str]:
@@ -334,11 +566,15 @@ def _job_sign(
     workflow: dict[str, Any],
     job_name: str,
     job: dict[str, Any],
+    related_files: RelatedFiles,
 ) -> _JobSign | None:
     job_text = _serialize(workflow.get("env"), job)
     for step in _steps(job):
-        sign = _action_sign(step, as_dict(step.get("with"))) or _cli_sign(
-            step, job_text
+        sign = (
+            _action_sign(step, as_dict(step.get("with")))
+            or _cli_sign(step, job_text)
+            or _composite_sign(step, related_files, job_text)
+            or _script_sign(workflow, job, step, related_files)
         )
         if sign:
             return _JobSign(job_name, job, sign)
@@ -426,14 +662,20 @@ def _build_gh_aw_agent(
     path: str,
     identifier: str,
     blob_sha: str | None,
+    related_files: RelatedFiles,
 ) -> CiAgent:
     agent_job = gh_aw_agent_job(workflow)
+    source_path = gh_aw_source_path(path)
     env = _merged_env(
         workflow.get("env"),
         agent_job.get("env"),
         *(step.get("env") for step in _steps(agent_job)),
     )
-    details = gh_aw_details(workflow=workflow)
+    details = gh_aw_details(
+        workflow=workflow,
+        source_path=source_path,
+        source=related_files.get(source_path) if source_path else None,
+    )
     return CiAgent(
         **_workflow_details(workflow, path).model_dump(),
         identifier=identifier,
@@ -447,6 +689,56 @@ def _build_gh_aw_agent(
         base_url_env_keys=_base_url_env_keys(env),
         blob_sha=blob_sha,
         **details.model_dump(exclude_unset=True),
+    )
+
+
+def related_file_requests(*, path: str, content: Any) -> list[tuple[str, ...]]:
+    """Other repository files the detection of this workflow needs.
+
+    Each request is a tuple of alternative paths: the caller fetches the first
+    one that exists. Returns gh-aw Markdown sources, the ``action.yml`` of
+    local actions, and the scripts of jobs that use model credentials.
+
+    Only steps before a job's first agent action or CLI matter, because the
+    first step with a signal describes the job. Local actions are always
+    read: a composite action wrapping an agent action needs no credential
+    name in the caller. Scripts are read only for jobs that can reach a
+    model, or every ``node build.js`` would cost an API call.
+    """
+    workflow = _workflow_document(content)
+    if workflow is None:
+        return []
+    if is_gh_aw_workflow(workflow):
+        source = gh_aw_source_path(path)
+        return [(source,)] if source else []
+
+    requests: list[tuple[str, ...]] = []
+    for _job_name, job in _jobs(workflow):
+        reads_scripts = _uses_model_credentials(workflow, job)
+        job_text = _serialize(workflow.get("env"), job)
+        for step in _steps(job):
+            if _action_sign(step, as_dict(step.get("with"))) or _cli_sign(
+                step, job_text
+            ):
+                break
+            directory = _local_action_dir(step.get("uses"))
+            if directory is not None:
+                requests.append(_local_action_paths(directory))
+            if reads_scripts:
+                requests.extend(
+                    (script,) for script in _step_scripts(workflow, job, step)
+                )
+    return list(dict.fromkeys(requests))
+
+
+def may_be_related_file(path: str) -> bool:
+    """Whether a changed file could be one ``related_file_requests`` asks for."""
+    name = posixpath.basename(path)
+    return (
+        name in _LOCAL_ACTION_FILES
+        or path.endswith(SCRIPT_EXTENSIONS)
+        # gh-aw sources sit next to their lock files.
+        or (path.endswith(".md") and posixpath.dirname(path) == _WORKFLOWS_DIR)
     )
 
 
@@ -470,6 +762,7 @@ def detect_workflow_agents(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
+    related_files: RelatedFiles | None = None,
 ) -> list[CiAgent]:
     """Detect the AI agents defined by one workflow file.
 
@@ -478,9 +771,13 @@ def detect_workflow_agents(
     that cannot be parsed but visibly references an agent action is returned
     as ``unconfirmed`` with its path only.
 
+    ``related_files`` holds the contents of the files listed by
+    ``related_file_requests`` that exist, keyed by path.
+
     Secret *names* are recorded (never values), and only from the env/inputs
     of the agent step, its job and the workflow, not from unrelated steps.
     """
+    related_files = related_files or {}
     base_identifier = f"{repo_full_name}/{path}"
     workflow = _workflow_document(content)
 
@@ -515,13 +812,14 @@ def detect_workflow_agents(
                 path=path,
                 identifier=base_identifier,
                 blob_sha=blob_sha,
+                related_files=related_files,
             )
         ]
 
     job_signs = [
         job_sign
         for job_name, job in _jobs(workflow)
-        if (job_sign := _job_sign(workflow, job_name, job))
+        if (job_sign := _job_sign(workflow, job_name, job, related_files))
     ]
     multiple = len(job_signs) > 1
     return [

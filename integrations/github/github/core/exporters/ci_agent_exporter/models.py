@@ -60,6 +60,9 @@ class AgentDetails(BaseModel):
     declared_plugins: list[str] = Field(default_factory=list)
     declared_mcp_servers: list[str] = Field(default_factory=list)
     engine: str | None = None
+    entrypoint: str | None = None
+    source_path: str | None = None
+    safe_outputs: list[str] = Field(default_factory=list)
 
 
 class CiAgent(BaseModel):
@@ -91,6 +94,9 @@ class CiAgent(BaseModel):
     base_url_env_keys: list[str] = Field(default_factory=list)
     cloud_provider: str | None = None
     engine: str | None = None
+    entrypoint: str | None = None
+    source_path: str | None = None
+    safe_outputs: list[str] = Field(default_factory=list)
     dispatch_inputs: list[str] = Field(default_factory=list)
     repository_dispatch_types: list[str] = Field(default_factory=list)
     blob_sha: str | None = None

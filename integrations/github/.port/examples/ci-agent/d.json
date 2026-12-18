@@ -1,0 +1,59 @@
+{
+  "ci_agent": {
+    "job": null,
+    "role": "agent",
+    "detection": "confirmed",
+    "mode": null,
+    "action": null,
+    "version": null,
+    "triggers": [
+      "schedule",
+      "workflow_dispatch"
+    ],
+    "runs_on": "ubuntu-latest",
+    "permissions": {
+      "contents": "read",
+      "issues": "write",
+      "copilot-requests": "write"
+    },
+    "timeout_minutes": null,
+    "model": null,
+    "prompt": "# Weekly issue activity report\n\nReview issue activity from the last 7 days in this repository.\n",
+    "allowed_tools": [
+      "github"
+    ],
+    "mcp_config": [],
+    "declared_skills": [],
+    "declared_plugins": [],
+    "declared_mcp_servers": [],
+    "secret_names": [
+      "COPILOT_GITHUB_TOKEN"
+    ],
+    "base_url_env_keys": [],
+    "cloud_provider": null,
+    "engine": "copilot",
+    "entrypoint": null,
+    "source_path": ".github/workflows/collect-github-aw.md",
+    "safe_outputs": [
+      "create-issue"
+    ],
+    "dispatch_inputs": [
+      "aw_context"
+    ],
+    "repository_dispatch_types": [],
+    "blob_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+    "identifier": "port-gh-app-dev/ci-agents/.github/workflows/collect-github-aw.lock.yml",
+    "name": "Weekly issue activity report",
+    "path": ".github/workflows/collect-github-aw.lock.yml",
+    "provider": "gh-aw",
+    "vendor": "github"
+  },
+  "__repository": {
+    "name": "ci-agents",
+    "full_name": "port-gh-app-dev/ci-agents",
+    "html_url": "https://github.com/port-gh-app-dev/ci-agents",
+    "default_branch": "main"
+  },
+  "__branch": "main",
+  "__organization": "port-gh-app-dev"
+}

@@ -531,9 +531,11 @@ class GithubCiAgentSelector(Selector):
             "Glob patterns for CI agent discovery. Each entry can set organization "
             "and repos (same shape as the file kind). Multiple entries enable "
             "multi-org filtration. Only files that run a known AI agent become "
-            "entities: agent actions, agent CLIs run headless, jobs assigning the "
-            "Copilot coding agent, compiled GitHub Agentic Workflows "
-            "(*.lock.yml) and Copilot agent profiles."
+            "entities: agent actions, agent CLIs run headless, scripts importing "
+            "an agent SDK, local actions wrapping an agent, compiled GitHub "
+            "Agentic Workflows (*.lock.yml) and Copilot agent profiles. Scripts, "
+            "local action.yml files and gh-aw Markdown sources are read on "
+            "demand and do not need their own pattern."
         ),
     )
 
