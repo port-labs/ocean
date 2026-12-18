@@ -50,6 +50,7 @@ class SinglePullRequestOptions(RepositoryIdentifier):
     include_comments: NotRequired[bool]
     comment_types: NotRequired[tuple[str, ...]]
     max_comments: NotRequired[int]
+    include_commits: NotRequired[bool]
     include_review_and_check_status: NotRequired[bool]
 
 
@@ -72,6 +73,7 @@ class ListPullRequestOptions(RepositoryIdentifier):
     include_comments: NotRequired[bool]
     comment_types: NotRequired[tuple[str, ...]]
     max_comments: NotRequired[int]
+    include_commits: NotRequired[bool]
     include_review_and_check_status: NotRequired[bool]
 
 

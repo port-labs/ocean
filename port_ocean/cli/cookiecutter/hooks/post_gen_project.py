@@ -51,7 +51,8 @@ def handle_private_integration_flags():
         shutil.copyfile(infra_dockerignore, target_link_dockerignore)
         return
 
-    os.symlink(infra_make_file, target_link_make_file)
+    with open(target_link_make_file, "w", encoding="utf-8") as makefile:
+        makefile.write("include ../_infra/Makefile\n")
 
 
 if __name__ == "__main__":
