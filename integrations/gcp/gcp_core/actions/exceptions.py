@@ -49,6 +49,13 @@ class MissingAccessTokenError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "No credentials"
 
 
+class AccessTokenError(ActionExecutionError):
+    """Raised when building or refreshing the integration's credentials failed outright, which a
+    later attempt may survive where yielding no token at all would not."""
+
+    DEFAULT_STATUS_LABEL = "Credentials unavailable"
+
+
 class AgentNotTriggerableError(ActionExecutionError):
     """Raised when an engine publishes no method a message can be sent through."""
 
@@ -60,6 +67,14 @@ class SessionNotSupportedError(ActionExecutionError):
     context rather than by session."""
 
     DEFAULT_STATUS_LABEL = "Session unsupported"
+
+
+class SessionNotFoundError(ActionExecutionError):
+    """Raised when no session answers for the user it was addressed with. A session read under any
+    other user answers empty rather than refusing, so a wrong user and a wrong id look alike.
+    """
+
+    DEFAULT_STATUS_LABEL = "No such session"
 
 
 class WaitNotSupportedError(ActionExecutionError):

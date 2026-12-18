@@ -77,6 +77,18 @@ async def create_session(
     return str(session_id) if session_id else None
 
 
+async def read_session(
+    name: str, class_method: str, session_id: str, user_id: str, token: str
+) -> dict[str, Any]:
+    """A session as its own user sees it. A session is addressed by user and session together, and
+    one read under any other user answers empty rather than refusing, so this is also the only way
+    to tell that the pair belongs together."""
+    output = await _query(
+        name, class_method, {"user_id": user_id, "session_id": session_id}, token
+    )
+    return output if isinstance(output, dict) else {}
+
+
 async def delete_session(
     name: str, class_method: str, session_id: str, user_id: str, token: str
 ) -> None:

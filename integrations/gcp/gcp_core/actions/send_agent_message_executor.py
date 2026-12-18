@@ -15,12 +15,14 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.exceptions import (
+    AccessTokenError,
     AgentNotTriggerableError,
     AgentTaskFailedError,
     AgentTaskTimedOutError,
     MissingAccessTokenError,
     SendAgentMessageError,
     SendAgentMessageIndeterminateError,
+    SessionNotFoundError,
     SessionNotSupportedError,
     WaitNotSupportedError,
     error_message,
@@ -31,6 +33,7 @@ from gcp_core.actions.agent_runtime import (
     create_session,
     delete_session,
     read_engine,
+    read_session,
     read_session_events,
     read_task,
     send_message,
@@ -47,6 +50,7 @@ STREAM_QUERY_ENDPOINT = ":streamQuery"
 # rather than the platform, so an agent built any other way is reached through `classMethod`.
 MESSAGE_METHOD_PREFERENCE = ("stream_query", "async_stream_query")
 SESSION_CREATE_METHOD = "create_session"
+SESSION_READ_METHOD = "get_session"
 SESSION_DELETE_METHOD = "delete_session"
 
 # Every event names its author, which is the agent's own name for anything it said.
@@ -151,8 +155,17 @@ T = TypeVar("T")
 
 async def _access_token() -> str:
     """Fetched per call rather than held: `AccessToken` caches it and refreshes it on expiry, and a
-    wait can outlive the token it started with."""
-    token = await cloud_platform_token.get()
+    wait can outlive the token it started with.
+
+    Every credential failure is typed here rather than at the call sites, so none of them reports a
+    stack trace to whoever triggered the run.
+    """
+    try:
+        token = await cloud_platform_token.get()
+    except auth_exceptions.GoogleAuthError as error:
+        raise AccessTokenError(
+            f"The integration's Google credentials could not be read: {error}"
+        ) from error
     if not token:
         raise MissingAccessTokenError(
             "The integration's credentials returned no Google access token"
@@ -266,10 +279,9 @@ async def _read_or_retry(
     except (
         httpx.HTTPError,
         json.JSONDecodeError,
-        # Both halves of a credential failure, which do not descend from one another: the
-        # connection dropping, and the token endpoint refusing. Either escaping here would lose
-        # the outcome of a message already sent, and report it as a stack trace.
-        auth_exceptions.GoogleAuthError,
+        # A credential that failed to build or refresh, where escaping would lose the outcome of a
+        # message already sent. One that yields no token is permanent and escapes instead.
+        AccessTokenError,
     ) as error:
         logger.warning(f"Failed to read {subject} (attempt {attempt}): {error}")
         return None
@@ -348,6 +360,32 @@ async def _discard_session(name: str, session_id: str, user_id: str) -> None:
         logger.warning(
             f"Could not delete session {session_id} on agent runtime {name}, which will expire "
             f"on the engine's own schedule: {error}"
+        )
+
+
+async def _require_session(
+    name: str, session_id: str, user_id: str, token: str
+) -> None:
+    """A send naming a session the user cannot address answers 200 and lands nowhere the run can
+    see, so the pair is proved before the message goes anywhere."""
+    try:
+        session = await read_session(
+            name, SESSION_READ_METHOD, session_id, user_id, token
+        )
+    except httpx.HTTPStatusError as error:
+        raise SendAgentMessageError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        ) from error
+    except (httpx.HTTPError, json.JSONDecodeError) as error:
+        raise SendAgentMessageError(
+            f"Could not read session {session_id} on agent runtime '{name}': {error}"
+        ) from error
+
+    if not session.get("id"):
+        raise SessionNotFoundError(
+            f"Agent runtime '{name}' holds no session {session_id} for user {user_id}. A session "
+            "is addressed by both together, so check the pair."
         )
 
 
@@ -524,6 +562,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             send_timeout = A2A_SEND_TIMEOUT
         else:
             user_id = inputs.userId or run.id
+            if inputs.sessionId and _publishes(engine, SESSION_READ_METHOD):
+                await _require_session(name, inputs.sessionId, user_id, token)
             if inputs.waitForCompletion:
                 # Settled before the send: an agent with nowhere to record its reply must not be
                 # given the message and then told the run cannot report what it did with it.

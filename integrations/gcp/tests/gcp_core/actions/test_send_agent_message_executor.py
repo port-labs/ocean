@@ -4,6 +4,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+from google.auth import exceptions as auth_exceptions
 import port_ocean.context.ocean as ocean_module
 import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
@@ -136,6 +137,7 @@ async def run_executor(
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
         patch.object(module, "send_message", send_mock),
+        patch.object(module, "read_session", AsyncMock(return_value={"id": "sess-1"})),
         patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
     ):
         mock_ocean.port_client = port_client
@@ -890,6 +892,9 @@ async def run_with_turn(
         patch.object(module, "send_message", send),
         patch.object(module, "create_session", open_session),
         patch.object(module, "delete_session", drop_session),
+        patch.object(
+            module, "read_session", AsyncMock(return_value={"id": "session-9"})
+        ),
         patch.object(module, "read_session_events", read_events),
         patch.object(module.asyncio, "sleep", AsyncMock()),
         patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
@@ -1039,29 +1044,6 @@ async def test_a_silent_agent_times_out_rather_than_passing_for_an_answer(
     port_client.report_run_completed.assert_not_awaited()
 
 
-async def test_a_credential_blip_mid_wait_costs_one_attempt_not_the_run(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The token is read inside the attempt, so a transient failure refreshing it is retried."""
-    from google.auth import exceptions as auth_exceptions
-
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, _ = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [
-            auth_exceptions.TransportError("could not reach the metadata server"),
-            [event("my-agent", "the answer")],
-        ],
-    )
-
-    assert reads.await_count == 2
-    assert port_client.report_run_completed.await_args.kwargs["success"] is True
-
-
 @pytest.mark.parametrize(
     "failure",
     [
@@ -1142,31 +1124,6 @@ async def test_an_a2a_method_cannot_be_named_as_the_class_method(
             await module.SendAgentMessageExecutor().execute(run)
 
     send.assert_not_awaited()
-
-
-async def test_a_refused_token_mid_wait_costs_one_attempt_not_the_run(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A token endpoint answering 4xx or 5xx raises RefreshError, which descends from neither
-    TransportError nor httpx, so it would otherwise escape as a bare exception after the message
-    was already sent."""
-    from google.auth import exceptions as auth_exceptions
-
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads = await run_with_wait(
-        module,
-        port_client,
-        run,
-        A2A_ENGINE,
-        [
-            auth_exceptions.RefreshError("the token endpoint answered 503"),
-            task_body("TASK_STATE_COMPLETED", "done"),
-        ],
-    )
-
-    assert reads.await_count == 2
-    assert port_client.report_run_completed.await_args.kwargs["success"] is True
 
 
 async def test_the_timeout_reports_the_time_it_actually_waited(
@@ -1278,3 +1235,159 @@ async def test_a_failed_cleanup_does_not_fail_a_delivered_message(
         await module.SendAgentMessageExecutor().execute(run)
 
     assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(
+            auth_exceptions.TransportError("no metadata server"), id="transport"
+        ),
+        pytest.param(
+            auth_exceptions.RefreshError("the token endpoint answered 503"),
+            id="refresh",
+        ),
+    ],
+)
+async def test_a_credential_failure_before_the_send_is_typed_not_raised_raw(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The first credential of every run is fetched before anything else, and neither half of a
+    credential failure descends from the other, so both are typed where the token is read.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    send = AsyncMock(return_value=None)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch.object(
+            module.cloud_platform_token, "get", AsyncMock(side_effect=failure)
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.AccessTokenError) as error:
+            await module.SendAgentMessageExecutor().execute(run)
+
+    assert error.value.status_label == "Credentials unavailable"
+    send.assert_not_awaited()
+    port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(
+            auth_exceptions.TransportError("no metadata server"), id="transport"
+        ),
+        pytest.param(
+            auth_exceptions.RefreshError("the token endpoint answered 503"),
+            id="refresh",
+        ),
+    ],
+)
+async def test_a_credential_blip_mid_wait_costs_one_attempt_not_the_run(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The message is already sent by then, so losing the credential for one attempt must not lose
+    the agent's outcome."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+    # The run's own token, then one attempt that cannot read it, then an attempt that can.
+    tokens = AsyncMock(side_effect=["tok", failure, "tok"])
+    read_task = AsyncMock(return_value=task_body("TASK_STATE_COMPLETED", "done"))
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
+        patch.object(
+            module, "send_message", AsyncMock(return_value={"task": {"id": "task-1"}})
+        ),
+        patch.object(module, "read_task", read_task),
+        patch.object(module.asyncio, "sleep", AsyncMock()),
+        patch.object(module.cloud_platform_token, "get", tokens),
+    ):
+        mock_ocean.port_client = port_client
+        await module.SendAgentMessageExecutor().execute(run)
+
+    assert tokens.await_count == 3
+    assert read_task.await_count == 1
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_a_credential_that_yields_nothing_is_not_retried_for_the_whole_wait(
+    module: Any, port_client: MagicMock
+) -> None:
+    """No token at all is permanent, so spending the poll budget on it would report a broken
+    install as the agent timing out."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
+        patch.object(
+            module, "send_message", AsyncMock(return_value={"task": {"id": "task-1"}})
+        ),
+        patch.object(module, "read_task", AsyncMock()),
+        patch.object(module.asyncio, "sleep", AsyncMock()),
+        patch.object(
+            module.cloud_platform_token, "get", AsyncMock(side_effect=["tok", None])
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.MissingAccessTokenError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+
+async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Measured: a send naming another user's session answers 200 with an empty body and the turn
+    lands in no session either of them can read, so the run would claim a delivery that did not
+    happen."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="not-the-owner"
+    )
+    send = AsyncMock(return_value=None)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", send),
+        # What the engine answers for a session read under any other user.
+        patch.object(module, "read_session", AsyncMock(return_value={})),
+        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.SessionNotFoundError) as error:
+            await module.SendAgentMessageExecutor().execute(run)
+
+    assert "not-the-owner" in str(error.value)
+    assert error.value.status_label == "No such session"
+    send.assert_not_awaited()
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_the_pair_is_not_proved_where_the_engine_cannot_be_asked(
+    module: Any, port_client: MagicMock
+) -> None:
+    """An engine publishing no session read leaves the pair unprovable, and refusing every session
+    on it would be worse than sending."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="someone"
+    )
+    read_session = AsyncMock(return_value={})
+    send = AsyncMock(return_value=None)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=STREAM_ONLY_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch.object(module, "read_session", read_session),
+        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+    ):
+        mock_ocean.port_client = port_client
+        await module.SendAgentMessageExecutor().execute(run)
+
+    read_session.assert_not_awaited()
+    send.assert_awaited_once()
