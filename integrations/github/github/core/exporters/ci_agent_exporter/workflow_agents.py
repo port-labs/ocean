@@ -1,14 +1,56 @@
+"""Detect the AI agents a GitHub Actions workflow runs.
+
+Signals, checked per job and step in this order (the first step with a
+signal makes the job an agent):
+
+1. ``uses:`` of a known agent action (``anthropics/claude-code-action``...).
+2. A ``run:`` line that starts an agent CLI headless (``claude -p``,
+   ``codex exec``, ``gemini -p``, ``copilot -p``, Cursor ``agent -p``).
+3. ``uses: ./path`` of a local composite action whose own steps match 1 or 2.
+4. A ``run:`` line that executes a repository script importing an agent SDK
+   (Claude Agent SDK, Vercel AI SDK agents, Pydantic AI).
+5. Only when no step matched: a step assigning the Copilot coding agent
+   (``copilot-swe-agent[bot]``) - a trigger for a GitHub-hosted agent.
+
+A compiled GitHub Agentic Workflow (gh-aw) is one agent for the whole file.
+
+Signals 3 and 4 need a second file. ``related_file_requests`` lists them so
+the caller can fetch them; ``detect_workflow_agents`` then receives their
+contents in ``related_files``. A file that was not fetched is not a signal.
+"""
+
+import json
+import posixpath
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
 from loguru import logger
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.constants import (
     AGENT_ACTIONS,
+    COPILOT_ASSIGN_PROVIDER,
+    COPILOT_ASSIGN_VENDOR,
+    COPILOT_ASSIGNEE_PATTERN,
+    COPILOT_BOT_LOGIN,
+    COPILOT_GRAPHQL_ASSIGN_PATTERN,
+    GH_AW_PROVIDER,
+    MODEL_CREDENTIAL_HINT,
+    MODEL_CREDENTIAL_ACTIONS,
     AgentActionSignature,
+    AgentRole,
+)
+from github.core.exporters.ci_agent_exporter.gh_aw import (
+    UNKNOWN_VENDOR,
+    gh_aw_agent_job,
+    gh_aw_fields,
+    gh_aw_source_path,
+    is_gh_aw_uses,
+    is_gh_aw_workflow,
 )
 from github.core.exporters.ci_agent_exporter.models import CiAgent
 from github.core.exporters.ci_agent_exporter.parsing import (
@@ -18,10 +60,25 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     split_names,
     truncate,
 )
+from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+    detect_agent_sdk,
+    script_model,
+)
+from github.core.exporters.ci_agent_exporter.shell import (
+    cli_prompt,
+    flag_value,
+    iter_commands,
+    match_agent_cli,
+    script_argument,
+)
 
 _SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z0-9_]+)")
 _SKILL_REFERENCE = re.compile(r"(?<!\S)/([A-Za-z0-9][A-Za-z0-9_:.-]*)(?=\s|$)")
 _RAW_USES_REFERENCE = re.compile(r"""\buses\s*:\s*["']?([^\s"'#,\]}]+)""")
+_INPUT_EXPRESSION = re.compile(r"^\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}$")
+_COPILOT_ASSIGNEE = re.compile(COPILOT_ASSIGNEE_PATTERN)
+_COPILOT_GRAPHQL_ASSIGN = re.compile(COPILOT_GRAPHQL_ASSIGN_PATTERN)
+_MODEL_CREDENTIAL = re.compile(MODEL_CREDENTIAL_HINT, re.IGNORECASE)
 _BASE_URL_SUFFIX = "_BASE_URL"
 _CLOUD_PROVIDER_FLAGS = {
     "use_bedrock": "bedrock",
@@ -30,16 +87,106 @@ _CLOUD_PROVIDER_FLAGS = {
 }
 _CLOUD_PROVIDER_ENV_PREFIX = "CLAUDE_CODE_"
 _TRUTHY_STRINGS = {"true", "1", "yes"}
+_LOCAL_ACTION_FILES = ("action.yml", "action.yaml")
+# Claude Code (and so claude-code-action and the Agent SDK) reads its default
+# model from this variable when no ``--model`` is given.
+_ANTHROPIC_MODEL_ENV = "ANTHROPIC_MODEL"
+
+# ``cd`` targets the scripts after it are relative to; an unknown target is
+# kept as ``${{`` so ``_repo_path`` gives up on the scripts that follow.
+_CHANGE_DIRECTORY = frozenset({"cd", "pushd"})
+_WORKSPACE_ROOTS = ("$GITHUB_WORKSPACE", "${GITHUB_WORKSPACE}")
+_UNKNOWN_DIRECTORY = "${{ unknown }}"
+
+RelatedFiles = Mapping[str, str]
+
+
+@dataclass
+class _Sign:
+    """What one step revealed about the agent a job runs."""
+
+    provider: str
+    vendor: str
+    step: dict[str, Any]
+    role: AgentRole = "agent"
+    with_inputs: dict[str, Any] = field(default_factory=dict)
+    fields: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
-class _AgentStep:
+class _JobSign:
     job_name: str
     job: dict[str, Any]
-    step: dict[str, Any]
-    signature: AgentActionSignature
-    action: str
-    version: str | None
+    sign: _Sign
+
+
+# --- workflow structure ----------------------------------------------------
+
+
+def _steps(container: dict[str, Any]) -> list[dict[str, Any]]:
+    steps = container.get("steps")
+    return [as_dict(step) for step in steps] if isinstance(steps, list) else []
+
+
+def _jobs(workflow: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    for job_name, raw_job in as_dict(workflow.get("jobs")).items():
+        yield str(job_name), as_dict(raw_job)
+
+
+def _workflow_document(content: Any) -> dict[str, Any] | None:
+    """Return the workflow mapping from parsed content, or None if there is none."""
+    if isinstance(content, dict):
+        return content
+    if isinstance(content, list):
+        for document in content:
+            if isinstance(document, dict) and "jobs" in document:
+                return document
+    return None
+
+
+def _triggers(workflow: dict[str, Any]) -> list[str]:
+    on = workflow.get("on")
+    if isinstance(on, str):
+        return [on]
+    if isinstance(on, dict | list):
+        return [str(item) for item in on]
+    return []
+
+
+def _dispatch_inputs(workflow: dict[str, Any]) -> list[str]:
+    dispatch = as_dict(as_dict(workflow.get("on")).get("workflow_dispatch"))
+    return [str(name) for name in as_dict(dispatch.get("inputs"))]
+
+
+def _repository_dispatch_types(workflow: dict[str, Any]) -> list[str]:
+    dispatch = as_dict(as_dict(workflow.get("on")).get("repository_dispatch"))
+    types = dispatch.get("types")
+    if isinstance(types, str):
+        return [types]
+    return [str(item) for item in types] if isinstance(types, list) else []
+
+
+def _serialize(*values: Any) -> str:
+    return json.dumps(values, default=str)
+
+
+def _uses_model_credentials(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
+    """Whether a job can reach a model: it names a model API credential or
+    configures cloud credentials (Bedrock, Vertex).
+
+    Used only to decide whether to open the scripts and local actions a job
+    runs; an agent needs a model, and without this check every
+    ``node build.js`` in every workflow would cost an API call.
+    """
+    if _MODEL_CREDENTIAL.search(_serialize(workflow.get("env"), job)):
+        return True
+    return any(
+        str(step.get("uses", "")).lower().startswith(MODEL_CREDENTIAL_ACTIONS)
+        for step in _steps(job)
+    )
+
+
+# --- signal 1: agent actions -----------------------------------------------
 
 
 def _match_signature(uses: Any) -> tuple[AgentActionSignature, str, str | None] | None:
@@ -63,53 +210,297 @@ def _match_signature(uses: Any) -> tuple[AgentActionSignature, str, str | None] 
     return None
 
 
-def _first_agent_step(job_name: str, job: dict[str, Any]) -> _AgentStep | None:
-    """Return the first step of a job that runs an agent action, if any."""
-    steps = job.get("steps")
-    if not isinstance(steps, list):
+def _action_sign(step: dict[str, Any], with_inputs: dict[str, Any]) -> _Sign | None:
+    matched = _match_signature(step.get("uses"))
+    if not matched:
         return None
-    for raw_step in steps:
-        step = as_dict(raw_step)
-        matched = _match_signature(step.get("uses"))
-        if matched:
-            signature, action, version = matched
-            return _AgentStep(job_name, job, step, signature, action, version)
+    signature, action, version = matched
+    claude_args = parse_claude_args(with_inputs.get("claude_args"))
+    prompt = non_empty_str(with_inputs.get("prompt"))
+
+    mode = None
+    # claude-code-action: with a ``prompt`` it runs unattended (automation);
+    # without one it reacts to @claude mentions (interactive).
+    if signature.provider == "claude-code-action":
+        mode = "automation" if prompt else "interactive"
+
+    model = claude_args["model"] or with_inputs.get("model")
+    return _Sign(
+        provider=signature.provider,
+        vendor=signature.vendor,
+        role=signature.role,
+        step=step,
+        with_inputs=with_inputs,
+        fields={
+            "mode": mode,
+            "action": action,
+            "version": version,
+            "model": str(model) if model else None,
+            "prompt": truncate(prompt) if prompt else None,
+            "allowed_tools": claude_args["allowed_tools"],
+            "mcp_config": claude_args["mcp_config"],
+            "declared_skills": sorted(set(_SKILL_REFERENCE.findall(prompt or ""))),
+            "declared_plugins": split_names(with_inputs.get("plugins")),
+        },
+    )
+
+
+# --- signal 2: agent CLIs in run steps ---------------------------------------
+
+
+def _cli_sign(step: dict[str, Any], job_text: str) -> _Sign | None:
+    run = step.get("run")
+    if not isinstance(run, str):
+        return None
+    for command in iter_commands(run):
+        signature = match_agent_cli(command, job_text)
+        if not signature:
+            continue
+        flags = parse_claude_args(" ".join(_quote(token) for token in command[1:]))
+        model = flags["model"] or flag_value(command, "-m")
+        prompt = cli_prompt(signature, command)
+        return _Sign(
+            provider=signature.provider,
+            vendor=signature.vendor,
+            step=step,
+            fields={
+                "mode": "headless",
+                "model": model,
+                "prompt": truncate(prompt) if prompt else None,
+                "allowed_tools": flags["allowed_tools"],
+                "mcp_config": flags["mcp_config"],
+                "declared_skills": sorted(set(_SKILL_REFERENCE.findall(prompt or ""))),
+            },
+        )
     return None
 
 
-def _iter_agent_steps(workflow: dict[str, Any]) -> Iterator[_AgentStep]:
-    """Yield the first agent step of every job that runs one."""
-    for job_name, raw_job in as_dict(workflow.get("jobs")).items():
-        agent_step = _first_agent_step(str(job_name), as_dict(raw_job))
-        if agent_step:
-            yield agent_step
+def _quote(token: str) -> str:
+    # Re-quote so ``parse_claude_args`` (which shlex-splits) sees the same tokens.
+    return "'" + token.replace("'", "'\"'\"'") + "'"
 
 
-def _triggers(workflow: dict[str, Any]) -> list[str]:
-    on = workflow.get("on")
-    if isinstance(on, str):
-        return [on]
-    if isinstance(on, dict | list):
-        return [str(item) for item in on]
-    return []
+# --- signal 3: local composite actions -----------------------------------------
+
+
+def _local_action_dir(uses: Any) -> str | None:
+    if not isinstance(uses, str) or not uses.startswith("./"):
+        return None
+    directory = posixpath.normpath(uses.split("@")[0])
+    if directory.startswith("..") or "${{" in directory:
+        return None
+    return "" if directory == "." else directory
+
+
+def _local_action_paths(directory: str) -> tuple[str, ...]:
+    return tuple(posixpath.join(directory, name) for name in _LOCAL_ACTION_FILES)
+
+
+def _resolve_inputs(
+    inner_with: dict[str, Any], caller_with: dict[str, Any], defaults: dict[str, Any]
+) -> dict[str, Any]:
+    """Replace ``${{ inputs.X }}`` in a composite step with the caller's value."""
+    resolved: dict[str, Any] = {}
+    for key, value in inner_with.items():
+        match = _INPUT_EXPRESSION.match(value) if isinstance(value, str) else None
+        if match:
+            name = match.group(1)
+            value = caller_with.get(
+                name, as_dict(defaults.get(name)).get("default", value)
+            )
+        resolved[key] = value
+    return resolved
+
+
+def _composite_sign(
+    step: dict[str, Any], related_files: RelatedFiles, job_text: str
+) -> _Sign | None:
+    directory = _local_action_dir(step.get("uses"))
+    if directory is None:
+        return None
+    action_path = next(
+        (p for p in _local_action_paths(directory) if p in related_files), None
+    )
+    if action_path is None:
+        return None
+    try:
+        action = YAML(typ="safe").load(related_files[action_path])
+    except YAMLError as exc:
+        logger.warning(f"Failed to parse local action {action_path}: {exc}")
+        return None
+    action = as_dict(action)
+    runs = as_dict(action.get("runs"))
+    caller_with = as_dict(step.get("with"))
+    defaults = as_dict(action.get("inputs"))
+    inner_job_text = job_text + _serialize(runs)
+    for inner_step in _steps(runs):
+        inner_with = _resolve_inputs(
+            as_dict(inner_step.get("with")), caller_with, defaults
+        )
+        sign = _action_sign(inner_step, inner_with) or _cli_sign(
+            inner_step, inner_job_text
+        )
+        if sign:
+            # Secrets reach a composite action through the caller's inputs/env.
+            sign.step = step
+            sign.with_inputs = {**caller_with, **inner_with}
+            sign.fields["source_path"] = action_path
+            sign.fields.setdefault("action", step["uses"])
+            return sign
+    return None
+
+
+# --- signal 4: scripts that import an agent SDK -------------------------------
+
+
+def _working_directory(
+    workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]
+) -> str | None:
+    for source in (
+        step.get("working-directory"),
+        as_dict(as_dict(job.get("defaults")).get("run")).get("working-directory"),
+        as_dict(as_dict(workflow.get("defaults")).get("run")).get("working-directory"),
+    ):
+        if isinstance(source, str) and source.strip():
+            return source.strip()
+    return None
+
+
+def _repo_path(path: str, working_directory: str | None) -> str | None:
+    """A script path relative to the repository root, or None if unknowable."""
+    if working_directory:
+        if "${{" in working_directory or working_directory.startswith(("/", "~")):
+            return None
+        path = posixpath.join(working_directory, path)
+    if path.startswith(("/", "~")):
+        return None
+    normalized = posixpath.normpath(path)
+    return None if normalized.startswith("..") else normalized
+
+
+def _step_scripts(
+    workflow: dict[str, Any], job: dict[str, Any], step: dict[str, Any]
+) -> list[str]:
+    run = step.get("run")
+    if not isinstance(run, str):
+        return []
+    working_directory: str | None = _working_directory(workflow, job, step)
+    scripts = []
+    for command in iter_commands(run):
+        if command[0] in _CHANGE_DIRECTORY:
+            working_directory = _changed_directory(working_directory, command[1:])
+            continue
+        script = script_argument(command)
+        resolved = _repo_path(script, working_directory) if script else None
+        if resolved:
+            scripts.append(resolved)
+    return scripts
+
+
+def _changed_directory(current: str | None, args: list[str]) -> str | None:
+    """Working directory after ``cd DIR``; ``${{`` marks it as unknown."""
+    if len(args) != 1:
+        return _UNKNOWN_DIRECTORY
+    target = args[0]
+    if target in _WORKSPACE_ROOTS:
+        return None
+    for root in _WORKSPACE_ROOTS:
+        if target.startswith(f"{root}/"):
+            return target[len(root) + 1 :]
+    if "$" in target or target.startswith(("/", "~", "-")):
+        return _UNKNOWN_DIRECTORY
+    return posixpath.join(current, target) if current else target
+
+
+def _script_sign(
+    workflow: dict[str, Any],
+    job: dict[str, Any],
+    step: dict[str, Any],
+    related_files: RelatedFiles,
+) -> _Sign | None:
+    for script in _step_scripts(workflow, job, step):
+        content = related_files.get(script)
+        signature = detect_agent_sdk(content)
+        if signature and content is not None:
+            return _Sign(
+                provider=signature.provider,
+                vendor=signature.vendor,
+                step=step,
+                fields={
+                    "mode": "script",
+                    "entrypoint": script,
+                    "model": script_model(content),
+                },
+            )
+    return None
+
+
+# --- signal 5: Copilot coding agent assignment ---------------------------------
+
+
+def _copilot_assign_sign(job: dict[str, Any]) -> _Sign | None:
+    """A step that assigns an issue or PR to the Copilot coding agent.
+
+    Either the step names the bot as an assignee itself, or it runs a GraphQL
+    assignment mutation in a job that looks up the ``copilot-swe-agent`` actor.
+    """
+    steps = _steps(job)
+    texts = [_serialize(step.get("with"), step.get("run")) for step in steps]
+    assigning = next(
+        (step for step, text in zip(steps, texts) if _COPILOT_ASSIGNEE.search(text)),
+        None,
+    )
+    if assigning is None and COPILOT_BOT_LOGIN in "".join(texts):
+        assigning = next(
+            (
+                step
+                for step, text in zip(steps, texts)
+                if _COPILOT_GRAPHQL_ASSIGN.search(text)
+            ),
+            None,
+        )
+    if assigning is None:
+        return None
+    return _Sign(
+        provider=COPILOT_ASSIGN_PROVIDER,
+        vendor=COPILOT_ASSIGN_VENDOR,
+        role="trigger",
+        step=assigning,
+        fields={"mode": "assign"},
+    )
+
+
+# --- assembling agents ---------------------------------------------------------
+
+
+def _job_sign(
+    workflow: dict[str, Any],
+    job_name: str,
+    job: dict[str, Any],
+    related_files: RelatedFiles,
+) -> _JobSign | None:
+    job_text = _serialize(workflow.get("env"), job)
+    for step in _steps(job):
+        sign = (
+            _action_sign(step, as_dict(step.get("with")))
+            or _cli_sign(step, job_text)
+            or _composite_sign(step, related_files, job_text)
+            or _script_sign(workflow, job, step, related_files)
+        )
+        if sign:
+            return _JobSign(job_name, job, sign)
+    sign = _copilot_assign_sign(job)
+    return _JobSign(job_name, job, sign) if sign else None
 
 
 def _find_secret_names(*sources: Any) -> list[str]:
-    names: set[str] = set()
+    return sorted(set(_SECRET_REFERENCE.findall(_serialize(*sources))))
 
-    def walk(value: Any) -> None:
-        if isinstance(value, str):
-            names.update(_SECRET_REFERENCE.findall(value))
-        elif isinstance(value, dict):
-            for item in value.values():
-                walk(item)
-        elif isinstance(value, list):
-            for item in value:
-                walk(item)
 
-    for source in sources:
-        walk(source)
-    return sorted(names)
+def _merged_env(*sources: Any) -> dict[str, Any]:
+    return {
+        str(key): value for source in sources for key, value in as_dict(source).items()
+    }
 
 
 def _cloud_provider(with_inputs: dict[str, Any], env: dict[str, Any]) -> str | None:
@@ -124,91 +515,135 @@ def _cloud_provider(with_inputs: dict[str, Any], env: dict[str, Any]) -> str | N
     return None
 
 
-def _build_action_agent(
+def _base_url_env_keys(env: dict[str, Any]) -> list[str]:
+    return sorted(key for key in env if key.upper().endswith(_BASE_URL_SUFFIX))
+
+
+def _common_fields(workflow: dict[str, Any], path: str) -> dict[str, Any]:
+    return {
+        "name": str(workflow.get("name") or PurePosixPath(path).stem),
+        "path": path,
+        "triggers": _triggers(workflow),
+        "dispatch_inputs": _dispatch_inputs(workflow),
+        "repository_dispatch_types": _repository_dispatch_types(workflow),
+    }
+
+
+def _build_job_agent(
     *,
     workflow: dict[str, Any],
-    agent_step: _AgentStep,
+    job_sign: _JobSign,
     path: str,
     identifier: str,
     job: str | None,
     blob_sha: str | None,
 ) -> CiAgent:
-    signature = agent_step.signature
-    with_inputs = as_dict(agent_step.step.get("with"))
-    claude_args = parse_claude_args(with_inputs.get("claude_args"))
-
-    prompt = non_empty_str(with_inputs.get("prompt"))
-
-    mode = None
-    # claude-code-action: with a ``prompt`` it runs unattended (automation);
-    # without one it reacts to @claude mentions (interactive).
-    if signature.provider == "claude-code-action":
-        mode = "automation" if prompt else "interactive"
-
-    model = claude_args["model"] or with_inputs.get("model")
-    permissions = agent_step.job.get("permissions", workflow.get("permissions"))
-
-    env_sources = (
-        workflow.get("env"),
-        agent_step.job.get("env"),
-        agent_step.step.get("env"),
-    )
-    env = {
-        str(key): value
-        for source in env_sources
-        for key, value in as_dict(source).items()
-    }
-    base_url_env_keys = sorted(
-        key for key in env if key.upper().endswith(_BASE_URL_SUFFIX)
-    )
-
+    sign = job_sign.sign
+    env_sources = (workflow.get("env"), job_sign.job.get("env"), sign.step.get("env"))
+    env = _merged_env(*env_sources)
+    fields = dict(sign.fields)
+    if not fields.get("model") and sign.vendor == "anthropic":
+        fields["model"] = non_empty_str(env.get(_ANTHROPIC_MODEL_ENV))
     return CiAgent(
+        **_common_fields(workflow, path),
         identifier=identifier,
-        name=str(workflow.get("name") or PurePosixPath(path).stem),
-        path=path,
         job=job,
-        provider=signature.provider,
-        vendor=signature.vendor,
-        role=signature.role,
-        mode=mode,
-        action=agent_step.action,
-        version=agent_step.version,
-        triggers=_triggers(workflow),
-        runs_on=agent_step.job.get("runs-on"),
-        permissions=permissions,
-        timeout_minutes=agent_step.job.get("timeout-minutes"),
-        model=str(model) if model else None,
-        prompt=truncate(prompt) if prompt else None,
-        allowed_tools=claude_args["allowed_tools"],
-        mcp_config=claude_args["mcp_config"],
-        declared_skills=sorted(set(_SKILL_REFERENCE.findall(prompt or ""))),
-        declared_plugins=split_names(with_inputs.get("plugins")),
-        secret_names=_find_secret_names(*env_sources, agent_step.step.get("with")),
-        base_url_env_keys=base_url_env_keys,
-        cloud_provider=_cloud_provider(with_inputs, env),
+        provider=sign.provider,
+        vendor=sign.vendor,
+        role=sign.role,
+        runs_on=job_sign.job.get("runs-on"),
+        permissions=job_sign.job.get("permissions", workflow.get("permissions")),
+        timeout_minutes=job_sign.job.get("timeout-minutes"),
+        # Names only, and only from the agent step, its job and the workflow.
+        secret_names=_find_secret_names(
+            *env_sources, sign.step.get("with"), sign.step.get("run")
+        ),
+        base_url_env_keys=_base_url_env_keys(env),
+        cloud_provider=_cloud_provider(sign.with_inputs, env),
         blob_sha=blob_sha,
+        **fields,
     )
 
 
-def _workflow_document(content: Any) -> dict[str, Any] | None:
-    """Return the workflow mapping from parsed content, or None if there is none."""
-    if isinstance(content, dict):
-        return content
-    if isinstance(content, list):
-        for document in content:
-            if isinstance(document, dict) and "jobs" in document:
-                return document
-    return None
+def _build_gh_aw_agent(
+    *,
+    workflow: dict[str, Any],
+    path: str,
+    identifier: str,
+    blob_sha: str | None,
+    related_files: RelatedFiles,
+) -> CiAgent:
+    agent_job = gh_aw_agent_job(workflow)
+    source_path = gh_aw_source_path(path)
+    env = _merged_env(
+        workflow.get("env"),
+        agent_job.get("env"),
+        *(step.get("env") for step in _steps(agent_job)),
+    )
+    fields = gh_aw_fields(
+        workflow=workflow,
+        source_path=source_path,
+        source=related_files.get(source_path) if source_path else None,
+    )
+    return CiAgent(
+        **_common_fields(workflow, path),
+        identifier=identifier,
+        provider=GH_AW_PROVIDER,
+        runs_on=agent_job.get("runs-on"),
+        permissions=agent_job.get("permissions", workflow.get("permissions")),
+        timeout_minutes=agent_job.get("timeout-minutes"),
+        # The whole compiled file is the harness, so every reference counts.
+        secret_names=_find_secret_names(workflow.get("jobs"), workflow.get("env")),
+        base_url_env_keys=_base_url_env_keys(env),
+        blob_sha=blob_sha,
+        **fields,
+    )
 
 
-def _raw_text_signature(content: Any) -> AgentActionSignature | None:
-    """Find a catalogue action in the ``uses:`` lines of unparsed workflow text."""
+def related_file_requests(*, path: str, content: Any) -> list[tuple[str, ...]]:
+    """Other repository files the detection of this workflow needs.
+
+    Each request is a tuple of alternative paths: the caller fetches the first
+    one that exists. Returns gh-aw Markdown sources, the ``action.yml`` of
+    local actions, and scripts run by jobs that use model credentials. Jobs
+    already identified by an agent action or CLI need nothing more.
+    """
+    workflow = _workflow_document(content)
+    if workflow is None:
+        return []
+    if is_gh_aw_workflow(workflow):
+        source = gh_aw_source_path(path)
+        return [(source,)] if source else []
+
+    requests: list[tuple[str, ...]] = []
+    for _job_name, job in _jobs(workflow):
+        if not _uses_model_credentials(workflow, job):
+            continue
+        job_text = _serialize(workflow.get("env"), job)
+        if any(
+            _action_sign(step, as_dict(step.get("with"))) or _cli_sign(step, job_text)
+            for step in _steps(job)
+        ):
+            continue
+        for step in _steps(job):
+            directory = _local_action_dir(step.get("uses"))
+            if directory is not None:
+                requests.append(_local_action_paths(directory))
+            requests.extend((script,) for script in _step_scripts(workflow, job, step))
+    return list(dict.fromkeys(requests))
+
+
+def _raw_text_signature(content: Any) -> tuple[str, str, AgentRole] | None:
+    """Find a known agent action in the ``uses:`` lines of unparsed workflow text."""
     if not isinstance(content, str):
         return None
     for uses in _RAW_USES_REFERENCE.findall(content):
         matched = _match_signature(uses)
         if matched:
-            return matched[0]
+            signature = matched[0]
+            return signature.provider, signature.vendor, signature.role
+        if is_gh_aw_uses(uses):
+            return GH_AW_PROVIDER, UNKNOWN_VENDOR, "agent"
     return None
 
 
@@ -218,57 +653,78 @@ def detect_workflow_agents(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
+    related_files: RelatedFiles | None = None,
 ) -> list[CiAgent]:
     """Detect the AI agents defined by one workflow file.
 
     One agent per file; when several jobs run an agent, one per job
-    (``repo/path#job``). A file that cannot be parsed but visibly references an
-    agent action is returned as ``unconfirmed`` with its path only.
+    (``repo/path#job``). A compiled gh-aw workflow is always one agent. A file
+    that cannot be parsed but visibly references an agent action is returned
+    as ``unconfirmed`` with its path only.
 
-    Only the first agent step of each job is considered. Secret *names* are
-    recorded (never values), and only from the env/inputs of the agent step,
-    its job and the workflow, not from unrelated steps.
+    ``related_files`` holds the contents of the files listed by
+    ``related_file_requests`` that exist, keyed by path.
+
+    Secret *names* are recorded (never values), and only from the env/inputs
+    of the agent step, its job and the workflow, not from unrelated steps.
     """
+    related_files = related_files or {}
     base_identifier = f"{repo_full_name}/{path}"
     workflow = _workflow_document(content)
 
     if workflow is None:
         # Not valid YAML (or not a workflow mapping): fall back to scanning the
         # raw text so a typo does not hide an agent, but trust nothing else.
-        signature = _raw_text_signature(content)
-        if not signature:
+        raw = _raw_text_signature(content)
+        if not raw:
             return []
+        provider, vendor, role = raw
         logger.warning(
             f"Could not parse workflow {path} in {repo_full_name}; "
-            f"registering it as an unconfirmed {signature.provider} agent"
+            f"registering it as an unconfirmed {provider} agent"
         )
         return [
             CiAgent(
                 identifier=base_identifier,
                 name=PurePosixPath(path).stem,
                 path=path,
-                provider=signature.provider,
-                vendor=signature.vendor,
-                role=signature.role,
+                provider=provider,
+                vendor=vendor,
+                role=role,
                 detection="unconfirmed",
                 blob_sha=blob_sha,
             )
         ]
 
-    agent_steps = list(_iter_agent_steps(workflow))
-    multiple = len(agent_steps) > 1
+    if is_gh_aw_workflow(workflow):
+        return [
+            _build_gh_aw_agent(
+                workflow=workflow,
+                path=path,
+                identifier=base_identifier,
+                blob_sha=blob_sha,
+                related_files=related_files,
+            )
+        ]
+
+    job_signs = [
+        job_sign
+        for job_name, job in _jobs(workflow)
+        if (job_sign := _job_sign(workflow, job_name, job, related_files))
+    ]
+    multiple = len(job_signs) > 1
     return [
-        _build_action_agent(
+        _build_job_agent(
             workflow=workflow,
-            agent_step=agent_step,
+            job_sign=job_sign,
             path=path,
             identifier=(
-                f"{base_identifier}#{agent_step.job_name}"
+                f"{base_identifier}#{job_sign.job_name}"
                 if multiple
                 else base_identifier
             ),
-            job=agent_step.job_name if multiple else None,
+            job=job_sign.job_name if multiple else None,
             blob_sha=blob_sha,
         )
-        for agent_step in agent_steps
+        for job_sign in job_signs
     ]

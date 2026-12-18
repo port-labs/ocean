@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, cast
 
 from loguru import logger
@@ -18,6 +19,7 @@ from github.core.exporters.ci_agent_exporter.paths import (
 )
 from github.core.exporters.ci_agent_exporter.workflow_agents import (
     detect_workflow_agents,
+    related_file_requests,
 )
 from github.core.exporters.file_exporter.core import RestFileExporter
 from github.core.exporters.file_exporter.utils import FileObject
@@ -33,6 +35,11 @@ class CiAgentExporter(RestFileExporter):
     or the Copilot profile detector -> every detected ``CiAgent`` becomes one
     raw item. Files that do not define an agent produce nothing.
 
+    Some workflows need a second file to be recognised: the script a job runs
+    (agent SDK), the ``action.yml`` of a local action, or the Markdown source
+    of a gh-aw lock file. Those are fetched from the same branch, once per
+    repo, branch and path.
+
     Cases worth verifying end to end:
       * a workflow with one agent step, and one with several agent jobs
       * a workflow that runs no agent (must be ignored)
@@ -40,6 +47,8 @@ class CiAgentExporter(RestFileExporter):
       * a Copilot profile, a plain markdown file in ``agents/`` (ignored), and a
         profile with broken frontmatter (``unconfirmed``)
       * the same repo name in two organizations (identifiers must stay distinct)
+      * a job running a script: agent only when the script imports an agent SDK
+      * a gh-aw lock file with and without its Markdown source
     """
 
     async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
@@ -47,13 +56,17 @@ class CiAgentExporter(RestFileExporter):
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         # Copilot reads setup steps only from the default branch; cache per repo.
         setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps] = {}
+        file_cache: dict[tuple[str, str, str, str], str | None] = {}
         total = 0
         async for file_batch in super().get_paginated_resources(options):
             agents: list[dict[str, Any]] = []
             for file_obj in cast(list[FileObject], file_batch):
                 repository = file_obj["repository"]
                 for agent in await self._detect_agents(
-                    file_obj, repository["full_name"], setup_steps_by_repo
+                    file_obj,
+                    repository["full_name"],
+                    setup_steps_by_repo,
+                    file_cache,
                 ):
                     agents.append(
                         CiAgentRawItem.build(
@@ -96,11 +109,68 @@ class CiAgentExporter(RestFileExporter):
             )
         return cache[key]
 
+    async def _fetch_text(
+        self,
+        file_obj: FileObject,
+        path: str,
+        cache: dict[tuple[str, str, str, str], str | None],
+    ) -> str | None:
+        """Text of another file on the branch being synced, or None if missing."""
+        key = (
+            file_obj["organization"],
+            file_obj["repository"]["name"],
+            file_obj["branch"],
+            path,
+        )
+        if key not in cache:
+            try:
+                related = await self.get_resource(
+                    FileContentOptions(
+                        organization=key[0],
+                        repo_name=key[1],
+                        file_path=path,
+                        branch=key[2],
+                    )
+                )
+            except Exception as exc:
+                # A file we cannot read is not a signal; it must not stop the
+                # resync of every other agent.
+                logger.warning(
+                    f"Could not fetch {path} from {key[1]}@{key[2]} "
+                    f"in {key[0]} for ci-agent detection: {exc}"
+                )
+                related = None
+            content = related.get("content") if related else None
+            cache[key] = content if isinstance(content, str) else None
+        return cache[key]
+
+    async def _related_files(
+        self,
+        file_obj: FileObject,
+        content: Any,
+        cache: dict[tuple[str, str, str, str], str | None],
+    ) -> dict[str, str]:
+        """Fetch the files a workflow's detection depends on (first existing alternative)."""
+
+        async def first_existing(
+            alternatives: tuple[str, ...],
+        ) -> tuple[str, str] | None:
+            for path in alternatives:
+                text = await self._fetch_text(file_obj, path, cache)
+                if text is not None:
+                    return path, text
+            return None
+
+        requests = related_file_requests(path=file_obj["path"], content=content)
+        found = await asyncio.gather(*(first_existing(r) for r in requests))
+        return dict(item for item in found if item is not None)
+
     async def _detect_agents(
         self,
         file_obj: FileObject,
         repo_full_name: str,
         setup_steps_by_repo: dict[tuple[str, str], CopilotSetupSteps],
+        file_cache: dict[tuple[str, str, str, str], str | None],
     ) -> list[CiAgent]:
         path = file_obj["path"]
         content = file_obj.get("content")
@@ -121,6 +191,7 @@ class CiAgentExporter(RestFileExporter):
                 content=content,
                 repo_full_name=repo_full_name,
                 blob_sha=blob_sha,
+                related_files=await self._related_files(file_obj, content, file_cache),
             )
         logger.debug(f"Skipping {path}: not a workflow file or agent profile")
         return []

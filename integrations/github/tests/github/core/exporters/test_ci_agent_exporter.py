@@ -287,3 +287,127 @@ class TestCopilotSetupSteps:
         (options,) = get_resource.call_args.args
         assert options["branch"] == "main"
         assert options["file_path"] == ".github/workflows/copilot-setup-steps.yml"
+
+
+SDK_WORKFLOW = {
+    "on": "workflow_dispatch",
+    "jobs": {
+        "agent": {
+            "runs-on": "ubuntu-latest",
+            "env": {"ANTHROPIC_API_KEY": "${{ secrets.ANTHROPIC_API_KEY }}"},
+            "steps": [{"run": "node scripts/claude-agent.mjs"}],
+        }
+    },
+}
+
+
+class TestRelatedFiles:
+    async def test_script_is_fetched_once_from_the_synced_branch(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        requested: list[Any] = []
+
+        async def fake_files(
+            _self: RestFileExporter, _options: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [
+                _file_object(".github/workflows/a.yml", SDK_WORKFLOW),
+                _file_object(".github/workflows/b.yml", SDK_WORKFLOW),
+            ]
+
+        async def fake_get_resource(_self: RestFileExporter, options: Any) -> Any:
+            requested.append(options)
+            return {"content": 'import { query } from "@anthropic-ai/claude-agent-sdk"'}
+
+        exporter = CiAgentExporter(rest_client)
+        with (
+            patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+            patch.object(RestFileExporter, "get_resource", fake_get_resource),
+        ):
+            batches = [
+                batch
+                async for batch in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                )
+            ]
+
+        assert [item["ci_agent"]["provider"] for item in batches[0]] == [
+            "claude-agent-sdk",
+            "claude-agent-sdk",
+        ]
+        assert batches[0][0]["ci_agent"]["entrypoint"] == "scripts/claude-agent.mjs"
+        assert len(requested) == 1
+        assert requested[0]["file_path"] == "scripts/claude-agent.mjs"
+        assert requested[0]["branch"] == "main"
+
+    async def test_local_action_falls_back_to_action_yaml(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        workflow = {
+            "on": "push",
+            "jobs": {
+                "a": {
+                    "steps": [
+                        {
+                            "uses": "./.github/actions/agent",
+                            "with": {"key": "${{ secrets.OPENAI_API_KEY }}"},
+                        }
+                    ]
+                }
+            },
+        }
+        action = (
+            "runs:\n  using: composite\n  steps:\n    - uses: openai/codex-action@v1\n"
+        )
+
+        async def fake_get_resource(_self: RestFileExporter, options: Any) -> Any:
+            if options["file_path"].endswith("action.yaml"):
+                return {"content": action}
+            return None
+
+        async def fake_files(
+            _self: RestFileExporter, _options: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [_file_object(".github/workflows/a.yml", workflow)]
+
+        exporter = CiAgentExporter(rest_client)
+        with (
+            patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+            patch.object(RestFileExporter, "get_resource", fake_get_resource),
+        ):
+            [[item]] = [
+                batch
+                async for batch in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                )
+            ]
+        assert item["ci_agent"]["provider"] == "codex-action"
+        assert item["ci_agent"]["source_path"] == ".github/actions/agent/action.yaml"
+        assert item["ci_agent"]["secret_names"] == ["OPENAI_API_KEY"]
+
+    async def test_failed_fetch_does_not_stop_the_resync(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        async def fake_files(
+            _self: RestFileExporter, _options: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [
+                _file_object(".github/workflows/sdk.yml", SDK_WORKFLOW),
+                _file_object(".github/workflows/claude.yml", CLAUDE_WORKFLOW),
+            ]
+
+        async def failing_get_resource(_self: RestFileExporter, _options: Any) -> Any:
+            raise RuntimeError("502 Bad Gateway")
+
+        exporter = CiAgentExporter(rest_client)
+        with (
+            patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+            patch.object(RestFileExporter, "get_resource", failing_get_resource),
+        ):
+            [[item]] = [
+                batch
+                async for batch in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                )
+            ]
+        assert item["ci_agent"]["provider"] == "claude-code-action"

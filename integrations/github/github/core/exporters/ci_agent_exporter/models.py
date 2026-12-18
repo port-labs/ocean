@@ -61,6 +61,12 @@ class CiAgent(BaseModel):
     secret_names: list[str] = Field(default_factory=list)
     base_url_env_keys: list[str] = Field(default_factory=list)
     cloud_provider: str | None = None
+    engine: str | None = None
+    entrypoint: str | None = None
+    source_path: str | None = None
+    safe_outputs: list[str] = Field(default_factory=list)
+    dispatch_inputs: list[str] = Field(default_factory=list)
+    repository_dispatch_types: list[str] = Field(default_factory=list)
     blob_sha: str | None = None
 
 
