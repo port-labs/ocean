@@ -1,5 +1,5 @@
 import asyncio
-import re
+import json
 from typing import Any, Self
 from uuid import uuid4
 
@@ -20,30 +20,28 @@ from gcp_core.actions.exceptions import (
     AgentTaskTimedOutError,
     MissingAccessTokenError,
     SendAgentMessageError,
+    SendAgentMessageIndeterminateError,
     SessionNotSupportedError,
     WaitNotSupportedError,
+    error_message,
 )
-from gcp_core.agent_runtime import read_engine, read_task, send_message
+from gcp_core.agent_runtime import (
+    RESOURCE_NAME_PATTERN,
+    read_engine,
+    read_task,
+    send_message,
+)
 from gcp_core.utils import cloud_platform_token
 
 A2A_API_MODE = "a2a_extension"
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-MESSAGE_API_MODES = STREAMING_API_MODES | {A2A_API_MODE}
 
 A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 STREAM_QUERY_ENDPOINT = ":streamQuery"
 
 # What an engine deployed with google-adk publishes. `spec.agentFramework` decides these names
 # rather than the platform, so an agent built any other way is reached through `classMethod`.
-MESSAGE_METHOD_PREFERENCE = (
-    "stream_query",
-    "async_stream_query",
-    "streaming_agent_run_with_events",
-)
-
-RESOURCE_NAME_PATTERN = re.compile(
-    r"^projects/[^/]+/locations/[^/]+/reasoningEngines/[^/]+$"
-)
+MESSAGE_METHOD_PREFERENCE = ("stream_query", "async_stream_query")
 
 # Google classifies completed, failed, cancelled and rejected as terminal, and input- and
 # auth-required as interrupted: the agent is waiting on a person, so polling past them is pointless.
@@ -127,6 +125,29 @@ class SendAgentMessageInputs(AbstractActionInput):
         return {"classMethod": class_method, "input": method_input}
 
 
+# A read that cannot succeed on a later attempt: retrying it only spends the poll budget.
+PERMANENT_READ_STATUSES = frozenset({401, 403, 404})
+
+
+async def _access_token() -> str:
+    """Fetched per call rather than held: `AccessToken` caches it and refreshes it on expiry, and a
+    wait can outlive the token it started with."""
+    token = await cloud_platform_token.get()
+    if not token:
+        raise MissingAccessTokenError(
+            "The integration's credentials returned no Google access token"
+        )
+    return token
+
+
+def _accepts_a_message(method: dict[str, Any]) -> bool:
+    """Every method publishes its own parameter schema, and a streaming one is not obliged to take
+    a `message`: `streaming_agent_run_with_events` takes a single `request_json` instead.
+    """
+    properties = (method.get("parameters") or {}).get("properties") or {}
+    return "message" in properties
+
+
 def _select_method(
     engine: dict[str, Any], name: str, override: str | None
 ) -> dict[str, Any]:
@@ -145,7 +166,11 @@ def _select_method(
                 f"Agent runtime '{name}' publishes no method named '{override}'. "
                 f"It publishes: {sorted(published) or 'nothing'}"
             )
-        if chosen["api_mode"] not in MESSAGE_API_MODES:
+        api_mode = chosen["api_mode"]
+        usable = api_mode == A2A_API_MODE or (
+            api_mode in STREAMING_API_MODES and _accepts_a_message(chosen)
+        )
+        if not usable:
             raise AgentNotTriggerableError(
                 f"Method '{override}' on agent runtime '{name}' does not accept a message."
             )
@@ -155,37 +180,30 @@ def _select_method(
         if method["api_mode"] == A2A_API_MODE:
             return method
 
-    # `api_mode` decides what can carry a message; the preference list only orders those.
-    streaming = [m for m in methods if m["api_mode"] in STREAMING_API_MODES]
+    # `api_mode` says which methods stream and the schema says which take a message; the
+    # preference list only orders the ones an ADK engine publishes.
+    streaming = [
+        m
+        for m in methods
+        if m["api_mode"] in STREAMING_API_MODES and _accepts_a_message(m)
+    ]
     for preferred in MESSAGE_METHOD_PREFERENCE:
         for method in streaming:
             if method["name"] == preferred:
                 return method
     if streaming:
-        return streaming[0]
+        chosen = streaming[0]
+        logger.info(
+            f"Agent runtime {name} publishes no method this action knows by name, "
+            f"so {chosen['name']} was chosen from the ones that take a message"
+        )
+        return chosen
 
     raise AgentNotTriggerableError(
         f"Agent runtime '{name}' publishes no method a message can be sent through. "
         f"It publishes: {sorted(published) or 'nothing'}. Name one with classMethod if it "
         "accepts a message under another name."
     )
-
-
-def _reported_error(body: dict[str, Any] | None) -> str | None:
-    """A send can be refused inside a successful response, so the body decides and not the status.
-
-    Two spellings: flat `code` and `message` at the top level, and the API's `{"error": {...}}`
-    envelope.
-    """
-    if not body:
-        return None
-    error = body.get("error")
-    if isinstance(error, dict):
-        message = error.get("message")
-        return str(message) if message else "an unspecified error"
-    if body.get("code") is not None and body.get("message") is not None:
-        return str(body["message"])
-    return None
 
 
 def _task_state(task: dict[str, Any]) -> str | None:
@@ -201,15 +219,27 @@ def _task_text(task: dict[str, Any]) -> str:
     return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
 
 
-async def _poll_task(
-    name: str, task_id: str, token: str, attempt: int
-) -> dict[str, Any] | None:
-    """One reading, or `None` when the reading itself failed. The task is unaffected by our
-    inability to read it, so a transient error costs this attempt rather than the whole wait.
+async def _poll_task(name: str, task_id: str, attempt: int) -> dict[str, Any] | None:
+    """One reading, or `None` when the reading failed in a way a later attempt could survive.
+
+    The task is unaffected by our inability to read it, so a transient error costs this attempt
+    rather than the whole wait. A refusal or a missing task is raised instead: retrying cannot
+    change it, and spending the budget would report it as the agent timing out.
     """
     try:
-        return await read_task(name, task_id, token)
-    except Exception as error:
+        return await read_task(name, task_id, await _access_token())
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code in PERMANENT_READ_STATUSES:
+            raise SendAgentMessageError.from_response(
+                error.response,
+                f"Could not read task {task_id} on agent runtime '{name}'",
+            ) from error
+        logger.warning(
+            f"Failed to read task {task_id} on agent runtime {name} "
+            f"(attempt {attempt}): {error}"
+        )
+        return None
+    except (httpx.HTTPError, json.JSONDecodeError) as error:
         logger.warning(
             f"Failed to read task {task_id} on agent runtime {name} "
             f"(attempt {attempt}): {error}"
@@ -217,12 +247,12 @@ async def _poll_task(
         return None
 
 
-async def _wait_for_task(name: str, task_id: str, token: str) -> dict[str, Any]:
+async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
     """Polls until the task settles. A state this does not recognise is never read as settled, so
     an unexpected one times out rather than passing for success."""
     last_state = "unread"
     for attempt in range(1, MAX_POLL_ATTEMPTS + 1):
-        task = await _poll_task(name, task_id, token, attempt)
+        task = await _poll_task(name, task_id, attempt)
         if task is not None:
             last_state = _task_state(task) or "stateless"
             logger.debug(
@@ -261,9 +291,13 @@ def _delivery_summary(
     if session_id:
         summary = f"{summary}, session {session_id}"
 
-    task = (body or {}).get("task")
-    if task:
-        summary = f"{summary}, task {task['id']} ({_task_state(task)})"
+    task = (body or {}).get("task") or {}
+    task_id = task.get("id")
+    if task_id:
+        summary = f"{summary}, task {task_id}"
+        state = _task_state(task)
+        if state:
+            summary = f"{summary} ({state})"
     return summary
 
 
@@ -300,17 +334,21 @@ class SendAgentMessageExecutor(AbstractExecutor):
             should_raise=False,
         )
 
-        token = await cloud_platform_token.get()
-        if not token:
-            raise MissingAccessTokenError(
-                "The integration's credentials returned no Google access token"
-            )
+        token = await _access_token()
 
         try:
             engine = await read_engine(name, token)
         except httpx.HTTPStatusError as error:
             raise SendAgentMessageError.from_response(
                 error.response, f"Could not read agent runtime '{name}'"
+            ) from error
+        except httpx.HTTPError as error:
+            raise SendAgentMessageError(
+                f"Could not reach agent runtime '{name}': {error}"
+            ) from error
+        except json.JSONDecodeError as error:
+            raise SendAgentMessageError(
+                f"Agent runtime '{name}' answered its own read with a body that is not JSON"
             ) from error
 
         method = _select_method(engine, name, inputs.classMethod)
@@ -339,10 +377,22 @@ class SendAgentMessageExecutor(AbstractExecutor):
             raise SendAgentMessageError.from_response(
                 error.response, f"Could not send a message to agent runtime '{name}'"
             ) from error
+        except httpx.TimeoutException as error:
+            # The send was cut off before the API answered, so the message may well have arrived.
+            # Reported as unknown rather than failed: a retry would invoke the agent a second time.
+            raise SendAgentMessageIndeterminateError(
+                f"The send to agent runtime '{name}' via {via} did not answer in time, so "
+                f"whether the message arrived is unknown. Check the agent before resending."
+            ) from error
+        except httpx.HTTPError as error:
+            # Not a timeout and not a reply, so nothing was sent: safe to report as a failure.
+            raise SendAgentMessageError(
+                f"Could not reach agent runtime '{name}' to send a message: {error}"
+            ) from error
 
         # A 2xx means accepted, not arrived. Before the wait branch, so a refused send reports
         # itself rather than a transport that carries no task.
-        reported = _reported_error(body)
+        reported = error_message(body)
         if reported:
             raise SendAgentMessageError(
                 f"Agent runtime '{name}' answered the message with an error: {reported}"
@@ -375,7 +425,7 @@ class SendAgentMessageExecutor(AbstractExecutor):
             should_raise=False,
         )
 
-        settled = await _wait_for_task(name, task_id, token)
+        settled = await _wait_for_task(name, task_id)
         state = _task_state(settled)
         said = _task_text(settled)
 

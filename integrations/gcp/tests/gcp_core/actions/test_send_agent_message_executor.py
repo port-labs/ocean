@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,14 +17,27 @@ from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 ACTION = "send_agent_message"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
 
+
 # The three engines in external-a2a-agents, as `GET …/reasoningEngines/{id}` returns them.
+def method(name: str, api_mode: str, *properties: str) -> dict[str, Any]:
+    """A class method as the engine publishes it. `parameters` is present on every live method,
+    and is what says whether a message can be sent through it."""
+    return {
+        "name": name,
+        "api_mode": api_mode,
+        "parameters": {"properties": {p: {"type": "string"} for p in properties}},
+    }
+
+
 ADK_ENGINE = {
     "spec": {
         "agentFramework": "google-adk",
         "classMethods": [
-            {"name": "get_session", "api_mode": ""},
-            {"name": "async_stream_query", "api_mode": "async_stream"},
-            {"name": "stream_query", "api_mode": "stream"},
+            method("get_session", "", "user_id", "session_id"),
+            method("async_stream_query", "async_stream", "message", "user_id"),
+            method("stream_query", "stream", "message", "user_id"),
+            # Streams, but takes a single `request_json` rather than a message.
+            method("streaming_agent_run_with_events", "async_stream", "request_json"),
         ],
     }
 }
@@ -31,8 +45,8 @@ A2A_ENGINE = {
     "spec": {
         "agentFramework": "custom",
         "classMethods": [
-            {"name": "on_message_send", "api_mode": "a2a_extension"},
-            {"name": "register_feedback", "api_mode": ""},
+            method("on_message_send", "a2a_extension"),
+            method("register_feedback", "", "feedback"),
         ],
     }
 }
@@ -87,8 +101,8 @@ def error_response(body: Any, status_code: int = 404) -> httpx.Response:
     )
 
 
-def http_error(body: Any) -> httpx.HTTPStatusError:
-    response = error_response(body)
+def http_error(body: Any, status_code: int = 404) -> httpx.HTTPStatusError:
+    response = error_response(body, status_code)
     return httpx.HTTPStatusError("boom", request=response.request, response=response)
 
 
@@ -96,7 +110,7 @@ async def run_executor(
     module: Any,
     port_client: MagicMock,
     run: ActionRun,
-    engine: dict[str, Any] | httpx.HTTPStatusError,
+    engine: dict[str, Any] | Exception,
     send: Any = None,
     send_body: dict[str, Any] | None = None,
 ) -> MagicMock:
@@ -291,7 +305,10 @@ async def test_send_failure_surfaces_the_list_shaped_error(
     with pytest.raises(module.SendAgentMessageError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE, send=http_error(body))
 
-    assert "Default method `query` not found." in str(error.value)
+    # The parsed message, not the raw body: a list that is not unwrapped would still reach Port
+    # through the text fallback, carrying the JSON around it.
+    assert str(error.value).endswith("Default method `query` not found.")
+    assert "[{" not in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -504,7 +521,7 @@ async def test_a_blip_mid_wait_costs_one_attempt_not_the_run(
         A2A_ENGINE,
         [
             httpx.ReadTimeout("blip"),
-            http_error({"error": {"code": 500, "message": "upstream"}}),
+            http_error({"error": {"code": 500, "message": "upstream"}}, 500),
             task_body("TASK_STATE_COMPLETED", "done"),
         ],
     )
@@ -561,3 +578,243 @@ async def test_a_refused_send_is_not_blamed_on_the_transport(
         await run_executor(
             module, port_client, run, A2A_ENGINE, send_body=STREAM_QUERY_200_ERROR
         )
+
+
+async def test_a_streaming_method_that_takes_no_message_is_not_chosen(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`streaming_agent_run_with_events` streams but takes a single `request_json`, so the body
+    this action builds would not fit it."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    send = await run_executor(module, port_client, run, ADK_ENGINE)
+
+    _, _, payload, *_ = send.await_args.args
+    assert payload["classMethod"] == "stream_query"
+
+
+async def test_an_override_naming_it_is_refused(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        classMethod="streaming_agent_run_with_events",
+    )
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, ADK_ENGINE)
+
+    assert "does not accept a message" in str(error.value)
+
+
+async def test_a_non_adk_streaming_method_is_reached_on_its_own_name(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The preference list only orders ADK's names; anything else that streams and takes a
+    message is still usable."""
+    engine = {
+        "spec": {
+            "agentFramework": "custom",
+            "classMethods": [method("converse", "stream", "message", "user_id")],
+        }
+    }
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    send = await run_executor(module, port_client, run, engine)
+
+    _, _, payload, *_ = send.await_args.args
+    assert payload["classMethod"] == "converse"
+
+
+async def test_a_non_json_streaming_body_is_not_a_failed_send(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`:streamQuery` answers with `GoogleApiHttpBody`, which need not be JSON. The client reads
+    that as no body, so the run reports what it knows rather than raising."""
+    import gcp_core.agent_runtime as runtime
+
+    response = MagicMock(spec=httpx.Response)
+    response.content = b"not json\nnot json either"
+    response.json.side_effect = json.JSONDecodeError("nope", "doc", 0)
+
+    with patch(
+        "gcp_core.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=response),
+    ):
+        assert (
+            await runtime.send_message(ENGINE, ":streamQuery", {}, "tok", 10.0) is None
+        )
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        pytest.param("evil.example.com?", id="query ends the host"),
+        pytest.param("evil.example.com#", id="fragment ends the host"),
+        pytest.param("x@evil.example.com", id="userinfo replaces the host"),
+        pytest.param("us east1", id="space"),
+        pytest.param("US-EAST1", id="uppercase"),
+    ],
+)
+async def test_a_location_cannot_redirect_the_request_host(
+    module: Any, port_client: MagicMock, location: str
+) -> None:
+    """The location is interpolated into the host, so anything outside GCP's own character set is
+    refused before a bearer token is sent anywhere."""
+    run = make_run(
+        agentRuntime=f"projects/p/locations/{location}/reasoningEngines/e",
+        message="hello",
+    )
+    read = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", read),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+    read.assert_not_awaited()
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+async def test_a_read_that_cannot_succeed_later_is_raised_not_retried(
+    module: Any, port_client: MagicMock, status: int
+) -> None:
+    """Spending the poll budget on a refusal would report it as the agent timing out."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+
+    with pytest.raises(module.SendAgentMessageError):
+        await run_with_wait(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            [http_error({"error": {"code": status, "message": "nope"}}, status)],
+        )
+
+
+async def test_a_send_cut_off_before_an_answer_is_reported_unknown(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A timeout may still have delivered the message, so a retry would invoke the agent twice."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
+        await run_executor(
+            module, port_client, run, A2A_ENGINE, send=httpx.ReadTimeout("slow")
+        )
+
+    assert "unknown" in str(error.value)
+    assert error.value.status_label == "Outcome unknown"
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_each_poll_takes_a_fresh_token(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A wait can outlive the token it started with, so the credential is read per attempt."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+    get_token = AsyncMock(return_value="tok")
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
+        patch.object(
+            module, "send_message", AsyncMock(return_value={"task": {"id": "task-1"}})
+        ),
+        patch.object(
+            module,
+            "read_task",
+            AsyncMock(
+                side_effect=[
+                    task_body("TASK_STATE_WORKING"),
+                    task_body("TASK_STATE_COMPLETED"),
+                ]
+            ),
+        ),
+        patch.object(module.asyncio, "sleep", AsyncMock()),
+        patch.object(module.cloud_platform_token, "get", get_token),
+    ):
+        mock_ocean.port_client = port_client
+        await module.SendAgentMessageExecutor().execute(run)
+
+    # once for the engine read and send, then once per poll
+    assert get_token.await_count == 3
+
+
+async def test_an_error_body_without_a_message_is_truncated(module: Any) -> None:
+    """An upstream body is third-party text, and nothing truncates it on the way to Port."""
+    from gcp_core.actions.exceptions import MAX_DETAIL_CHARS, SendAgentMessageError
+
+    response = httpx.Response(
+        502, text="x" * 5000, request=httpx.Request("GET", "https://x")
+    )
+
+    error = SendAgentMessageError.from_response(response, "Could not read it")
+
+    assert len(str(error)) < MAX_DETAIL_CHARS + 100
+
+
+async def test_a_task_without_an_id_does_not_fail_a_delivered_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The summary runs after a successful send, so it must not be what fails the run."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(module, port_client, run, A2A_ENGINE, send_body={"task": {}})
+
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="connect"),
+        pytest.param(httpx.ReadTimeout("slow"), id="read timeout"),
+    ],
+)
+async def test_an_unreachable_engine_is_reported_not_raised_raw(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """Anything a customer can cause gets a typed error, so Port shows the reason rather than
+    `Failed to execute run` and a stack trace."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageError):
+        await run_executor(module, port_client, run, failure)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(
+            "projects/p/locations/evil.example.com?/reasoningEngines/e", id="host"
+        ),
+        pytest.param("projects/p/reasoningEngines/e", id="too few segments"),
+    ],
+)
+async def test_the_client_refuses_to_build_a_host_from_an_unchecked_name(
+    name: str,
+) -> None:
+    """The check lives beside the interpolation, so a caller that skips the input model cannot
+    redirect the request or crash on an index."""
+    import gcp_core.agent_runtime as runtime
+
+    with pytest.raises(ValueError):
+        await runtime.read_engine(name, "tok")
+
+
+async def test_a_non_json_engine_body_is_reported_not_raised_raw(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageError) as error:
+        await run_executor(
+            module, port_client, run, json.JSONDecodeError("nope", "doc", 0)
+        )
+
+    assert "not JSON" in str(error.value)

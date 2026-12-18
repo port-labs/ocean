@@ -1,30 +1,45 @@
 import json
-from typing import Self
+from typing import Any, Self
 
 import httpx
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
+# An upstream body is third-party text and the client facade truncates nothing on the way to Port.
+MAX_DETAIL_CHARS = 500
 
-def _response_detail(response: httpx.Response) -> str:
-    """Pull the most useful message out of a Vertex AI error response.
 
-    An engine's own failure answers with a single-element list rather than an object, and names the
-    methods it publishes inside the message, so the message is returned as it stands.
+def error_message(body: Any) -> str | None:
+    """The message out of a Vertex AI error body, in either spelling this API uses.
+
+    An engine's own failure answers with a single-element list rather than an object, and the
+    message names the methods it publishes, so it is returned as it stands. A failure inside a
+    successful response is flat instead, carrying `code` and `message` at the top level.
     """
-    try:
-        body = response.json()
-    except json.JSONDecodeError:
-        body = None
-
     if isinstance(body, list) and body:
         body = body[0]
+    if not isinstance(body, dict):
+        return None
 
-    if isinstance(body, dict):
-        error = body.get("error")
-        if isinstance(error, dict) and isinstance(error.get("message"), str):
-            return error["message"]
+    error = body.get("error")
+    if isinstance(error, dict):
+        message = error.get("message")
+        return str(message) if message else "an unspecified error"
 
-    text = response.text.strip()
+    if body.get("code") is not None and body.get("message") is not None:
+        return str(body["message"])
+    return None
+
+
+def _response_detail(response: httpx.Response) -> str:
+    """What a failed request said, for the person who triggered the action."""
+    try:
+        message = error_message(response.json())
+    except json.JSONDecodeError:
+        message = None
+
+    if message:
+        return message
+    text = response.text.strip()[:MAX_DETAIL_CHARS]
     return text or f"HTTP {response.status_code}"
 
 
@@ -63,6 +78,12 @@ class AgentTaskTimedOutError(ActionExecutionError):
     """Raised when a task is still unsettled once the poll budget is spent."""
 
     DEFAULT_STATUS_LABEL = "Timed out"
+
+
+class SendAgentMessageIndeterminateError(ActionExecutionError):
+    """Raised when a send is cut off before the API answered, so whether it arrived is unknown."""
+
+    DEFAULT_STATUS_LABEL = "Outcome unknown"
 
 
 class SendAgentMessageError(ActionExecutionError):
