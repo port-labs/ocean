@@ -33,6 +33,35 @@ class CopilotSetupSteps(BaseModel):
         return cls.model_validate(job)
 
 
+class WorkflowDetails(BaseModel):
+    """What a workflow file says about every agent it runs."""
+
+    name: str
+    path: str
+    triggers: list[str] = Field(default_factory=list)
+    dispatch_inputs: list[str] = Field(default_factory=list)
+    repository_dispatch_types: list[str] = Field(default_factory=list)
+
+
+class AgentDetails(BaseModel):
+    """What one detection signal learned about the agent itself.
+
+    Only the fields a signal sets are copied onto ``CiAgent``.
+    """
+
+    mode: str | None = None
+    action: str | None = None
+    version: str | None = None
+    model: str | None = None
+    prompt: str | None = None
+    allowed_tools: list[str] = Field(default_factory=list)
+    mcp_config: list[str] = Field(default_factory=list)
+    declared_skills: list[str] = Field(default_factory=list)
+    declared_plugins: list[str] = Field(default_factory=list)
+    declared_mcp_servers: list[str] = Field(default_factory=list)
+    engine: str | None = None
+
+
 class CiAgent(BaseModel):
     """Normalized CI agent parsed out of a workflow file or Copilot agent profile."""
 
@@ -61,6 +90,9 @@ class CiAgent(BaseModel):
     secret_names: list[str] = Field(default_factory=list)
     base_url_env_keys: list[str] = Field(default_factory=list)
     cloud_provider: str | None = None
+    engine: str | None = None
+    dispatch_inputs: list[str] = Field(default_factory=list)
+    repository_dispatch_types: list[str] = Field(default_factory=list)
     blob_sha: str | None = None
 
 
