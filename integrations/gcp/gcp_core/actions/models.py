@@ -1,3 +1,4 @@
+import re
 from typing import Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
@@ -17,6 +18,14 @@ MAX_TIMEOUT_SECONDS = 3600
 # the run waits on. This endpoint publishes no page maximum of its own, where both its siblings cap
 # a page at 100, so this is ten pages of that size. Chosen rather than derived.
 MAX_CONVERSATION_TURNS = 1000
+
+
+# `Session.ttl` is documented "Input only" with a minimum of 24 hours, and a duration is seconds
+# with a trailing s. Checked here rather than left to the API, which is the one refusal that
+# arrives after the session already exists: the create succeeds, the patch is refused, and the
+# session is left behind under an id a retry can no longer use.
+SESSION_TTL_PATTERN = re.compile(r"^\d+(\.\d+)?s$")
+MIN_SESSION_TTL_SECONDS = 86_400
 
 
 def _whole_number(value: Any) -> Any:
@@ -157,6 +166,22 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
     def validate_session_id(cls, value: str | None) -> str | None:
         if value is not None and not SESSION_ID_PATTERN.match(value):
             raise ValueError("sessionId must be a session id, with no path separators")
+        return value
+
+    @field_validator("ttl")
+    @classmethod
+    def validate_ttl(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if not SESSION_TTL_PATTERN.match(value):
+            raise ValueError(
+                "ttl must be a number of seconds with a trailing s, for example 86400s"
+            )
+        if float(value[:-1]) < MIN_SESSION_TTL_SECONDS:
+            raise ValueError(
+                f"ttl must be at least {MIN_SESSION_TTL_SECONDS}s, which is the minimum the "
+                "API accepts"
+            )
         return value
 
     def metadata(self) -> dict[str, Any]:
