@@ -15,6 +15,11 @@ AGENT_TURN_TIMEOUT = 600.0
 # The location segment is interpolated into the request host, so every segment is held to the
 # characters GCP uses. A looser pattern lets a name carrying `?`, `#` or `@` end the host early and
 # send the bearer token elsewhere, so the check lives here, beside the interpolation it protects.
+# `classMethod` is optional on both, and each defaults to the method of the same name.
+QUERY_ENDPOINT = ":query"
+STREAM_QUERY_ENDPOINT = ":streamQuery"
+A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
+
 RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
 )
@@ -39,6 +44,30 @@ async def read_engine(name: str, token: str) -> dict[str, Any]:
     )
     response.raise_for_status()
     return dict(response.json())
+
+
+async def read_session(
+    name: str, class_method: str, session_id: str, user_id: str, token: str
+) -> dict[str, Any]:
+    """A session as its own user sees it. A session is addressed by user and session together, and
+    one read under any other user answers empty rather than refusing, so this is also the only way
+    to tell that the pair belongs together.
+
+    `class_method` is the engine's own name for the read; the id travels in the body, not the path.
+    """
+    url = f"{_base_url(name)}{QUERY_ENDPOINT}"
+    response = await http_async_client.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "classMethod": class_method,
+            "input": {"user_id": user_id, "session_id": session_id},
+        },
+        timeout=DEFAULT_REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    output = response.json().get("output")
+    return output if isinstance(output, dict) else {}
 
 
 async def send_message(
