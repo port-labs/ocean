@@ -5,7 +5,9 @@ import httpx
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 # An upstream body is third-party text and the client facade truncates nothing on the way to Port.
-MAX_DETAIL_CHARS = 500
+# Set above the longest refusal this API was seen to produce, 567 characters, so a real one reaches
+# Port whole: the method list that makes a refusal actionable sits at the very end of the message.
+MAX_DETAIL_CHARS = 1000
 
 
 def error_message(body: Any) -> str | None:
@@ -38,9 +40,9 @@ def _response_detail(response: httpx.Response) -> str:
         message = None
 
     if message:
-        return message
-    text = response.text.strip()[:MAX_DETAIL_CHARS]
-    return text or f"HTTP {response.status_code}"
+        return message[:MAX_DETAIL_CHARS]
+    text = response.text.strip()
+    return text[:MAX_DETAIL_CHARS] or f"HTTP {response.status_code}"
 
 
 class MissingAccessTokenError(ActionExecutionError):

@@ -166,3 +166,134 @@ async def test_the_history_length_reaches_the_request_only_when_asked_for() -> N
 
         await read_task(ENGINE, "task-1", "tok", None)
         assert get.await_args.kwargs["params"] is None
+
+
+async def test_a_session_id_cannot_walk_the_request_path() -> None:
+    """The id reaches the request path when metadata is set, so it is checked where the task id
+    is. The client is patched so a failing guard cannot reach the network from a test.
+    """
+    from gcp_core.actions.agent_runtime import patch_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.patch", AsyncMock()
+    ) as request:
+        with pytest.raises(ValueError):
+            await patch_session(ENGINE, "../sessions/other", {"ttl": "86400s"}, "tok")
+
+    request.assert_not_awaited()
+
+
+async def test_every_field_being_set_travels_in_the_mask_together() -> None:
+    """A patch that leaves labels out of its mask empties them, so the mask is built from what is
+    being written rather than named field by field."""
+    from gcp_core.actions.agent_runtime import patch_session
+
+    fields = {"ttl": "86400s", "displayName": "Review", "labels": {"team": "platform"}}
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.patch",
+        AsyncMock(return_value=ok({"name": "s/1"})),
+    ) as request:
+        await patch_session(ENGINE, "session-1", fields, "tok")
+
+    assert request.await_args is not None
+    assert request.await_args.kwargs["params"] == {
+        "updateMask": "displayName,labels,ttl"
+    }
+    assert request.await_args.kwargs["json"] == fields
+
+
+async def test_an_unset_session_field_is_omitted_rather_than_sent_as_null() -> None:
+    """The engine names the session itself when it is not given one, and seeds no memory when it
+    is given no state, so an unset input must not reach it as a null."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=ok({"output": {"id": "s-1"}})),
+    ) as post:
+        await create_session(ENGINE, "create_session", "someone", None, None, "tok")
+
+    assert post.await_args is not None
+    assert post.await_args.kwargs["json"] == {
+        "classMethod": "create_session",
+        "input": {"user_id": "someone"},
+    }
+
+
+async def test_a_named_session_and_its_seeded_memory_reach_the_method() -> None:
+    from gcp_core.actions.agent_runtime import create_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=ok({"output": {"id": "chosen"}})),
+    ) as post:
+        session = await create_session(
+            ENGINE, "create_session", "someone", "chosen", {"ticket": "PORT-1"}, "tok"
+        )
+
+    assert session == {"id": "chosen"}
+    assert post.await_args is not None
+    assert post.await_args.kwargs["json"]["input"] == {
+        "user_id": "someone",
+        "session_id": "chosen",
+        "state": {"ticket": "PORT-1"},
+    }
+
+
+async def test_an_error_inside_a_successful_query_is_not_read_as_an_empty_session() -> (
+    None
+):
+    """`:query` answered 200 carrying a flat code and message on this API, and this reads only
+    `output`, so without the check a refusal would pass for a session with no id."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(
+            return_value=ok({"code": 400, "message": "user_id must not be empty"})
+        ),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await create_session(ENGINE, "create_session", "", None, None, "tok")
+
+    assert "user_id must not be empty" in str(error.value)
+
+
+async def test_a_json_error_message_is_capped_like_a_plain_one() -> None:
+    """The cap is on what reaches Port, and this API answers with JSON, so capping only the
+    plain-text fallback would leave the path every real refusal takes unbounded."""
+    response = httpx.Response(
+        400,
+        json={"error": {"message": "x" * 5000}},
+        request=httpx.Request("POST", "https://x"),
+    )
+
+    error = AgentRuntimeError.from_response(response, "Could not open it")
+
+    assert len(str(error)) < MAX_DETAIL_CHARS + 100
+
+
+async def test_a_refusal_naming_the_engine_s_own_methods_reaches_port_whole() -> None:
+    """Why no action re-reads the engine to check a method before calling it: the refusal already
+    lists what the engine publishes, and the list is at the end of the message, so it only helps
+    if the whole message survives."""
+    message = (
+        "Reasoning Engine Execution failed.\nPlease refer to our documentation "
+        "(https://docs.cloud.google.com/gemini-enterprise-agent-platform/troubleshooting/"
+        "agent-usage) for checking logs and other troubleshooting tips.\nError Details: "
+        '{"detail":"Agent Engine Error: User-specified method `not_a_method` not found. '
+        "Available methods are: ['async_list_sessions', 'create_session', 'list_sessions', "
+        "'register_feedback', 'delete_session', 'async_add_session_to_memory', "
+        "'async_get_session', 'async_create_session', 'async_search_memory', "
+        "'async_delete_session', 'get_session'].\"}"
+    )
+    response = httpx.Response(
+        400,
+        json={"error": {"message": message}},
+        request=httpx.Request("POST", "https://x"),
+    )
+
+    error = AgentRuntimeError.from_response(response, "Could not open a session")
+
+    assert "'create_session'" in str(error)
+    assert "'get_session'].\"}" in str(error)
