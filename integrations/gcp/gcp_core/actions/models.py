@@ -54,7 +54,7 @@ class SendAgentMessageInputs(AbstractActionInput):
     sessionId: str | None = None
     userId: str | None = None
     classMethod: str | None = None
-    timeoutSeconds: int | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+    timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
 
     @field_validator("agentRuntime")
     @classmethod
@@ -81,6 +81,15 @@ class GetAgentTaskInputs(AbstractActionInput):
     agentRuntime: str = Field(min_length=1)
     taskId: str = Field(min_length=1)
     historyLength: int | None = Field(default=None, ge=0)
+
+    @field_validator("historyLength", mode="before")
+    @classmethod
+    def whole_numbers_are_counts(cls, value: Any) -> Any:
+        # Port types a numeric input as `number`, which carries 5.0 as readily as 5, and this one
+        # reaches the API as a count in the query string.
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return value
 
     @field_validator("agentRuntime")
     @classmethod

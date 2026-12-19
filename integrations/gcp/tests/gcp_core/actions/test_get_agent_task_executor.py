@@ -299,3 +299,26 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
         await run_executor(module, port_client, run, httpx.ConnectError("no route"))
 
     assert error.value.status_label == "Request failed"
+
+
+@pytest.mark.parametrize("value", [5, 5.0])
+async def test_a_whole_number_history_length_is_taken_as_a_count(
+    module: Any, port_client: MagicMock, value: Any
+) -> None:
+    """It reaches the API as a count in the query string, and Port types it as `number`."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK, historyLength=value)
+
+    read = await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
+
+    assert read.await_args.args[3] == 5
+    assert isinstance(read.await_args.args[3], int)
+
+
+async def test_a_fractional_history_length_is_refused(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Half a turn is not a count, so it fails as an input rather than reaching the query."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK, historyLength=2.5)
+
+    with pytest.raises(InvalidActionParametersError):
+        await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
