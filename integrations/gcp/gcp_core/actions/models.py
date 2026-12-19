@@ -3,7 +3,11 @@ from typing import Any, Self
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from gcp_core.actions.agent_runtime import RESOURCE_NAME_PATTERN, TASK_ID_PATTERN
+from gcp_core.actions.agent_runtime import (
+    RESOURCE_NAME_PATTERN,
+    SESSION_ID_PATTERN,
+    TASK_ID_PATTERN,
+)
 
 # A run holds one of the pod's action workers until it ends, so a caller cannot ask for an
 # unbounded wait. Chosen rather than derived: the API publishes no limit of its own.
@@ -106,4 +110,62 @@ class GetAgentTaskInputs(AbstractActionInput):
     def validate_task_id(cls, value: str) -> str:
         if not TASK_ID_PATTERN.match(value):
             raise ValueError("taskId must be a task id, with no path separators")
+        return value
+
+
+class _AgentRuntimeInput(AbstractActionInput):
+    """The agent every session action names, validated once where it is interpolated."""
+
+    model_config = ConfigDict(strict=True)
+
+    agentRuntime: str = Field(min_length=1)
+
+    @field_validator("agentRuntime")
+    @classmethod
+    def validate_resource_name(cls, value: str) -> str:
+        if not RESOURCE_NAME_PATTERN.match(value):
+            raise ValueError(
+                "agentRuntime must be an Agent Runtime resource name, "
+                "projects/{project}/locations/{location}/reasoningEngines/{engine}"
+            )
+        return value
+
+
+class CreateAgentSessionInputs(_AgentRuntimeInput):
+    userId: str = Field(min_length=1)
+    sessionId: str | None = None
+    state: dict[str, Any] | None = None
+    displayName: str | None = None
+    labels: dict[str, Any] | None = None
+    ttl: str | None = None
+
+    @field_validator("sessionId")
+    @classmethod
+    def validate_session_id(cls, value: str | None) -> str | None:
+        if value is not None and not SESSION_ID_PATTERN.match(value):
+            raise ValueError("sessionId must be a session id, with no path separators")
+        return value
+
+    def metadata(self) -> dict[str, Any]:
+        """What the session carries beyond the conversation itself, in one patch or none."""
+        return {
+            key: value
+            for key, value in (
+                ("displayName", self.displayName),
+                ("labels", self.labels),
+                ("ttl", self.ttl),
+            )
+            if value is not None
+        }
+
+
+class DeleteAgentSessionInputs(_AgentRuntimeInput):
+    sessionId: str = Field(min_length=1)
+    userId: str = Field(min_length=1)
+
+    @field_validator("sessionId")
+    @classmethod
+    def validate_session_id(cls, value: str) -> str:
+        if not SESSION_ID_PATTERN.match(value):
+            raise ValueError("sessionId must be a session id, with no path separators")
         return value
