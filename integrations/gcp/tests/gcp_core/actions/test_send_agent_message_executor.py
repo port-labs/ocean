@@ -507,29 +507,6 @@ async def test_wait_times_out_rather_than_settling_on_an_unknown_state(
             )
 
 
-async def test_wait_is_refused_before_the_send_where_a_reply_has_nowhere_to_land(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The streaming endpoint answers with nothing, so the reply is read from a session instead.
-    An engine that opens none is refused before it is given the message, not after."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    send = AsyncMock(return_value=None)
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=STREAM_ONLY_ENGINE)),
-        patch.object(module, "send_message", send),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
-    ):
-        mock_ocean.port_client = port_client
-        with pytest.raises(module.WaitNotSupportedError) as error:
-            await module.SendAgentMessageExecutor().execute(run)
-
-    assert "create_session" in str(error.value)
-    send.assert_not_awaited()
-    port_client.report_run_completed.assert_not_awaited()
-
-
 async def test_a_blip_mid_wait_costs_one_attempt_not_the_run(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -842,244 +819,6 @@ async def test_a_non_json_engine_body_is_reported_not_raised_raw(
     assert "not JSON" in str(error.value)
 
 
-def event(
-    author: str,
-    text: str | None = None,
-    *,
-    complete: bool | None = None,
-    partial: bool | None = None,
-    interrupted: bool | None = None,
-    error: str | None = None,
-    timestamp: str = "2026-12-18T19:59:13.713800Z",
-) -> dict[str, Any]:
-    """An event as `sessions.events.list` answers it, where the stream flags sit under
-    `eventMetadata` and a failure is reported beside the content rather than as a state.
-    """
-    metadata: dict[str, Any] = {}
-    if complete is not None:
-        metadata["turnComplete"] = complete
-    if partial is not None:
-        metadata["partial"] = partial
-    if interrupted is not None:
-        metadata["interrupted"] = interrupted
-
-    body: dict[str, Any] = {
-        "name": f"{ENGINE}/sessions/session-1/events/1",
-        "author": author,
-        "timestamp": timestamp,
-        "eventMetadata": metadata,
-    }
-    if text is not None:
-        body["content"] = {"role": "model", "parts": [{"text": text}]}
-    if error is not None:
-        body["errorMessage"] = error
-    return body
-
-
-def tool_event(
-    author: str, *, call: str | None = None, response: str | None = None
-) -> dict[str, Any]:
-    """Tool traffic as the runtime stores it: an agent-authored event whose parts carry a call or
-    its response in place of text."""
-    part = (
-        {"functionCall": {"name": call}}
-        if call
-        else {"functionResponse": {"name": response}}
-    )
-    return {
-        "name": f"{ENGINE}/sessions/session-1/events/2",
-        "author": author,
-        "timestamp": "2026-12-18T19:59:14.000000Z",
-        "eventMetadata": {},
-        "content": {"role": "model", "parts": [part]},
-    }
-
-
-async def run_with_turn(
-    module: Any,
-    port_client: MagicMock,
-    run: ActionRun,
-    engine: dict[str, Any],
-    reads: list[Any],
-    opened: str | None = "session-1",
-    baseline: list[Any] | None = None,
-    send: Any = None,
-) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
-    """`reads` scripts the polls. `baseline` is what the one read before the send answers, which a
-    session opened by the run has nothing in. Returns the listing, send, open and delete mocks.
-    """
-    read_events = AsyncMock(side_effect=[baseline or []] + reads)
-    send_mock = AsyncMock(side_effect=send) if send else AsyncMock(return_value=None)
-    open_session = AsyncMock(return_value=opened)
-    drop_session = AsyncMock()
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=engine)),
-        patch.object(module, "send_message", send_mock),
-        patch.object(module, "create_session", open_session),
-        patch.object(module, "delete_session", drop_session),
-        patch.object(
-            module, "read_session", AsyncMock(return_value={"id": "session-9"})
-        ),
-        patch.object(module, "read_session_events", read_events),
-        patch.object(module.asyncio, "sleep", AsyncMock()),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
-    ):
-        mock_ocean.port_client = port_client
-        await module.SendAgentMessageExecutor().execute(run)
-    return read_events, send_mock, open_session, drop_session
-
-
-async def test_a_streaming_wait_opens_a_session_and_reports_the_reply(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The send answers with nothing, so the session opened here is where the reply is read."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    _, send, opened, _ = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [[event("my-agent", "the answer", complete=True)]],
-    )
-
-    opened.assert_awaited_once()
-    assert send.await_args.args[2]["input"]["session_id"] == "session-1"
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["success"] is True
-    assert "the answer" in completed["message"]
-    assert completed["status_label"] == "Agent finished"
-
-
-async def test_a_named_session_is_read_from_its_newest_event_on(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A conversation already holds turns, and an older one must not pass for this reply."""
-    run = make_run(
-        agentRuntime=ENGINE,
-        message="hello",
-        sessionId="session-9",
-        userId="someone",
-        waitForCompletion=True,
-    )
-
-    reads, _, opened, _ = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [[event("my-agent", "the answer", complete=True)]],
-        baseline=[event("user", "an older turn", timestamp="2026-12-01T00:00:00Z")],
-    )
-
-    opened.assert_not_awaited()
-    # The first read takes the baseline; every later one is bounded by it.
-    assert reads.await_args_list[0].args[3] is None
-    assert reads.await_args_list[1].args[3] == "2026-12-01T00:00:00Z"
-
-
-async def test_a_partial_chunk_is_not_the_end_of_a_turn(
-    module: Any, port_client: MagicMock
-) -> None:
-    """`partial` marks a chunk of an unfinished stream, so the run keeps waiting through one."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, _ = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [
-            [event("my-agent", "half a th", partial=True)],
-            [
-                event("my-agent", "the whole answer", complete=True),
-                event("my-agent", partial=True),
-            ],
-        ],
-    )
-
-    # One read before the send, then the two polls this scripts.
-    assert reads.await_count == 3
-    assert (
-        "the whole answer"
-        in port_client.report_run_completed.await_args.kwargs["message"]
-    )
-
-
-async def test_the_callers_own_message_is_not_read_as_the_reply(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The send appends the caller's own turn first, which is not an answer to itself."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, _ = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [
-            [event("user", "hello")],
-            [event("my-agent", "the answer", complete=True), event("user")],
-        ],
-    )
-
-    # One read before the send, then the two polls this scripts.
-    assert reads.await_count == 3
-    assert "the answer" in port_client.report_run_completed.await_args.kwargs["message"]
-
-
-async def test_an_error_on_the_event_fails_the_run(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    with pytest.raises(module.AgentTaskFailedError) as error:
-        await run_with_turn(
-            module,
-            port_client,
-            run,
-            ADK_ENGINE,
-            [[event("my-agent", error="the model was not found")]],
-        )
-
-    assert "the model was not found" in str(error.value)
-    port_client.report_run_completed.assert_not_awaited()
-
-
-async def test_an_interrupted_turn_is_not_reported_as_an_answer(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    with pytest.raises(module.AgentTaskFailedError) as error:
-        await run_with_turn(
-            module,
-            port_client,
-            run,
-            ADK_ENGINE,
-            [[event("my-agent", "half of it", interrupted=True)]],
-        )
-
-    assert "interrupted" in str(error.value)
-    port_client.report_run_completed.assert_not_awaited()
-
-
-async def test_a_silent_agent_times_out_rather_than_passing_for_an_answer(
-    module: Any, port_client: MagicMock
-) -> None:
-    """An agent that cannot answer records nothing at all, which is what this measured on the
-    probe engine: the message is appended and no reply ever follows."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    with patch.object(module, "MAX_POLL_ATTEMPTS", 3):
-        with pytest.raises(module.AgentTaskTimedOutError) as error:
-            await run_with_turn(module, port_client, run, ADK_ENGINE, [[], [], []])
-
-    assert "session-1" in str(error.value)
-    port_client.report_run_completed.assert_not_awaited()
-
-
 @pytest.mark.parametrize(
     "failure",
     [
@@ -1182,104 +921,6 @@ async def test_the_timeout_reports_the_time_it_actually_waited(
 
     # asyncio.sleep is patched out, so a budget-derived figure would read 10s here.
     assert "after 0s" in str(error.value)
-
-
-async def test_a_session_opened_for_one_run_is_dropped_after_it(
-    module: Any, port_client: MagicMock
-) -> None:
-    """Nothing can continue a session opened under a run id, and the engine's own expiry is a year
-    out, so the run that opened it drops it."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    _, _, _, dropped = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [[event("my-agent", "the answer", complete=True)]],
-    )
-
-    assert dropped.await_args.args[2:4] == ("session-1", "run-123")
-
-
-async def test_a_session_the_caller_can_address_is_left_alone(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A userId the caller chose can present the session again, so it is theirs to keep."""
-    run = make_run(
-        agentRuntime=ENGINE, message="hello", userId="someone", waitForCompletion=True
-    )
-
-    _, _, opened, dropped = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [[event("my-agent", "the answer", complete=True)]],
-    )
-
-    opened.assert_awaited_once()
-    dropped.assert_not_awaited()
-
-
-async def test_the_session_is_dropped_even_when_the_wait_fails(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The run ends either way, and a session left behind outlives it by a year."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-    drop_session = AsyncMock()
-
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
-        patch.object(module, "send_message", AsyncMock(return_value=None)),
-        patch.object(module, "create_session", AsyncMock(return_value="session-1")),
-        patch.object(module, "delete_session", drop_session),
-        patch.object(
-            module,
-            "read_session_events",
-            AsyncMock(
-                return_value=[event("my-agent", error="the model was not found")]
-            ),
-        ),
-        patch.object(module.asyncio, "sleep", AsyncMock()),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
-    ):
-        mock_ocean.port_client = port_client
-        with pytest.raises(module.AgentTaskFailedError):
-            await module.SendAgentMessageExecutor().execute(run)
-
-    drop_session.assert_awaited_once()
-
-
-async def test_a_failed_cleanup_does_not_fail_a_delivered_message(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The message was sent and the reply already reported, so tidying up must not undo that."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
-        patch.object(module, "send_message", AsyncMock(return_value=None)),
-        patch.object(module, "create_session", AsyncMock(return_value="session-1")),
-        patch.object(
-            module,
-            "delete_session",
-            AsyncMock(side_effect=httpx.ConnectError("gone")),
-        ),
-        patch.object(
-            module,
-            "read_session_events",
-            AsyncMock(return_value=[event("my-agent", "the answer", complete=True)]),
-        ),
-        patch.object(module.asyncio, "sleep", AsyncMock()),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
-    ):
-        mock_ocean.port_client = port_client
-        await module.SendAgentMessageExecutor().execute(run)
-
-    assert port_client.report_run_completed.await_args.kwargs["success"] is True
 
 
 @pytest.mark.parametrize(
@@ -1460,106 +1101,6 @@ async def test_a_user_is_refused_on_a2a_rather_than_dropped(
     send.assert_not_awaited()
 
 
-async def test_a_tool_call_is_not_the_agents_answer(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A tool call and its response are stored as agent-authored events of their own, before the
-    answer. Settling on one reports a turn still in flight and then drops its session.
-    """
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, dropped = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [
-            [tool_event("my-agent", call="lookup_order")],
-            [tool_event("my-agent", response="lookup_order")],
-            [event("my-agent", "order 7 shipped yesterday", complete=True)],
-        ],
-    )
-
-    assert (
-        "order 7 shipped yesterday"
-        in port_client.report_run_completed.await_args.kwargs["message"]
-    )
-    dropped.assert_awaited_once()
-
-
-async def test_the_session_read_precedes_the_send_on_a_session_the_run_opens(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The events collection answers to a permission of its own, so a credential that can query
-    the engine but not read its sessions must not invoke the agent first."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-    send = AsyncMock(return_value=None)
-
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
-        patch.object(module, "send_message", send),
-        patch.object(module, "create_session", AsyncMock(return_value="session-1")),
-        patch.object(module, "delete_session", AsyncMock()),
-        patch.object(
-            module,
-            "read_session_events",
-            AsyncMock(side_effect=http_error({"error": {"message": "denied"}}, 403)),
-        ),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
-    ):
-        mock_ocean.port_client = port_client
-        with pytest.raises(module.SendAgentMessageError):
-            await module.SendAgentMessageExecutor().execute(run)
-
-    send.assert_not_awaited()
-
-
-async def test_the_agent_thinking_aloud_is_not_its_answer(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A turn is a stream of its own: text before a tool call, the call, its response, then the
-    answer. Only turnComplete says the model's response is finished."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, dropped = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [
-            [event("my-agent", "Let me look that up")],
-            [tool_event("my-agent", call="lookup_order")],
-            [event("my-agent", "order 7 shipped yesterday", complete=True)],
-        ],
-    )
-
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert "order 7 shipped yesterday" in completed["message"]
-    assert "Let me look that up" not in completed["message"]
-    dropped.assert_awaited_once()
-
-
-async def test_a_send_cut_off_mid_stream_is_read_from_the_session_instead(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The streaming send holds the connection while the agent works, so a turn outlasting it must
-    not lose the outcome the session is about to record."""
-    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-
-    reads, _, _, dropped = await run_with_turn(
-        module,
-        port_client,
-        run,
-        ADK_ENGINE,
-        [[event("my-agent", "the answer", complete=True)]],
-        send=httpx.ReadTimeout("the agent is still working"),
-    )
-
-    assert port_client.report_run_completed.await_args.kwargs["success"] is True
-    dropped.assert_awaited_once()
-
-
 async def test_a_send_cut_off_with_nowhere_to_read_from_is_unknown(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -1588,29 +1129,41 @@ async def test_a_streaming_body_that_is_not_an_object_carries_no_task(
     assert completed["message"] == f"Message sent to {ENGINE} via stream_query"
 
 
-async def test_an_opened_session_is_dropped_when_the_read_before_the_send_fails(
+async def test_waiting_is_refused_on_a_streaming_agent_before_the_send(
     module: Any, port_client: MagicMock
 ) -> None:
-    """The read proving the events permission runs after the session is opened, so its failure must
-    not leave the session behind."""
+    """A streaming send answers with nothing, and the conversation it records carries no marker
+    this can rely on to tell a finished answer from an agent still working. Refused before the
+    message goes out rather than waited out and timed out."""
     run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
-    drop_session = AsyncMock()
+    send = AsyncMock(return_value=None)
 
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
-        patch.object(module, "send_message", AsyncMock(return_value=None)),
-        patch.object(module, "create_session", AsyncMock(return_value="session-1")),
-        patch.object(module, "delete_session", drop_session),
-        patch.object(
-            module,
-            "read_session_events",
-            AsyncMock(side_effect=http_error({"error": {"message": "denied"}}, 403)),
-        ),
+        patch.object(module, "send_message", send),
         patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
     ):
         mock_ocean.port_client = port_client
-        with pytest.raises(module.SendAgentMessageError):
+        with pytest.raises(module.WaitNotSupportedError) as error:
             await module.SendAgentMessageExecutor().execute(run)
 
-    drop_session.assert_awaited_once()
+    assert "A2A" in str(error.value)
+    assert error.value.status_label == "Wait unsupported"
+    send.assert_not_awaited()
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_streaming_send_still_carries_a_session_it_is_given(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Continuing a conversation does not depend on waiting for it."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="someone"
+    )
+
+    send = await run_executor(module, port_client, run, ADK_ENGINE)
+
+    _, _, payload, *_ = send.await_args.args
+    assert payload["input"]["session_id"] == "sess-1"
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True

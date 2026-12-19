@@ -7,7 +7,6 @@ from port_ocean.utils.async_http import http_async_client
 
 REQUEST_TIMEOUT = 10.0
 QUERY_ENDPOINT = ":query"
-EVENTS_PAGE_SIZE = 100
 
 # The location segment is interpolated into the request host, so every segment is held to the
 # characters GCP uses. A looser pattern lets a name carrying `?`, `#` or `@` end the host early and
@@ -16,7 +15,8 @@ RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
 )
 
-# A session id reaches the request path, so it is held to the same characters for the same reason.
+# A session id is sent as a method argument and checked before it is used, so a caller cannot
+# address one shaped like a path.
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -67,16 +67,6 @@ async def _query(
     return response.json().get("output")
 
 
-async def create_session(
-    name: str, class_method: str, user_id: str, token: str
-) -> str | None:
-    """Open a session, so a streaming turn has somewhere to be read back from. `class_method` is
-    the engine's own name for it."""
-    output = await _query(name, class_method, {"user_id": user_id}, token)
-    session_id = (output or {}).get("id")
-    return str(session_id) if session_id else None
-
-
 async def read_session(
     name: str, class_method: str, session_id: str, user_id: str, token: str
 ) -> dict[str, Any]:
@@ -87,44 +77,6 @@ async def read_session(
         name, class_method, {"user_id": user_id, "session_id": session_id}, token
     )
     return output if isinstance(output, dict) else {}
-
-
-async def delete_session(
-    name: str, class_method: str, session_id: str, user_id: str, token: str
-) -> None:
-    """Drop a session opened for one message, which the engine would otherwise keep until its own
-    expiry."""
-    await _query(
-        name, class_method, {"user_id": user_id, "session_id": session_id}, token
-    )
-
-
-async def read_session_events(
-    name: str,
-    session_id: str,
-    token: str,
-    after: str | None,
-    page_size: int = EVENTS_PAGE_SIZE,
-) -> list[dict[str, Any]]:
-    """The newest events in a session, which is where a streaming turn is read back.
-
-    Newest first, so a finished turn is seen without paging a long conversation, and bounded to
-    what arrived after `after` so an existing conversation's history is not mistaken for the reply.
-    """
-    if not SESSION_ID_PATTERN.match(session_id):
-        raise ValueError(f"{session_id!r} is not a session id")
-    params: dict[str, Any] = {"orderBy": "timestamp desc", "pageSize": page_size}
-    if after:
-        params["filter"] = f'timestamp>"{after}"'
-    response = await http_async_client.get(
-        f"{_base_url(name)}/sessions/{session_id}/events",
-        headers={"Authorization": f"Bearer {token}"},
-        params=params,
-        timeout=REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    # The collection is left out rather than returned empty while a session holds nothing.
-    return list(response.json().get("sessionEvents", []))
 
 
 async def send_message(
