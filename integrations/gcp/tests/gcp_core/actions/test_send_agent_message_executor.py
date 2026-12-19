@@ -1391,3 +1391,25 @@ async def test_the_pair_is_not_proved_where_the_engine_cannot_be_asked(
 
     read_session.assert_not_awaited()
     send.assert_awaited_once()
+
+
+async def test_a_user_is_refused_on_a2a_rather_than_dropped(
+    module: Any, port_client: MagicMock
+) -> None:
+    """An A2A send carries the message alone, so a userId set on one would have no effect at all
+    and the run would report a success that ignored it."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="someone")
+    send = AsyncMock(return_value=None)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.SessionNotSupportedError) as error:
+            await module.SendAgentMessageExecutor().execute(run)
+
+    assert "userId" in str(error.value)
+    send.assert_not_awaited()

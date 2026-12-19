@@ -551,10 +551,21 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         throwaway: tuple[str, str] | None = None
 
         if is_a2a:
-            if inputs.sessionId:
+            # Neither input reaches an A2A send, so a supplied one is refused rather than dropped:
+            # a run that quietly disregards what it was asked for is worse than one that stops.
+            supplied = [
+                field
+                for field, value in (
+                    ("sessionId", inputs.sessionId),
+                    ("userId", inputs.userId),
+                )
+                if value
+            ]
+            if supplied:
                 raise SessionNotSupportedError(
                     f"Agent runtime '{name}' is reached over A2A, which threads a conversation by "
-                    "task context rather than by session. Remove sessionId."
+                    f"task context rather than by session, so {' and '.join(supplied)} cannot be "
+                    "used. Remove them."
                 )
             endpoint = A2A_MESSAGE_SEND_ENDPOINT
             payload = inputs.to_a2a_body()
