@@ -487,6 +487,11 @@ async def test_an_id_the_engine_chose_that_cannot_be_addressed_is_reported(
         pytest.param("24h", id="not a duration"),
         pytest.param("86400", id="no trailing s"),
         pytest.param("-86400s", id="negative"),
+        # Only the format check reaches these: the number in each is at or above the minimum, so
+        # the floor alone would let them through.
+        pytest.param("86400x", id="a long enough number, wrong unit"),
+        pytest.param("86400 seconds", id="a long enough number, spelled out"),
+        pytest.param("ttls", id="not a number at all"),
     ],
 )
 async def test_a_ttl_the_api_will_refuse_fails_before_the_session_exists(
