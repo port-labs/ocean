@@ -36,8 +36,7 @@ from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 A2A_API_MODE = "a2a_extension"
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
 
-# `spec.agentFramework` decides these names rather than the platform, so an agent built any other
-# way is reached through `classMethod`.
+# `spec.agentFramework` decides this name; any other is reached through `classMethod`.
 SESSION_READ_METHOD = "get_session"
 
 SENDING_STATUS_LABEL = "Sending message"
@@ -48,10 +47,9 @@ ANSWERED_STATUS_LABEL = "Agent answered"
 def _select_method(
     engine: AgentRuntimeEngine, name: str, override: str | None
 ) -> PublishedMethod:
-    """The engine's own methods decide the transport, so one is chosen before anything is sent.
+    """The engine's own methods decide the transport, chosen before anything is sent.
 
-    A2A is preferred where it is published, because an engine serving it threads by task context
-    and answers with a task rather than with the turn itself.
+    A2A is preferred where published: it answers with a task rather than with the turn itself.
     """
     methods = engine.spec.classMethods
     published = {method.name: method for method in methods}
@@ -79,9 +77,8 @@ def _select_method(
         if method.api_mode == A2A_API_MODE:
             return method
 
-    # The engine's own ordering decides between equals: several methods can take a message and be
-    # served by the same endpoint, and nothing in the payload ranks them. `classMethod` is how a
-    # caller overrides that.
+    # Nothing in the payload ranks methods that are equally able, so the engine's order decides
+    # and `classMethod` overrides it.
     carriers = [method for method in methods if method.accepts_a_message()]
     if carriers:
         return carriers[0]
@@ -104,8 +101,8 @@ def _endpoint_for(method: PublishedMethod) -> str:
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
-    """A send naming a session the user cannot address answers 200 and lands nowhere the run can
-    see, so the pair is proved before the message goes anywhere."""
+    """A send naming a session the user cannot address answers 200 and lands nowhere, so the
+    pair is proved first."""
     try:
         session = await read_session(
             name, SESSION_READ_METHOD, session_id, user_id, token
@@ -128,11 +125,10 @@ async def _require_session(
 
 
 def _answer(body: Any) -> str | None:
-    """What the agent said, where the response carries it in the shape this API documents.
+    """What the agent said, where the response carries it under `output`.
 
-    `:query` answers with the method's return value under `output`. `:streamQuery` answers with an
-    arbitrary body whose contents are documented nowhere, so anything else is reported as a send
-    rather than claimed as an answer.
+    `:streamQuery` answers with an arbitrary body, so anything else is reported as a send rather
+    than claimed as an answer.
     """
     if not isinstance(body, dict):
         return None
@@ -147,8 +143,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
     ACTION_NAME = "send_agent_message"
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        # Turns within a conversation are ordered, so runs carrying a session run in sequence. This
-        # runs outside the code that reports failures, so anything unusable reads as None.
+        # Runs carrying a session run in sequence. Outside the code that reports failures, so
+        # anything unusable reads as None.
         session_id = run.execution_properties.get("sessionId")
         return session_id if isinstance(session_id, str) else None
 
@@ -191,12 +187,11 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         endpoint = _endpoint_for(method)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
-        # Only the non-A2A transports address a user at all, so this stays unset on an A2A send.
+        # Only the non-A2A transports address a user.
         user_id: str | None = None
 
         if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
-            # Neither input reaches an A2A send, so a supplied one is refused rather than dropped:
-            # a run that quietly disregards what it was asked for is worse than one that stops.
+            # Neither input reaches an A2A send, so a supplied one is refused, not dropped.
             supplied = [
                 field
                 for field, value in (
@@ -254,9 +249,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
         except (httpx.ReadTimeout, httpx.ReadError) as error:
-            # The request was written in full and only the response was lost. For these endpoints
-            # the request is the invocation, so the agent has the message and the run reports what
-            # it knows rather than sending the caller to resend.
+            # Written in full, and the request is the invocation, so the agent has the message.
             logger.warning(
                 f"The response from agent runtime {name} via {via} was not read, so only the send "
                 f"itself is reported: {error}"
@@ -269,7 +262,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 "whether the message arrived is unknown. Check the agent before resending."
             ) from error
 
-        # A 2xx means accepted, not acted on, and a failure can arrive inside one.
+        # A failure can arrive inside a 2xx.
         reported = error_message(body)
         if reported:
             raise AgentRuntimeError(
@@ -280,14 +273,12 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         task = (body or {}).get("task") if isinstance(body, dict) else None
         task_id = task.get("id") if isinstance(task, dict) else None
-        # An A2A conversation threads by task context, which is why a session input is refused on
-        # that transport. The context only ever arrives here, so it is handed on.
+        # An A2A conversation threads by task context, and it only ever arrives here.
         context_id = task.get("contextId") if isinstance(task, dict) else None
         answer = _answer(body)
 
-        # Published as data rather than named in the message alone, so a later step can read the
-        # task back or continue the conversation without a person copying an id out of a log.
-        # Only a workflow node carries output; an action run has no such field.
+        # Published so a later step can read the task back or continue the conversation. Only a
+        # workflow node carries output.
         if isinstance(run, WorkflowNodeRun):
             run.output = {
                 key: value
@@ -297,9 +288,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     ("taskId", task_id),
                     ("contextId", context_id),
                     ("sessionId", inputs.sessionId),
-                    # What the message was sent as, which defaults to the run id and is otherwise
-                    # unknowable: a session is addressed by user and session together, so a step
-                    # that closes this conversation needs both.
+                    # Defaults to the run id, and nothing else reveals it.
                     ("userId", user_id),
                 )
                 if value

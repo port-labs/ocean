@@ -12,8 +12,7 @@ from gcp_core.actions.exceptions import AgentTaskFailedError, AgentRuntimeError
 from gcp_core.actions.models import GetAgentTaskInputs
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
-# Google classifies completed, failed, cancelled and rejected as ending a task, and input- and
-# auth-required as the agent waiting on a person.
+# Completed, failed, cancelled and rejected end a task; the other two wait on a person.
 TASK_STATE_COMPLETED = "TASK_STATE_COMPLETED"
 FAILED_TASK_STATES = frozenset(
     {"TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"}
@@ -29,8 +28,7 @@ INPUT_REQUIRED_STATUS_LABEL = "Input required"
 
 
 def _task_text(task: dict[str, Any]) -> str:
-    """Whatever the agent said about the task, which is where a failure explains itself. Optional:
-    every reading carries a state, only some carry a message."""
+    """Whatever the agent said about the task, where a failure explains itself. Optional."""
     content = task.get("status", {}).get("message", {}).get("content", [])
     texts = [part["text"] for part in content if isinstance(part.get("text"), str)]
     joined = " ".join(texts)
@@ -38,11 +36,9 @@ def _task_text(task: dict[str, Any]) -> str:
 
 
 class GetAgentTaskExecutor(AbstractGCPExecutor):
-    """Read back a task an earlier send started, without a run holding a worker while the agent
-    works.
+    """Read back a task an earlier send started, without a run waiting on it.
 
-    A task that ended badly fails the run; one still in progress succeeds with its state, so a
-    workflow can come back to it.
+    A task that ended badly fails the run; one still in progress succeeds with its state.
     """
 
     ACTION_NAME = "get_agent_task"

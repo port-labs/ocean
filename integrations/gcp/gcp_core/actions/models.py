@@ -10,27 +10,17 @@ from gcp_core.actions.agent_runtime import (
     TASK_ID_PATTERN,
 )
 
-# A run holds one of the pod's action workers until it ends, so a caller cannot ask for an
-# unbounded wait. Chosen rather than derived: the API publishes no limit of its own.
+# A run holds one of the pod's action workers until it ends. Both chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
-
-# The same bound, for the action that reads a conversation page by page: every page is a request
-# the run waits on. This endpoint publishes no page maximum of its own, where both its siblings cap
-# a page at 100, so this is ten pages of that size. Chosen rather than derived.
 MAX_CONVERSATION_TURNS = 1000
 
-
-# `Session.ttl` is documented "Input only" with a minimum of 24 hours, and a duration is seconds
-# with a trailing s. Checked here rather than left to the API, which is the one refusal that
-# arrives after the session already exists: the create succeeds, the patch is refused, and the
-# session is left behind under an id a retry can no longer use.
+# The API's own minimum. Checked here because its refusal arrives after the session exists.
 SESSION_TTL_PATTERN = re.compile(r"^\d+(\.\d+)?s$")
 MIN_SESSION_TTL_SECONDS = 86_400
 
 
 def _whole_number(value: Any) -> Any:
-    """Port types a numeric input as `number`, which carries 5.0 as readily as 5, and both counts
-    here reach the API in a query string."""
+    """Port types a numeric input as `number`; these reach the API as counts."""
     if isinstance(value, float) and value.is_integer():
         return int(value)
     return value
@@ -42,7 +32,7 @@ class PublishedMethod(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str
-    # Absent reads as the unary mode, which is the mode `:query` serves.
+    # Absent reads as the unary mode.
     api_mode: str = ""
     parameters: dict[str, Any] | None = None
 
@@ -94,8 +84,7 @@ class SendAgentMessageInputs(AbstractActionInput):
 
     @model_validator(mode="after")
     def require_user_for_session(self) -> Self:
-        # A session is addressed by user and session together, and reading one under the wrong user
-        # answers with an empty success rather than an error.
+        # A read under the wrong user answers an empty success rather than an error.
         if self.sessionId and not self.userId:
             raise ValueError("userId is required when continuing a session")
         return self
@@ -152,12 +141,10 @@ class _AgentRuntimeInput(AbstractActionInput):
 class CreateAgentSessionInputs(_AgentRuntimeInput):
     userId: str = Field(min_length=1)
     sessionId: str | None = None
-    # The session's own memory, which holds whatever the conversation needs.
+    # The session's own memory, which takes values of any shape.
     state: dict[str, Any] | None = None
     displayName: str | None = None
-    # Refused by the API with `(TYPE_STRING)` on anything else, and refused only by the patch,
-    # which runs after the session exists: a bad value would otherwise leave a session opened and
-    # unlabelled behind a reported failure.
+    # The API takes text only, and refuses the rest after the session exists.
     labels: dict[str, str] | None = None
     ttl: str | None = None
 

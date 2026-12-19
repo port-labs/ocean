@@ -20,14 +20,12 @@ OPENED_STATUS_LABEL = "Session opened"
 class CreateAgentSessionExecutor(AbstractGCPExecutor):
     """Open a conversation an agent can be messaged in more than once.
 
-    Without this a message opens a session the engine names itself, which nothing afterwards can
-    address, so a conversation could only ever be one turn long.
+    Without it a message opens a session the engine names itself, which nothing can address.
     """
 
     ACTION_NAME = "create_agent_session"
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        # Two runs naming one session would otherwise race to create it.
         session_id = run.execution_properties.get("sessionId")
         return session_id if isinstance(session_id, str) else None
 
@@ -73,8 +71,7 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
         expires = None
         metadata = inputs.metadata()
         if metadata:
-            # One patch, on a session just created: a patch that leaves labels out of its mask
-            # empties them, so there is never a second.
+            # A patch that leaves labels out of its mask empties them, so there is only one.
             try:
                 patched = await patch_session(name, str(session_id), metadata, token)
             except httpx.HTTPStatusError as error:
@@ -83,9 +80,6 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
                     f"Opened session {session_id} on agent runtime '{name}' but could not set "
                     "what it carries",
                 ) from error
-            # ValueError is the session-id guard: this is the one call given an id the engine
-            # chose rather than one an input model already checked, so its refusal is reported
-            # like any other instead of reaching Port as a stack trace.
             except (httpx.HTTPError, json.JSONDecodeError, ValueError) as error:
                 raise AgentRuntimeError(
                     f"Opened session {session_id} on agent runtime '{name}' but could not set "
