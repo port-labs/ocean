@@ -3,7 +3,6 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
-from google.auth import exceptions as auth_exceptions
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
@@ -20,10 +19,8 @@ from gcp_core.actions.agent_runtime import (
     send_message,
 )
 from gcp_core.actions.exceptions import (
-    AccessTokenError,
     AgentNotTriggerableError,
-    MissingAccessTokenError,
-    SendAgentMessageError,
+    AgentRuntimeError,
     SendAgentMessageIndeterminateError,
     SessionNotFoundError,
     SessionNotSupportedError,
@@ -34,38 +31,18 @@ from gcp_core.actions.models import (
     PublishedMethod,
     SendAgentMessageInputs,
 )
-from gcp_core.utils import cloud_platform_token
+from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 A2A_API_MODE = "a2a_extension"
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-UNARY_API_MODE = ""
 
 # `spec.agentFramework` decides these names rather than the platform, so an agent built any other
 # way is reached through `classMethod`.
 SESSION_READ_METHOD = "get_session"
 
-# The agent's own words reach a Port run message, which the client facade truncates nowhere.
-MAX_AGENT_TEXT_CHARS = 2000
-
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
 ANSWERED_STATUS_LABEL = "Agent answered"
-
-
-async def _access_token() -> str:
-    """Every credential failure is typed here rather than at the call sites, so none of them
-    reports a stack trace to whoever triggered the run."""
-    try:
-        token = await cloud_platform_token.get()
-    except auth_exceptions.GoogleAuthError as error:
-        raise AccessTokenError(
-            f"The integration's Google credentials could not be read: {error}"
-        ) from error
-    if not token:
-        raise MissingAccessTokenError(
-            "The integration's credentials returned no Google access token"
-        )
-    return token
 
 
 def _select_method(
@@ -134,12 +111,12 @@ async def _require_session(
             name, SESSION_READ_METHOD, session_id, user_id, token
         )
     except httpx.HTTPStatusError as error:
-        raise SendAgentMessageError.from_response(
+        raise AgentRuntimeError.from_response(
             error.response,
             f"Could not read session {session_id} on agent runtime '{name}'",
         ) from error
     except (httpx.HTTPError, json.JSONDecodeError) as error:
-        raise SendAgentMessageError(
+        raise AgentRuntimeError(
             f"Could not read session {session_id} on agent runtime '{name}': {error}"
         ) from error
 
@@ -188,25 +165,25 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             should_raise=False,
         )
 
-        token = await _access_token()
+        token = await access_token()
 
         try:
             engine = AgentRuntimeEngine.model_validate(await read_engine(name, token))
         except ValidationError as error:
-            raise SendAgentMessageError(
+            raise AgentRuntimeError(
                 f"Agent runtime '{name}' answered its own read with a shape this action cannot "
                 f"read: {error}"
             ) from error
         except httpx.HTTPStatusError as error:
-            raise SendAgentMessageError.from_response(
+            raise AgentRuntimeError.from_response(
                 error.response, f"Could not read agent runtime '{name}'"
             ) from error
         except httpx.HTTPError as error:
-            raise SendAgentMessageError(
+            raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}': {error}"
             ) from error
         except json.JSONDecodeError as error:
-            raise SendAgentMessageError(
+            raise AgentRuntimeError(
                 f"Agent runtime '{name}' answered its own read with a body that is not JSON"
             ) from error
 
@@ -255,7 +232,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         try:
             body = await send_message(name, endpoint, payload, token, timeout)
         except httpx.HTTPStatusError as error:
-            raise SendAgentMessageError.from_response(
+            raise AgentRuntimeError.from_response(
                 error.response, f"Could not send a message to agent runtime '{name}'"
             ) from error
         except (
@@ -264,7 +241,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             httpx.PoolTimeout,
         ) as error:
             # No connection was established, so the agent was never reached.
-            raise SendAgentMessageError(
+            raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
         except (httpx.ReadTimeout, httpx.ReadError) as error:
@@ -286,7 +263,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         # A 2xx means accepted, not acted on, and a failure can arrive inside one.
         reported = error_message(body)
         if reported:
-            raise SendAgentMessageError(
+            raise AgentRuntimeError(
                 f"Agent runtime '{name}' answered the message with an error: {reported}"
             )
 
@@ -311,7 +288,11 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 if value
             }
 
-        summary = f"Message sent to {name} via {via}"
+        summary = (
+            f"The agent on {name} answered via {via}"
+            if answer
+            else f"Message sent to {name} via {via}"
+        )
         if inputs.sessionId:
             summary = f"{summary}, session {inputs.sessionId}"
         if task_id:
@@ -320,7 +301,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             if state:
                 summary = f"{summary} ({state})"
         if answer:
-            summary = f"The agent on {name} answered: {answer}"
+            summary = f"{summary}: {answer}"
 
         await ocean.port_client.report_run_completed(
             run,

@@ -77,6 +77,12 @@ class SessionNotFoundError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "No such session"
 
 
+class AgentTaskFailedError(ActionExecutionError):
+    """Raised when a task the agent was given reached a state other than completed."""
+
+    DEFAULT_STATUS_LABEL = "Agent failed"
+
+
 class SendAgentMessageIndeterminateError(ActionExecutionError):
     """Raised when the request reached the agent and its response did not come back, so whether
     the agent acted on the message is unknown."""
@@ -84,10 +90,14 @@ class SendAgentMessageIndeterminateError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "Outcome unknown"
 
 
-class SendAgentMessageError(ActionExecutionError):
-    """Raised when Vertex AI returns an error while reading or messaging an engine."""
+class AgentRuntimeError(ActionExecutionError):
+    """Raised when Vertex AI refuses, or cannot be reached, on any call this package makes.
 
-    DEFAULT_STATUS_LABEL = "Send failed"
+    Named for the API rather than for one action: the label reaches Port as it stands, and a
+    failed read would otherwise be shown as a failed send.
+    """
+
+    DEFAULT_STATUS_LABEL = "Request failed"
 
     @classmethod
     def from_response(cls, response: httpx.Response, prefix: str) -> Self:
