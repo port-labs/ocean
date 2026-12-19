@@ -5,8 +5,9 @@ import httpx
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 # An upstream body is third-party text and the client facade truncates nothing on the way to Port.
-# Set above the longest refusal this API was seen to produce, 567 characters, so a real one reaches
-# Port whole: the method list that makes a refusal actionable sits at the very end of the message.
+# Set above a whole refusal from this API rather than part of one: it answers a bad class method
+# with the list of methods the engine does publish, and that list is the end of the message, so a
+# cap that trims the tail takes the part a caller can act on. Chosen rather than derived.
 MAX_DETAIL_CHARS = 1000
 
 
