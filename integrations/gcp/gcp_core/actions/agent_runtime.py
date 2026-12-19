@@ -25,6 +25,11 @@ RESOURCE_NAME_PATTERN = re.compile(
 )
 
 
+# A task id reaches the request path, so it is held to the characters an id uses, for the same
+# reason the resource name is.
+TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
 def _base_url(name: str) -> str:
     """`name` is the engine's own resource name, which carries the region the host is keyed on."""
     if not RESOURCE_NAME_PATTERN.match(name):
@@ -40,6 +45,29 @@ async def read_engine(name: str, token: str) -> dict[str, Any]:
     response = await http_async_client.get(
         url,
         headers={"Authorization": f"Bearer {token}"},
+        timeout=DEFAULT_REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    return dict(response.json())
+
+
+async def read_task(
+    name: str, task_id: str, token: str, history_length: int | None
+) -> dict[str, Any]:
+    """Read an A2A task. Unlike the send, which wraps its task under `task`, this answers with the
+    task itself.
+
+    `history_length` is the API's own parameter for how many turns come back; unset returns the
+    whole conversation, which its description says outright.
+    """
+    if not TASK_ID_PATTERN.match(task_id):
+        raise ValueError(f"{task_id!r} is not an A2A task id")
+    url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
+    params = {"historyLength": history_length} if history_length is not None else None
+    response = await http_async_client.get(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        params=params,
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()

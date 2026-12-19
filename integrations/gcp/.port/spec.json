@@ -116,6 +116,34 @@
           "required": false
         }
       ]
+    },
+    {
+      "name": "get_agent_task",
+      "icon": "GoogleCloud",
+      "description": "Read back a task that send_agent_message started on an agent reached over A2A, without a run waiting while the agent works. Requires aiplatform.reasoningEngines.get on the project holding the agent. A task that ended badly fails the run; one still in progress succeeds with its state, so a workflow can check it again later. Agents that are not reached over A2A return no task, and the send reports their answer directly instead.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent the task belongs to, as send_agent_message publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The task to read, as send_agent_message publishes it in taskId",
+          "required": true
+        },
+        {
+          "name": "historyLength",
+          "title": "History length",
+          "type": "number",
+          "description": "How many turns of the conversation come back with the task. Unset returns all of it, which the API's own default does, so set this where a long conversation would be reported in full.",
+          "required": false
+        }
+      ]
     }
   ]
 }

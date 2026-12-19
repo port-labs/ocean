@@ -16,6 +16,8 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
+from gcp_core.actions.exceptions import AccessTokenError, MissingAccessTokenError
+
 ACTION = "send_agent_message"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
 
@@ -133,7 +135,10 @@ async def run_executor(
             "read_session",
             AsyncMock(return_value=session if session is not None else {"id": "s"}),
         ),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
     ):
         mock_ocean.port_client = port_client
         await module.SendAgentMessageExecutor().execute(run)
@@ -249,7 +254,10 @@ async def test_a_class_method_naming_an_a2a_method_is_refused(
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
         patch.object(module, "send_message", send),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
     ):
         mock_ocean.port_client = port_client
         with pytest.raises(module.AgentNotTriggerableError):
@@ -288,7 +296,10 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
         patch.object(module, "send_message", send),
         patch.object(module, "read_session", AsyncMock(return_value={})),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
     ):
         mock_ocean.port_client = port_client
         with pytest.raises(module.SessionNotFoundError) as error:
@@ -314,7 +325,10 @@ async def test_the_pair_is_not_proved_where_the_engine_cannot_be_asked(
         patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
         patch.object(module, "send_message", send),
         patch.object(module, "read_session", read_session),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
     ):
         mock_ocean.port_client = port_client
         await module.SendAgentMessageExecutor().execute(run)
@@ -339,7 +353,7 @@ async def test_an_error_inside_a_successful_send_is_not_a_delivery(
     """raise_for_status never fires on a 2xx, so the body decides whether the agent took it."""
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageError):
+    with pytest.raises(module.AgentRuntimeError):
         await run_executor(module, port_client, run, ADK_ENGINE, send_body=body)
 
     port_client.report_run_completed.assert_not_awaited()
@@ -358,7 +372,7 @@ async def test_a_send_that_never_left_is_a_failure_not_an_unknown_outcome(
 ) -> None:
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageError) as error:
+    with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
 
     assert not isinstance(error.value, module.SendAgentMessageIndeterminateError)
@@ -497,7 +511,10 @@ async def test_invalid_inputs_fail_before_any_call(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
     ):
         mock_ocean.port_client = port_client
         with pytest.raises(InvalidActionParametersError):
@@ -538,7 +555,7 @@ async def test_an_engine_shape_this_cannot_read_is_reported_not_raised_raw(
     chosen from must report a reason rather than a key error in front of a customer."""
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageError) as error:
+    with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(
             module,
             port_client,
@@ -561,7 +578,7 @@ async def test_a_failed_engine_read_is_reported_not_raised_raw(
 ) -> None:
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageError):
+    with pytest.raises(module.AgentRuntimeError):
         await run_executor(module, port_client, run, failure)
 
 
@@ -578,14 +595,13 @@ async def test_a_credential_failure_is_typed_not_raised_raw(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
-        patch.object(
-            module.cloud_platform_token,
-            "get",
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(side_effect=auth_exceptions.RefreshError("503")),
         ),
     ):
         mock_ocean.port_client = port_client
-        with pytest.raises(module.AccessTokenError):
+        with pytest.raises(AccessTokenError):
             await module.SendAgentMessageExecutor().execute(run)
 
     read.assert_not_awaited()
@@ -599,8 +615,29 @@ async def test_a_credential_yielding_no_token_is_typed(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock()),
-        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value=None)),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value=None),
+        ),
     ):
         mock_ocean.port_client = port_client
-        with pytest.raises(module.MissingAccessTokenError):
+        with pytest.raises(MissingAccessTokenError):
             await module.SendAgentMessageExecutor().execute(run)
+
+
+async def test_an_answer_does_not_cost_the_run_its_session(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The caller still needs to know which conversation the turn landed in, so reporting the
+    agent's words must not replace the context around them."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="someone"
+    )
+
+    await run_executor(
+        module, port_client, run, UNARY_ENGINE, send_body={"output": "the answer"}
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "session sess-1" in message
+    assert "the answer" in message

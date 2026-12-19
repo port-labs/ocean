@@ -3,7 +3,7 @@ from typing import Any, Self
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from gcp_core.actions.agent_runtime import RESOURCE_NAME_PATTERN
+from gcp_core.actions.agent_runtime import RESOURCE_NAME_PATTERN, TASK_ID_PATTERN
 
 # A run holds one of the pod's action workers until it ends, so a caller cannot ask for an
 # unbounded wait. Chosen rather than derived: the API publishes no limit of its own.
@@ -73,3 +73,28 @@ class SendAgentMessageInputs(AbstractActionInput):
         if self.sessionId and not self.userId:
             raise ValueError("userId is required when continuing a session")
         return self
+
+
+class GetAgentTaskInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
+    agentRuntime: str = Field(min_length=1)
+    taskId: str = Field(min_length=1)
+    historyLength: int | None = Field(default=None, ge=0)
+
+    @field_validator("agentRuntime")
+    @classmethod
+    def validate_resource_name(cls, value: str) -> str:
+        if not RESOURCE_NAME_PATTERN.match(value):
+            raise ValueError(
+                "agentRuntime must be an Agent Runtime resource name, "
+                "projects/{project}/locations/{location}/reasoningEngines/{engine}"
+            )
+        return value
+
+    @field_validator("taskId")
+    @classmethod
+    def validate_task_id(cls, value: str) -> str:
+        if not TASK_ID_PATTERN.match(value):
+            raise ValueError("taskId must be a task id, with no path separators")
+        return value

@@ -11,7 +11,7 @@ from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_con
 from gcp_core.actions.agent_runtime import _base_url, read_engine, send_message
 from gcp_core.actions.exceptions import (
     MAX_DETAIL_CHARS,
-    SendAgentMessageError,
+    AgentRuntimeError,
     error_message,
 )
 
@@ -132,6 +132,37 @@ async def test_an_error_body_is_truncated_before_it_reaches_port() -> None:
         502, text="x" * 5000, request=httpx.Request("GET", "https://x")
     )
 
-    error = SendAgentMessageError.from_response(response, "Could not read it")
+    error = AgentRuntimeError.from_response(response, "Could not read it")
 
     assert len(str(error)) < MAX_DETAIL_CHARS + 100
+
+
+async def test_a_task_id_cannot_walk_the_request_path() -> None:
+    """The id reaches the request path, so it is checked where the resource name is. The client is
+    patched so a failing guard cannot reach the network from a test."""
+    from gcp_core.actions.agent_runtime import read_task
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get", AsyncMock()
+    ) as get:
+        with pytest.raises(ValueError):
+            await read_task(ENGINE, "../../tasks/other", "tok", None)
+
+    get.assert_not_awaited()
+
+
+async def test_the_history_length_reaches_the_request_only_when_asked_for() -> None:
+    """Unset returns the whole conversation, which the parameter's own description says, so the
+    unset case must send no parameter rather than a zero."""
+    from gcp_core.actions.agent_runtime import read_task
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=ok({"id": "t"})),
+    ) as get:
+        await read_task(ENGINE, "task-1", "tok", 5)
+        assert get.await_args is not None
+        assert get.await_args.kwargs["params"] == {"historyLength": 5}
+
+        await read_task(ENGINE, "task-1", "tok", None)
+        assert get.await_args.kwargs["params"] is None
