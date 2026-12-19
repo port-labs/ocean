@@ -71,7 +71,7 @@
     {
       "name": "send_agent_message",
       "icon": "GoogleCloud",
-      "description": "Send a message to a Vertex AI Agent Runtime engine. Requires aiplatform.reasoningEngines.query on the project holding the agent, which the read-only roles used for syncing do not include. Reaches agents that speak A2A and agents that publish a streaming method; any other agent needs its method named in classMethod.",
+      "description": "Send a message to a Vertex AI Agent Runtime engine. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, which the read-only roles used for syncing do not include. Reaches agents that speak A2A and agents that publish a streaming method; any other agent needs its method named in classMethod.",
       "inputs": [
         {
           "name": "agentRuntime",
