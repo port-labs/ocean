@@ -654,3 +654,113 @@ async def test_a_numeric_input_takes_what_port_sends_it(
     send = await run_executor(module, port_client, run, ADK_ENGINE)
 
     assert send.await_args.args[4] == 42.0
+
+
+async def test_a_session_is_checked_only_where_the_engine_can_be_asked(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The check is a `get_session` call, so an engine that does not publish one cannot be asked.
+    The session is still sent on, and the run says so rather than passing over it silently.
+    """
+    checked = AsyncMock(return_value={"id": "s"})
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+    )
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
+        patch.object(module, "send_message", AsyncMock(return_value={"output": "hi"})),
+        patch.object(module, "read_session", checked),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        await module.SendAgentMessageExecutor().execute(run)
+
+    checked.assert_not_awaited()
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_a_session_is_checked_where_the_engine_publishes_the_read(
+    module: Any, port_client: MagicMock
+) -> None:
+    checked = AsyncMock(return_value={"id": "s-1"})
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+    )
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", AsyncMock(return_value=None)),
+        patch.object(module, "read_session", checked),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        await module.SendAgentMessageExecutor().execute(run)
+
+    assert checked.await_args is not None
+    assert checked.await_args.args[2:4] == ("s-1", "jason")
+
+
+async def test_the_user_the_message_was_sent_as_is_published(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A session is addressed by user and session together, so a step that closes the conversation
+    needs both, and the default is the run id, which nothing else reveals."""
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+            },
+        ),
+    )
+
+    await run_executor(
+        module, port_client, run, UNARY_ENGINE, send_body={"output": "hi"}
+    )
+
+    assert run.output["userId"] == "wf-run-1"
+
+
+async def test_an_a2a_send_publishes_no_user_because_it_addresses_none(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A2A threads by task context, so there is no user to publish, and reading one out of the
+    branch that never set it would fail the run outright."""
+    run = WorkflowNodeRun(
+        id="wf-run-2",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+            },
+        ),
+    )
+
+    await run_executor(
+        module, port_client, run, A2A_ENGINE, send_body={"task": {"id": "t-1"}}
+    )
+
+    assert "userId" not in run.output
+    assert run.output["taskId"] == "t-1"

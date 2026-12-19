@@ -191,6 +191,9 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         endpoint = _endpoint_for(method)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
+        # Only the non-A2A transports address a user at all, so this stays unset on an A2A send.
+        user_id: str | None = None
+
         if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
             # Neither input reaches an A2A send, so a supplied one is refused rather than dropped:
             # a run that quietly disregards what it was asked for is worse than one that stops.
@@ -218,8 +221,14 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             via = "A2A"
         else:
             user_id = inputs.userId or run.id
-            if inputs.sessionId and engine.publishes(SESSION_READ_METHOD):
-                await _require_session(name, inputs.sessionId, user_id, token)
+            if inputs.sessionId:
+                if engine.publishes(SESSION_READ_METHOD):
+                    await _require_session(name, inputs.sessionId, user_id, token)
+                else:
+                    logger.info(
+                        f"Agent runtime {name} publishes no {SESSION_READ_METHOD}, so session "
+                        f"{inputs.sessionId} is sent on unchecked"
+                    )
             method_input: dict[str, Any] = {
                 "message": inputs.message,
                 "user_id": user_id,
@@ -288,6 +297,10 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     ("taskId", task_id),
                     ("contextId", context_id),
                     ("sessionId", inputs.sessionId),
+                    # What the message was sent as, which defaults to the run id and is otherwise
+                    # unknowable: a session is addressed by user and session together, so a step
+                    # that closes this conversation needs both.
+                    ("userId", user_id),
                 )
                 if value
             }

@@ -168,7 +168,7 @@
           "name": "sessionId",
           "title": "Session ID",
           "type": "string",
-          "description": "Names the session instead of letting the agent name it, so a workflow can hold two conversations at once or retry a create without opening a second session. Reusing the id of a session that already exists fails. Runs of this action naming one session are executed in order, though an action of another name on the same session is not held back.",
+          "description": "Names the session instead of letting the agent name it, so a workflow can hold two conversations at once or retry a create without opening a second session. Reusing the id of a session that already exists fails, and ids are unique across the whole agent rather than per user, so a second user cannot reuse one. Runs of this action naming one session are executed in order, though an action of another name on the same session is not held back.",
           "required": false
         },
         {
@@ -189,7 +189,7 @@
           "name": "labels",
           "title": "Labels",
           "type": "jqObject",
-          "description": "Labels on the session, as key-value pairs, for finding it again outside Port.",
+          "description": "Labels on the session, as key-value pairs, for finding it again outside Port. Values must be text; anything else is refused before the session is opened.",
           "required": false
         },
         {

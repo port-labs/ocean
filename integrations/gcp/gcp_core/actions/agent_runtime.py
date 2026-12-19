@@ -5,22 +5,23 @@ from typing import Any
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
-# A read of the engine is a single small GET, bounded like the integration's other reads.
 from gcp_core.actions.exceptions import AgentRuntimeError, error_message
+
+# Every call here but the send reads a page of data, and is bounded like the integration's others.
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
 # A send waits for the agent to work, where every other call here waits for a page of data. Chosen
 # rather than derived: the API publishes no bound of its own for this endpoint.
 AGENT_TURN_TIMEOUT = 600.0
 
-# The location segment is interpolated into the request host, so every segment is held to the
-# characters GCP uses. A looser pattern lets a name carrying `?`, `#` or `@` end the host early and
-# send the bearer token elsewhere, so the check lives here, beside the interpolation it protects.
-# `classMethod` is optional on both, and each defaults to the method of the same name.
+# `classMethod` is optional on the first two, and each defaults to the method of the same name.
 QUERY_ENDPOINT = ":query"
 STREAM_QUERY_ENDPOINT = ":streamQuery"
 A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 
+# The location segment is interpolated into the request host, so every segment is held to the
+# characters GCP uses. A looser pattern lets a name carrying `?`, `#` or `@` end the host early and
+# send the bearer token elsewhere, so the check lives here, beside the interpolation it protects.
 RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
 )
