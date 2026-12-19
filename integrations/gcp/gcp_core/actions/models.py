@@ -13,6 +13,11 @@ from gcp_core.actions.agent_runtime import (
 # unbounded wait. Chosen rather than derived: the API publishes no limit of its own.
 MAX_TIMEOUT_SECONDS = 3600
 
+# The same bound, for the action that reads a conversation page by page: every page is a request
+# the run waits on. This endpoint publishes no page maximum of its own, where both its siblings cap
+# a page at 100, so this is ten pages of that size. Chosen rather than derived.
+MAX_CONVERSATION_TURNS = 1000
+
 
 def _whole_number(value: Any) -> Any:
     """Port types a numeric input as `number`, which carries 5.0 as readily as 5, and both counts
@@ -181,7 +186,7 @@ class DeleteAgentSessionInputs(_AgentRuntimeInput):
 
 class ReadAgentConversationInputs(_AgentRuntimeInput):
     sessionId: str = Field(min_length=1)
-    pageSize: int | None = Field(default=None, ge=1)
+    pageSize: int | None = Field(default=None, ge=1, le=MAX_CONVERSATION_TURNS)
     orderBy: str | None = None
     filter: str | None = None
 
