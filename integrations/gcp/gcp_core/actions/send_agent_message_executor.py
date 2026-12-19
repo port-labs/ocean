@@ -464,9 +464,19 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             raise SendAgentMessageError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
+        except (httpx.ReadTimeout, httpx.ReadError) as error:
+            # The request was written in full and only the response was lost, and for these
+            # endpoints the request is the invocation, so the agent has it. The run reports what it
+            # always reports here - that the message went - rather than sending the caller to check
+            # whether to send it again.
+            logger.warning(
+                f"The response from agent runtime {name} via {via} was not read, so only the "
+                f"send itself is reported: {error}"
+            )
+            body = None
         except httpx.HTTPError as error:
-            # The connection was made and then lost, so the message may well have arrived and a
-            # retry would invoke the agent a second time.
+            # Written in part, or lost before that, so whether the agent has the message is not
+            # known and a retry would invoke it a second time if it does.
             raise SendAgentMessageIndeterminateError(
                 f"The send to agent runtime '{name}' via {via} was cut off before it answered, so "
                 "whether the message arrived is unknown. Check the agent before resending."

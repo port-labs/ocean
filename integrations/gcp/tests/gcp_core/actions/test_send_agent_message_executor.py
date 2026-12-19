@@ -695,22 +695,6 @@ async def test_a_read_that_cannot_succeed_later_is_raised_not_retried(
         )
 
 
-async def test_a_send_cut_off_before_an_answer_is_reported_unknown(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A timeout may still have delivered the message, so a retry would invoke the agent twice."""
-    run = make_run(agentRuntime=ENGINE, message="hello")
-
-    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
-        await run_executor(
-            module, port_client, run, A2A_ENGINE, send=httpx.ReadTimeout("slow")
-        )
-
-    assert "unknown" in str(error.value)
-    assert error.value.status_label == "Outcome unknown"
-    port_client.report_run_completed.assert_not_awaited()
-
-
 async def test_each_poll_takes_a_fresh_token(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -1101,18 +1085,6 @@ async def test_a_user_is_refused_on_a2a_rather_than_dropped(
     send.assert_not_awaited()
 
 
-async def test_a_send_cut_off_with_nowhere_to_read_from_is_unknown(
-    module: Any, port_client: MagicMock
-) -> None:
-    """Without a session there is nothing to fall back to, so the outcome stays unknown."""
-    run = make_run(agentRuntime=ENGINE, message="hello")
-
-    with pytest.raises(module.SendAgentMessageIndeterminateError):
-        await run_executor(
-            module, port_client, run, A2A_ENGINE, send=httpx.ReadTimeout("cut off")
-        )
-
-
 async def test_a_streaming_body_that_is_not_an_object_carries_no_task(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -1196,3 +1168,40 @@ async def test_a_method_without_an_api_mode_is_refused_by_name(
         await run_executor(module, port_client, run, engine)
 
     assert "do_something" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ReadTimeout("no bytes yet"), id="read timeout"),
+        pytest.param(httpx.ReadError("connection dropped"), id="read error"),
+    ],
+)
+async def test_a_response_that_was_not_read_still_reports_the_send(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The request was written in full and the invocation is the request, so the agent has the
+    message: telling the caller to check whether to resend would invite a second invocation.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["message"] == f"Message sent to {ENGINE} via stream_query"
+
+
+async def test_a_request_lost_before_it_was_written_is_still_unknown(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A write that did not finish leaves it open whether the agent was invoked at all."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, send=httpx.WriteTimeout("stalled")
+        )
+
+    assert error.value.status_label == "Outcome unknown"
+    port_client.report_run_completed.assert_not_awaited()
