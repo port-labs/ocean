@@ -9,6 +9,17 @@ ENV LIBRDKAFKA_VERSION=2.8.2
 
 ENV PIP_ROOT_USER_ACTION=ignore
 
+# TEMP DIAGNOSTIC (to be removed): locate setuptools copies in the echo base image
+RUN set +e; echo "=== DIAG os-release"; cat /etc/os-release; \
+    echo "=== DIAG setuptools paths"; find / -xdev \( -iname '*setuptools*' \) -not -path '/proc/*' 2>/dev/null | grep -v '/site-packages/setuptools/' | head -200; \
+    echo "=== DIAG 70.3.0 mentions"; grep -rIl --exclude-dir=proc --exclude-dir=sys -e 'setuptools-70.3.0' -e 'setuptools@70.3.0' -e '"setuptools", *"version": *"70.3.0"' / 2>/dev/null | head -50; \
+    echo "=== DIAG files containing setuptools+70.3.0"; for f in $(grep -rIl --exclude-dir=proc --exclude-dir=sys '70\.3\.0' /usr /opt /var /etc 2>/dev/null | head -100); do grep -l -i setuptools "$f"; done 2>/dev/null; \
+    echo "=== DIAG sbom files"; find / -xdev \( -iname '*.spdx' -o -iname '*.spdx.json' -o -iname '*.cdx.json' -o -iname '*.cdx' -o -iname '*sbom*' \) 2>/dev/null | head -50; \
+    echo "=== DIAG site-packages"; ls -la /usr/local/lib/python3.13/site-packages; \
+    echo "=== DIAG pip list"; /usr/local/bin/python3.13 -m pip list -v 2>&1 | head -40; \
+    echo "=== DIAG egg/dist-info anywhere"; find / -xdev \( -name '*.dist-info' -o -name '*.egg-info' -o -name '*.egg' \) 2>/dev/null | grep -v '^/usr/local/lib/python3.13/site-packages/setuptools/_vendor' | head -100; \
+    echo "=== DIAG end"; true
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends librdkafka-dev \
     && apt-get upgrade -y \
