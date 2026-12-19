@@ -438,6 +438,11 @@ def _finished_turn(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             continue
         if (event.get("eventMetadata") or {}).get("partial"):
             continue
+        if not _event_text(event) and not _event_error(event):
+            # A tool call and its response are stored as events in their own right, before the
+            # answer: settling on one would report a turn that is still in flight, and then drop
+            # the session the agent is still working in.
+            continue
         return event
     return None
 
@@ -580,7 +585,6 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 # given the message and then told the run cannot report what it did with it.
                 if inputs.sessionId:
                     watched = inputs.sessionId
-                    after = await _newest_event(name, watched, token)
                 elif _publishes(engine, SESSION_CREATE_METHOD):
                     watched = await _open_session(name, user_id, token)
                     if inputs.userId is None and _publishes(
@@ -593,6 +597,10 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                         "reply has nowhere to be read from. Unset waitForCompletion, or pass a "
                         "sessionId it already holds."
                     )
+                # Read before the send on either path: the events collection answers to a
+                # permission of its own, and finding that out afterwards would leave the agent
+                # invoked with no way to report what it did.
+                after = await _newest_event(name, watched, token)
             endpoint = STREAM_QUERY_ENDPOINT
             payload = inputs.to_class_method_body(
                 method["name"], user_id, watched or inputs.sessionId

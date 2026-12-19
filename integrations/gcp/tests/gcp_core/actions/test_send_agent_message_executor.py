@@ -873,6 +873,25 @@ def event(
     return body
 
 
+def tool_event(
+    author: str, *, call: str | None = None, response: str | None = None
+) -> dict[str, Any]:
+    """Tool traffic as the runtime stores it: an agent-authored event whose parts carry a call or
+    its response in place of text."""
+    part = (
+        {"functionCall": {"name": call}}
+        if call
+        else {"functionResponse": {"name": response}}
+    )
+    return {
+        "name": f"{ENGINE}/sessions/session-1/events/2",
+        "author": author,
+        "timestamp": "2026-12-18T19:59:14.000000Z",
+        "eventMetadata": {},
+        "content": {"role": "model", "parts": [part]},
+    }
+
+
 async def run_with_turn(
     module: Any,
     port_client: MagicMock,
@@ -880,9 +899,12 @@ async def run_with_turn(
     engine: dict[str, Any],
     reads: list[Any],
     opened: str | None = "session-1",
+    baseline: list[Any] | None = None,
 ) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
-    """`reads` scripts successive event listings. Returns the listing, send and open mocks."""
-    read_events = AsyncMock(side_effect=reads)
+    """`reads` scripts the polls. `baseline` is what the one read before the send answers, which a
+    session opened by the run has nothing in. Returns the listing, send, open and delete mocks.
+    """
+    read_events = AsyncMock(side_effect=[baseline or []] + reads)
     send = AsyncMock(return_value=None)
     open_session = AsyncMock(return_value=opened)
     drop_session = AsyncMock()
@@ -939,10 +961,8 @@ async def test_a_named_session_is_read_from_its_newest_event_on(
         port_client,
         run,
         ADK_ENGINE,
-        [
-            [event("user", "an older turn", timestamp="2026-12-01T00:00:00Z")],
-            [event("my-agent", "the answer")],
-        ],
+        [[event("my-agent", "the answer")]],
+        baseline=[event("user", "an older turn", timestamp="2026-12-01T00:00:00Z")],
     )
 
     opened.assert_not_awaited()
@@ -968,7 +988,8 @@ async def test_a_partial_chunk_is_not_the_end_of_a_turn(
         ],
     )
 
-    assert reads.await_count == 2
+    # One read before the send, then the two polls this scripts.
+    assert reads.await_count == 3
     assert (
         "the whole answer"
         in port_client.report_run_completed.await_args.kwargs["message"]
@@ -989,7 +1010,8 @@ async def test_the_callers_own_message_is_not_read_as_the_reply(
         [[event("user", "hello")], [event("my-agent", "the answer"), event("user")]],
     )
 
-    assert reads.await_count == 2
+    # One read before the send, then the two polls this scripts.
+    assert reads.await_count == 3
     assert "the answer" in port_client.report_run_completed.await_args.kwargs["message"]
 
 
@@ -1412,4 +1434,59 @@ async def test_a_user_is_refused_on_a2a_rather_than_dropped(
             await module.SendAgentMessageExecutor().execute(run)
 
     assert "userId" in str(error.value)
+    send.assert_not_awaited()
+
+
+async def test_a_tool_call_is_not_the_agents_answer(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A tool call and its response are stored as agent-authored events of their own, before the
+    answer. Settling on one reports a turn still in flight and then drops its session.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+
+    reads, _, _, dropped = await run_with_turn(
+        module,
+        port_client,
+        run,
+        ADK_ENGINE,
+        [
+            [tool_event("my-agent", call="lookup_order")],
+            [tool_event("my-agent", response="lookup_order")],
+            [event("my-agent", "order 7 shipped yesterday")],
+        ],
+    )
+
+    assert (
+        "order 7 shipped yesterday"
+        in port_client.report_run_completed.await_args.kwargs["message"]
+    )
+    dropped.assert_awaited_once()
+
+
+async def test_the_session_read_precedes_the_send_on_a_session_the_run_opens(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The events collection answers to a permission of its own, so a credential that can query
+    the engine but not read its sessions must not invoke the agent first."""
+    run = make_run(agentRuntime=ENGINE, message="hello", waitForCompletion=True)
+    send = AsyncMock(return_value=None)
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch.object(module, "create_session", AsyncMock(return_value="session-1")),
+        patch.object(module, "delete_session", AsyncMock()),
+        patch.object(
+            module,
+            "read_session_events",
+            AsyncMock(side_effect=http_error({"error": {"message": "denied"}}, 403)),
+        ),
+        patch.object(module.cloud_platform_token, "get", AsyncMock(return_value="tok")),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.SendAgentMessageError):
+            await module.SendAgentMessageExecutor().execute(run)
+
     send.assert_not_awaited()

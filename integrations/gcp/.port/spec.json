@@ -112,7 +112,7 @@
           "name": "waitForCompletion",
           "title": "Wait for completion",
           "type": "boolean",
-          "description": "Whether the run waits for the agent to finish and reports its outcome, rather than completing once the message is delivered. An agent reached over A2A is waited on through the task it returns. Any other agent is waited on by reading the reply back from a session, so it must either publish create_session or be given a sessionId it already holds; a run asking to wait on an agent that offers neither fails before the message is sent. An agent that records no reply at all reports a timeout rather than a failure. A waiting run occupies one of the integration's action workers for up to ten minutes, and an integration restart during the wait leaves the run without an outcome.",
+          "description": "Whether the run waits for the agent to finish and reports its outcome, rather than completing once the message is delivered. An agent reached over A2A is waited on through the task it returns. Any other agent is waited on by reading the reply back from a session, which needs aiplatform.sessionEvents.list in addition to the query permission, and the agent must either publish create_session or be given a sessionId it already holds; a run asking to wait on an agent that offers neither fails before the message is sent. An agent that records no reply at all reports a timeout rather than a failure. A waiting run occupies one of the integration's action workers for up to ten minutes, and an integration restart during the wait leaves the run without an outcome.",
           "default": false,
           "required": false
         }
