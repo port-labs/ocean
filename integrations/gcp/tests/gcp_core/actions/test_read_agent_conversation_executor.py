@@ -400,3 +400,72 @@ async def test_reads_of_one_conversation_do_not_queue_behind_each_other(
     key = await module.ReadAgentConversationExecutor()._get_partition_key(run)
 
     assert key is None
+
+
+async def test_a_turn_is_capped_in_the_output_as_well_as_the_transcript(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The transcript being capped does not bound what a workflow node is handed: the turns reach
+    Port inside the run's output, which nothing on the way truncates."""
+    run = WorkflowNodeRun(
+        id="wf-3",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "sessionId": SESSION,
+            },
+        ),
+    )
+
+    await run_executor(module, port_client, run, [event("agent", "x" * 20000, 0)])
+
+    assert len(run.output["turns"][0]["text"]) == module.MAX_AGENT_TEXT_CHARS
+
+
+async def test_more_turns_than_a_run_should_read_is_refused(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Every page is a request the run waits on, and the run holds one of the pod's action workers
+    throughout, so the count a caller may ask for is bounded like the send's timeout is.
+    """
+    from gcp_core.actions.models import MAX_CONVERSATION_TURNS
+
+    run = make_run(
+        agentRuntime=ENGINE, sessionId=SESSION, pageSize=MAX_CONVERSATION_TURNS + 1
+    )
+    read = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_session_events", read),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await module.ReadAgentConversationExecutor().execute(run)
+
+    read.assert_not_awaited()
+
+
+async def test_the_largest_allowed_count_is_accepted(
+    module: Any, port_client: MagicMock
+) -> None:
+    from gcp_core.actions.models import MAX_CONVERSATION_TURNS
+
+    run = make_run(
+        agentRuntime=ENGINE, sessionId=SESSION, pageSize=MAX_CONVERSATION_TURNS
+    )
+
+    read = await run_executor(module, port_client, run, CONVERSATION)
+
+    assert read.await_args is not None
+    assert read.await_args.args[2] == MAX_CONVERSATION_TURNS

@@ -30,9 +30,11 @@ def _turn(event: dict[str, Any]) -> dict[str, Any]:
     if error:
         said = f"{said} [{error}]" if said else f"[{error}]"
     return {
-        "author": event.get("author"),
-        "timestamp": event.get("timestamp"),
-        "text": said,
+        "author": event["author"],
+        "timestamp": event["timestamp"],
+        # Capped here as well as in the transcript: a turn reaches Port inside the run's output
+        # too, which nothing on the way truncates.
+        "text": said[:MAX_AGENT_TEXT_CHARS],
     }
 
 
@@ -94,6 +96,8 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         )
 
         if isinstance(run, WorkflowNodeRun):
+            # Not pruned of empty values, unlike the actions that publish ids: a step branching on
+            # whether anything was said needs the count and the list even when both are empty.
             run.output = {
                 "agentRuntime": name,
                 "sessionId": inputs.sessionId,

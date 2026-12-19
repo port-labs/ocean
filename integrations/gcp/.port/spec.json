@@ -252,7 +252,7 @@
           "name": "pageSize",
           "title": "Turns",
           "type": "number",
-          "description": "How many turns to read. The action keeps requesting pages until it has this many or the conversation ends, so a long conversation is not reported as though it were short. Unset reads up to 100, which is the API's own default.",
+          "description": "How many turns to read, up to 1000. The action keeps requesting pages until it has this many or the conversation ends, so a long conversation is not reported as though it were short, and every page is a request the run waits on. Unset reads up to 100, which is the API's own default.",
           "required": false
         },
         {
