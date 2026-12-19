@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, Callable, cast
+from typing import Any, cast
+from collections.abc import Callable
 
 from loguru import logger
 
@@ -120,6 +121,7 @@ from integration import (
     GithubSkillResourceConfig,
     GithubPluginResourceConfig,
     GithubMcpResourceConfig,
+    GithubCiAgentResourceConfig,
     GithubBranchConfig,
     GithubSecretScanningAlertConfig,
     GithubDeploymentConfig,
@@ -138,13 +140,15 @@ from github.core.exporters.plugin_exporter import (
 from github.core.exporters.mcp_exporter import (
     McpExporter,
 )
+from github.core.exporters.ci_agent_exporter import (
+    CiAgentExporter,
+)
 from github.helpers.repo_selectors import (
     CompositeRepositorySelector,
 )
 from github.core.options import (
     ListOrganizationOptions,
     ListPluginOptions,
-    ListSkillSearchOptions,
     PluginRepositoryOptions,
 )
 from github.enrichments.included_files import (
@@ -652,6 +656,21 @@ async def resync_pull_requests(
                                 exclude_graphql_fields=config.selector.exclude_graphql_fields,
                                 include_required_checks_status=config.selector.include_required_checks_status,
                                 excluded_required_checks=config.selector.excluded_required_checks,
+                                include_comments=config.selector.include_comments_enabled,
+                                comment_types=(
+                                    config.selector.enabled_comment_types()
+                                    if config.selector.include_comments_enabled
+                                    else ()
+                                ),
+                                max_comments=(
+                                    config.selector.max_comments_per_kind()
+                                    if config.selector.include_comments_enabled
+                                    else 50
+                                ),
+                                include_commits=config.selector.include_commits,
+                                include_review_and_check_status=(
+                                    config.selector.include_review_and_check_status
+                                ),
                             )
                         )
                     )
@@ -1247,12 +1266,13 @@ async def resync_code_scanning_alerts(
                     yield alerts
 
 
+@ocean.on_incremental_resync(ObjectKind.FOLDER)
 @ocean.on_resync(ObjectKind.FOLDER)
 @_resync_per_authenticator
 async def resync_folders(
     kind: str, authenticator: AbstractGitHubAuthenticator
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Resync all folders in specified repositories."""
+    """Resync all folders in specified repositories; incremental runs only cover folders changed since the cursor."""
     logger.info(f"Starting resync for kind: {kind}")
 
     selector = cast(GithubFolderResourceConfig, event.resource_config).selector
@@ -1293,7 +1313,9 @@ async def resync_folders(
         repo_exporter=repo_exporter,
         repo_type=app_config.repository_type,
     )
-    repo_path_map = await pattern_builder.build(folders)
+    repo_path_map = await pattern_builder.build(
+        folders, changed_since=active_incremental_cursor()
+    )
 
     async for folder_batch in folder_exporter.get_paginated_resources(repo_path_map):
         if included_files_enricher:
@@ -1301,12 +1323,13 @@ async def resync_folders(
         yield folder_batch
 
 
+@ocean.on_incremental_resync(ObjectKind.FILE)
 @ocean.on_resync(ObjectKind.FILE)
 @_resync_per_authenticator
 async def resync_files(
     kind: str, authenticator: AbstractGitHubAuthenticator
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Resync files based on configuration using the file exporter."""
+    """Resync files based on configuration using the file exporter; incremental runs only cover files changed since the cursor."""
     logger.info(f"Starting resync for kind: {kind}")
 
     config = cast(GithubFileResourceConfig, event.resource_config)
@@ -1320,7 +1343,9 @@ async def resync_files(
 
     rest_client = create_github_client(authenticator)
     org_exporter = RestOrganizationExporter(rest_client)
-    file_exporter = RestFileExporter(rest_client)
+    file_exporter = RestFileExporter(
+        rest_client, included_files=config.selector.included_files
+    )
     repo_exporter = RestRepositoryExporter(rest_client)
     app_config = cast(GithubPortAppConfig, event.port_app_config)
     should_enrich_with_included_files = bool(config.selector.included_files)
@@ -1340,7 +1365,9 @@ async def resync_files(
         repo_exporter=repo_exporter,
         repo_type=app_config.repository_type,
     )
-    repo_path_map = await pattern_builder.build(files)
+    repo_path_map = await pattern_builder.build(
+        files, changed_since=active_incremental_cursor()
+    )
 
     async for file_results in file_exporter.get_paginated_resources(repo_path_map):
         if included_files_enricher:
@@ -1348,12 +1375,13 @@ async def resync_files(
         yield file_results
 
 
+@ocean.on_incremental_resync(ObjectKind.SKILL)
 @ocean.on_resync(ObjectKind.SKILL)
 @_resync_per_authenticator
 async def resync_skills(
     kind: str, authenticator: AbstractGitHubAuthenticator
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Resync Agent Skills (SKILL.md) using glob path discovery."""
+    """Resync Agent Skills (SKILL.md) using glob path discovery; incremental runs only cover skills changed since the cursor."""
     config = cast(GithubSkillResourceConfig, event.resource_config)
     selector = config.selector
     paths = [
@@ -1367,7 +1395,9 @@ async def resync_skills(
     rest_client = create_github_client(authenticator)
     org_exporter = RestOrganizationExporter(rest_client)
     repo_exporter = RestRepositoryExporter(rest_client)
-    skill_exporter = SkillExporter(rest_client)
+    skill_exporter = SkillExporter(
+        rest_client, include_skill_folder=selector.include_skill_folder
+    )
     app_config = cast(GithubPortAppConfig, event.port_app_config)
 
     file_patterns = [
@@ -1386,14 +1416,11 @@ async def resync_skills(
         repo_exporter=repo_exporter,
         repo_type=app_config.repository_type,
     )
-    repo_path_map = await pattern_builder.build(file_patterns)
+    repo_path_map = await pattern_builder.build(
+        file_patterns, changed_since=active_incremental_cursor()
+    )
 
-    async for skills in skill_exporter.get_paginated_resources(
-        ListSkillSearchOptions(
-            repositories=repo_path_map,
-            include_skill_folder=selector.include_skill_folder,
-        )
-    ):
+    async for skills in skill_exporter.get_paginated_resources(repo_path_map):
         yield skills
 
 
@@ -1454,12 +1481,13 @@ async def resync_plugins(
                     yield plugins
 
 
+@ocean.on_incremental_resync(ObjectKind.MCP)
 @ocean.on_resync(ObjectKind.MCP)
 @_resync_per_authenticator
 async def resync_mcp(
     kind: str, authenticator: AbstractGitHubAuthenticator
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Resync MCP servers (mcp.json/.mcp.json) using glob path discovery."""
+    """Resync MCP servers (mcp.json/.mcp.json) using glob path discovery; incremental runs only cover files changed since the cursor."""
     config = cast(GithubMcpResourceConfig, event.resource_config)
     selector = config.selector
     paths = [
@@ -1490,10 +1518,59 @@ async def resync_mcp(
         repo_exporter=repo_exporter,
         repo_type=app_config.repository_type,
     )
-    repo_path_map = await pattern_builder.build(file_patterns)
+    repo_path_map = await pattern_builder.build(
+        file_patterns, changed_since=active_incremental_cursor()
+    )
 
     async for servers in mcp_exporter.get_paginated_resources(repo_path_map):
         yield servers
+
+
+@ocean.on_incremental_resync(ObjectKind.CI_AGENT)
+@ocean.on_resync(ObjectKind.CI_AGENT)
+@_resync_per_authenticator
+async def resync_ci_agents(
+    kind: str, authenticator: AbstractGitHubAuthenticator
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Resync CI agents (workflow files and Copilot agent profiles that run an AI agent); incremental runs only cover files changed since the cursor."""
+    config = cast(GithubCiAgentResourceConfig, event.resource_config)
+    paths = [
+        pattern
+        for pattern in config.selector.paths
+        if can_access_organization(authenticator, pattern.organization)
+    ]
+    if not paths:
+        return
+
+    rest_client = create_github_client(authenticator)
+    org_exporter = RestOrganizationExporter(rest_client)
+    repo_exporter = RestRepositoryExporter(rest_client)
+    ci_agent_exporter = CiAgentExporter(rest_client)
+    app_config = cast(GithubPortAppConfig, event.port_app_config)
+
+    file_patterns = [
+        GithubFilePattern(
+            path=pattern.path,
+            organization=pattern.organization,
+            repos=pattern.repos,
+            # Markdown agent profiles are read as raw text, not parsed.
+            skipParsing=pattern.path.endswith(".md"),
+            validationCheck=False,
+            excludeArchived=pattern.exclude_archived,
+        )
+        for pattern in paths
+    ]
+    pattern_builder = FilePatternMappingBuilder(
+        org_exporter=org_exporter,
+        repo_exporter=repo_exporter,
+        repo_type=app_config.repository_type,
+    )
+    repo_path_map = await pattern_builder.build(
+        file_patterns, changed_since=active_incremental_cursor()
+    )
+
+    async for agents in ci_agent_exporter.get_paginated_resources(repo_path_map):
+        yield agents
 
 
 @ocean.on_resync(ObjectKind.COLLABORATOR)

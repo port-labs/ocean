@@ -1,6 +1,7 @@
 from enum import StrEnum
 from itertools import batched
-from typing import Any, Optional, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -27,7 +28,7 @@ class ArgocdClient:
         server_url: str,
         ignore_server_error: bool,
         allow_insecure: bool,
-        custom_http_headers: Optional[str] = None,
+        custom_http_headers: str | None = None,
         use_streaming: bool = False,
     ):
         self.token = token
@@ -62,8 +63,8 @@ class ArgocdClient:
         self,
         url: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         logger.info(f"Sending request to ArgoCD API: {method} {url}")
         try:
@@ -80,7 +81,7 @@ class ArgocdClient:
             return self._handle_error(e, url, params=query_params)
 
     async def get_paginated_resources(
-        self, url: str, params: Optional[dict[str, Any]] = None
+        self, url: str, params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         logger.debug(f"Fetching paginated resources from {url} with params: {params}")
         try:
@@ -110,7 +111,7 @@ class ArgocdClient:
         self,
         exception: Exception,
         url: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         match exception:
             case httpx.HTTPStatusError() as e:
@@ -139,8 +140,56 @@ class ArgocdClient:
         async for clusters in self.get_paginated_resources(url):
             yield clusters
 
+    async def get_unreachable_cluster_identifiers(self) -> set[str]:
+        """Return cluster names/servers whose connectionState is not Successful.
+
+        Used to skip managed-resource fetches for apps on disconnected clusters
+        before those requests hang and burn through retries.
+        """
+        unreachable_cluster_identifiers: set[str] = set()
+        unreachable_cluster_labels: list[str] = []
+
+        async for clusters in self.get_clusters():
+            for cluster in clusters:
+                connection_status = cluster.get("connectionState", {}).get("status")
+
+                if connection_status == ClusterState.AVAILABLE.value:
+                    continue
+
+                cluster_name = cluster.get("name")
+                cluster_server = cluster.get("server")
+
+                if cluster_name:
+                    unreachable_cluster_identifiers.add(cluster_name)
+
+                if cluster_server:
+                    unreachable_cluster_identifiers.add(cluster_server)
+
+                if label := cluster_name or cluster_server:
+                    unreachable_cluster_labels.append(label)
+
+        if unreachable_cluster_labels:
+            logger.warning(
+                f"Found {len(unreachable_cluster_labels)} unreachable cluster(s): {', '.join(unreachable_cluster_labels)}. "
+                "These clusters will be skipped during managed resource fetches."
+            )
+
+        return unreachable_cluster_identifiers
+
+    @staticmethod
+    def is_application_on_unreachable_cluster(
+        application: dict[str, Any], unreachable_cluster_identifiers: set[str]
+    ) -> bool:
+        destination = application.get("spec", {}).get("destination") or {}
+        server = destination.get("server")
+        name = destination.get("name")
+        return bool(
+            (server and server in unreachable_cluster_identifiers)
+            or (name and name in unreachable_cluster_identifiers)
+        )
+
     async def get_resources(
-        self, resource_kind: str, query_params: Optional[dict[str, Any]] = None
+        self, resource_kind: str, query_params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         url = f"{self.api_url}/{resource_kind}s"
 
@@ -150,7 +199,7 @@ class ArgocdClient:
     async def get_application_by_name(
         self,
         name: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         url = f"{self.api_url}/{ResourceKindsWithSpecialHandling.APPLICATION}s/{name}"
         application = await self._send_api_request(url=url, query_params=params)

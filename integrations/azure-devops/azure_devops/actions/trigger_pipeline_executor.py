@@ -2,10 +2,8 @@ import httpx
 from loguru import logger
 
 from azure_devops.actions.abstract_ado_executor import AbstractAzureDevopsExecutor
-from azure_devops.actions.exceptions import (
-    InvalidActionParametersError,
-    TriggerPipelineError,
-)
+from azure_devops.actions.exceptions import TriggerPipelineError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.utils import build_external_id
 from azure_devops.client.azure_devops_client import RunPipelineOptions
 from azure_devops.webhooks.webhook_processors.pipeline_run_action_webhook_processor import (

@@ -1,10 +1,11 @@
 import pytest
-from typing import Any, Optional
+from typing import Any
 from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 from clients.pagerduty import PagerDutyClient
+from clients.rate_limit_wrapper import MINUTE_POOL, PagerDutyRateLimitWrapper
 from clients.rate_limiter import PagerDutyDailyRateLimitExceededError
 
 TEST_INTEGRATION_CONFIG: dict[str, str] = {
@@ -51,6 +52,7 @@ def mock_ocean_context() -> None:
         mock_ocean_app.base_url = TEST_INTEGRATION_CONFIG["app_host"]
         mock_ocean_app.cache_provider = AsyncMock()
         mock_ocean_app.cache_provider.get.return_value = None
+        mock_ocean_app.centralized_rate_limiter = None
 
         def get_mock_external_access_token() -> str:
             return "pd_test_external_access_token"
@@ -68,6 +70,12 @@ def client() -> PagerDutyClient:
 
 
 class TestPagerDutyClient:
+    def test_minute_pool_is_the_retry_limiter(self, client: PagerDutyClient) -> None:
+        assert isinstance(client._rate_limiter, PagerDutyRateLimitWrapper)
+        assert client._rate_limiter.pool == MINUTE_POOL
+        assert client.http_client._retry_config is not None
+        assert client.http_client._retry_config.rate_limiter is client._rate_limiter
+
     @pytest.mark.asyncio
     async def test_paginate_request_to_pager_duty(
         self, client: PagerDutyClient
@@ -353,7 +361,7 @@ class TestPagerDutyClient:
             pass
 
         # Mock get_cached_user to return emails
-        def mock_get_cached_user(user_id: str) -> Optional[str]:
+        def mock_get_cached_user(user_id: str) -> str | None:
             user_map = {"PU123": "user1@example.com", "PU456": "user2@example.com"}
             return user_map.get(user_id)
 
@@ -631,3 +639,36 @@ class TestPagerDutyClient:
 
         assert result[0]["__custom_fields"] == custom_fields_1
         assert result[1]["__custom_fields"] == []
+
+
+@pytest.mark.asyncio
+async def test_check_read_access_asks_for_one_item_without_retry() -> None:
+    from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
+
+    client = PagerDutyClient("mock-token", "https://api.pagerduty.com", None)
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"services": []}
+    response.headers = {}
+    client.http_client.request = AsyncMock(return_value=response)  # type: ignore[method-assign]
+
+    await client.check_read_access("services")
+
+    kwargs = client.http_client.request.call_args.kwargs
+    assert kwargs["url"] == "https://api.pagerduty.com/services"
+    assert kwargs["params"] == {"limit": 1}
+    assert kwargs["extensions"] == {SKIP_RETRY_EXTENSION_KEY: True}
+
+
+@pytest.mark.asyncio
+async def test_check_read_access_raises_when_the_endpoint_is_not_found() -> None:
+    from clients.pagerduty import PagerDutyEndpointNotFoundError
+
+    client = PagerDutyClient("mock-token", "https://api.pagerduty.com", None)
+    response = MagicMock(status_code=404)
+    response.headers = {}
+    client.http_client.request = AsyncMock(  # type: ignore[method-assign]
+        side_effect=httpx.HTTPStatusError("404", request=MagicMock(), response=response)
+    )
+
+    with pytest.raises(PagerDutyEndpointNotFoundError):
+        await client.check_read_access("services")

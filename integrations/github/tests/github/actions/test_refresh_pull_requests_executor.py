@@ -1,4 +1,5 @@
-from typing import Any, Generator, Literal
+from typing import Any, Literal
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -12,7 +13,7 @@ from github.actions.refresh_pull_requests_executor import (
     RefreshPullRequestsExecutor,
 )
 from github.core.options import SinglePullRequestOptions
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.utils import GithubClientType, ObjectKind
 from integration import GithubPullRequestConfig, GithubPullRequestSelector
 from port_ocean.core.handlers.port_app_config.models import (
@@ -214,6 +215,11 @@ class TestRefreshPullRequestsExecutor:
                 exclude_graphql_fields=[],
                 include_required_checks_status=False,
                 excluded_required_checks=[],
+                include_comments=False,
+                comment_types=(),
+                max_comments=50,
+                include_commits=False,
+                include_review_and_check_status=False,
             )
         )
         rest_exporter.get_resource.assert_not_called()
@@ -355,7 +361,7 @@ class TestRefreshPullRequestsExecutor:
             }
         )
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match=f"at most {MAX_PULL_REQUESTS_TO_REFRESH}",
         ):
             await executor.execute(run)
@@ -424,6 +430,11 @@ class TestRefreshPullRequestsExecutor:
                 exclude_graphql_fields=[],
                 include_required_checks_status=False,
                 excluded_required_checks=[],
+                include_comments=False,
+                comment_types=(),
+                max_comments=50,
+                include_commits=False,
+                include_review_and_check_status=False,
             )
         )
         graphql_exporter.get_resource.assert_not_called()
@@ -603,7 +614,7 @@ class TestRefreshPullRequestsExecutor:
     async def test_missing_pull_requests_input_raises(
         self, executor: RefreshPullRequestsExecutor
     ) -> None:
-        with pytest.raises(InvalidActionParametersException):
+        with pytest.raises(InvalidActionParametersError):
             await executor.execute(make_run({}))
 
     @pytest.mark.asyncio

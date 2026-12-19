@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import jq  # type: ignore[import-not-found]
+import pytest
 import yaml  # type: ignore[import-untyped]
 
 from integration import (
@@ -41,8 +42,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
 
     assert config.create_missing_related_entities is True
     assert [resource.kind for resource in config.resources] == [
-        "company",
-        "tenant",
+        "account",
         "user",
         "machine-user",
         "customer",
@@ -53,8 +53,7 @@ def test_blueprint_and_port_app_config_parse() -> None:
     ]
     identifiers = [blueprint["identifier"] for blueprint in blueprints]
     assert identifiers == [
-        "plainCompany",
-        "plainTenant",
+        "plainAccount",
         "plainUser",
         "plainMachineUser",
         "plainCustomer",
@@ -64,11 +63,11 @@ def test_blueprint_and_port_app_config_parse() -> None:
         "plainDiscussionMessage",
     ]
     by_id = {blueprint["identifier"]: blueprint for blueprint in blueprints}
-    assert by_id["plainCustomer"]["relations"]["company"]["target"] == "plainCompany"
-    assert by_id["plainCustomer"]["relations"]["tenants"]["target"] == "plainTenant"
-    assert by_id["plainCustomer"]["relations"]["tenants"]["many"] is True
+    assert "company" not in by_id["plainCustomer"]["relations"]
+    assert by_id["plainCustomer"]["relations"]["accounts"]["target"] == "plainAccount"
+    assert by_id["plainCustomer"]["relations"]["accounts"]["many"] is True
     assert by_id["plainThread"]["relations"]["customer"]["target"] == "plainCustomer"
-    assert by_id["plainThread"]["relations"]["tenant"]["target"] == "plainTenant"
+    assert by_id["plainThread"]["relations"]["account"]["target"] == "plainAccount"
     assert by_id["plainThread"]["relations"]["assignee"]["target"] == "plainUser"
     assert (
         by_id["plainThread"]["relations"]["machineAssignee"]["target"]
@@ -128,21 +127,30 @@ def test_blueprint_and_port_app_config_parse() -> None:
 
 def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     mappings = _mappings()
-    company = _load_json(FIXTURES / "company.json")
-    tenant = _load_json(FIXTURES / "tenant.json")
+    account = _load_json(FIXTURES / "account.json")
     user = _load_json(FIXTURES / "user.json")
     customer = _load_json(FIXTURES / "customer.json")
     thread = _load_json(FIXTURES / "thread.json")
     machine_thread = _load_json(FIXTURES / "thread_machine_user.json")
 
-    assert _apply(mappings["company"]["identifier"], company) == "co_1"
-    assert _apply(mappings["company"]["title"], company) == "Analytical Engines"
-    assert _apply(mappings["tenant"]["identifier"], tenant) == "te_1"
-    tenant_url = mappings["tenant"]["properties"]["url"]
-    assert _apply(tenant_url, tenant) == "https://acme.example"
-    assert _apply(tenant_url, {"url": "appflame.com"}) == "https://appflame.com"
-    assert _apply(tenant_url, {"url": "http://appflame.com"}) == "http://appflame.com"
-    assert _apply(tenant_url, {"url": None}) is None
+    assert _apply(mappings["account"]["identifier"], account) == "te_1"
+    assert _apply(mappings["account"]["title"], account) == "Acme EU"
+    account_url = mappings["account"]["properties"]["url"]
+    assert _apply(account_url, account) == "https://acme.example"
+    assert _apply(account_url, {"url": "appflame.com"}) == "https://appflame.com"
+    assert _apply(account_url, {"url": "http://appflame.com"}) == "http://appflame.com"
+    assert _apply(account_url, {"url": None}) is None
+    account_properties = mappings["account"]["properties"]
+    assert _apply(account_properties["source"], account) == "HUBSPOT"
+    assert _apply(account_properties["primaryDomain"], account) == "acme.example"
+    assert _apply(account_properties["alternateDomains"], account) == ["acme.eu"]
+    assert _apply(account_properties["isDomainAutoJoinEnabled"], account) is False
+    assert _apply(account_properties["tier"], account) == "Strategic"
+    assert _apply(account_properties["fields"], account) == {
+        "lifecyclestage": "Customer",
+        "hs_object_id": 123,
+    }
+    assert _apply(account_properties["tier"], {"tier": None}) is None
     assert _apply(mappings["user"]["identifier"], user) == "us_1"
     assert _apply(mappings["user"]["title"], user) == "Grace Hopper"
     assert _apply(mappings["user"]["properties"]["role"], user) == "Support"
@@ -152,8 +160,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     assert _apply(mappings["customer"]["properties"]["email"], customer) == (
         "ada@example.com"
     )
-    assert _apply(mappings["customer"]["relations"]["company"], customer) == "co_1"
-    assert _apply(mappings["customer"]["relations"]["tenants"], customer) == [
+    assert _apply(mappings["customer"]["relations"]["accounts"], customer) == [
         "te_1",
         "te_2",
     ]
@@ -174,7 +181,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     assert _apply(mappings["thread"]["identifier"], thread) == "th_1"
     assert _apply(mappings["thread"]["title"], thread) == "Login help"
     assert _apply(mappings["thread"]["relations"]["customer"], thread) == "c_1"
-    assert _apply(mappings["thread"]["relations"]["tenant"], thread) == "te_1"
+    assert _apply(mappings["thread"]["relations"]["account"], thread) == "te_1"
     assert _apply(mappings["thread"]["relations"]["assignee"], thread) == "us_1"
     assert _apply(mappings["thread"]["relations"]["machineAssignee"], thread) is None
     assert _apply(mappings["thread"]["properties"]["labels"], thread) == ["Billing"]
@@ -185,7 +192,7 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
 
     assert _apply(mappings["thread"]["title"], machine_thread) == "T-200"
     assert _apply(mappings["thread"]["relations"]["assignee"], machine_thread) is None
-    assert _apply(mappings["thread"]["relations"]["tenant"], machine_thread) is None
+    assert _apply(mappings["thread"]["relations"]["account"], machine_thread) is None
     assert _apply(mappings["thread"]["properties"]["tier"], machine_thread) is None
     assert (
         _apply(mappings["thread"]["relations"]["machineAssignee"], machine_thread)
@@ -199,11 +206,114 @@ def test_mapping_resolves_identifiers_titles_and_relations() -> None:
     )
 
 
+def test_thread_fields_mapping_includes_every_field_type() -> None:
+    mappings = _mappings()
+    thread = {
+        "threadFields": [
+            {
+                "key": "label",
+                "type": "STRING",
+                "stringValue": "alpha",
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "unset_string",
+                "type": "STRING",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "count",
+                "type": "NUMBER",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": 0,
+                "dateValue": None,
+            },
+            {
+                "key": "unset_number",
+                "type": "NUMBER",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "flagged",
+                "type": "BOOL",
+                "stringValue": None,
+                "booleanValue": False,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "enabled",
+                "type": "BOOL",
+                "stringValue": None,
+                "booleanValue": True,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "unset_bool",
+                "type": "BOOL",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "product_area",
+                "type": "ENUM",
+                "stringValue": "Authentication",
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+            {
+                "key": "amount",
+                "type": "CURRENCY",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": 12.5,
+                "dateValue": None,
+            },
+            {
+                "key": "due_at",
+                "type": "DATE",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": {"iso8601": "2026-01-03T10:00:00.000Z"},
+            },
+            {
+                "key": "unset_date",
+                "type": "DATE",
+                "stringValue": None,
+                "booleanValue": None,
+                "numberValue": None,
+                "dateValue": None,
+            },
+        ]
+    }
+
+    assert _apply(mappings["thread"]["properties"]["fields"], thread) == (
+        "label=alpha, unset_string=null, count=0, unset_number=null, "
+        "flagged=false, enabled=true, unset_bool=null, product_area=Authentication, "
+        "amount=12.5, due_at=2026-01-03T10:00:00.000Z, unset_date=null"
+    )
+
+
 def test_mappings_handle_null_lists() -> None:
     mappings = _mappings()
-    customer_no_tenants = {"tenantMemberships": None}
+    customer_no_accounts = {"accountMemberships": None}
     assert (
-        _apply(mappings["customer"]["relations"]["tenants"], customer_no_tenants) == []
+        _apply(mappings["customer"]["relations"]["accounts"], customer_no_accounts)
+        == []
     )
 
     thread_no_labels = {"labels": None}
@@ -213,4 +323,138 @@ def test_mappings_handle_null_lists() -> None:
     assert _apply(mappings["thread"]["properties"]["fields"], thread_no_fields) == ""
     assert (
         _apply(mappings["thread"]["properties"]["productArea"], thread_no_fields) == ""
+    )
+
+
+UI_STATUS_LABELS = [
+    "Needs first response",
+    "Needs next response",
+    "Investigating",
+    "Close the loop",
+    "Waiting for customer",
+    "Paused for later",
+    "Done",
+    "Ignored",
+]
+
+
+def _thread_status(
+    status: str, detail: str | None, replied: bool = False
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "statusDetail": {"__typename": detail} if detail else None,
+        "firstOutboundMessageInfo": (
+            {"timestamp": {"iso8601": "2026-01-01T00:00:00Z"}} if replied else None
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("thread", "expected"),
+    [
+        (_thread_status("TODO", "ThreadStatusDetailCreated"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailCreated", replied=True),
+            "Needs first response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailNewReply"), "Needs next response"),
+        (_thread_status("TODO", "ThreadStatusDetailInProgress"), "Investigating"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailThreadLinkUpdated"),
+            "Close the loop",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailThreadDiscussionResolved"),
+            "Close the loop",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailLinearUpdated"), "Close the loop"),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingForCustomer"),
+            "Waiting for customer",
+        ),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingForDuration"),
+            "Paused for later",
+        ),
+        (
+            _thread_status("SNOOZED", "ThreadStatusDetailWaitingIndefinitely"),
+            "Paused for later",
+        ),
+        (_thread_status("SNOOZED", "ThreadStatusDetailSnoozed"), "Paused for later"),
+        (_thread_status("DONE", "ThreadStatusDetailDoneManuallySet"), "Done"),
+        (_thread_status("DONE", "ThreadStatusDetailDoneAutomaticallySet"), "Done"),
+        (_thread_status("DONE", "ThreadStatusDetailIgnored"), "Ignored"),
+        (_thread_status("TODO", None), "Needs first response"),
+        (_thread_status("TODO", None, replied=True), "Needs next response"),
+        (_thread_status("SNOOZED", None), "Paused for later"),
+        (_thread_status("DONE", None), "Done"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailWaitingForCustomer"),
+            "Needs first response",
+        ),
+        (
+            _thread_status(
+                "TODO", "ThreadStatusDetailWaitingForCustomer", replied=True
+            ),
+            "Needs next response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailReplied"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailReplied", replied=True),
+            "Needs next response",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailUnsnoozed"),
+            "Needs first response",
+        ),
+        (
+            _thread_status("TODO", "ThreadStatusDetailUnsnoozed", replied=True),
+            "Needs next response",
+        ),
+        (_thread_status("TODO", "ThreadStatusDetailFuture"), "Needs first response"),
+        (
+            _thread_status("TODO", "ThreadStatusDetailFuture", replied=True),
+            "Needs next response",
+        ),
+    ],
+)
+def test_thread_ui_status_mapping(thread: dict[str, Any], expected: str) -> None:
+    expression = _mappings()["thread"]["properties"]["uiStatus"]
+    assert _apply(expression, thread) == expected
+
+
+def test_thread_ui_status_enum_matches_plain_ui_labels() -> None:
+    blueprints = _load_json(RESOURCES / "blueprints.json")
+    thread = next(bp for bp in blueprints if bp["identifier"] == "plainThread")
+    properties = thread["schema"]["properties"]
+    assert properties["status"]["enum"] == ["TODO", "SNOOZED", "DONE"]
+    assert properties["uiStatus"]["enum"] == UI_STATUS_LABELS
+    assert properties["uiStatus"]["enumColors"] == {
+        "Needs first response": "red",
+        "Needs next response": "orange",
+        "Investigating": "blue",
+        "Close the loop": "purple",
+        "Waiting for customer": "yellow",
+        "Paused for later": "lightGray",
+        "Done": "green",
+        "Ignored": "darkGray",
+    }
+    assert properties["statusDetail"]["type"] == "string"
+    assert "enum" not in properties["statusDetail"]
+    assert properties["statusChangedAt"]["format"] == "date-time"
+
+
+def test_thread_status_detail_properties_from_fixtures() -> None:
+    mappings = _mappings()["thread"]["properties"]
+    thread = _load_json(FIXTURES / "thread.json")
+    machine_thread = _load_json(FIXTURES / "thread_machine_user.json")
+
+    assert _apply(mappings["status"], thread) == "TODO"
+    assert _apply(mappings["uiStatus"], thread) == "Needs next response"
+    assert _apply(mappings["statusDetail"], thread) == "ThreadStatusDetailNewReply"
+    assert _apply(mappings["statusChangedAt"], thread) == "2026-01-02T00:00:00Z"
+    assert _apply(mappings["uiStatus"], machine_thread) == "Ignored"
+    assert _apply(mappings["statusDetail"], machine_thread) == (
+        "ThreadStatusDetailIgnored"
     )

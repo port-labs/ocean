@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from loguru import logger
 

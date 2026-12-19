@@ -7,6 +7,182 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 3.6.14 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 3.6.13 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 3.6.12 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 3.6.11 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 3.6.10 (2026-12-14)
+
+
+### Features
+
+- Enable self-hosted CloudFormation installationDocs for install modal embedded documentation.
+
+
+## 3.6.9 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 3.6.8 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 3.6.7 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 3.6.6 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 3.6.5 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 3.6.4 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 3.6.3 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 3.6.2 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 3.6.1 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 3.6.0 (2026-11-30)
+
+
+### Features
+
+- Add support for syncing Amazon Bedrock AgentCore runtimes (`AWS::BedrockAgentCore::Runtime`), including optional tags and CloudTrail live events
+
+
+## 3.5.14 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 3.5.13 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 3.5.12 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 3.5.11 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 3.5.10 (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 3.5.9 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 3.5.8 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
 ## 3.5.7 (2026-11-23)
 
 

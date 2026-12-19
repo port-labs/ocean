@@ -10,7 +10,7 @@ from gitlab.helpers.utils import ObjectKind
 from gitlab.webhook.webhook_processors._gitlab_abstract_webhook_processor import (
     _GitlabAbstractWebhookProcessor,
 )
-from typing import override, Dict, Any, cast
+from typing import override, Any, cast
 import re
 from integration import ProjectResourceConfig
 
@@ -65,7 +65,7 @@ class ProjectWebhookProcessor(_GitlabAbstractWebhookProcessor):
         # Remove -deleted-<digits> or -<digits> at the end of the string
         return re.sub(r"(-deleted)?-\d+$", "", value)
 
-    def _parse_deleted_payload(self, payload: EventPayload) -> Dict[str, Any]:
+    def _parse_deleted_payload(self, payload: EventPayload) -> dict[str, Any]:
         """
         Parses the deleted payload to a map of the project's attributes.
         """

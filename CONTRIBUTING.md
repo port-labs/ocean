@@ -36,6 +36,14 @@ Apart from contributing to the framework itself, you can also contribute by addi
 
 By contributing a new integration, you enable users of the framework to seamlessly integrate with additional data sources and services, expanding its versatility and usefulness.
 
+### Outbound HTTP (integrations)
+
+SaaS-hosted integrations must not bypass Ocean's outbound controls or leak untrusted HTTP bodies into logs.
+
+- Use `from port_ocean.utils import http_async_client` or `OceanAsyncClient` from `port_ocean.helpers.async_client` for all third-party HTTP. Do not use `httpx.get`/`post`, raw `httpx.AsyncClient()`, or `requests` in integration code.
+- `on_start` / connectivity checks must call the same async client (for example `await http_async_client.get(...)`), not one-off httpx helpers.
+- On HTTP errors, log status code, method, and URL. Avoid logging full `response.text` (SSRF probes and customer error pages can end up in observability backends).
+
 ## Pull Request Process
 
 1. Ensure any install or build dependencies are removed before the end of the layer when doing a

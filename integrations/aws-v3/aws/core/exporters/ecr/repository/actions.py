@@ -1,4 +1,4 @@
-from typing import Any, Type
+from typing import Any
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 
@@ -87,10 +87,10 @@ class DescribeRepositoriesAction(Action[list[dict[str, Any]]]):
 class EcrRepositoryActionsMap(ActionMap[list[dict[str, Any]]]):
     """Groups all actions for ECR repositories."""
 
-    defaults: list[Type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[type[Action[list[dict[str, Any]]]]] = [
         DescribeRepositoriesAction,
     ]
-    options: list[Type[Action[list[dict[str, Any]]]]] = [
+    options: list[type[Action[list[dict[str, Any]]]]] = [
         GetRepositoryPolicyAction,
         GetLifecyclePolicyAction,
         ListTagsForResourceAction,

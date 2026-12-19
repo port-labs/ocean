@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
-from typing import Generator
+from collections.abc import Generator
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.core.handlers.port_app_config.models import (
     ResourceConfig,
@@ -34,6 +34,7 @@ def mock_ocean_context() -> None:
         mock_ocean_app.base_url = "https://ingest-test-url.com"
         mock_ocean_app.cache_provider = AsyncMock()
         mock_ocean_app.cache_provider.get.return_value = None
+        mock_ocean_app.centralized_rate_limiter = None
         initialize_port_ocean_context(mock_ocean_app)
     except PortOceanContextAlreadyInitializedError:
         pass

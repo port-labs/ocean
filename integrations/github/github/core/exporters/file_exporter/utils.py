@@ -3,34 +3,28 @@ from __future__ import annotations
 import base64
 import binascii
 from collections import defaultdict
+from datetime import datetime
 from enum import StrEnum
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 from typing import (
     Any,
-    DefaultDict,
-    Dict,
-    List,
-    Optional,
-    Tuple,
     TypedDict,
     TYPE_CHECKING,
-    Union,
 )
 
+from port_ocean.core.utils.included_files import resolve_included_file_path
 from ruamel.yaml import YAML
 from loguru import logger
 from wcmatch import glob
 
 from github.core.options import (
     FileSearchOptions,
-    ListOrganizationOptions,
     ListFileSearchOptions,
 )
-from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.helpers.utils import GithubClientType, matches_glob_pattern
-from github.helpers.repo_selectors import CompositeRepositorySelector
+from github.helpers.pattern_mapping_builder import PatternMappingBuilder
 
 if TYPE_CHECKING:
     from integration import GithubFilePattern
@@ -47,11 +41,11 @@ class FileObject(TypedDict):
 
     organization: str
     content: Any
-    repository: Dict[str, Any]
+    repository: dict[str, Any]
     branch: str
     path: str
     name: str
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
     __base_jq: str
 
 
@@ -117,10 +111,10 @@ class FileDiffStatus(StrEnum):
 
 
 def group_files_by_status(
-    files: List[Dict[str, Any]],
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    deleted_files: List[Dict[str, Any]] = []
-    updated_files: List[Dict[str, Any]] = []
+    files: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    deleted_files: list[dict[str, Any]] = []
+    updated_files: list[dict[str, Any]] = []
 
     for file in files:
         if file.get("status") == FileDiffStatus.REMOVED:
@@ -132,14 +126,14 @@ def group_files_by_status(
 
 
 def split_files_by_content_presence(
-    files: List[Dict[str, Any]],
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    files: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(files_with_new_content, files_with_old_content)``.
 
     New content: not removed (upserts). Old content: not added (deletes).
     """
-    files_with_new_content: List[Dict[str, Any]] = []
-    files_with_old_content: List[Dict[str, Any]] = []
+    files_with_new_content: list[dict[str, Any]] = []
+    files_with_old_content: list[dict[str, Any]] = []
 
     for file in files:
         status = file.get("status")
@@ -151,7 +145,7 @@ def split_files_by_content_presence(
     return files_with_new_content, files_with_old_content
 
 
-def is_matching_file(files: List[Dict[str, Any]], filenames: List[str]) -> bool:
+def is_matching_file(files: list[dict[str, Any]], filenames: list[str]) -> bool:
     """Check if any file in diff_stat_files matches the specified filenames."""
     filenames_set = set(filenames)
 
@@ -163,51 +157,54 @@ def is_matching_file(files: List[Dict[str, Any]], filenames: List[str]) -> bool:
     return False
 
 
-class FilePatternMappingBuilder:
-    def __init__(
+class FilePatternMappingBuilder(
+    PatternMappingBuilder[FileSearchOptions, ListFileSearchOptions]
+):
+    selector_kind = "file"
+
+    def _search_options(
         self,
-        org_exporter: AbstractGithubExporter[Any],
-        repo_exporter: AbstractGithubExporter[Any],
-        repo_type: str,
-    ):
-        self.org_exporter = org_exporter
-        self.repo_selector = CompositeRepositorySelector(repo_type)
-        self.repo_exporter = repo_exporter
+        selector: GithubFilePattern,
+        org_login: str,
+        branch: str,
+        repo_obj: dict[str, Any],
+    ) -> FileSearchOptions:
+        return FileSearchOptions(
+            organization=org_login,
+            path=selector.path,
+            skip_parsing=selector.skip_parsing,
+            branch=branch,
+        )
 
-    async def build(
-        self, files: List["GithubFilePattern"]
-    ) -> List[ListFileSearchOptions]:
-        repo_map: Dict[Tuple[str, str], List[FileSearchOptions]] = defaultdict(list)
+    def _list_options(
+        self,
+        org: str,
+        repo: str,
+        items: list[FileSearchOptions],
+        changed_since: datetime | None,
+    ) -> ListFileSearchOptions:
+        return ListFileSearchOptions(
+            organization=org,
+            repo_name=repo,
+            files=items,
+            changed_since=changed_since,
+        )
 
-        logger.info(f"Building path mapping for {len(files)} file selectors...")
 
-        for file_sel in files:
-            async for batch in self.org_exporter.get_paginated_resources(
-                ListOrganizationOptions(organization=file_sel.organization)
-            ):
-                for org in batch:
-                    org_login = org["login"]
-                    org_type = org["type"]
-                    async for repo_name, branch, _ in self.repo_selector.select_repos(
-                        file_sel, self.repo_exporter, org_login, org_type
-                    ):
-                        repo_map[(org_login, repo_name)].append(
-                            FileSearchOptions(
-                                organization=org_login,
-                                path=file_sel.path,
-                                skip_parsing=file_sel.skip_parsing,
-                                branch=branch,
-                            )
-                        )
+def file_or_included_files_changed(
+    path: str, included_files: list[str], changed_paths: set[str]
+) -> bool:
+    """Whether the file at ``path`` or one of its ``included_files`` is in ``changed_paths``.
 
-        return [
-            ListFileSearchOptions(
-                organization=org,
-                repo_name=repo,
-                files=items,
-            )
-            for (org, repo), items in repo_map.items()
-        ]
+    Included files are resolved next to the file, as the includedFiles enrichment does.
+    """
+    if path in changed_paths:
+        return True
+    base_path = str(PurePosixPath(path).parent)
+    return any(
+        resolve_included_file_path(included, base_path) in changed_paths
+        for included in included_files
+    )
 
 
 def match_file_path_against_glob_pattern(path: str, pattern: str) -> bool:
@@ -227,8 +224,8 @@ def determine_api_client_type_by_file_size(size: int) -> GithubClientType:
 
 
 def filter_github_tree_entries_by_pattern(
-    tree: List[Dict[str, Any]], pattern: str
-) -> List[Dict[str, Any]]:
+    tree: list[dict[str, Any]], pattern: str
+) -> list[dict[str, Any]]:
     """Filter GitHub tree blobs by type and size."""
 
     matched_files = []
@@ -262,8 +259,8 @@ def get_graphql_file_metadata(
     branch: str,
     file_path: str,
     size: int,
-    sha: Optional[str] = None,
-) -> Dict[str, Any]:
+    sha: str | None = None,
+) -> dict[str, Any]:
     """
     Get metadata for a file from the GraphQL API.
     """
@@ -278,8 +275,8 @@ def get_graphql_file_metadata(
 
 
 def build_batch_file_query(
-    repo_name: str, owner: str, branch: str, file_paths: List[str]
-) -> Dict[str, Any]:
+    repo_name: str, owner: str, branch: str, file_paths: list[str]
+) -> dict[str, Any]:
     """
     Build a GraphQL query to fetch multiple files from a repository.
     """
@@ -303,8 +300,8 @@ def build_batch_file_query(
 
 
 def get_matching_files(
-    files_to_process: List[Dict[str, Any]], matching_patterns: List["GithubFilePattern"]
-) -> List[Dict[str, Any]]:
+    files_to_process: list[dict[str, Any]], matching_patterns: list[GithubFilePattern]
+) -> list[dict[str, Any]]:
     matching_files = []
     for file_info in files_to_process:
         file_path = file_info["filename"]
@@ -321,7 +318,7 @@ def get_matching_files(
     return matching_files
 
 
-def extract_file_index(field_name: str) -> Optional[int]:
+def extract_file_index(field_name: str) -> int | None:
     match = FIELD_NAME_PATTERN.match(field_name)
     if match:
         return int(match.group(1))
@@ -329,11 +326,11 @@ def extract_file_index(field_name: str) -> Optional[int]:
 
 
 def extract_file_paths_and_metadata(
-    files: List[Dict[str, Any]],
-) -> tuple[list[str], dict[str, bool], dict[str, Optional[str]]]:
+    files: list[dict[str, Any]],
+) -> tuple[list[str], dict[str, bool], dict[str, str | None]]:
     file_paths = []
     file_metadata = {}
-    file_shas: dict[str, Optional[str]] = {}
+    file_shas: dict[str, str | None] = {}
 
     for file in files:
         file_path = file["file_path"]
@@ -344,7 +341,7 @@ def extract_file_paths_and_metadata(
     return file_paths, file_metadata, file_shas
 
 
-def deep_dict(d: Union[DefaultDict[str, Any], Dict[str, Any], list[Any], Any]) -> Any:
+def deep_dict(d: defaultdict[str, Any] | dict[str, Any] | list[Any] | Any) -> Any:
     if isinstance(d, defaultdict):
         return {k: deep_dict(v) for k, v in d.items()}
     return d

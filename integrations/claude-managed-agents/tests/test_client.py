@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -156,7 +156,7 @@ async def test_get_session_events_forwards_provided_filters(
 ) -> None:
     inner: Any = client._client
     inner.beta.sessions.events.list = AsyncMock(return_value=_aiter([]))
-    before = datetime(2026, 6, 15, 9, 0, 0, tzinfo=timezone.utc)
+    before = datetime(2026, 6, 15, 9, 0, 0, tzinfo=UTC)
 
     [
         batch
@@ -344,7 +344,7 @@ async def test_on_response_captures_create_rate_limit_headers_for_non_get(
     assert client.get_create_rate_limit_status() == RateLimitInfo(
         limit=300,
         remaining=299,
-        reset=datetime(2026, 6, 15, 9, 0, 0, tzinfo=timezone.utc),
+        reset=datetime(2026, 6, 15, 9, 0, 0, tzinfo=UTC),
     )
     assert client.get_read_rate_limit_status() is None
 
@@ -358,7 +358,7 @@ async def test_on_response_captures_read_rate_limit_headers_for_get(
     assert client.get_read_rate_limit_status() == RateLimitInfo(
         limit=300,
         remaining=299,
-        reset=datetime(2026, 6, 15, 9, 0, 0, tzinfo=timezone.utc),
+        reset=datetime(2026, 6, 15, 9, 0, 0, tzinfo=UTC),
     )
     assert client.get_create_rate_limit_status() is None
 
@@ -413,7 +413,7 @@ async def test_on_request_optimistically_decrements_remaining(
     client._read_rate_limit_info = RateLimitInfo(
         limit=1200,
         remaining=5,
-        reset=datetime.now(timezone.utc) + timedelta(seconds=30),
+        reset=datetime.now(UTC) + timedelta(seconds=30),
     )
     request = httpx.Request("GET", "https://api.anthropic.com/v1/agents")
 
@@ -438,7 +438,7 @@ async def test_on_request_sleeps_when_pool_exhausted(
     )
 
     client._create_rate_limit_info = RateLimitInfo(
-        limit=300, remaining=0, reset=datetime.now(timezone.utc) + timedelta(seconds=10)
+        limit=300, remaining=0, reset=datetime.now(UTC) + timedelta(seconds=10)
     )
     request = httpx.Request("POST", "https://api.anthropic.com/v1/agents")
 
@@ -464,7 +464,7 @@ async def test_on_request_does_not_sleep_once_reset_has_passed(
     )
 
     client._read_rate_limit_info = RateLimitInfo(
-        limit=1200, remaining=0, reset=datetime.now(timezone.utc) - timedelta(seconds=5)
+        limit=1200, remaining=0, reset=datetime.now(UTC) - timedelta(seconds=5)
     )
     request = httpx.Request("GET", "https://api.anthropic.com/v1/agents")
 

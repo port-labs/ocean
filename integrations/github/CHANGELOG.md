@@ -7,6 +7,254 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.34.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.33.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 6.33.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.32.0 (2026-12-17)
+
+
+### Features
+
+- Added a create_repository action that creates a repository in a GitHub organization (private by default) and returns its id, full name and URL
+
+
+## 6.31.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 6.31.0 (2026-12-17)
+
+
+### Features
+
+- Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
+
+
+## 6.30.0 (2026-12-16)
+
+
+### Features
+
+- Add includeReviewAndCheckStatus to attach pull request reviewDecision and checksStatus for detecting changes requested and CI failures
+
+
+## 6.29.4 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 6.29.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 6.29.2 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 6.29.1 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 6.29.0 (2026-12-09)
+
+
+### Features
+
+- Attach pull request comments with includeComments, keep empty-body reviews, and refresh comments on pull request webhooks
+
+
+## 6.28.12 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 6.28.11 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 6.28.10 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 6.28.9 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 6.28.8 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 6.28.7 (2026-12-07)
+
+
+### Bug Fixes
+
+- When includeRequiredChecksStatus is enabled, skip the required checks GraphQL enrichment for draft, closed and merged pull requests, so it only costs API quota for open pull requests that are ready for review.
+
+
+## 6.28.6 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 6.28.5 (2026-12-03)
+
+
+### Features
+
+- Added the in-flight concurrency hooks to the GitHub rate limit wrapper, so the REST and GraphQL in-flight caps apply while the Redis rate limiter is on.
+
+
+## 6.28.4 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
+## 6.28.3 (2026-11-30)
+
+
+### Improvements
+
+- Self-service action inputs now extend Ocean core AbstractActionInput for consistent validation errors.
+
+
+## 6.28.2 (2026-11-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.0
+
+
+## 6.28.1 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.64.0
+
+
+## 6.28.0 (2026-11-29)
+
+
+### Features
+
+- Added incremental sync for GitHub file, folder, skill and mcp kinds. An incremental run only reads repositories pushed since the last cursor, and for each one compares the branch tip at the cursor (taken from the repository's push activity) with its current tip, so a push the activity doesn't show yet is still included, processing only the changed paths. A file is also refreshed when one of its includedFiles changes, a skill with includeSkillFolder when any file in its folder changes, and a folder when any path inside it changes. A repository is read in whole when the comparison cannot be trusted (no activity reaching back to the cursor, a branch created or rewritten since, or 300+ changed files). Deletions are not processed incrementally; the next full resync removes them.
+
+
+## 6.27.6 (2026-11-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.2
+
+
+## 6.27.5 (2026-11-26)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.1
+
+
+## 6.27.4 (2026-11-25)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.63.0
+
+
+## 6.27.3 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.4
+
+
+## 6.27.2 (2026-11-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.62.3
+
+
+## 6.27.1 (2026-11-24)
+
+
+### Bug Fixes
+
+- Skip OAuth provider registration when vault type is port (SaaS); provider registration is handled externally in this mode.
+
+
 ## 6.27.0 (2026-11-23)
 
 

@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.sns.topic.actions import (
@@ -19,8 +20,8 @@ from loguru import logger
 
 class SNSTopicExporter(IResourceExporter[SNSTopicActionInput]):
     _service_name: SupportedServices = "sns"
-    _model_cls: Type[Topic] = Topic
-    _actions_map: Type[SNSTopicActionsMap] = SNSTopicActionsMap
+    _model_cls: type[Topic] = Topic
+    _actions_map: type[SNSTopicActionsMap] = SNSTopicActionsMap
 
     async def get_resource(self, options: SingleTopicRequest) -> dict[str, Any]:
         async with AioBaseClientProxy(

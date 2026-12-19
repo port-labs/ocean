@@ -78,6 +78,13 @@
         "managed": {
           "type": "boolean",
           "title": "Managed"
+        },
+        "tags": {
+          "type": "array",
+          "title": "Tags",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": []

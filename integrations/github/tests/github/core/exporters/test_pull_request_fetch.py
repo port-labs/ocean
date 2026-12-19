@@ -76,6 +76,11 @@ async def test_fetch_single_pull_request_uses_graphql_exporter() -> None:
             exclude_graphql_fields=["additions"],
             include_required_checks_status=False,
             excluded_required_checks=[],
+            include_comments=False,
+            comment_types=(),
+            max_comments=50,
+            include_commits=False,
+            include_review_and_check_status=False,
         )
     )
 
@@ -117,6 +122,11 @@ async def test_fetch_single_pull_request_uses_rest_exporter() -> None:
             exclude_graphql_fields=[],
             include_required_checks_status=False,
             excluded_required_checks=[],
+            include_comments=False,
+            comment_types=(),
+            max_comments=50,
+            include_commits=False,
+            include_review_and_check_status=False,
         )
     )
 
@@ -144,3 +154,32 @@ async def test_fetch_single_pull_request_graphql_keeps_provided_repo() -> None:
 
     called_opts = exporter.get_resource.await_args.args[0]
     assert called_opts["repo"] is repo
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("api", ["rest", "graphql"])
+async def test_fetch_single_pull_request_passes_include_commits(
+    api: Literal["rest", "graphql"],
+) -> None:
+    exporter = MagicMock()
+    exporter.get_resource = AsyncMock(return_value=RAW_PR)
+    resource_config = make_pr_resource_config(api)
+    resource_config.selector.include_commits = True
+
+    with (
+        patch(f"{MODULE}.GraphQLPullRequestExporter", return_value=exporter),
+        patch(f"{MODULE}.RestPullRequestExporter", return_value=exporter),
+        patch(
+            f"{MODULE}.create_github_client_for_org",
+            new=AsyncMock(return_value=MagicMock()),
+        ),
+    ):
+        await fetch_single_pull_request(
+            organization="port-labs",
+            repo_name="ocean",
+            pr_number=42,
+            resource_config=resource_config,
+        )
+
+    called_opts = exporter.get_resource.await_args.args[0]
+    assert called_opts["include_commits"] is True

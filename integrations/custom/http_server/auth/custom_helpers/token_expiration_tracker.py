@@ -1,7 +1,6 @@
 """Tracks token expiration and determines when re-authentication is needed."""
 
 import time
-from typing import Optional
 from loguru import logger
 
 
@@ -9,9 +8,9 @@ class TokenExpirationTracker:
     """Tracks token expiration and determines when re-authentication is needed."""
 
     def __init__(
-        self, reauthenticate_interval: Optional[int] = None, buffer_seconds: int = 60
+        self, reauthenticate_interval: int | None = None, buffer_seconds: int = 60
     ):
-        self._auth_timestamp: Optional[float] = None
+        self._auth_timestamp: float | None = None
         self._reauthenticate_interval = reauthenticate_interval
         self._buffer_seconds = buffer_seconds
 
@@ -45,6 +44,6 @@ class TokenExpirationTracker:
 
         return is_expired
 
-    def get_expiration_info(self) -> tuple[Optional[int], int]:
+    def get_expiration_info(self) -> tuple[int | None, int]:
         """Get expiration interval and buffer seconds."""
         return self._reauthenticate_interval, self._buffer_seconds

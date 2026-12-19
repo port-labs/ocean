@@ -1,7 +1,8 @@
 """Tests for DispatchWorkflowExecutor."""
 
-from datetime import datetime, timezone
-from typing import Any, Generator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import httpx
@@ -16,8 +17,8 @@ from github.actions.dispatch_workflow_executor import (
     WORKFLOW_RUNNING_STATUS_LABEL,
 )
 from github.clients.http.rest_client import GithubRestClient
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.exceptions import (
-    InvalidActionParametersException,
     RepositoryDefaultBranchNotFoundException,
 )
 from port_ocean.core.models import (
@@ -226,7 +227,7 @@ class TestDispatchWorkflowExecutor:
         run = make_run({"org": "port-labs", "repo": "ocean"})
 
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="organization, repo and workflow are required",
         ):
             await executor.execute(run)
@@ -705,7 +706,7 @@ class TestLegacyDispatchWorkflowExecutor:
 
 class TestLegacyDispatchCreatedFilter:
     def test_drops_subsecond_precision(self) -> None:
-        now = datetime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=timezone.utc)
+        now = datetime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=UTC)
 
         assert (
             DispatchWorkflowExecutor._legacy_dispatch_created_filter(now)
@@ -713,7 +714,7 @@ class TestLegacyDispatchCreatedFilter:
         )
 
     def test_same_second_github_created_at_still_matches(self) -> None:
-        now = datetime(2026, 10, 22, 4, 32, 1, 502590, tzinfo=timezone.utc)
+        now = datetime(2026, 10, 22, 4, 32, 1, 502590, tzinfo=UTC)
         github_created_at = "2026-10-22T04:32:01Z"
 
         assert (

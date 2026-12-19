@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Mapping, Optional, Union
+from collections.abc import Mapping
 
 import httpx
 from port_ocean.helpers.retry import RetryTransport
@@ -26,8 +26,8 @@ class FoundryRetryTransport(RetryTransport):
     def _calculate_sleep(
         self,
         attempts_made: int,
-        headers: Union[httpx.Headers, Mapping[str, str]],
-        status_code: Optional[int] = None,
+        headers: httpx.Headers | Mapping[str, str],
+        status_code: int | None = None,
     ) -> float:
         ignore_headers = status_code is not None and self._ignore_retry_after_headers(
             status_code
