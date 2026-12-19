@@ -20,9 +20,8 @@ EMPTY_STATUS_LABEL = "Nothing said yet"
 def _turn(event: dict[str, Any]) -> dict[str, Any]:
     """One turn, out of the event that carries it.
 
-    `author` and `timestamp` are the two fields the schema requires of every event. The text is
-    optional and arrives split across parts, and `errorMessage` is where a turn that failed says
-    why, so a turn carrying only an error still reads as something rather than as a blank.
+    The schema requires `author` and `timestamp` of every event. The text is optional and arrives
+    split across parts; `errorMessage` is where a turn that failed says why.
     """
     parts = (event.get("content") or {}).get("parts") or []
     said = " ".join(part["text"] for part in parts if isinstance(part.get("text"), str))
@@ -32,14 +31,13 @@ def _turn(event: dict[str, Any]) -> dict[str, Any]:
     return {
         "author": event["author"],
         "timestamp": event["timestamp"],
-        # Capped here as well as in the transcript: a turn reaches Port inside the run's output
-        # too, which nothing on the way truncates.
+        # A turn reaches Port inside the run's output too, untruncated.
         "text": said[:MAX_AGENT_TEXT_CHARS],
     }
 
 
 def _transcript(turns: list[dict[str, Any]]) -> str:
-    """The conversation as a person reads it, capped where the agent's own words are capped."""
+    """The conversation as a person reads it."""
     lines = [f"{turn['author']}: {turn['text']}" for turn in turns if turn["text"]]
     return "\n".join(lines)[:MAX_AGENT_TEXT_CHARS]
 
@@ -47,8 +45,7 @@ def _transcript(turns: list[dict[str, Any]]) -> str:
 class ReadAgentConversationExecutor(AbstractGCPExecutor):
     """Read back what was said in a session, without sending anything to the agent.
 
-    No partition key: this changes nothing, so two reads of one conversation have nothing to
-    queue behind each other for.
+    No partition key: nothing is changed, so two reads have nothing to queue behind.
     """
 
     ACTION_NAME = "read_agent_conversation"
@@ -58,8 +55,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
             run.execution_properties
         )
         name = inputs.agentRuntime
-        # Unset reads as the endpoint's own default rather than as everything, so a conversation
-        # of any length answers with a bounded number of turns.
+        # Unset reads the endpoint's own default rather than everything.
         wanted = inputs.pageSize or DEFAULT_EVENT_COUNT
 
         await ocean.port_client.post_run_log(
@@ -96,8 +92,8 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         )
 
         if isinstance(run, WorkflowNodeRun):
-            # Not pruned of empty values, unlike the actions that publish ids: a step branching on
-            # whether anything was said needs the count and the list even when both are empty.
+            # Not pruned of empty values: a step branching on whether anything was said needs
+            # the count and the list even when both are empty.
             run.output = {
                 "agentRuntime": name,
                 "sessionId": inputs.sessionId,
@@ -106,8 +102,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
             }
 
         if not turns:
-            # Not a failure: a session is opened before anything is said in it, and a filter can
-            # bound a window that nothing falls in.
+            # Not a failure: a session is opened before anything is said in it.
             await ocean.port_client.report_run_completed(
                 run,
                 success=True,
@@ -121,7 +116,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
 
         summary = f"Session {inputs.sessionId} on {name} holds {len(turns)} turn(s)"
         if len(turns) == wanted:
-            # The count asked for was reached, so the conversation may well run past it.
+            # The conversation may run past the count asked for.
             summary = f"{summary}, the most this run asked for"
         transcript = _transcript(turns)
 

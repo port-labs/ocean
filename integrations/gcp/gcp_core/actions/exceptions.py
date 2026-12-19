@@ -4,10 +4,8 @@ from typing import Any, Self
 import httpx
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
-# An upstream body is third-party text and the client facade truncates nothing on the way to Port.
-# Set above a whole refusal from this API rather than part of one: it answers a bad class method
-# with the list of methods the engine does publish, and that list is the end of the message, so a
-# cap that trims the tail takes the part a caller can act on. Chosen rather than derived.
+# An upstream body reaches a Port run message untruncated. Set above a whole refusal from this
+# API, which ends with the list of methods a caller can act on.
 MAX_DETAIL_CHARS = 1000
 
 
