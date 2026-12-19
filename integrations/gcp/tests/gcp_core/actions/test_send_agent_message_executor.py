@@ -1167,3 +1167,32 @@ async def test_a_streaming_send_still_carries_a_session_it_is_given(
     _, _, payload, *_ = send.await_args.args
     assert payload["input"]["session_id"] == "sess-1"
     assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_an_engine_shape_this_cannot_read_is_reported_not_raised_raw(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The transport is chosen from the engine's own payload, so a method without the field it is
+    chosen from must report a reason rather than a key error in front of a customer."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    engine = {"spec": {"classMethods": [{"api_mode": "stream"}]}}
+
+    with pytest.raises(module.SendAgentMessageError) as error:
+        await run_executor(module, port_client, run, engine)
+
+    assert "cannot read" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_method_without_an_api_mode_is_refused_by_name(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Absent reads as the unary mode, which carries no message, so the engine is refused for what
+    it publishes rather than for a missing key."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    engine = {"spec": {"classMethods": [{"name": "do_something"}]}}
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, engine)
+
+    assert "do_something" in str(error.value)

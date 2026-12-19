@@ -11,7 +11,13 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.exceptions import (
@@ -27,6 +33,7 @@ from gcp_core.actions.exceptions import (
     WaitNotSupportedError,
     error_message,
 )
+from gcp_core.actions.models import AgentRuntimeEngine, PublishedMethod
 from gcp_core.actions.agent_runtime import (
     RESOURCE_NAME_PATTERN,
     SESSION_ID_PATTERN,
@@ -165,24 +172,16 @@ async def _access_token() -> str:
     return token
 
 
-def _accepts_a_message(method: dict[str, Any]) -> bool:
-    """Every method publishes its own parameter schema, and a streaming one is not obliged to take
-    a `message`: `streaming_agent_run_with_events` takes a single `request_json` instead.
-    """
-    properties = (method.get("parameters") or {}).get("properties") or {}
-    return "message" in properties
-
-
 def _select_method(
-    engine: dict[str, Any], name: str, override: str | None
-) -> dict[str, Any]:
+    engine: AgentRuntimeEngine, name: str, override: str | None
+) -> PublishedMethod:
     """The engine's own methods decide the transport, so one is chosen before anything is sent.
 
     An override is honoured only when the method it names can carry a message: the remaining modes
     are served by an endpoint that takes different arguments entirely.
     """
-    methods: list[dict[str, Any]] = engine["spec"].get("classMethods", [])
-    published = {method["name"]: method for method in methods}
+    methods = engine.spec.classMethods
+    published = {method.name: method for method in methods}
 
     if override is not None:
         chosen = published.get(override)
@@ -194,9 +193,7 @@ def _select_method(
         # Only a streaming method can be named: an engine's A2A methods are all served by the one
         # endpoint, so naming one would be accepted and then play no part in where the message
         # goes, and the remaining modes are served by an endpoint taking different arguments.
-        if chosen["api_mode"] not in STREAMING_API_MODES or not _accepts_a_message(
-            chosen
-        ):
+        if chosen.api_mode not in STREAMING_API_MODES or not chosen.accepts_a_message():
             raise AgentNotTriggerableError(
                 f"Method '{override}' on agent runtime '{name}' is not one a message can be sent "
                 "through. Name a streaming method that takes a message, or remove classMethod to "
@@ -205,7 +202,7 @@ def _select_method(
         return chosen
 
     for method in methods:
-        if method["api_mode"] == A2A_API_MODE:
+        if method.api_mode == A2A_API_MODE:
             return method
 
     # `api_mode` says which methods stream and the schema says which take a message; the
@@ -213,17 +210,17 @@ def _select_method(
     streaming = [
         m
         for m in methods
-        if m["api_mode"] in STREAMING_API_MODES and _accepts_a_message(m)
+        if m.api_mode in STREAMING_API_MODES and m.accepts_a_message()
     ]
     for preferred in MESSAGE_METHOD_PREFERENCE:
         for method in streaming:
-            if method["name"] == preferred:
+            if method.name == preferred:
                 return method
     if streaming:
         chosen = streaming[0]
         logger.info(
             f"Agent runtime {name} publishes no method this action knows by name, "
-            f"so {chosen['name']} was chosen from the ones that take a message"
+            f"so {chosen.name} was chosen from the ones that take a message"
         )
         return chosen
 
@@ -311,13 +308,6 @@ async def _wait_for_task(name: str, task_id: str) -> dict[str, Any]:
     )
 
 
-def _publishes(engine: dict[str, Any], class_method: str) -> bool:
-    return any(
-        method["name"] == class_method
-        for method in engine["spec"].get("classMethods", [])
-    )
-
-
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
@@ -396,7 +386,12 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         token = await _access_token()
 
         try:
-            engine = await read_engine(name, token)
+            engine = AgentRuntimeEngine.model_validate(await read_engine(name, token))
+        except ValidationError as error:
+            raise SendAgentMessageError(
+                f"Agent runtime '{name}' answered its own read with a shape this action cannot "
+                f"read: {error}"
+            ) from error
         except httpx.HTTPStatusError as error:
             raise SendAgentMessageError.from_response(
                 error.response, f"Could not read agent runtime '{name}'"
@@ -411,7 +406,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             ) from error
 
         method = _select_method(engine, name, inputs.classMethod)
-        is_a2a = method["api_mode"] == A2A_API_MODE
+        is_a2a = method.api_mode == A2A_API_MODE
 
         if is_a2a:
             # Neither input reaches an A2A send, so a supplied one is refused rather than dropped:
@@ -440,18 +435,18 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 # nothing, and the conversation it records carries no marker this can rely on to
                 # tell the agent's answer from the agent still working.
                 raise WaitNotSupportedError(
-                    f"Agent runtime '{name}' is reached over {method['name']}, which reports no "
+                    f"Agent runtime '{name}' is reached over {method.name}, which reports no "
                     "state this run can wait on. Unset waitForCompletion, or send to an agent "
                     "that speaks A2A."
                 )
             user_id = inputs.userId or run.id
-            if inputs.sessionId and _publishes(engine, SESSION_READ_METHOD):
+            if inputs.sessionId and engine.publishes(SESSION_READ_METHOD):
                 await _require_session(name, inputs.sessionId, user_id, token)
             endpoint = STREAM_QUERY_ENDPOINT
             payload = inputs.to_class_method_body(
-                method["name"], user_id, inputs.sessionId
+                method.name, user_id, inputs.sessionId
             )
-            via = method["name"]
+            via = method.name
             send_timeout = STREAM_SEND_TIMEOUT
 
         try:
