@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added five actions for Vertex AI Agent Runtime agents - send_agent_message sends a message and reports the agent's answer, the task it was given, or the send; get_agent_task reads back a task without a run waiting on it; create_agent_session and delete_agent_session open and close a conversation that runs over more than one message; read_agent_conversation reads back what was said in one. Existing installations are unaffected until the actions processor is enabled.
