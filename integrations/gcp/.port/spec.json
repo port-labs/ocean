@@ -196,7 +196,7 @@
           "name": "ttl",
           "title": "Time to live",
           "type": "string",
-          "description": "How long the session lasts before Google deletes it, in seconds with a trailing s, for example 86400s. The API enforces its own minimum and refuses anything shorter with a message saying so. Unset leaves the agent's own default.",
+          "description": "How long the session lasts before Google deletes it, in seconds with a trailing s, for example 86400s. The minimum the API accepts is 86400s, which is checked before the session is opened. Unset leaves the agent's own default.",
           "required": false
         }
       ]
@@ -224,7 +224,7 @@
           "name": "userId",
           "title": "User ID",
           "type": "string",
-          "description": "Who the conversation belongs to, as create_agent_session publishes it in userId. A session is addressed by this and the session id together.",
+          "description": "Who the conversation belongs to, as create_agent_session publishes it in userId. The agent's delete method takes this but does not scope the deletion by it: naming a different user still closes the session. It is not a safeguard against closing someone else's conversation.",
           "required": true
         }
       ]

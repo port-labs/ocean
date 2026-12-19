@@ -205,18 +205,21 @@ async def test_a_session_with_no_id_is_not_reported_as_opened(
 async def test_a_session_that_opened_but_could_not_be_set_up_says_both(
     create_module: Any, port_client: MagicMock
 ) -> None:
-    """The session exists by then, so the failure has to name it or it is left behind unnamed.
+    """The session exists by then, so the failure has to name it or it is left behind unnamed, at
+    an id a retry of a named create can no longer use.
 
-    The `ttl` floor is one real cause: the API refuses anything under 24 hours with its own
-    message, which is passed through rather than restated here.
+    The documented refusals -- a `ttl` under the minimum, a label the API cannot store -- are
+    refused before the create now, so what is left here is a refusal nothing documents.
     """
-    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER, ttl="60s")
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, displayName="Review"
+    )
     refusal = httpx.HTTPStatusError(
         "bad request",
         request=httpx.Request("PATCH", "https://x"),
         response=httpx.Response(
             400,
-            json={"error": {"message": "ttl must be at least 24 hours"}},
+            json={"error": {"message": "displayName is too long"}},
             request=httpx.Request("PATCH", "https://x"),
         ),
     )
@@ -225,7 +228,7 @@ async def test_a_session_that_opened_but_could_not_be_set_up_says_both(
         await run_create(create_module, port_client, run, patched=refusal)
 
     assert SESSION in str(error.value)
-    assert "ttl must be at least 24 hours" in str(error.value)
+    assert "displayName is too long" in str(error.value)
 
 
 async def test_the_opened_session_is_published_for_the_message_that_follows(
@@ -474,3 +477,73 @@ async def test_an_id_the_engine_chose_that_cannot_be_addressed_is_reported(
         mock_ocean.port_client = port_client
         with pytest.raises(create_module.AgentRuntimeError):
             await create_module.CreateAgentSessionExecutor().execute(run)
+
+
+@pytest.mark.parametrize(
+    "ttl",
+    [
+        pytest.param("60s", id="under the documented minimum"),
+        pytest.param("86399s", id="one second under"),
+        pytest.param("24h", id="not a duration"),
+        pytest.param("86400", id="no trailing s"),
+        pytest.param("-86400s", id="negative"),
+    ],
+)
+async def test_a_ttl_the_api_will_refuse_fails_before_the_session_exists(
+    create_module: Any, port_client: MagicMock, ttl: str
+) -> None:
+    """`ttl` is documented Input only with a minimum of 24 hours. Left to the API, that refusal
+    arrives on the patch, which runs after the session is open: the run fails, the session stays,
+    and a retry of the same named create is refused because the id is taken."""
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER, ttl=ttl)
+    create = AsyncMock()
+
+    with (
+        patch.object(create_module, "ocean") as mock_ocean,
+        patch.object(create_module, "create_session", create),
+        patch.object(create_module, "patch_session", AsyncMock()),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await create_module.CreateAgentSessionExecutor().execute(run)
+
+    create.assert_not_awaited()
+
+
+@pytest.mark.parametrize("ttl", ["86400s", "86400.5s", "604800s"])
+async def test_a_ttl_the_api_accepts_reaches_the_patch(
+    create_module: Any, port_client: MagicMock, ttl: str
+) -> None:
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER, ttl=ttl)
+
+    _, patch_call = await run_create(create_module, port_client, run)
+
+    assert patch_call.await_args is not None
+    assert patch_call.await_args.args[2] == {"ttl": ttl}
+
+
+async def test_the_user_does_not_scope_a_close(
+    delete_module: Any, port_client: MagicMock
+) -> None:
+    """The agent's delete method takes a user id but does not scope the deletion by it: closing
+    under a user the session does not belong to still closes it. So the run reporting the
+    conversation closed is truthful, and the input is not a safeguard. Pinned because the read
+    method behaves the opposite way, answering an empty success for a user it does not match.
+    """
+    run = make_run(
+        "delete_agent_session",
+        agentRuntime=ENGINE,
+        sessionId=SESSION,
+        userId="someone-else",
+    )
+
+    delete = await run_delete(delete_module, port_client, run)
+
+    assert delete.await_args is not None
+    assert delete.await_args.args[2:4] == (SESSION, "someone-else")
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
