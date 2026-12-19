@@ -6,7 +6,6 @@ https://launchdarkly.com/docs/home/account/rate-limiting
 
 import time
 from types import TracebackType
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -58,9 +57,9 @@ class LaunchDarklyRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
@@ -99,7 +98,7 @@ class LaunchDarklyRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         parsed = LaunchDarklyRateLimiterRequiredHeaders(**response.headers)
         info = self._limiter._parse_rate_limit_headers(parsed)
         is_limited = self._centralized_is_rate_limited(response)
@@ -107,7 +106,6 @@ class LaunchDarklyRateLimitWrapper(RateLimitWrapper):
             return None
 
         limit = info.limit if info else None
-        remaining = info.remaining if info else None
         reset_at = info.reset_at if info else None
 
         if is_limited:
