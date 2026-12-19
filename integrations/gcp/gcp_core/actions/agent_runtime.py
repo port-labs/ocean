@@ -1,0 +1,74 @@
+import json
+import re
+from typing import Any
+
+from loguru import logger
+from port_ocean.utils.async_http import http_async_client
+
+# A read of the engine is a single small GET, bounded like the integration's other reads.
+from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
+
+# A send waits for the agent to work, where every other call here waits for a page of data. Chosen
+# rather than derived: the API publishes no bound of its own for this endpoint.
+AGENT_TURN_TIMEOUT = 600.0
+
+# The location segment is interpolated into the request host, so every segment is held to the
+# characters GCP uses. A looser pattern lets a name carrying `?`, `#` or `@` end the host early and
+# send the bearer token elsewhere, so the check lives here, beside the interpolation it protects.
+RESOURCE_NAME_PATTERN = re.compile(
+    r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
+)
+
+
+def _base_url(name: str) -> str:
+    """`name` is the engine's own resource name, which carries the region the host is keyed on."""
+    if not RESOURCE_NAME_PATTERN.match(name):
+        raise ValueError(f"{name!r} is not an Agent Runtime resource name")
+    location = name.split("/")[3]
+    return f"https://{location}-aiplatform.googleapis.com/v1beta1/{name}"
+
+
+async def read_engine(name: str, token: str) -> dict[str, Any]:
+    """Read on every call: the methods an engine publishes decide which endpoint serves it, and a
+    redeployment can change them between resyncs."""
+    url = _base_url(name)
+    response = await http_async_client.get(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=DEFAULT_REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    return dict(response.json())
+
+
+async def send_message(
+    name: str, endpoint: str, payload: dict[str, Any], token: str, timeout: float
+) -> Any:
+    """Send a message through whichever endpoint serves the method the engine publishes.
+
+    Never marked `retryable`: that extension is what would bring a POST into the shared transport's
+    retry policy, and a retried send invokes the agent a second time.
+
+    The response is read in full before this returns, so a streaming endpoint has finished the turn
+    by then. `:streamQuery` answers with `GoogleApiHttpBody`, which is under no obligation to be
+    JSON or to be an object, so an empty or unreadable body reads as None and the caller decides
+    what that means.
+    """
+    url = f"{_base_url(name)}{endpoint}"
+    logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
+    response = await http_async_client.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    if not response.content:
+        return None
+    try:
+        return response.json()
+    except json.JSONDecodeError:
+        logger.debug(
+            f"Agent runtime {name!r} answered {endpoint!r} with a body that is not JSON"
+        )
+        return None
