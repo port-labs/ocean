@@ -428,22 +428,23 @@ def _event_error(event: dict[str, Any]) -> str | None:
 def _finished_turn(events: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The agent's own event that ends the turn, or `None` while the turn is still arriving.
 
-    Events are read newest first, and `partial` is the flag that positively marks a chunk of an
-    unfinished stream, so the newest agent event without it is the turn's last word. `turnComplete`
-    is not required for the same reason it cannot be relied on: it is optional and scoped to
-    streaming mode, so its absence does not mean the turn is unfinished.
+    A turn is a stream of events of its own: text before a tool call, the call, its response, more
+    text. Only `turnComplete` marks the model's response as complete, so nothing else is read as
+    the end of one - an event carrying text is as likely to be the agent thinking aloud. An event
+    reporting an error ends the turn too, since nothing further is coming.
+
+    The cost is stated rather than hidden: a runtime that never sets `turnComplete` makes a wait
+    run to its timeout, which is a run that reports nothing rather than the wrong thing.
     """
     for event in events:
         if event.get("author") == USER_AUTHOR:
             continue
-        if (event.get("eventMetadata") or {}).get("partial"):
-            continue
-        if not _event_text(event) and not _event_error(event):
-            # A tool call and its response are stored as events in their own right, before the
-            # answer: settling on one would report a turn that is still in flight, and then drop
-            # the session the agent is still working in.
-            continue
-        return event
+        if _event_error(event):
+            return event
+        metadata = event.get("eventMetadata") or {}
+        # `interrupted` says the model stopped generating, so nothing further is coming either.
+        if metadata.get("turnComplete") or metadata.get("interrupted"):
+            return event
     return None
 
 
@@ -597,10 +598,6 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                         "reply has nowhere to be read from. Unset waitForCompletion, or pass a "
                         "sessionId it already holds."
                     )
-                # Read before the send on either path: the events collection answers to a
-                # permission of its own, and finding that out afterwards would leave the agent
-                # invoked with no way to report what it did.
-                after = await _newest_event(name, watched, token)
             endpoint = STREAM_QUERY_ENDPOINT
             payload = inputs.to_class_method_body(
                 method["name"], user_id, watched or inputs.sessionId
@@ -609,6 +606,13 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             send_timeout = STREAM_SEND_TIMEOUT
 
         try:
+            if watched is not None:
+                # Read before the send: the events collection answers to a permission of its own,
+                # and finding that out afterwards would leave the agent invoked with no way to
+                # report what it did. Inside this block, so a session opened above is dropped if
+                # the read is what fails.
+                after = await _newest_event(name, watched, token)
+
             try:
                 body = await send_message(name, endpoint, payload, token, send_timeout)
             except httpx.HTTPStatusError as error:
@@ -616,23 +620,30 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     error.response,
                     f"Could not send a message to agent runtime '{name}'",
                 ) from error
-            except (httpx.ConnectTimeout, httpx.PoolTimeout) as error:
-                # Raised before the request leaves, so the agent was never reached.
+            except (
+                httpx.ConnectError,
+                httpx.ConnectTimeout,
+                httpx.PoolTimeout,
+            ) as error:
+                # No connection was established, so the agent was never reached.
                 raise SendAgentMessageError(
                     f"Could not reach agent runtime '{name}' to send a message: {error}"
-                ) from error
-            except httpx.TimeoutException as error:
-                # The send was cut off before the API answered, so the message may well have arrived.
-                # Reported as unknown rather than failed: a retry would invoke the agent a second time.
-                raise SendAgentMessageIndeterminateError(
-                    f"The send to agent runtime '{name}' via {via} did not answer in time, so "
-                    f"whether the message arrived is unknown. Check the agent before resending."
                 ) from error
             except httpx.HTTPError as error:
-                # Not a timeout and not a reply, so nothing was sent: safe to report as a failure.
-                raise SendAgentMessageError(
-                    f"Could not reach agent runtime '{name}' to send a message: {error}"
-                ) from error
+                # The connection was made and then lost or timed out, so the message may well have
+                # arrived. Where a session is being watched the outcome is still readable from it,
+                # and only a send with nowhere to read from is reported as unknown.
+                if watched is None:
+                    raise SendAgentMessageIndeterminateError(
+                        f"The send to agent runtime '{name}' via {via} was cut off before it "
+                        "answered, so whether the message arrived is unknown. Check the agent "
+                        "before resending."
+                    ) from error
+                logger.warning(
+                    f"The send to agent runtime {name} via {via} was cut off before it answered, "
+                    f"so its outcome is read from session {watched} instead: {error}"
+                )
+                body = None
 
             # A 2xx means accepted, not arrived. Before the wait branch, so a refused send reports
             # itself rather than a transport that carries no task.
@@ -641,6 +652,10 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 raise SendAgentMessageError(
                     f"Agent runtime '{name}' answered the message with an error: {reported}"
                 )
+            # `:streamQuery` answers with `GoogleApiHttpBody`, so a success body is under no
+            # obligation to be an object. Anything else carries no task and no session.
+            if not isinstance(body, dict):
+                body = None
 
             logger.info(f"Sent a message to agent runtime {name} via {via}")
 

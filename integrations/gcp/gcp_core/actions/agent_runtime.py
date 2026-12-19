@@ -129,13 +129,14 @@ async def read_session_events(
 
 async def send_message(
     name: str, endpoint: str, payload: dict[str, Any], token: str, timeout: float
-) -> dict[str, Any] | None:
+) -> Any:
     """Never marked `retryable`: that extension is what would bring a POST into the shared
     transport's retry policy, and a retried send invokes the agent a second time.
 
     A2A answers with a task. The streaming endpoint's response type is `GoogleApiHttpBody`, so it
-    is under no obligation to be JSON, and an empty or unparsable body reads as None rather than
-    failing a send that arrived.
+    is under no obligation to be JSON or to be an object, and an empty or unparsable body reads as
+    None rather than failing a send that arrived. The caller decides what a body of any other shape
+    means.
     """
     logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
     response = await http_async_client.post(
