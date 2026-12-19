@@ -492,6 +492,13 @@ async def test_an_id_the_engine_chose_that_cannot_be_addressed_is_reported(
         pytest.param("86400x", id="a long enough number, wrong unit"),
         pytest.param("86400 seconds", id="a long enough number, spelled out"),
         pytest.param("ttls", id="not a number at all"),
+        # Each of these passed the first version of this check and would have reached the patch.
+        pytest.param("\u0668\u0666\u0664\u0660\u0660s", id="arabic-indic digits"),
+        pytest.param("86400s\n", id="a trailing newline"),
+        pytest.param(
+            "86400.1234567890s", id="more fractional digits than a duration carries"
+        ),
+        pytest.param("999999999999999s", id="longer than a duration carries"),
     ],
 )
 async def test_a_ttl_the_api_will_refuse_fails_before_the_session_exists(
@@ -552,3 +559,22 @@ async def test_the_user_does_not_scope_a_close(
     assert delete.await_args.args[2:4] == (SESSION, "someone-else")
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
+
+
+async def test_the_longest_duration_the_format_carries_is_accepted(
+    create_module: Any, port_client: MagicMock
+) -> None:
+    """The ceiling is the format's own, so the value on it is valid rather than refused."""
+    from gcp_core.actions.models import MAX_SESSION_TTL_SECONDS
+
+    run = make_run(
+        "create_agent_session",
+        agentRuntime=ENGINE,
+        userId=USER,
+        ttl=f"{MAX_SESSION_TTL_SECONDS}s",
+    )
+
+    _, patch_call = await run_create(create_module, port_client, run)
+
+    assert patch_call.await_args is not None
+    assert patch_call.await_args.args[2] == {"ttl": f"{MAX_SESSION_TTL_SECONDS}s"}
