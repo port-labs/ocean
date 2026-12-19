@@ -297,3 +297,178 @@ async def test_a_refusal_naming_the_engine_s_own_methods_reaches_port_whole() ->
 
     assert "'create_session'" in str(error)
     assert "'get_session'].\"}" in str(error)
+
+
+def events_page(count: int, token: str | None, first: int = 0) -> MagicMock:
+    """A page of the events listing. `nextPageToken` is absent, not null, when the listing is
+    over, which is what the field's own description says it means."""
+    body: dict[str, Any] = {
+        "sessionEvents": [
+            {"author": "user", "timestamp": f"2026-12-19T12:{first + i:02d}:00Z"}
+            for i in range(count)
+        ]
+    }
+    if token is not None:
+        body["nextPageToken"] = token
+    return ok(body)
+
+
+async def test_the_conversation_is_assembled_from_every_page() -> None:
+    """A page may come back shorter than it was asked for, which the parameter says outright, so
+    a short page is not the end of the listing."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(
+            side_effect=[
+                events_page(2, "page-2", first=0),
+                events_page(2, None, first=2),
+            ]
+        ),
+    ) as get:
+        events = await read_session_events(ENGINE, "s-1", 10, None, None, "tok")
+
+    assert len(events) == 4
+    assert get.await_count == 2
+
+
+async def test_each_page_asks_only_for_the_shortfall() -> None:
+    """Asking for the full count again on a later page would overshoot it."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(
+            side_effect=[events_page(2, "page-2"), events_page(1, None, first=2)]
+        ),
+    ) as get:
+        await read_session_events(ENGINE, "s-1", 5, None, None, "tok")
+
+    asked = [call.kwargs["params"]["pageSize"] for call in get.await_args_list]
+    assert asked == [5, 3]
+    assert get.await_args_list[0].kwargs["params"].get("pageToken") is None
+    assert get.await_args_list[1].kwargs["params"]["pageToken"] == "page-2"
+
+
+async def test_reaching_the_count_stops_the_reading() -> None:
+    """The listing can run much longer than the caller asked to see, and a run holds a worker
+    while it reads."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=events_page(2, "there-is-always-more")),
+    ) as get:
+        events = await read_session_events(ENGINE, "s-1", 2, None, None, "tok")
+
+    assert get.await_count == 1
+    assert len(events) == 2
+
+
+async def test_no_more_than_the_count_is_returned() -> None:
+    """The service decides its own page sizes, so a page can carry more than the shortfall."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=events_page(10, None)),
+    ):
+        events = await read_session_events(ENGINE, "s-1", 3, None, None, "tok")
+
+    assert len(events) == 3
+
+
+async def test_a_listing_with_no_events_at_all_ends() -> None:
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=ok({})),
+    ) as get:
+        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == []
+
+    assert get.await_count == 1
+
+
+async def test_ordering_and_filtering_reach_the_request_only_when_asked_for() -> None:
+    """Unset must send no parameter: the endpoint refuses anything but a timestamp on either, so
+    an invented default would be refused on every call."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=events_page(1, None)),
+    ) as get:
+        await read_session_events(ENGINE, "s-1", 1, None, None, "tok")
+        assert get.await_args is not None
+        assert set(get.await_args.kwargs["params"]) == {"pageSize"}
+
+        await read_session_events(
+            ENGINE,
+            "s-1",
+            1,
+            "timestamp desc",
+            'timestamp>="2026-01-01T00:00:00Z"',
+            "tok",
+        )
+        assert get.await_args is not None
+        params = get.await_args.kwargs["params"]
+        assert params["orderBy"] == "timestamp desc"
+        assert params["filter"] == 'timestamp>="2026-01-01T00:00:00Z"'
+
+
+async def test_a_session_id_cannot_walk_the_events_path() -> None:
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get", AsyncMock()
+    ) as get:
+        with pytest.raises(ValueError):
+            await read_session_events(
+                ENGINE, "../../sessions/other", 10, None, None, "tok"
+            )
+
+    get.assert_not_awaited()
+
+
+async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> None:
+    """Reaching the count is the only other thing that ends the reading, so a page carrying a
+    token and no events would never be left: the run would hold one of the pod's action workers
+    until the process died. Three pages are offered and only one may be taken."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(
+            side_effect=[
+                ok({"sessionEvents": [], "nextPageToken": "more"}),
+                ok({"sessionEvents": [], "nextPageToken": "more"}),
+                ok({"sessionEvents": [], "nextPageToken": "more"}),
+            ]
+        ),
+    ) as get:
+        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == []
+
+    assert get.await_count == 1
+
+
+async def test_a_short_page_mid_listing_is_still_followed() -> None:
+    """A page may come back shorter than asked for without the listing being over, so only a page
+    adding nothing at all ends it early."""
+    from gcp_core.actions.agent_runtime import read_session_events
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(
+            side_effect=[
+                events_page(1, "page-2", first=0),
+                events_page(1, "page-3", first=1),
+                events_page(1, None, first=2),
+            ]
+        ),
+    ) as get:
+        events = await read_session_events(ENGINE, "s-1", 10, None, None, "tok")
+
+    assert len(events) == 3
+    assert get.await_count == 3

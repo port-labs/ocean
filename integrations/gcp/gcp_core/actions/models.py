@@ -14,6 +14,14 @@ from gcp_core.actions.agent_runtime import (
 MAX_TIMEOUT_SECONDS = 3600
 
 
+def _whole_number(value: Any) -> Any:
+    """Port types a numeric input as `number`, which carries 5.0 as readily as 5, and both counts
+    here reach the API in a query string."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 class PublishedMethod(BaseModel):
     """One method an engine publishes, which is what decides how a message reaches it."""
 
@@ -89,11 +97,7 @@ class GetAgentTaskInputs(AbstractActionInput):
     @field_validator("historyLength", mode="before")
     @classmethod
     def whole_numbers_are_counts(cls, value: Any) -> Any:
-        # Port types a numeric input as `number`, which carries 5.0 as readily as 5, and this one
-        # reaches the API as a count in the query string.
-        if isinstance(value, float) and value.is_integer():
-            return int(value)
-        return value
+        return _whole_number(value)
 
     @field_validator("agentRuntime")
     @classmethod
@@ -166,6 +170,25 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
 class DeleteAgentSessionInputs(_AgentRuntimeInput):
     sessionId: str = Field(min_length=1)
     userId: str = Field(min_length=1)
+
+    @field_validator("sessionId")
+    @classmethod
+    def validate_session_id(cls, value: str) -> str:
+        if not SESSION_ID_PATTERN.match(value):
+            raise ValueError("sessionId must be a session id, with no path separators")
+        return value
+
+
+class ReadAgentConversationInputs(_AgentRuntimeInput):
+    sessionId: str = Field(min_length=1)
+    pageSize: int | None = Field(default=None, ge=1)
+    orderBy: str | None = None
+    filter: str | None = None
+
+    @field_validator("pageSize", mode="before")
+    @classmethod
+    def whole_numbers_are_counts(cls, value: Any) -> Any:
+        return _whole_number(value)
 
     @field_validator("sessionId")
     @classmethod

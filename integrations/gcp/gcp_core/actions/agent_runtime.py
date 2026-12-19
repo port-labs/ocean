@@ -14,6 +14,11 @@ from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 # rather than derived: the API publishes no bound of its own for this endpoint.
 AGENT_TURN_TIMEOUT = 600.0
 
+# The events listing's own default, quoted from the parameter: "If unspecified, at most 100 events
+# will be returned." Taken as the count this reads to when a caller names none, so an unbounded
+# conversation cannot be asked for by leaving the input out.
+DEFAULT_EVENT_COUNT = 100
+
 # `classMethod` is optional on the first two, and each defaults to the method of the same name.
 QUERY_ENDPOINT = ":query"
 STREAM_QUERY_ENDPOINT = ":streamQuery"
@@ -171,6 +176,69 @@ async def patch_session(
     )
     response.raise_for_status()
     return dict(response.json())
+
+
+async def read_session_events(
+    name: str,
+    session_id: str,
+    wanted: int,
+    order_by: str | None,
+    listing_filter: str | None,
+    token: str,
+) -> list[dict[str, Any]]:
+    """The turns of one conversation, read up to `wanted` of them or to the end of the listing.
+
+    `get_session` carries the same events, but in one unpaged, unordered, unfiltered response, so a
+    long conversation would arrive whole or not at all. This endpoint is the one that bounds it,
+    and the only one that can be asked for the newest turns or for a window of them.
+
+    A page may come back shorter than it was asked for, which the parameter says outright, so what
+    ends this is the absence of `nextPageToken` -- documented as there being no further pages --
+    rather than a short page.
+    """
+    if not SESSION_ID_PATTERN.match(session_id):
+        raise ValueError(f"{session_id!r} is not a session id")
+    url = f"{_base_url(name)}/sessions/{session_id}/events"
+    headers = {"Authorization": f"Bearer {token}"}
+    events: list[dict[str, Any]] = []
+    page_token: str | None = None
+    page = 0
+
+    while True:
+        # Only the shortfall is asked for, so the last page cannot overshoot what was wanted.
+        params: dict[str, Any] = {"pageSize": wanted - len(events)}
+        if order_by:
+            params["orderBy"] = order_by
+        if listing_filter:
+            params["filter"] = listing_filter
+        if page_token:
+            params["pageToken"] = page_token
+
+        response = await http_async_client.get(
+            url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
+        )
+        response.raise_for_status()
+        body = response.json()
+        page += 1
+
+        read = body.get("sessionEvents") or []
+        events.extend(read)
+        page_token = body.get("nextPageToken")
+
+        if not read and page_token:
+            # The count is the only thing that would otherwise end this, so a page that offers
+            # another token while adding nothing would hold an action worker for good.
+            logger.warning(
+                f"The events listing for session {session_id} offered another page after an "
+                f"empty one, so it was stopped at {len(events)} events"
+            )
+            return events
+
+        if not page_token or len(events) >= wanted:
+            logger.debug(
+                f"Read {len(events)} events from session {session_id} over {page} page(s)"
+            )
+            return events[:wanted]
 
 
 async def send_message(
