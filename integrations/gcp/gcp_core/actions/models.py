@@ -14,9 +14,12 @@ from gcp_core.actions.agent_runtime import (
 MAX_TIMEOUT_SECONDS = 3600
 MAX_CONVERSATION_TURNS = 1000
 
-# The API's own minimum. Checked here because its refusal arrives after the session exists.
-SESSION_TTL_PATTERN = re.compile(r"^\d+(\.\d+)?s$")
+# A google-duration, held to the API's own minimum and to the format's own bounds. Checked here
+# because the refusal arrives after the session exists. ASCII digits only: a Unicode digit parses
+# as a number and would otherwise pass both checks.
+SESSION_TTL_PATTERN = re.compile(r"^[0-9]+(\.[0-9]{1,9})?s\Z")
 MIN_SESSION_TTL_SECONDS = 86_400
+MAX_SESSION_TTL_SECONDS = 315_576_000_000
 
 
 def _whole_number(value: Any) -> Any:
@@ -164,10 +167,16 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
             raise ValueError(
                 "ttl must be a number of seconds with a trailing s, for example 86400s"
             )
-        if float(value[:-1]) < MIN_SESSION_TTL_SECONDS:
+        seconds = float(value[:-1])
+        if seconds < MIN_SESSION_TTL_SECONDS:
             raise ValueError(
                 f"ttl must be at least {MIN_SESSION_TTL_SECONDS}s, which is the minimum the "
                 "API accepts"
+            )
+        if seconds > MAX_SESSION_TTL_SECONDS:
+            raise ValueError(
+                f"ttl must be at most {MAX_SESSION_TTL_SECONDS}s, which is the longest duration "
+                "the API's own format carries"
             )
         return value
 
