@@ -65,5 +65,57 @@
       "title": "GCP's Cloud Run",
       "version": ">=0.0.31"
     }
+  ],
+  "actionsProcessingEnabled": true,
+  "actions": [
+    {
+      "name": "send_agent_message",
+      "icon": "GoogleCloud",
+      "description": "Send a message to a Vertex AI Agent Runtime agent. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, which the read-only roles used for syncing do not include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent, as the gcpAgentRuntime entity's identifier gives it: projects/{project}/locations/{location}/reasoningEngines/{engine}",
+          "required": true
+        },
+        {
+          "name": "message",
+          "title": "Message",
+          "type": "string",
+          "description": "The message sent to the agent",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and reading one under another user returns an empty result rather than an error. Not supported for agents reached over A2A, which thread by task context instead. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
+          "required": false
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so a session opened under it cannot be continued by a later run. Set it when the conversation is meant to be continued. Not supported for agents reached over A2A.",
+          "required": false
+        },
+        {
+          "name": "classMethod",
+          "title": "Class method",
+          "type": "string",
+          "description": "Names the method to send through when the agent does not publish one of the names its framework usually uses. It must be a method the agent publishes and must take a message; the endpoint follows from the method itself, not from this field. An agent reached over A2A serves every method through one endpoint, so naming one there is refused.",
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout seconds",
+          "type": "number",
+          "description": "How long to wait for the agent before giving up. A send to an agent that streams its answer holds the connection for the whole turn, so this is how long a slow agent is allowed to think, and the run occupies one of the integration's action workers for that time. Unset uses the action's own default.",
+          "required": false
+        }
+      ]
+    }
   ]
 }

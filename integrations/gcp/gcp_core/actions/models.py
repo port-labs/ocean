@@ -1,0 +1,75 @@
+from typing import Any, Self
+
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from gcp_core.actions.agent_runtime import RESOURCE_NAME_PATTERN
+
+# A run holds one of the pod's action workers until it ends, so a caller cannot ask for an
+# unbounded wait. Chosen rather than derived: the API publishes no limit of its own.
+MAX_TIMEOUT_SECONDS = 3600
+
+
+class PublishedMethod(BaseModel):
+    """One method an engine publishes, which is what decides how a message reaches it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str
+    # Absent reads as the unary mode, which is the mode `:query` serves.
+    api_mode: str = ""
+    parameters: dict[str, Any] | None = None
+
+    def accepts_a_message(self) -> bool:
+        """A method is not obliged to take a `message`: `streaming_agent_run_with_events` takes a
+        single `request_json` instead."""
+        properties = (self.parameters or {}).get("properties") or {}
+        return "message" in properties
+
+
+class EngineSpec(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    classMethods: list[PublishedMethod] = Field(default_factory=list)
+
+
+class AgentRuntimeEngine(BaseModel):
+    """What this action reads out of an engine. Parsed rather than indexed, so a payload missing
+    what the transport is chosen from fails as a reported reason instead of a key error.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    spec: EngineSpec = Field(default_factory=EngineSpec)
+
+    def publishes(self, class_method: str) -> bool:
+        return any(method.name == class_method for method in self.spec.classMethods)
+
+
+class SendAgentMessageInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
+    agentRuntime: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    sessionId: str | None = None
+    userId: str | None = None
+    classMethod: str | None = None
+    timeoutSeconds: int | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+
+    @field_validator("agentRuntime")
+    @classmethod
+    def validate_resource_name(cls, value: str) -> str:
+        if not RESOURCE_NAME_PATTERN.match(value):
+            raise ValueError(
+                "agentRuntime must be an Agent Runtime resource name, "
+                "projects/{project}/locations/{location}/reasoningEngines/{engine}"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def require_user_for_session(self) -> Self:
+        # A session is addressed by user and session together, and reading one under the wrong user
+        # answers with an empty success rather than an error.
+        if self.sessionId and not self.userId:
+            raise ValueError("userId is required when continuing a session")
+        return self
