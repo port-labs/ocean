@@ -65,5 +65,211 @@
       "title": "GCP's Cloud Run",
       "version": ">=0.0.31"
     }
+  ],
+  "actionsProcessingEnabled": true,
+  "actions": [
+    {
+      "name": "send_agent_message",
+      "icon": "GoogleCloud",
+      "description": "Send a message to a Vertex AI Agent Runtime agent. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, which the read-only roles used for syncing do not include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent, as the gcpAgentRuntime entity's identifier gives it: projects/{project}/locations/{location}/reasoningEngines/{engine}",
+          "required": true
+        },
+        {
+          "name": "message",
+          "title": "Message",
+          "type": "string",
+          "description": "The message sent to the agent",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and reading one under another user returns an empty result rather than an error. Not supported for agents reached over A2A, which thread by task context instead. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
+          "required": false
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so a session opened under it cannot be continued by a later run. Set it when the conversation is meant to be continued. Not supported for agents reached over A2A.",
+          "required": false
+        },
+        {
+          "name": "classMethod",
+          "title": "Class method",
+          "type": "string",
+          "description": "Names the method to send through when the agent does not publish one of the names its framework usually uses. It must be a method the agent publishes and must take a message; the endpoint follows from the method itself, not from this field. An agent reached over A2A serves every method through one endpoint, so naming one there is refused.",
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout seconds",
+          "type": "number",
+          "description": "How long to wait for the agent before giving up. A send to an agent that streams its answer holds the connection for the whole turn, so this is how long a slow agent is allowed to think, and the run occupies one of the integration's action workers for that time. Unset uses the action's own default.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "get_agent_task",
+      "icon": "GoogleCloud",
+      "description": "Read back a task that send_agent_message started on an agent reached over A2A, without a run waiting while the agent works. Requires aiplatform.reasoningEngines.get on the project holding the agent. A task that ended badly fails the run; one still in progress succeeds with its state, so a workflow can check it again later. Agents that are not reached over A2A return no task, and the send reports their answer directly instead.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent the task belongs to, as send_agent_message publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The task to read, as send_agent_message publishes it in taskId",
+          "required": true
+        },
+        {
+          "name": "historyLength",
+          "title": "History length",
+          "type": "number",
+          "description": "How many turns of the conversation come back with the task. Unset returns all of it, which the API's own default does, so set this where a long conversation would be reported in full.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "create_agent_session",
+      "icon": "GoogleCloud",
+      "description": "Open a session on a Vertex AI Agent Runtime agent, so a conversation can run over more than one message. Requires aiplatform.reasoningEngines.query on the project holding the agent. Without a session, each message opens one the agent names itself, which nothing afterwards can address. Agents reached over A2A do not use sessions and will refuse this: they thread a conversation by task context instead.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent, as the gcpAgentRuntime entity's identifier gives it: projects/{project}/locations/{location}/reasoningEngines/{engine}",
+          "required": true
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Who the conversation belongs to. A session is addressed by this and the session id together, so pass the same value to send_agent_message and to delete_agent_session.",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "Names the session instead of letting the agent name it, so a workflow can hold two conversations at once or retry a create without opening a second session. Reusing the id of a session that already exists fails, and ids are unique across the whole agent rather than per user, so a second user cannot reuse one. Runs of this action naming one session are executed in order, though an action of another name on the same session is not held back.",
+          "required": false
+        },
+        {
+          "name": "state",
+          "title": "State",
+          "type": "jqObject",
+          "description": "What the session knows before the first message, as key-value pairs. Reference trigger data with {{ .trigger.by.user.email }}. The agent keeps this for the life of the session and later changes to the session's other fields do not affect it.",
+          "required": false
+        },
+        {
+          "name": "displayName",
+          "title": "Display name",
+          "type": "string",
+          "description": "A name for the session in the Google Cloud console. Set together with labels and expiry in a single call made right after the session is opened; none of them can be changed by a later run of this action.",
+          "required": false
+        },
+        {
+          "name": "labels",
+          "title": "Labels",
+          "type": "jqObject",
+          "description": "Labels on the session, as key-value pairs, for finding it again outside Port. Values must be text; anything else is refused before the session is opened.",
+          "required": false
+        },
+        {
+          "name": "ttl",
+          "title": "Time to live",
+          "type": "string",
+          "description": "How long the session lasts before Google deletes it, in seconds with a trailing s, for example 86400s. The minimum the API accepts is 86400s, which is checked before the session is opened. Unset leaves the agent's own default.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "delete_agent_session",
+      "icon": "GoogleCloud",
+      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it. Requires aiplatform.reasoningEngines.query on the project holding the agent. A message still in flight on the same session is not held back by this, because runs of different actions are not ordered against each other, so close a session only once its conversation is finished. Closing a session that is already closed fails rather than doing nothing, and the agent reports that failure without saying why, so retry a close only if you know the session is still open.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent holding the session, as create_agent_session publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "The session to close, as create_agent_session publishes it in sessionId",
+          "required": true
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Who the conversation belongs to, as create_agent_session publishes it in userId. The agent's delete method takes this but does not scope the deletion by it: naming a different user still closes the session. It is not a safeguard against closing someone else's conversation.",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "read_agent_conversation",
+      "icon": "GoogleCloud",
+      "description": "Read back what was said in a session on a Vertex AI Agent Runtime agent, without sending anything to the agent. Requires aiplatform.sessionEvents.list on the project holding the agent. Agents reached over A2A do not use sessions: read their conversation with get_agent_task instead, which returns the turns of a task.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent holding the session, as create_agent_session publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "The session to read, as create_agent_session publishes it in sessionId. Unlike the other session actions this needs no user id, because the listing addresses the session directly.",
+          "required": true
+        },
+        {
+          "name": "pageSize",
+          "title": "Turns",
+          "type": "number",
+          "description": "How many turns to read, up to 1000. The action keeps requesting pages until it has this many or the conversation ends, so a long conversation is not reported as though it were short, and every page is a request the run waits on. Unset reads up to 100, which is the API's own default.",
+          "required": false
+        },
+        {
+          "name": "orderBy",
+          "title": "Order by",
+          "type": "string",
+          "description": "How to order the turns, for example timestamp desc to read the most recent first. Only timestamp can be ordered on; anything else is refused by the API with a message saying so. Unset returns the oldest first.",
+          "required": false
+        },
+        {
+          "name": "filter",
+          "title": "Filter",
+          "type": "string",
+          "description": "Narrows the turns to a window of time, for example timestamp>=\"2026-01-31T11:30:00Z\" in RFC 3339. Only timestamp can be filtered on; anything else is refused by the API with a message saying so.",
+          "required": false
+        }
+      ]
+    }
   ]
 }
