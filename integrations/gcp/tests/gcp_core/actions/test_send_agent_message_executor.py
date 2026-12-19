@@ -456,13 +456,14 @@ async def test_the_ids_are_published_for_a_later_step(
         port_client,
         run,
         A2A_ENGINE,
-        send_body={"task": {"id": "task-1"}},
+        send_body={"task": {"id": "task-1", "contextId": "ctx-1"}},
     )
 
     assert run.output == {
         "agentRuntime": ENGINE,
         "transport": "A2A",
         "taskId": "task-1",
+        "contextId": "ctx-1",
     }
 
 
@@ -641,3 +642,15 @@ async def test_an_answer_does_not_cost_the_run_its_session(
     message = port_client.report_run_completed.await_args.kwargs["message"]
     assert "session sess-1" in message
     assert "the answer" in message
+
+
+@pytest.mark.parametrize("value", [42, 42.0])
+async def test_a_numeric_input_takes_what_port_sends_it(
+    module: Any, port_client: MagicMock, value: Any
+) -> None:
+    """Port types a numeric input as `number`, which carries 42.0 as readily as 42."""
+    run = make_run(agentRuntime=ENGINE, message="hello", timeoutSeconds=value)
+
+    send = await run_executor(module, port_client, run, ADK_ENGINE)
+
+    assert send.await_args.args[4] == 42.0

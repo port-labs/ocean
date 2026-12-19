@@ -189,7 +189,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         method = _select_method(engine, name, inputs.classMethod)
         endpoint = _endpoint_for(method)
-        timeout = float(inputs.timeoutSeconds or AGENT_TURN_TIMEOUT)
+        timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
         if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
             # Neither input reaches an A2A send, so a supplied one is refused rather than dropped:
@@ -271,6 +271,9 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         task = (body or {}).get("task") if isinstance(body, dict) else None
         task_id = task.get("id") if isinstance(task, dict) else None
+        # An A2A conversation threads by task context, which is why a session input is refused on
+        # that transport. The context only ever arrives here, so it is handed on.
+        context_id = task.get("contextId") if isinstance(task, dict) else None
         answer = _answer(body)
 
         # Published as data rather than named in the message alone, so a later step can read the
@@ -283,6 +286,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     ("agentRuntime", name),
                     ("transport", via),
                     ("taskId", task_id),
+                    ("contextId", context_id),
                     ("sessionId", inputs.sessionId),
                 )
                 if value
