@@ -83,7 +83,10 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
                     f"Opened session {session_id} on agent runtime '{name}' but could not set "
                     "what it carries",
                 ) from error
-            except (httpx.HTTPError, json.JSONDecodeError) as error:
+            # ValueError is the session-id guard: this is the one call given an id the engine
+            # chose rather than one an input model already checked, so its refusal is reported
+            # like any other instead of reaching Port as a stack trace.
+            except (httpx.HTTPError, json.JSONDecodeError, ValueError) as error:
                 raise AgentRuntimeError(
                     f"Opened session {session_id} on agent runtime '{name}' but could not set "
                     f"what it carries: {error}"

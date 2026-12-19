@@ -134,9 +134,13 @@ class _AgentRuntimeInput(AbstractActionInput):
 class CreateAgentSessionInputs(_AgentRuntimeInput):
     userId: str = Field(min_length=1)
     sessionId: str | None = None
+    # The session's own memory, which holds whatever the conversation needs.
     state: dict[str, Any] | None = None
     displayName: str | None = None
-    labels: dict[str, Any] | None = None
+    # Refused by the API with `(TYPE_STRING)` on anything else, and refused only by the patch,
+    # which runs after the session exists: a bad value would otherwise leave a session opened and
+    # unlabelled behind a reported failure.
+    labels: dict[str, str] | None = None
     ttl: str | None = None
 
     @field_validator("sessionId")

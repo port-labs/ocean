@@ -396,3 +396,81 @@ async def test_a_create_that_names_no_session_runs_in_parallel(
     key = await create_module.CreateAgentSessionExecutor()._get_partition_key(run)
 
     assert key is None
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        pytest.param({"count": 5}, id="a number"),
+        pytest.param({"team": None}, id="a null"),
+        pytest.param({"nested": {"a": "b"}}, id="an object"),
+    ],
+)
+async def test_a_label_the_api_cannot_store_fails_before_the_session_exists(
+    create_module: Any, port_client: MagicMock, labels: dict[str, Any]
+) -> None:
+    """The API refuses a non-string label value, but only on the patch, which runs after the
+    session is open. Refusing the input instead leaves nothing behind to clean up."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, labels=labels
+    )
+    create = AsyncMock()
+
+    with (
+        patch.object(create_module, "ocean") as mock_ocean,
+        patch.object(create_module, "create_session", create),
+        patch.object(create_module, "patch_session", AsyncMock()),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await create_module.CreateAgentSessionExecutor().execute(run)
+
+    create.assert_not_awaited()
+
+
+async def test_the_session_s_own_memory_takes_values_of_any_shape(
+    create_module: Any, port_client: MagicMock
+) -> None:
+    """Unlike labels: the API stored a number here, so state is not held to strings."""
+    run = make_run(
+        "create_agent_session",
+        agentRuntime=ENGINE,
+        userId=USER,
+        state={"n": 1, "who": "jason", "tags": ["a"]},
+    )
+
+    create, _ = await run_create(create_module, port_client, run)
+
+    assert create.await_args is not None
+    assert create.await_args.args[4] == {"n": 1, "who": "jason", "tags": ["a"]}
+
+
+async def test_an_id_the_engine_chose_that_cannot_be_addressed_is_reported(
+    create_module: Any, port_client: MagicMock
+) -> None:
+    """Every other call is given an id an input model already checked. This one is given the
+    engine's own, so the guard beside the interpolation can actually fire here, and its refusal
+    has to read as a reason rather than as a crash."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, ttl="86400s"
+    )
+
+    with (
+        patch.object(create_module, "ocean") as mock_ocean,
+        patch.object(
+            create_module,
+            "create_session",
+            AsyncMock(return_value={"id": "../../sessions/other"}),
+        ),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(create_module.AgentRuntimeError):
+            await create_module.CreateAgentSessionExecutor().execute(run)
