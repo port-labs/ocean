@@ -1,6 +1,6 @@
 """Unit tests for probe context."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -40,7 +40,7 @@ class _TestPortAppConfig(PortAppConfig):
 
 def test_starts_with_empty_state() -> None:
     # Arrange
-    started_before = datetime.now(timezone.utc)
+    started_before = datetime.now(UTC)
 
     # Act
     context = ProbeContext()
@@ -179,7 +179,7 @@ async def test_setup_unscoped_checks_with_no_available_kinds(
 def test_build_request_body() -> None:
     # Arrange
     context = ProbeContext(probe_id="probe-1")
-    ended_at = datetime(2026, 8, 27, 12, 0, 0, tzinfo=timezone.utc)
+    ended_at = datetime(2026, 8, 27, 12, 0, 0, tzinfo=UTC)
     context.ended_at = ended_at
     context.status = ProbeStatus.COMPLETED
     context.message = "probe finished"
@@ -346,7 +346,7 @@ async def test_update_progress_reports_merged_payload() -> None:
 async def test_finalize() -> None:
     # Arrange
     context = ProbeContext(probe_id="probe-1")
-    started_before = datetime.now(timezone.utc)
+    started_before = datetime.now(UTC)
 
     # Act
     with patch.object(context, "update_progress") as mock_update_progress:
@@ -387,7 +387,7 @@ async def test_finalize_preserves_terminal_status(
 async def test_fail() -> None:
     # Arrange
     context = ProbeContext(probe_id="probe-1")
-    started_before = datetime.now(timezone.utc)
+    started_before = datetime.now(UTC)
     failure_message = "connection timed out"
 
     # Act
@@ -406,7 +406,7 @@ async def test_fail() -> None:
 async def test_fail_internal() -> None:
     # Arrange
     context = ProbeContext(probe_id="probe-1")
-    started_before = datetime.now(timezone.utc)
+    started_before = datetime.now(UTC)
     failure_message = "Unhandled exception in probe"
 
     # Act

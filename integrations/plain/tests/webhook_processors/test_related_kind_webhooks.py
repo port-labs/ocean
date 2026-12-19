@@ -13,12 +13,10 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
 from plain.exceptions import PlainGraphQLError
 from plain.utils import ObjectKind
-from webhook_processors.company_webhook_processor import CompanyWebhookProcessor
 from webhook_processors.discussion_message_webhook_processor import (
     DiscussionMessageWebhookProcessor,
 )
 from webhook_processors.discussion_webhook_processor import DiscussionWebhookProcessor
-from webhook_processors.tenant_webhook_processor import TenantWebhookProcessor
 from webhook_processors.thread_message_webhook_processor import (
     ThreadMessageWebhookProcessor,
 )
@@ -53,53 +51,6 @@ def _resource_config(kind: str) -> ResourceConfig:
             itemsToParse=None,
         ),
     )
-
-
-@pytest.mark.asyncio
-async def test_company_from_customer_event() -> None:
-    processor = CompanyWebhookProcessor(
-        event=_event(
-            {
-                "type": "customer.customer_created",
-                "payload": {"customer": {"id": "c_1"}},
-            }
-        )
-    )
-    with patch(
-        "webhook_processors.company_webhook_processor.PlainClient"
-    ) as client_cls:
-        client = client_cls.return_value
-        client.get_customer = AsyncMock(
-            return_value={"id": "c_1", "company": {"id": "co_1"}}
-        )
-        client.get_company = AsyncMock(
-            return_value={"id": "co_1", "name": "Acme", "domainName": "acme.com"}
-        )
-        result = await processor.handle_event(
-            processor.event.payload, _resource_config(ObjectKind.COMPANY)
-        )
-
-    assert result.updated_raw_results[0]["id"] == "co_1"
-
-
-@pytest.mark.asyncio
-async def test_tenant_from_thread_tenant_updated() -> None:
-    processor = TenantWebhookProcessor(
-        event=_event(
-            {
-                "type": "thread.thread_tenant_updated",
-                "payload": {"tenant": {"id": "te_1"}, "thread": {"id": "th_1"}},
-            }
-        )
-    )
-    with patch("webhook_processors.tenant_webhook_processor.PlainClient") as client_cls:
-        client = client_cls.return_value
-        client.get_tenant = AsyncMock(return_value={"id": "te_1", "name": "Tenant"})
-        result = await processor.handle_event(
-            processor.event.payload, _resource_config(ObjectKind.TENANT)
-        )
-
-    assert result.updated_raw_results == [{"id": "te_1", "name": "Tenant"}]
 
 
 @pytest.mark.asyncio

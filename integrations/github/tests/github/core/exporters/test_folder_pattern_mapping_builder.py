@@ -1,5 +1,6 @@
 import importlib
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -12,7 +13,7 @@ from port_ocean.context.resource import resource_context
 from integration import GithubPortAppConfig
 
 
-async def _aiter_one(value: Any) -> AsyncGenerator[List[Dict[str, Any]], None]:
+async def _aiter_one(value: Any) -> AsyncGenerator[list[dict[str, Any]], None]:
     yield value
 
 
@@ -27,6 +28,11 @@ def github_main(mock_ocean_context: None) -> Any:
         patch.object(
             ocean.app.integration,
             "on_resync",
+            side_effect=lambda function, _: function,
+        ),
+        patch.object(
+            ocean.app.integration,
+            "on_incremental_resync",
             side_effect=lambda function, _: function,
         ),
     ):
@@ -159,7 +165,7 @@ async def test_resync_folders_skips_inaccessible_organizations(
                 ]
 
     assert batches == [[{"id": "1"}]]
-    pattern_builder.build.assert_awaited_once_with([allowed_folder])
+    pattern_builder.build.assert_awaited_once_with([allowed_folder], changed_since=None)
 
 
 @pytest.mark.asyncio
@@ -203,7 +209,7 @@ async def test_resync_files_skips_inaccessible_organizations(
                 batches = [batch async for batch in github_main.resync_files("file")]
 
     assert batches == [[{"path": "a.yml"}]]
-    pattern_builder.build.assert_awaited_once_with([allowed_file])
+    pattern_builder.build.assert_awaited_once_with([allowed_file], changed_since=None)
 
 
 @pytest.mark.asyncio

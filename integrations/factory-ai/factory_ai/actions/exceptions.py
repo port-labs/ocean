@@ -31,13 +31,13 @@ class FactoryActionError(ActionExecutionError):
         return cls(f"{prefix}: {detail}")
 
 
-class InvalidActionParametersError(FactoryActionError):
-    """Raised when an action run is missing required parameters."""
-
-    DEFAULT_STATUS_LABEL = "Invalid inputs"
-
-
 class ExecuteDroidError(FactoryActionError):
     """Raised when ``POST /api/v0/droid/execute`` fails or returns a bad body."""
 
     DEFAULT_STATUS_LABEL = "Execute failed"
+
+
+class InterruptSessionError(FactoryActionError):
+    """Raised when ``POST /api/v0/sessions/{sessionId}/interrupt`` fails."""
+
+    DEFAULT_STATUS_LABEL = "Interrupt failed"

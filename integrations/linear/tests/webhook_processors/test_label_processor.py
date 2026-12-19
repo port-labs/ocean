@@ -1,4 +1,5 @@
-from typing import Any, Dict, Generator
+from typing import Any
+from collections.abc import Generator
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,7 +20,7 @@ def label_processor(mock_webhook_event: WebhookEvent) -> LabelWebhookProcessor:
 
 
 @pytest.fixture
-def valid_label_payload() -> Dict[str, Any]:
+def valid_label_payload() -> dict[str, Any]:
     return {
         "action": "create",
         "type": "IssueLabel",
@@ -28,7 +29,7 @@ def valid_label_payload() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def invalid_label_payload() -> Dict[str, Any]:
+def invalid_label_payload() -> dict[str, Any]:
     return {
         "type": "IssueLabel",
         "data": {"name": "Bug", "color": "#FF0000"},  # Missing id
@@ -36,7 +37,7 @@ def invalid_label_payload() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def non_label_payload() -> Dict[str, Any]:
+def non_label_payload() -> dict[str, Any]:
     return {
         "action": "create",
         "type": "Issue",
@@ -129,10 +130,10 @@ class TestLabelWebhookProcessor:
         self,
         mock_exporter: AsyncMock,
         label_processor: LabelWebhookProcessor,
-        valid_label_payload: Dict[str, Any],
+        valid_label_payload: dict[str, Any],
         mock_resource_config: LabelResourceConfig,
         action: str,
-        expected_results: Dict[str, Any],
+        expected_results: dict[str, Any],
     ) -> None:
         # Mock response data
         mock_label_data = {

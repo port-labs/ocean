@@ -5,7 +5,8 @@ from aiobotocore.credentials import AioRefreshableCredentials
 from aws.auth.utils import CredentialsProviderError
 from aws.utils import RegionHelper
 from loguru import logger
-from typing import Any, Awaitable, Callable, Dict
+from typing import Any
+from collections.abc import Awaitable, Callable
 import aiofiles
 
 
@@ -52,7 +53,7 @@ class AssumeRoleWithWebIdentityProvider(CredentialProvider):
             )
 
         try:
-            async with aiofiles.open(token_file, "r") as file:
+            async with aiofiles.open(token_file) as file:
                 token = (await file.read()).strip()
                 if not token:
                     raise CredentialsProviderError(
@@ -70,13 +71,13 @@ class AssumeRoleWithWebIdentityProvider(CredentialProvider):
 
     async def _create_web_identity_refresher(
         self, **kwargs: Any
-    ) -> Callable[[], Awaitable[Dict[str, Any]]]:
+    ) -> Callable[[], Awaitable[dict[str, Any]]]:
         """Create a refresher function for web identity credentials."""
         role_arn = kwargs["role_arn"]
         role_session_name = kwargs.get("role_session_name", "OceanWebIdentitySession")
         duration_seconds = kwargs.get("duration_seconds", 3600)
 
-        async def refresher() -> Dict[str, Any]:
+        async def refresher() -> dict[str, Any]:
             """Refresh credentials by calling assume_role_with_web_identity."""
             try:
                 web_identity_token = await self._read_web_identity_token()

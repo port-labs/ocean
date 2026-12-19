@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator
 
 from loguru import logger
 
@@ -529,5 +530,4 @@ ocean.add_webhook_processor("/webhook", WikiWebhookProcessor)
 
 register_actions_executors()
 
-# Register identity-propagation OAuth provider (no-op if not configured)
 register_oauth_provider()

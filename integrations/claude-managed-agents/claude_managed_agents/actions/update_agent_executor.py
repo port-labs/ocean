@@ -1,19 +1,13 @@
 from typing import Any
 
-from anthropic.types.beta import BetaManagedAgentsAgent
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
-from claude_managed_agents.actions.port_mcp_utils import (
-    attach_port_mcp_settings_to_agent_config,
-)
 from claude_managed_agents.integration import ObjectKind
 
 UPDATING_STATUS_LABEL = "Updating agent"
@@ -21,14 +15,14 @@ UPDATE_FAILED_STATUS_LABEL = "Update failed"
 AGENT_UPDATED_STATUS_LABEL = "Agent updated"
 
 
-class UpdateAgentInputs(AbstractAnthropicActionInput):
+class UpdateAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     agentId: str = Field(min_length=1)
     name: str | None = None
     model: str | None = None
     systemPrompt: str | None = None
     config: dict[str, Any] | None = None
-    enablePortMcp: bool | None = None
-    virtualMcpServerIds: list[str] | None = None
 
     @model_validator(mode="after")
     def at_least_one_update_field(self) -> "UpdateAgentInputs":
@@ -38,8 +32,6 @@ class UpdateAgentInputs(AbstractAnthropicActionInput):
                 self.model,
                 self.systemPrompt,
                 self.config,
-                self.enablePortMcp,
-                self.virtualMcpServerIds,
             ]
         ):
             raise ValueError(
@@ -47,9 +39,7 @@ class UpdateAgentInputs(AbstractAnthropicActionInput):
             )
         return self
 
-    def to_request_payload(
-        self, existing_agent: BetaManagedAgentsAgent
-    ) -> dict[str, Any]:
+    def to_request_payload(self) -> dict[str, Any]:
         """Return only the fields that should be sent to the Anthropic API.
 
         Omits agentId (routing key, not an API field), drops None/empty values,
@@ -59,20 +49,12 @@ class UpdateAgentInputs(AbstractAnthropicActionInput):
         payload = {
             rename.get(field, field): value
             for field, value in self.model_dump(
-                exclude={"agentId", "enablePortMcp", "virtualMcpServerIds"},
+                exclude={"agentId"},
                 exclude_none=True,
             ).items()
             if value
         }
         config = payload.pop("config", None) or {}
-        if self.enablePortMcp is not None or self.virtualMcpServerIds is not None:
-            config, _ = attach_port_mcp_settings_to_agent_config(
-                config,
-                existing_agent=existing_agent,
-                enable_port_mcp=bool(self.enablePortMcp),
-                virtual_mcp_server_ids=self.virtualMcpServerIds or [],
-                replace=True,
-            )
         return {**payload, **config}
 
 
@@ -122,7 +104,7 @@ class UpdateAgentExecutor(AbstractAnthropicExecutor):
             agent = await self.client.update_agent(
                 agent_id,
                 version=version,
-                payload=inputs.to_request_payload(existing_agent),
+                payload=inputs.to_request_payload(),
             )
         except Exception as error:
             raise ActionExecutionError(

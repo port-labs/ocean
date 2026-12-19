@@ -1,25 +1,15 @@
-from typing import Any, Self
-
-from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from azure_integration.foundry.core.exporters.project_exporter import (
     foundry_project_from_arm_id,
 )
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 
-class _FoundryInputBase(BaseModel):
-    model_config = ConfigDict(extra="ignore", strict=True)
+class AbstractFoundryActionInput(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
 
-    @classmethod
-    def from_execution_properties(cls, execution_properties: dict[str, Any]) -> Self:
-        try:
-            return cls.model_validate(execution_properties)
-        except ValidationError as error:
-            raise ActionExecutionError(str(error)) from error
-
-
-class AbstractFoundryActionInput(_FoundryInputBase):
     projectEndpoint: str = Field(min_length=1)
 
     @field_validator("projectEndpoint")
@@ -28,8 +18,10 @@ class AbstractFoundryActionInput(_FoundryInputBase):
         return value.strip().rstrip("/")
 
 
-class AbstractFoundryInvokeInput(_FoundryInputBase):
+class AbstractFoundryInvokeInput(AbstractActionInput):
     """Invoke actions take a project ARM id; data-plane URL is derived locally."""
+
+    model_config = ConfigDict(strict=True)
 
     projectArmId: str = Field(min_length=1)
 

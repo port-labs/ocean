@@ -3,7 +3,8 @@ import ipaddress
 import sys
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable, Dict, Type
+from typing import Any
+from collections.abc import AsyncIterator, Callable
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI
@@ -61,8 +62,8 @@ class Ocean:
         app: FastAPI | None = None,
         integration_class: Callable[[PortOceanContext], BaseIntegration] | None = None,
         integration_router: APIRouter | None = None,
-        config_factory: Type[BaseModel] | None = None,
-        config_override: Dict[str, Any] | None = None,
+        config_factory: type[BaseModel] | None = None,
+        config_override: dict[str, Any] | None = None,
     ):
         initialize_port_ocean_context(self)
         self.fast_api_app = app or FastAPI()
@@ -157,7 +158,8 @@ class Ocean:
         self.app_initialized = False
         self._status_heartbeat_task: asyncio.Task[None] | None = None
 
-        signal_handler.register(self._report_resync_aborted, priority=100)
+        if self.config.event_listener.should_resync:
+            signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
 
     def _warn_non_default_ssl_settings(self) -> None:
@@ -322,7 +324,7 @@ class Ocean:
     def load_external_oauth_access_token(self) -> str | None:
         if self.config.oauth_access_token_file_path is not None:
             try:
-                with open(self.config.oauth_access_token_file_path, "r") as f:
+                with open(self.config.oauth_access_token_file_path) as f:
                     return f.read()
             except Exception as e:
                 logger.debug(

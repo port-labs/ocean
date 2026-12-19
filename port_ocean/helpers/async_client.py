@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict, List, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -20,7 +21,7 @@ class OceanAsyncClient(httpx.AsyncClient):
 
     def __init__(
         self,
-        transport_class: Type[RetryTransport] = RetryTransport,
+        transport_class: type[RetryTransport] = RetryTransport,
         transport_kwargs: dict[str, Any] | None = None,
         retry_config: RetryConfig | None = None,
         **kwargs: Any,
@@ -37,7 +38,10 @@ class OceanAsyncClient(httpx.AsyncClient):
     ) -> httpx.AsyncBaseTransport:
         if ocean.config.disable_ip_outbound_blocker:
             return transport
-        return IPBlockerTransport(wrapped=transport)
+        return IPBlockerTransport(
+            wrapped=transport,
+            trusted_hosts=ocean.config.trusted_outbound_hosts,
+        )
 
     def _init_transport(  # type: ignore[override]
         self,
@@ -83,7 +87,7 @@ class StreamingClientWrapper:
         url: str,
         target_items_path: str,
         **kwargs: Any,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         A wrapper that provides a unified async generator interface for both streaming
         and non-streaming HTTP GET requests.

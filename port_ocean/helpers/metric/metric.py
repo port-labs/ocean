@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any
 
 import os
 
@@ -110,7 +110,7 @@ class MetricResourceKind:
 
 
 # Registry for core and custom metrics
-_metrics_registry: Dict[str, Tuple[str, str, List[str]]] = {
+_metrics_registry: dict[str, tuple[str, str, list[str]]] = {
     MetricType.DURATION_NAME: (
         MetricType.DURATION_NAME,
         "duration description",
@@ -218,7 +218,7 @@ _metrics_registry: Dict[str, Tuple[str, str, List[str]]] = {
 }
 
 
-def register_metric(name: str, description: str, labels: List[str]) -> None:
+def register_metric(name: str, description: str, labels: list[str]) -> None:
     """Register a custom metric that will be available for use.
 
     Args:
@@ -255,8 +255,8 @@ class Metrics:
         self.registry = prometheus_client.CollectorRegistry()
         self.metrics: dict[str, Gauge] = {}
         self.load_metrics()
-        self._integration_version: Optional[str] = None
-        self._ocean_version: Optional[str] = None
+        self._integration_version: str | None = None
+        self._ocean_version: str | None = None
         self._installation_type: str = "Unknown"
         self._execution_mode: str = "Unknown"
         self._event_id = ""
@@ -422,9 +422,9 @@ class Metrics:
 
     async def report_sync_metrics(
         self,
-        metric_name: Optional[str] = None,
-        kinds: Optional[list[str]] = None,
-        blueprints: Optional[list[Optional[str]]] = None,
+        metric_name: str | None = None,
+        kinds: list[str] | None = None,
+        blueprints: list[str | None] | None = None,
         dsp_enabled: bool = False,
     ) -> None:
         if dsp_enabled or kinds is None:
@@ -455,9 +455,9 @@ class Metrics:
 
     async def report_kind_sync_metrics(
         self,
-        metric_name: Optional[str] = None,
-        kind: Optional[str] = None,
-        blueprint: Optional[str] = None,
+        metric_name: str | None = None,
+        kind: str | None = None,
+        blueprint: str | None = None,
         dsp_enabled: bool = False,
     ) -> None:
         if dsp_enabled:
@@ -473,9 +473,9 @@ class Metrics:
 
     def generate_metrics(
         self,
-        metric_name: Optional[str] = None,
-        kind: Optional[str] = None,
-        blueprint: Optional[str] = None,
+        metric_name: str | None = None,
+        kind: str | None = None,
+        blueprint: str | None = None,
     ) -> list[dict[str, Any]]:
         try:
             latest_raw = self.generate_latest()
@@ -549,7 +549,7 @@ class Metrics:
             return []
 
     async def send_metrics_to_webhook(
-        self, metric_name: Optional[str] = None, kind: Optional[str] = None
+        self, metric_name: str | None = None, kind: str | None = None
     ) -> None:
         try:
             if not self.enabled:

@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.organizations.account.actions import (
@@ -16,8 +17,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class OrganizationsAccountExporter(IResourceExporter[list[dict[str, Any]]]):
     _service_name: SupportedServices = "organizations"
-    _model_cls: Type[Account] = Account
-    _actions_map: Type[OrganizationsAccountActionsMap] = OrganizationsAccountActionsMap
+    _model_cls: type[Account] = Account
+    _actions_map: type[OrganizationsAccountActionsMap] = OrganizationsAccountActionsMap
 
     async def get_resource(self, options: SingleAccountRequest) -> dict[str, Any]:
         async with AioBaseClientProxy(

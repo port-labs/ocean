@@ -1,15 +1,17 @@
+from pydantic import ConfigDict
 import httpx
 from loguru import logger
 from pydantic import Field
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
-from jira.actions.abstract_jira_action_input import AbstractJiraActionInput
 from jira.actions.abstract_jira_executor import AbstractJiraExecutor
 from jira.actions.exceptions import DeleteIssueError
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 
-class DeleteIssueInput(AbstractJiraActionInput):
+class DeleteIssueInput(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
     issue_key: str = Field(..., alias="issueKey", min_length=1)
     delete_subtasks: bool = Field(default=False, alias="deleteSubtasks")
 

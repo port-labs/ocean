@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Optional, Any, Tuple
+from typing import Any
 from loguru import logger
 
 import httpx
@@ -108,7 +108,7 @@ class IssuesHandler:
     @staticmethod
     async def _extract_issues(
         response: dict[Any, Any],
-    ) -> Tuple[Optional[str], list[dict[Any, Any]]]:
+    ) -> tuple[str | None, list[dict[Any, Any]]]:
         """Extract issues from the response. used by send_paginated_graph_api_request"""
         results = (
             response.get("data", {})

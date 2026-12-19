@@ -256,7 +256,9 @@
       "python": "${workspaceFolder}/.venv/bin/python",
       "request": "launch",
       "type": "debugpy",
-      "args": ["new"]
+      "args": [
+        "new"
+      ]
     },
     {
       "console": "integratedTerminal",
@@ -541,6 +543,39 @@
       "name": "Run cursor-cloud-agents integration",
       "program": "${workspaceFolder}/integrations/cursor-cloud-agents/debug.py",
       "python": "${workspaceFolder}/integrations/cursor-cloud-agents/.venv/bin/python",
+      "request": "launch",
+      "type": "debugpy"
+    },
+    {
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}/integrations/incident-io",
+      "envFile": "${workspaceFolder}/integrations/incident-io/.env",
+      "justMyCode": true,
+      "name": "Run incident-io integration",
+      "program": "${workspaceFolder}/integrations/incident-io/debug.py",
+      "python": "${workspaceFolder}/integrations/incident-io/.venv/bin/python",
+      "request": "launch",
+      "type": "debugpy"
+    },
+    {
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}/integrations/jfrog",
+      "envFile": "${workspaceFolder}/integrations/jfrog/.env",
+      "justMyCode": true,
+      "name": "Run jfrog integration",
+      "program": "${workspaceFolder}/integrations/jfrog/debug_resync.py",
+      "python": "${workspaceFolder}/integrations/jfrog/.venv/bin/python",
+      "request": "launch",
+      "type": "debugpy"
+    },
+    {
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}/integrations/litellm",
+      "envFile": "${workspaceFolder}/integrations/litellm/.env",
+      "justMyCode": true,
+      "name": "Run litellm integration",
+      "program": "${workspaceFolder}/integrations/litellm/debug.py",
+      "python": "${workspaceFolder}/integrations/litellm/.venv/bin/python",
       "request": "launch",
       "type": "debugpy"
     }

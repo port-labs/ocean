@@ -1,6 +1,7 @@
 """Tests for Azure resource iterators - the core generic handler logic"""
 
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
@@ -17,7 +18,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_container_app(
         self,
         mock_azure_credential: AsyncMock,
-        mock_container_app: Dict[str, Any],
+        mock_container_app: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Container App"""
         mock_resource = MagicMock()
@@ -40,7 +41,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -57,7 +58,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_storage_account(
         self,
         mock_azure_credential: AsyncMock,
-        mock_storage_account: Dict[str, Any],
+        mock_storage_account: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Storage Account"""
         mock_resource = MagicMock()
@@ -80,7 +81,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -97,7 +98,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_virtual_machine(
         self,
         mock_azure_credential: AsyncMock,
-        mock_virtual_machine: Dict[str, Any],
+        mock_virtual_machine: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Virtual Machine"""
         mock_resource = MagicMock()
@@ -120,7 +121,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -137,7 +138,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_aks_cluster(
         self,
         mock_azure_credential: AsyncMock,
-        mock_aks_cluster: Dict[str, Any],
+        mock_aks_cluster: dict[str, Any],
     ) -> None:
         """Test iterator can fetch AKS Cluster"""
         mock_resource = MagicMock()
@@ -160,7 +161,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -180,7 +181,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_load_balancer(
         self,
         mock_azure_credential: AsyncMock,
-        mock_load_balancer: Dict[str, Any],
+        mock_load_balancer: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Load Balancer"""
         mock_resource = MagicMock()
@@ -203,7 +204,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -220,7 +221,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_service_bus_namespace(
         self,
         mock_azure_credential: AsyncMock,
-        mock_service_bus_namespace: Dict[str, Any],
+        mock_service_bus_namespace: dict[str, Any],
     ) -> None:
         """Test iterator can fetch ServiceBus namespace"""
         mock_resource = MagicMock()
@@ -243,7 +244,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -263,7 +264,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_application_insights(
         self,
         mock_azure_credential: AsyncMock,
-        mock_application_insights: Dict[str, Any],
+        mock_application_insights: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Application Insights"""
         mock_resource = MagicMock()
@@ -286,7 +287,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -305,7 +306,7 @@ class TestResourceBaseKindIterator:
     async def test_iterator_fetches_key_vault(
         self,
         mock_azure_credential: AsyncMock,
-        mock_key_vault: Dict[str, Any],
+        mock_key_vault: dict[str, Any],
     ) -> None:
         """Test iterator can fetch Key Vault"""
         mock_resource = MagicMock()
@@ -328,7 +329,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -347,8 +348,8 @@ class TestResourceBaseKindIterator:
     async def test_iterator_handles_multiple_resources(
         self,
         mock_azure_credential: AsyncMock,
-        mock_service_bus_namespace: Dict[str, Any],
-        mock_application_insights: Dict[str, Any],
+        mock_service_bus_namespace: dict[str, Any],
+        mock_application_insights: dict[str, Any],
     ) -> None:
         """Test iterator can handle multiple resources in batch"""
         mock_resource1 = MagicMock()
@@ -377,7 +378,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -415,7 +416,7 @@ class TestResourceBaseKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_base_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -435,8 +436,8 @@ class TestResourceExtensionKindIterator:
     async def test_iterator_fetches_service_bus_queue(
         self,
         mock_azure_credential: AsyncMock,
-        mock_service_bus_namespace: Dict[str, Any],
-        mock_service_bus_queue: Dict[str, Any],
+        mock_service_bus_namespace: dict[str, Any],
+        mock_service_bus_queue: dict[str, Any],
     ) -> None:
         """Test iterator can fetch ServiceBus queue (extension resource)"""
         mock_parent = MagicMock()
@@ -468,7 +469,7 @@ class TestResourceExtensionKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_extention_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -487,8 +488,8 @@ class TestResourceExtensionKindIterator:
     async def test_iterator_fetches_service_bus_topic(
         self,
         mock_azure_credential: AsyncMock,
-        mock_service_bus_namespace: Dict[str, Any],
-        mock_service_bus_topic: Dict[str, Any],
+        mock_service_bus_namespace: dict[str, Any],
+        mock_service_bus_topic: dict[str, Any],
     ) -> None:
         """Test iterator can fetch ServiceBus topic (extension resource)"""
         mock_parent = MagicMock()
@@ -520,7 +521,7 @@ class TestResourceExtensionKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_extention_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",
@@ -539,9 +540,9 @@ class TestResourceExtensionKindIterator:
     async def test_iterator_fetches_service_bus_subscription(
         self,
         mock_azure_credential: AsyncMock,
-        mock_service_bus_namespace: Dict[str, Any],
-        mock_service_bus_topic: Dict[str, Any],
-        mock_service_bus_subscription: Dict[str, Any],
+        mock_service_bus_namespace: dict[str, Any],
+        mock_service_bus_topic: dict[str, Any],
+        mock_service_bus_subscription: dict[str, Any],
     ) -> None:
         """Test iterator can fetch ServiceBus subscription (nested extension)"""
         mock_namespace = MagicMock()
@@ -578,7 +579,7 @@ class TestResourceExtensionKindIterator:
                 "azure_integration.iterators.list_resources",
                 side_effect=mock_list_resources,
             ):
-                results: List[List[Dict[str, Any]]] = []
+                results: list[list[dict[str, Any]]] = []
                 async for batch in resource_extention_kind_iterator(
                     credential=mock_azure_credential,
                     subscription_id="test-sub-id",

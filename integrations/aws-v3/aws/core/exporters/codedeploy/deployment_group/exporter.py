@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.codedeploy.deployment_group.actions import (
     CodeDeployDeploymentGroupActionsMap,
@@ -18,8 +19,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class CodeDeployDeploymentGroupExporter(IResourceExporter[DeploymentGroupActionInput]):
     _service_name: SupportedServices = "codedeploy"
-    _model_cls: Type[CodeDeployDeploymentGroup] = CodeDeployDeploymentGroup
-    _actions_map: Type[CodeDeployDeploymentGroupActionsMap] = (
+    _model_cls: type[CodeDeployDeploymentGroup] = CodeDeployDeploymentGroup
+    _actions_map: type[CodeDeployDeploymentGroupActionsMap] = (
         CodeDeployDeploymentGroupActionsMap
     )
 

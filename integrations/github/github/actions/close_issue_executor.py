@@ -1,3 +1,4 @@
+from pydantic import ConfigDict
 from typing import Any, Literal
 
 import httpx
@@ -7,12 +8,13 @@ from pydantic import model_validator
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
-from github.actions.abstract_github_action_input import AbstractGithubActionInput
 from github.actions.abstract_github_executor import AbstractGithubExecutor
 from github.actions.exceptions import CloseIssueError
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 
-class CloseIssueInputs(AbstractGithubActionInput):
+class CloseIssueInputs(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
     org: str
     repo: str
     issueNumber: int

@@ -7,6 +7,194 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.4 (2026-12-17)
+
+
+### Improvements
+
+- The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints, derives entities from the raw data posted to the lakehouse, and approximates reconciliation deletes with the threshold, enableDelete and related-entity rules of Ocean's own reconciliation
+
+
+## 0.67.3 (2026-12-17)
+
+
+### Improvements
+
+- Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
+
+
+## 0.67.2 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Debian-based integration images run apt upgrades at build time so published
+    images pick up OS security fixes (PORT-18969).
+
+
+## 0.67.1 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Register resync-abort shutdown handling only on pods with resync enabled,
+    so live-events and actions-processor pods no longer mark an in-flight resync as
+    aborted when they shut down. (#78782337)
+
+
+## 0.67.0 (2026-12-13)
+
+
+### Features
+
+- Added `UniqueList`, a pydantic list type in `port_ocean.utils.pydantic_types` that removes duplicates while preserving order
+
+
+## 0.66.6 (2026-12-10)
+
+
+### Bug Fixes
+
+- Optimized bump all time
+
+
+## 0.66.5 (2026-12-09)
+
+
+### Improvements
+
+- Add a unit test that get_port_diff keeps entities with the same identifier in different blueprints apart
+
+
+## 0.66.4 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Removed the aiostream dependency and reimplemented
+    stream_async_iterators_tasks with asyncio, keeping fail-fast with sibling
+    cancellation and backpressure.
+
+
+## 0.66.3 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Modernize type annotations across Ocean core and integrations for Ruff UP
+    (pyupgrade) rules, using built-in generics and collections.abc imports.
+
+
+## 0.66.2 (2026-12-08)
+
+
+### Improvements
+
+- Standardized dev linter dependency versions (black, ruff, pylint) globally across Ocean core, all integrations, and the integration cookiecutter
+
+
+## 0.66.1 (2026-12-08)
+
+
+### Bug Fixes
+
+- >-
+    Stop skipping the outbound IP check for every getport.io and port.io host.
+    Exact hosts that should skip the check are now configured with
+    OCEAN__TRUSTED_OUTBOUND_HOSTS.
+
+
+## 0.66.0 (2026-12-03)
+
+
+### Improvements
+
+- >-
+    Strengthen outbound HTTP IP validation in SaaS runtime for IPv6 global unicast
+    and IPv4-mapped address forms.
+
+
+## 0.65.1 (2026-12-01)
+
+
+### Features
+
+- Added `_local_acquire_concurrency` and `_local_release_concurrency` hooks to `RateLimitWrapper`. When Redis centralized admission is enabled, `async with` calls them to hold the in-flight slot for the full scope, including retries. Cross-pod quota waits stay in `acquire()`.
+
+### Bug Fixes
+
+- Fix incremental sync doing nothing for integrations whose kinds come from the customer's mapping, so those integrations now sync on the incremental interval.
+
+
+## 0.65.0 (2026-11-30)
+
+
+### Breaking Changes
+
+- Drop support for yaml spec files
+
+
+## 0.64.0 (2026-11-29)
+
+
+### Features
+
+- >-
+    Add ``AbstractActionInput`` and ``InvalidActionParametersError`` in core so
+    integrations can share action input validation from execution properties.
+
+
+## 0.63.2 (2026-11-29)
+
+
+### Bug Fixes
+
+- Reject non-positive concurrency in process_in_queue instead of hanging
+
+
+## 0.63.1 (2026-11-26)
+
+
+### Bug Fixes
+
+- On kind fetch failure in DSP mode, emit an ERROR extract Event Log so sync status can show the real fetch error.
+
+
+## 0.63.0 (2026-11-25)
+
+
+### Features
+
+- Ask Port for the executor view of the config (resourcesView=executor) and read the optional resourceId on each resource. In DSP mode, blocks sharing a resourceId (same kind and selector) are fetched once under the first block's kind slot and the raw data carries the resourceId so DSP maps it through every block; blocks whose itemsToParse settings differ are fetched separately. resourceId is never sent back to Port in config writes. Without resourceIds, behaviour is unchanged
+
+
+## 0.62.4 (2026-11-24)
+
+
+### Improvements
+
+- >-
+    Repository-wide Ruff configuration now lives in a single root ruff.toml; Ocean
+    core, integrations, and CLI-scaffolded integrations extend that shared config
+    instead of duplicating lint rules in each pyproject.toml.
+
+
+## 0.62.3 (2026-11-24)
+
+
+### Bug Fixes
+
+- >-
+    Fix the application hanging after a Once-mode run finishes: force exit after a
+    configurable grace period (`OCEAN__EVENT_LISTENER__EXIT_GRACE_SECONDS`),
+    daemonize Port log-ship threads with a join timeout, and avoid re-flushing log
+    ingest failures during shutdown.
+
+
 ## 0.62.2 (2026-11-23)
 
 
