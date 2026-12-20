@@ -339,6 +339,57 @@
     }
   },
   {
+    "identifier": "gcpAgentSession",
+    "description": "A conversation with an agent deployed to Vertex AI Agent Runtime",
+    "title": "GCP Agent Session",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "userId": {
+          "type": "string",
+          "title": "Caller",
+          "description": "The user id the session was opened with"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the session was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the session was last updated"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Expires At",
+          "description": "When GCP deletes the session"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
     "identifier": "gcpMcpServer",
     "description": "An MCP server published to the GCP Agent Registry",
     "title": "GCP MCP Server",

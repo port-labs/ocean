@@ -124,6 +124,25 @@ resources:
             models: .__usage.models
           relations:
             project: .__project.name
+  - kind: gcpAgentSession
+    selector:
+      query: "true"
+      # Evaluated by Vertex AI, not here. Unset lists every session that has not expired.
+      # filter: 'user_id="123"'
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName // (.name | split("/") | last)
+          blueprint: '"gcpAgentSession"'
+          properties:
+            userId: .userId
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
   - kind: agentregistry.googleapis.com/Service
     selector:
       query: "true"

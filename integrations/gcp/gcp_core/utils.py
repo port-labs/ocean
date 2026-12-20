@@ -33,6 +33,7 @@ project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProj
 
 EXTRA_PROJECT_FIELD = "__project"
 EXTRA_USAGE_FIELD = "__usage"
+EXTRA_ENGINE_FIELD = "__engine"
 DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )
@@ -142,6 +143,8 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
     REGISTRY_AGENT = "gcpRegistryAgent"
     MCP_SERVER = "gcpMcpServer"
+    # Cloud Asset does not carry sessions at all.
+    AGENT_SESSION = "gcpAgentSession"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:

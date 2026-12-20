@@ -207,6 +207,29 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentSessionSelector(GCPResourceSelector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the session listing, e.g. user_id="123". Supports display_name, user_id and labels; sessions cannot be filtered by date. Unset sends no filter and lists every session that has not expired.',
+    )
+
+
+class GCPAgentSessionResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+        "aiplatform.sessions.list",
+    )
+    kind: Literal["gcpAgentSession"] = Field(
+        title="GCP Agent Session",
+        description="Session of an agent deployed to Vertex AI Agent Runtime. Costs at least one API call per agent runtime on every resync.",
+    )
+    selector: GCPAgentSessionSelector = Field(
+        title="Agent Session Selector",
+        description="Selector for the GCP Agent Session resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -259,6 +282,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPAgentRuntimeResourceConfig
         | GCPRegistryAgentResourceConfig
         | GCPMcpServerResourceConfig
+        | GCPAgentSessionResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",

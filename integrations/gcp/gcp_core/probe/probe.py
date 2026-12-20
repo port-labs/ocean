@@ -52,6 +52,7 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.REASONING_ENGINE.value,
             AssetTypesWithSpecialHandling.REGISTRY_AGENT.value,
             AssetTypesWithSpecialHandling.MCP_SERVER.value,
+            AssetTypesWithSpecialHandling.AGENT_SESSION.value,
             CUSTOM_KIND,
         ),
         get_client=clients.get_projects_client,

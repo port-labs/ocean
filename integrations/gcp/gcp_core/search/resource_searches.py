@@ -9,6 +9,7 @@ from port_ocean.utils.cache import cache_iterator_result
 from gcp_core.errors import ResourceNotFoundError
 from gcp_core.feed_event import FeedEvent
 from gcp_core.utils import (
+    EXTRA_ENGINE_FIELD,
     EXTRA_PROJECT_FIELD,
     get_service_account_project_id,
     search_all_resources_qpm_per_project,
@@ -18,7 +19,7 @@ from gcp_core.utils import (
     parse_protobuf_messages,
     parse_latest_resource_from_asset,
 )
-from gcp_core.search.agent_registry_query import paginated_agent_registry_query
+from gcp_core.search.collection_query import paginated_collection_query
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -36,6 +37,15 @@ from asyncio import BoundedSemaphore
 from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
+
+# agentregistry serves every collection from global; a region answers 503.
+AGENT_REGISTRY_BASE_URL = "https://agentregistry.googleapis.com/v1"
+AGENT_REGISTRY_LOCATION = "global"
+
+AIPLATFORM_ASSET_PREFIX = "//aiplatform.googleapis.com/"
+
+# Reasons an API answers nothing for a project, whoever is asking.
+UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
 
 
 async def search_all_resources(
@@ -225,8 +235,8 @@ async def list_asset_names_in_project(
 ) -> list[dict[str, Any]]:
     """Every asset of one type in a project, however many that is.
 
-    Only for types whose population is bounded by the scope: a project scope holds exactly one
-    project, where listing any other type could be thousands of assets paged 100 at a time.
+    The whole listing is held in memory, so only for types a project holds few of: exactly one
+    project, or its agent engines.
     """
     return await _asset_names_in_project(project_name, asset_type, {})
 
@@ -356,54 +366,78 @@ async def list_all_subscriptions_per_project(
         )
 
 
-def _is_service_disabled(error: HTTPStatusError) -> bool:
-    """A 403 is `PERMISSION_DENIED` whether the API is off or the caller lacks the grant,
-    so only the error reason separates a project that cannot hold these resources from one
-    whose listing is being refused.
+def _unavailable_api_reason(error: HTTPStatusError) -> str | None:
+    """A 403 is `PERMISSION_DENIED` whether the API is off, the project is unbilled or the
+    caller lacks the grant, so only the error reason separates a project that cannot hold
+    these resources from one whose listing is being refused.
     """
     if error.response.status_code != codes.FORBIDDEN:
-        return False
+        return None
     try:
         details = error.response.json()["error"]["details"]
     except (ValueError, KeyError):
-        return False
-    return any(detail.get("reason") == "SERVICE_DISABLED" for detail in details)
+        return None
+    return next(
+        (
+            detail["reason"]
+            for detail in details
+            if detail.get("reason") in UNAVAILABLE_API_REASONS
+        ),
+        None,
+    )
 
 
-async def _list_agent_registry_collection(
+async def _list_collection(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
+    parent_url: str,
     collection: str,
     rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Stamps the project onto every item.
 
-    The query goes out by `project["name"]`, the project-number form, and the API names
-    every resource it returns the same way.
-
-    A project without the Agent Registry API enabled holds none of these resources, so it
-    is skipped rather than failed. Every other error is deferred by `iterate_per_project`:
-    these kinds are inventory, and a listing that failed for any other reason reads at the
-    consumer as a project that holds nothing.
+    A project with the API disabled or without billing is skipped rather than failed. Every
+    other error is deferred by `iterate_per_project`: these kinds are inventory, and a
+    listing that failed for any other reason reads at the consumer as a project that holds
+    nothing.
     """
-    project_name = project["name"]
-    logger.info(f"Searching all {kind}'s in project {project_name}")
+    logger.info(f"Searching all {kind}'s in {parent_url}")
     try:
-        async for items in paginated_agent_registry_query(
-            project_name, collection, rate_limiter, listing_filter
+        async for items in paginated_collection_query(
+            parent_url, collection, rate_limiter, listing_filter
         ):
             for item in items:
                 item[EXTRA_PROJECT_FIELD] = project
             yield items
     except HTTPStatusError as error:
-        if not _is_service_disabled(error):
+        reason = _unavailable_api_reason(error)
+        if not reason:
             raise
         logger.info(
-            f"The Agent Registry API is not enabled on project {project_name}, "
-            f"so it holds no {kind}'s"
+            f"Skipping {kind}'s in {parent_url}: the API is unavailable to project "
+            f"{project['name']} ({reason})"
         )
-    logger.info(f"Successfully listed all {kind}'s within project {project_name}")
+        return
+    logger.info(f"Successfully listed all {kind}'s in {parent_url}")
+
+
+def _agent_registry_parent_url(project: dict[str, Any]) -> str:
+    """`project["name"]` is the project-number form, and the API names every resource it
+    returns the same way."""
+    return (
+        f"{AGENT_REGISTRY_BASE_URL}/{project['name']}"
+        f"/locations/{AGENT_REGISTRY_LOCATION}"
+    )
+
+
+def _aiplatform_parent_url(resource_name: str) -> str:
+    """Each aiplatform host serves one location and refuses a resource in any other."""
+    location = resource_name.split("/")[3]
+    host = "aiplatform.googleapis.com"
+    if location != "global":
+        host = f"{location}-{host}"
+    return f"https://{host}/v1beta1/{resource_name}"
 
 
 async def list_all_registry_agents_per_project(
@@ -412,9 +446,10 @@ async def list_all_registry_agents_per_project(
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for agents in _list_agent_registry_collection(
+    async for agents in _list_collection(
         project,
         AssetTypesWithSpecialHandling.REGISTRY_AGENT,
+        _agent_registry_parent_url(project),
         "agents",
         rate_limiter,
         listing_filter,
@@ -428,14 +463,58 @@ async def list_all_mcp_servers_per_project(
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for servers in _list_agent_registry_collection(
+    async for servers in _list_collection(
         project,
         AssetTypesWithSpecialHandling.MCP_SERVER,
+        _agent_registry_parent_url(project),
         "mcpServers",
         rate_limiter,
         listing_filter,
     ):
         yield servers
+
+
+async def list_all_agent_sessions_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Sessions are listed per engine, so each is stamped with the engine it came from.
+
+    The engines come from `list_asset_names_in_project` because it raises on a missing
+    permission: an empty engine list would read as a project with no sessions.
+    """
+    project_name = project["name"]
+    try:
+        engines = await list_asset_names_in_project(
+            project_name, AssetTypesWithSpecialHandling.REASONING_ENGINE
+        )
+    except NotFound as error:
+        logger.info(
+            f"Couldn't list agent engines on project {project_name} since it's deleted. Error: {error}"
+        )
+        return
+
+    for engine in engines:
+        engine_name = engine["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
+        try:
+            async for sessions in _list_collection(
+                project,
+                AssetTypesWithSpecialHandling.AGENT_SESSION,
+                _aiplatform_parent_url(engine_name),
+                "sessions",
+                rate_limiter,
+                listing_filter,
+            ):
+                for session in sessions:
+                    session[EXTRA_ENGINE_FIELD] = {"name": engine_name}
+                yield sessions
+        except HTTPStatusError as error:
+            # Cloud Asset can still list an engine that was just deleted.
+            if error.response.status_code != codes.NOT_FOUND:
+                raise
+            logger.info(f"Skipping sessions of {engine_name}: the engine is gone")
 
 
 @cache_iterator_result()

@@ -236,12 +236,23 @@ MCP_SERVER: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+SESSION: dict[str, Any] = {
+    "name": f"{RUNTIME_FROM_INLINE['name']}/sessions/2438748126488559616",
+    "userId": "user-1",
+    "createTime": "2026-12-19T10:00:00Z",
+    "updateTime": "2026-12-19T10:00:05Z",
+    "expireTime": "2027-12-19T10:00:00Z",
+    "__project": PROJECT,
+    "__engine": {"name": RUNTIME_FROM_INLINE["name"]},
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
     "agentregistry.googleapis.com/Service",
     "gcpRegistryAgent",
     "gcpMcpServer",
+    "gcpAgentSession",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
@@ -261,6 +272,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
         REGISTRY_AGENT_AUTO_PUBLISHED,
     ),
     "gcpMcpServer": (MCP_SERVER,),
+    "gcpAgentSession": (SESSION,),
 }
 
 
@@ -549,6 +561,7 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     )
     assert by_kind["gcpRegistryAgent"] == "GCPRegistryAgentResourceConfig"
     assert by_kind["gcpMcpServer"] == "GCPMcpServerResourceConfig"
+    assert by_kind["gcpAgentSession"] == "GCPAgentSessionResourceConfig"
 
     # No selector of their own, so the generic Cloud Asset path is the right home.
     assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"
@@ -659,3 +672,17 @@ def test_every_mapped_property_is_declared_on_its_blueprint(kind: str) -> None:
     mappings = _mappings(kind)
     blueprint = _blueprints()[mappings["blueprint"].strip('"')]
     assert set(mappings["properties"]) <= set(blueprint["schema"]["properties"])
+
+
+def test_a_session_relates_to_the_runtime_it_ran_on() -> None:
+    runtime_identifier = _mappings("aiplatform.googleapis.com/ReasoningEngine")[
+        "identifier"
+    ]
+    relation = _mappings("gcpAgentSession")["relations"]["agentRuntime"]
+    assert _apply(relation, SESSION) == _apply(runtime_identifier, RUNTIME_FROM_INLINE)
+
+
+def test_a_session_is_titled_by_its_id_unless_it_was_named() -> None:
+    title = _mappings("gcpAgentSession")["title"]
+    assert _apply(title, SESSION) == "2438748126488559616"
+    assert _apply(title, {**SESSION, "displayName": "Refund"}) == "Refund"

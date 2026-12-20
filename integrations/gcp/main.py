@@ -19,6 +19,7 @@ from gcp_core.cloud_function.resync import resync_cloud_function_resources
 from gcp_core.overrides import (
     GCPAgentRegistrySelector,
     GCPAgentRuntimeSelector,
+    GCPAgentSessionSelector,
     GCPCloudFunctionResourceConfig,
     GCPCloudResourceSelector,
     GCPIamPolicySelector,
@@ -27,6 +28,7 @@ from gcp_core.probe.probe import GcpPermissionProbe
 from gcp_core.search.agent_usage import enrich_with_usage
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    list_all_agent_sessions_per_project,
     list_all_mcp_servers_per_project,
     list_all_registry_agents_per_project,
     list_all_subscriptions_per_project,
@@ -194,6 +196,22 @@ async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_mcp_servers_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
+        listing_filter=selector.filter,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT_SESSION)
+async def resync_agent_sessions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    selector = typing.cast(
+        GCPAgentSessionSelector, get_current_resource_config().selector
+    )
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_agent_sessions_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
         rate_limiter=rate_limiter,

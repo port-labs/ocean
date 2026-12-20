@@ -8,9 +8,9 @@ import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 from port_ocean.exceptions.core import OceanAbortException
 
-# The lister passes project["name"], and the API echoes whichever project form it was
-# asked with into every resource name it returns.
-PROJECT_NAME = "projects/308151239094"
+PARENT_URL = (
+    "https://agentregistry.googleapis.com/v1/projects/308151239094/locations/global"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -25,12 +25,12 @@ def mock_ocean_context() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def registry(mock_ocean_context: None) -> Any:
+def collection_query(mock_ocean_context: None) -> Any:
     """gcp_core modules read ocean.integration_config at import time, so the import has
     to follow the context fixture, as tests/gcp_core/test_audit_log.py does."""
-    import gcp_core.search.agent_registry_query
+    import gcp_core.search.collection_query
 
-    return gcp_core.search.agent_registry_query
+    return gcp_core.search.collection_query
 
 
 def page(body: dict[str, Any]) -> MagicMock:
@@ -60,7 +60,7 @@ async def collect(generator: Any) -> list[Any]:
 
 
 @pytest.mark.asyncio
-async def test_it_pages_until_the_token_runs_out(registry: Any) -> None:
+async def test_it_pages_until_the_token_runs_out(collection_query: Any) -> None:
     get = AsyncMock(
         side_effect=[
             page({"agents": [{"name": "a1"}], "nextPageToken": "t1"}),
@@ -69,37 +69,41 @@ async def test_it_pages_until_the_token_runs_out(registry: Any) -> None:
     )
     with (
         patch.object(
-            registry.cloud_platform_token, "get", AsyncMock(return_value="token")
+            collection_query.cloud_platform_token,
+            "get",
+            AsyncMock(return_value="token"),
         ),
-        patch.object(registry.http_async_client, "get", get),
+        patch.object(collection_query.http_async_client, "get", get),
     ):
         batches = await collect(
-            registry.paginated_agent_registry_query(PROJECT_NAME, "agents", limiter())
+            collection_query.paginated_collection_query(PARENT_URL, "agents", limiter())
         )
 
     assert batches == [[{"name": "a1"}], [{"name": "a2"}]]
     assert get.await_count == 2
     first, second = get.await_args_list
-    assert first.kwargs["params"] == {"pageSize": registry.AGENT_REGISTRY_PAGE_SIZE}
+    assert first.kwargs["params"] == {"pageSize": collection_query.COLLECTION_PAGE_SIZE}
     assert second.kwargs["params"]["pageToken"] == "t1"
 
 
 @pytest.mark.asyncio
 async def test_an_empty_collection_yields_nothing_without_failing(
-    registry: Any,
+    collection_query: Any,
 ) -> None:
     """A project with the API enabled and no agents is a normal state, not an error."""
     with (
         patch.object(
-            registry.cloud_platform_token, "get", AsyncMock(return_value="token")
+            collection_query.cloud_platform_token,
+            "get",
+            AsyncMock(return_value="token"),
         ),
         patch.object(
-            registry.http_async_client, "get", AsyncMock(return_value=page({}))
+            collection_query.http_async_client, "get", AsyncMock(return_value=page({}))
         ),
     ):
         batches = await collect(
-            registry.paginated_agent_registry_query(
-                PROJECT_NAME, "mcpServers", limiter()
+            collection_query.paginated_collection_query(
+                PARENT_URL, "mcpServers", limiter()
             )
         )
 
@@ -108,7 +112,7 @@ async def test_an_empty_collection_yields_nothing_without_failing(
 
 @pytest.mark.asyncio
 async def test_a_failed_page_raises_rather_than_ending_the_listing(
-    registry: Any,
+    collection_query: Any,
 ) -> None:
     """These kinds are inventory: swallowing the error would make the kind yield what it
     had read so far and report success, and Port deletes the rest of the project."""
@@ -120,48 +124,50 @@ async def test_a_failed_page_raises_rather_than_ending_the_listing(
     )
     with (
         patch.object(
-            registry.cloud_platform_token, "get", AsyncMock(return_value="token")
+            collection_query.cloud_platform_token,
+            "get",
+            AsyncMock(return_value="token"),
         ),
-        patch.object(registry.http_async_client, "get", get),
+        patch.object(collection_query.http_async_client, "get", get),
     ):
         with pytest.raises(httpx.HTTPStatusError):
             await collect(
-                registry.paginated_agent_registry_query(
-                    PROJECT_NAME, "agents", limiter()
+                collection_query.paginated_collection_query(
+                    PARENT_URL, "agents", limiter()
                 )
             )
 
 
 @pytest.mark.asyncio
-async def test_it_aborts_when_no_token_can_be_obtained(registry: Any) -> None:
+async def test_it_aborts_when_no_token_can_be_obtained(collection_query: Any) -> None:
     with patch.object(
-        registry.cloud_platform_token, "get", AsyncMock(return_value=None)
+        collection_query.cloud_platform_token, "get", AsyncMock(return_value=None)
     ):
         with pytest.raises(OceanAbortException):
             await collect(
-                registry.paginated_agent_registry_query(
-                    PROJECT_NAME, "agents", limiter()
+                collection_query.paginated_collection_query(
+                    PARENT_URL, "agents", limiter()
                 )
             )
 
 
 @pytest.mark.asyncio
-async def test_it_reads_the_collection_global_and_under_the_given_project(
-    registry: Any,
+async def test_it_reads_the_collection_under_the_given_parent(
+    collection_query: Any,
 ) -> None:
     get = AsyncMock(return_value=page({}))
     with (
         patch.object(
-            registry.cloud_platform_token, "get", AsyncMock(return_value="token")
+            collection_query.cloud_platform_token,
+            "get",
+            AsyncMock(return_value="token"),
         ),
-        patch.object(registry.http_async_client, "get", get),
+        patch.object(collection_query.http_async_client, "get", get),
     ):
         await collect(
-            registry.paginated_agent_registry_query(
-                PROJECT_NAME, "mcpServers", limiter()
+            collection_query.paginated_collection_query(
+                PARENT_URL, "mcpServers", limiter()
             )
         )
 
-    assert get.await_args_list[0].args[0] == (
-        f"{registry.AGENT_REGISTRY_BASE_URL}/{PROJECT_NAME}/locations/global/mcpServers"
-    )
+    assert get.await_args_list[0].args[0] == f"{PARENT_URL}/mcpServers"
