@@ -1,4 +1,6 @@
 import re
+from collections.abc import AsyncIterator
+from functools import partial
 from typing import Any
 import typing
 
@@ -7,6 +9,10 @@ from httpx import HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.exceptions.core import OceanAbortException
+from port_ocean.utils.async_iterators import (
+    semaphore_async_iterator,
+    stream_async_iterators_tasks,
+)
 from port_ocean.utils.cache import cache_iterator_result
 from gcp_core.errors import MissingPermissionError, ResourceNotFoundError
 from gcp_core.feed_event import FeedEvent
@@ -476,6 +482,47 @@ async def list_all_mcp_servers_per_project(
             yield servers
 
 
+@cache_iterator_result()
+async def _agent_engine_names(project_name: str) -> AsyncIterator[list[str]]:
+    """The sessions and environments kinds both start here, so the listing is shared.
+
+    It comes from `list_asset_names_in_project` because that raises on a missing
+    permission: an empty engine list would read as a project with nothing in it.
+    """
+    engines = await list_asset_names_in_project(
+        project_name, AssetTypesWithSpecialHandling.REASONING_ENGINE
+    )
+    yield [engine["name"].removeprefix(AIPLATFORM_ASSET_PREFIX) for engine in engines]
+
+
+async def _list_engine_collection(
+    engine_name: str,
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Lists a collection that hangs off an engine, stamping each item with its engine."""
+    try:
+        async for items in _list_collection(
+            project,
+            kind,
+            _aiplatform_parent_url(engine_name),
+            collection,
+            rate_limiter,
+            listing_filter,
+        ):
+            for item in items:
+                item[EXTRA_ENGINE_FIELD] = {"name": engine_name}
+            yield items
+    except HTTPStatusError as error:
+        # Cloud Asset can still list an engine that was just deleted.
+        if error.response.status_code != codes.NOT_FOUND:
+            raise
+        logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
+
+
 async def _list_per_engine(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
@@ -483,41 +530,32 @@ async def _list_per_engine(
     rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Lists a collection that hangs off an engine, stamping each item with its engine.
-
-    The engines come from `list_asset_names_in_project` because it raises on a missing
-    permission: an empty engine list would read as a project with nothing in it.
-    """
     project_name = project["name"]
+    semaphore = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
     try:
-        engines = await list_asset_names_in_project(
-            project_name, AssetTypesWithSpecialHandling.REASONING_ENGINE
-        )
+        async for engine_names in _agent_engine_names(project_name):
+            async for items in stream_async_iterators_tasks(
+                *[
+                    semaphore_async_iterator(
+                        semaphore,
+                        partial(
+                            _list_engine_collection,
+                            engine_name,
+                            project,
+                            kind,
+                            collection,
+                            rate_limiter,
+                            listing_filter,
+                        ),
+                    )
+                    for engine_name in engine_names
+                ]
+            ):
+                yield items
     except NotFound as error:
         logger.info(
             f"Couldn't list agent engines on project {project_name} since it's deleted. Error: {error}"
         )
-        return
-
-    for engine in engines:
-        engine_name = engine["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
-        try:
-            async for items in _list_collection(
-                project,
-                kind,
-                _aiplatform_parent_url(engine_name),
-                collection,
-                rate_limiter,
-                listing_filter,
-            ):
-                for item in items:
-                    item[EXTRA_ENGINE_FIELD] = {"name": engine_name}
-                yield items
-        except HTTPStatusError as error:
-            # Cloud Asset can still list an engine that was just deleted.
-            if error.response.status_code != codes.NOT_FOUND:
-                raise
-            logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
 
 
 async def list_all_agent_sessions_per_project(

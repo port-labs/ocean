@@ -1,3 +1,4 @@
+import asyncio
 from asyncio import BoundedSemaphore
 from typing import Any
 from collections.abc import Generator
@@ -1058,3 +1059,83 @@ async def test_environments_name_their_engine_and_leave_connection_info_out(
     ]
     stamps = {"__project": SESSION_PROJECT, "__engine": {"name": engine}}
     assert environments == [{"name": "shell", **stamps}, {"name": "code", **stamps}]
+
+
+@pytest.mark.asyncio
+async def test_engines_are_read_side_by_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    both_started = asyncio.Barrier(2)
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        await asyncio.wait_for(both_started.wait(), timeout=1)
+        yield [{"name": "s"}]
+
+    sessions = await _sessions(
+        monkeypatch,
+        _engines(
+            f"{ENGINES}/us-east1/reasoningEngines/1",
+            f"{ENGINES}/us-east1/reasoningEngines/2",
+        ),
+        pages,
+    )
+    assert len(sessions) == 2
+
+
+@pytest.mark.asyncio
+async def test_one_refused_engine_among_several_still_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentSessionResourceConfig
+    from gcp_core.search import resource_searches
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        if parent_url.endswith("/2"):
+            raise _forbidden("IAM_PERMISSION_DENIED")
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentSessionResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError):
+        await _sessions(
+            monkeypatch,
+            _engines(
+                *(f"{ENGINES}/us-east1/reasoningEngines/{number}" for number in "123")
+            ),
+            pages,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("names", [(f"{ENGINES}/us-east1/reasoningEngines/1",), ()])
+async def test_the_engine_listing_is_shared_by_the_kinds_that_need_it(
+    monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]
+) -> None:
+    """A project without engines is the common case, so it has to be remembered too."""
+    from gcp_core.search import resource_searches
+
+    stored: dict[str, Any] = {}
+    cache = ocean_module.ocean.app.cache_provider
+    monkeypatch.setattr(cache, "get", AsyncMock(side_effect=stored.get))
+    monkeypatch.setattr(cache, "set", AsyncMock(side_effect=stored.__setitem__))
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [{"name": "item"}]
+
+    engines = _engines(*names)
+    monkeypatch.setattr(resource_searches, "list_asset_names_in_project", engines)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    for lister in (
+        resource_searches.list_all_agent_sessions_per_project,
+        resource_searches.list_all_agent_environments_per_project,
+    ):
+        listed = [
+            item
+            async for batch in lister(SESSION_PROJECT, rate_limiter=MagicMock())
+            for item in batch
+        ]
+        assert len(listed) == len(names)
+
+    assert engines.await_count == 1
