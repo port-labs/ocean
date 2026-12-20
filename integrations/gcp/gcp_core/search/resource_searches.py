@@ -15,7 +15,7 @@ from port_ocean.utils.async_iterators import (
     stream_async_iterators_tasks,
 )
 from port_ocean.utils.cache import cache_iterator_result
-from gcp_core.errors import (
+from gcp_core.exceptions import (
     MissingPermissionError,
     ResourceNotFoundError,
     UnreachableLocationError,

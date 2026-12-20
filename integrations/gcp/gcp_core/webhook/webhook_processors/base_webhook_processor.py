@@ -5,7 +5,7 @@ from typing import ClassVar
 from loguru import logger
 from pydantic import ValidationError
 
-from gcp_core.errors import GotFeedCreatedSuccessfullyMessageError
+from gcp_core.exceptions import GotFeedCreatedSuccessfullyMessageError
 from gcp_core.feed_event import FeedContent, FeedEvent, parse_feed_event
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,

@@ -533,3 +533,45 @@ async def test_a_poll_that_fails_does_not_mean_the_create_was_refused(
             await create_session(ENGINE, "s", {"userId": "u"}, "tok")
 
     assert "accepted the request but whether it finished is unknown" in str(error.value)
+
+
+async def test_a_session_is_read_at_its_own_address() -> None:
+    """The read addresses the session directly, so the id it was asked for is the one in the URL."""
+    from gcp_core.actions.agent_runtime import read_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=ok({"userId": "jason"})),
+    ) as get:
+        session = await read_session(ENGINE, "s-1", "tok")
+
+    assert session == {"userId": "jason"}
+    assert get.await_args is not None
+    assert get.await_args.args[0].endswith(f"{ENGINE}/sessions/s-1")
+
+
+async def test_a_close_waits_for_the_operation_it_started() -> None:
+    """`sessions.delete` answers with an operation, as the create does, so a close that returned
+    before it finished would report a session gone while it was still going."""
+    from gcp_core.actions.agent_runtime import delete_session
+
+    with (
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.delete",
+            AsyncMock(return_value=ok({"name": "operations/op-1", "done": False})),
+        ),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.get",
+            AsyncMock(
+                return_value=ok(
+                    {"name": "operations/op-1", "done": True, "response": {}}
+                )
+            ),
+        ) as poll,
+        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
+    ):
+        await delete_session(ENGINE, "s-1", "tok")
+
+    assert poll.await_count == 1
+    assert poll.await_args is not None
+    assert "operations/op-1" in poll.await_args.args[0]

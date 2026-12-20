@@ -45,18 +45,15 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
         try:
             session = await create_session(name, inputs.sessionId, inputs.body(), token)
         except httpx.HTTPStatusError as error:
-            # Nothing was created: the API refuses the whole session, by field name.
             raise AgentRuntimeError.from_response(
                 error.response, f"Could not open a session on agent runtime '{name}'"
             ) from error
         except NEVER_SENT as error:
-            # The request never left, so nothing was created.
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to open a session: {error}"
             ) from error
         except (httpx.TransportError, TimeoutError) as error:
-            # Written in part or in full, so it may have been accepted. Saying it was not created
-            # would send the caller to retry an id that is taken.
+            # May have been accepted, and a retry would hit an id that is taken.
             raise AgentRuntimeError(
                 f"Opening a session on agent runtime '{name}' was not seen through, so whether it "
                 f"exists is unknown. Check before retrying with the same id: {error}"

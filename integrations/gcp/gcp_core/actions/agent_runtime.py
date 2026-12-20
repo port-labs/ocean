@@ -13,7 +13,6 @@ from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 # The send waits for an agent to work; every other call here waits for a page of data.
 AGENT_TURN_TIMEOUT = 600.0
 
-# How often a long-running operation is asked whether it is done.
 OPERATION_POLL_SECONDS = 1.0
 
 # The endpoint's own default.
@@ -70,40 +69,17 @@ async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     return dict(response.json())
 
 
-async def _query(
-    name: str, class_method: str, method_input: dict[str, Any], token: str
-) -> dict[str, Any]:
-    """Serves an engine's methods that are not streamed, answering under `output`.
-
-    Session management goes through here rather than the REST collection, which answers with a
-    long-running operation a caller would have to wait on.
-    """
-    url = f"{_base_url(name)}{QUERY_ENDPOINT}"
-    response = await http_async_client.post(
+async def read_session(name: str, session_id: str, token: str) -> dict[str, Any]:
+    """One session, addressed directly. Answers with `userId`, so the caller can prove the pair
+    rather than infer it from an empty read."""
+    url = _api_url(name, f"{name}/sessions/{session_id}")
+    response = await http_async_client.get(
         url,
         headers={"Authorization": f"Bearer {token}"},
-        json={"classMethod": class_method, "input": method_input},
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
-    body = response.json()
-    # A 2xx means the call was served, not that the method succeeded.
-    reported = error_message(body)
-    if reported:
-        raise AgentRuntimeError(
-            f"Agent runtime '{name}' answered '{class_method}' with an error: {reported}"
-        )
-    output = body.get("output") if isinstance(body, dict) else None
-    return output if isinstance(output, dict) else {}
-
-
-async def read_session(
-    name: str, class_method: str, session_id: str, user_id: str, token: str
-) -> dict[str, Any]:
-    """A session as its own user sees it. A read under any other user answers empty."""
-    return await _query(
-        name, class_method, {"user_id": user_id, "session_id": session_id}, token
-    )
+    return dict(response.json())
 
 
 async def create_session(
@@ -163,8 +139,6 @@ async def _await_operation(
                 response.raise_for_status()
                 operation = dict(response.json())
     except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
-        # The call that started this was already accepted, so nothing that goes wrong while
-        # watching it can mean the work was never begun.
         raise AgentRuntimeError(
             f"Agent runtime '{name}' accepted the request but whether it finished is unknown: "
             f"{error}"
@@ -179,13 +153,16 @@ async def _await_operation(
     return dict(result) if isinstance(result, dict) else {}
 
 
-async def delete_session(
-    name: str, class_method: str, session_id: str, user_id: str, token: str
-) -> None:
-    """Drop a session. The class method answers once it is done."""
-    await _query(
-        name, class_method, {"user_id": user_id, "session_id": session_id}, token
+async def delete_session(name: str, session_id: str, token: str) -> None:
+    """Close a session. The collection answers with an operation, as the create does."""
+    url = _api_url(name, f"{name}/sessions/{session_id}")
+    response = await http_async_client.delete(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=DEFAULT_REQUEST_TIMEOUT,
     )
+    response.raise_for_status()
+    await _await_operation(name, response.json(), token)
 
 
 async def read_session_events(

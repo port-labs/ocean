@@ -195,7 +195,7 @@ async def test_a_session_is_closed_with_everything_said_in_it(
     delete = await run_delete(delete_module, port_client, run)
 
     assert delete.await_args is not None
-    assert delete.await_args.args[2:4] == (SESSION, USER)
+    assert delete.await_args.args[1] == SESSION
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session closed"
@@ -344,11 +344,9 @@ async def test_the_session_s_own_memory_takes_values_of_any_shape(
 async def test_the_user_does_not_scope_a_close(
     delete_module: Any, port_client: MagicMock
 ) -> None:
-    """The agent's delete method takes a user id but does not scope the deletion by it: closing
-    under a user the session does not belong to still closes it. So the run reporting the
-    conversation closed is truthful, and the input is not a safeguard. Pinned because the read
-    method behaves the opposite way, answering an empty success for a user it does not match.
-    """
+    """`sessions.delete` addresses the session by name and takes no user, so closing under a user
+    the session does not belong to still closes it. The run reporting it closed is truthful, and
+    the input is not a safeguard."""
     run = make_run(
         "delete_agent_session",
         agentRuntime=ENGINE,
@@ -359,7 +357,7 @@ async def test_the_user_does_not_scope_a_close(
     delete = await run_delete(delete_module, port_client, run)
 
     assert delete.await_args is not None
-    assert delete.await_args.args[2:4] == (SESSION, "someone-else")
+    assert delete.await_args.args[1] == SESSION
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
 

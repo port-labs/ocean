@@ -41,7 +41,8 @@ class PublishedMethod(BaseModel):
 class EngineSpec(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    classMethods: list[PublishedMethod] = Field(default_factory=list)
+    # Absent on some deployments, which is not the same as publishing nothing.
+    classMethods: list[PublishedMethod] | None = None
 
 
 class AgentRuntimeEngine(BaseModel):
@@ -53,65 +54,8 @@ class AgentRuntimeEngine(BaseModel):
 
     spec: EngineSpec = Field(default_factory=EngineSpec)
 
-    def publishes(self, class_method: str) -> bool:
-        return any(method.name == class_method for method in self.spec.classMethods)
 
-
-class SendAgentMessageInputs(AbstractActionInput):
-    model_config = ConfigDict(strict=True)
-
-    agentRuntime: str = Field(min_length=1)
-    message: str = Field(min_length=1)
-    sessionId: str | None = Field(default=None, min_length=1)
-    userId: str | None = Field(default=None, min_length=1)
-    # Reaches the request body, not a URL, and the API constrains no character set.
-    contextId: str | None = Field(default=None, min_length=1)
-    classMethod: str | None = Field(default=None, min_length=1)
-    timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
-
-    @field_validator("agentRuntime")
-    @classmethod
-    def validate_resource_name(cls, value: str) -> str:
-        if not RESOURCE_NAME_PATTERN.match(value):
-            raise ValueError(
-                "agentRuntime must be an Agent Runtime resource name, "
-                "projects/{project}/locations/{location}/reasoningEngines/{engine}"
-            )
-        return value
-
-    @model_validator(mode="after")
-    def require_user_for_session(self) -> Self:
-        # A read under the wrong user answers an empty success rather than an error.
-        if self.sessionId and not self.userId:
-            raise ValueError("userId is required when continuing a session")
-        return self
-
-
-class GetAgentTaskInputs(AbstractActionInput):
-    model_config = ConfigDict(strict=True)
-
-    agentRuntime: str = Field(min_length=1)
-    taskId: str = Field(min_length=1)
-
-    @field_validator("agentRuntime")
-    @classmethod
-    def validate_resource_name(cls, value: str) -> str:
-        if not RESOURCE_NAME_PATTERN.match(value):
-            raise ValueError(
-                "agentRuntime must be an Agent Runtime resource name, "
-                "projects/{project}/locations/{location}/reasoningEngines/{engine}"
-            )
-        return value
-
-    @field_validator("taskId")
-    @classmethod
-    def validate_task_id(cls, value: str) -> str:
-        if not TASK_ID_PATTERN.match(value):
-            raise ValueError("taskId must be a task id, with no path separators")
-        return value
-
-
-class _AgentRuntimeInput(AbstractActionInput):
+class AbstractAgentRuntimeInput(AbstractActionInput):
     """The agent every session action names, validated once where it is interpolated."""
 
     model_config = ConfigDict(strict=True)
@@ -129,14 +73,11 @@ class _AgentRuntimeInput(AbstractActionInput):
         return value
 
 
-class CreateAgentSessionInputs(_AgentRuntimeInput):
-    userId: str = Field(min_length=1)
+class AbstractSessionInput(AbstractAgentRuntimeInput):
+    """A session named by an action. It addresses a URL segment, so a path separator in it would
+    reach a different resource."""
+
     sessionId: str | None = Field(default=None, min_length=1)
-    # The session's own memory, which takes values of any shape.
-    state: dict[str, Any] | None = None
-    displayName: str | None = Field(default=None, min_length=1)
-    labels: dict[str, str] | None = None
-    ttl: str | None = Field(default=None, min_length=1)
 
     @field_validator("sessionId")
     @classmethod
@@ -144,6 +85,41 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
         if value is not None and not SESSION_ID_PATTERN.match(value):
             raise ValueError("sessionId must be a session id, with no path separators")
         return value
+
+
+class SendAgentMessageInputs(AbstractSessionInput):
+    message: str = Field(min_length=1)
+    userId: str | None = Field(default=None, min_length=1)
+    # Reaches the request body, not a URL, and the API constrains no character set.
+    contextId: str | None = Field(default=None, min_length=1)
+    classMethod: str | None = Field(default=None, min_length=1)
+    timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+
+    @model_validator(mode="after")
+    def require_user_for_session(self) -> Self:
+        # The session carries its owner, and the send proves the pair against it.
+        if self.sessionId and not self.userId:
+            raise ValueError("userId is required when continuing a session")
+        return self
+
+
+class GetAgentTaskInputs(AbstractAgentRuntimeInput):
+    taskId: str = Field(min_length=1)
+
+    @field_validator("taskId")
+    @classmethod
+    def validate_task_id(cls, value: str) -> str:
+        if not TASK_ID_PATTERN.match(value):
+            raise ValueError("taskId must be a task id, with no path separators")
+        return value
+
+
+class CreateAgentSessionInputs(AbstractSessionInput):
+    userId: str = Field(min_length=1)
+    state: dict[str, Any] | None = None
+    displayName: str | None = Field(default=None, min_length=1)
+    labels: dict[str, str] | None = None
+    ttl: str | None = Field(default=None, min_length=1)
 
     def body(self) -> dict[str, Any]:
         """The whole session, in the one call that creates it. A field the API refuses takes the
@@ -161,19 +137,12 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
         }
 
 
-class DeleteAgentSessionInputs(_AgentRuntimeInput):
+class DeleteAgentSessionInputs(AbstractSessionInput):
     sessionId: str = Field(min_length=1)
     userId: str = Field(min_length=1)
 
-    @field_validator("sessionId")
-    @classmethod
-    def validate_session_id(cls, value: str) -> str:
-        if not SESSION_ID_PATTERN.match(value):
-            raise ValueError("sessionId must be a session id, with no path separators")
-        return value
 
-
-class ReadAgentConversationInputs(_AgentRuntimeInput):
+class ReadAgentConversationInputs(AbstractSessionInput):
     sessionId: str = Field(min_length=1)
     pageSize: int | None = Field(default=None, ge=1, le=MAX_CONVERSATION_TURNS)
     orderBy: str | None = Field(default=None, min_length=1)
@@ -183,10 +152,3 @@ class ReadAgentConversationInputs(_AgentRuntimeInput):
     @classmethod
     def whole_numbers_are_counts(cls, value: Any) -> Any:
         return _whole_number(value)
-
-    @field_validator("sessionId")
-    @classmethod
-    def validate_session_id(cls, value: str) -> str:
-        if not SESSION_ID_PATTERN.match(value):
-            raise ValueError("sessionId must be a session id, with no path separators")
-        return value

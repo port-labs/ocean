@@ -11,8 +11,6 @@ from gcp_core.actions.exceptions import NEVER_SENT, AgentRuntimeError
 from gcp_core.actions.models import DeleteAgentSessionInputs
 from gcp_core.actions.utils import access_token
 
-SESSION_DELETE_METHOD = "delete_session"
-
 CLOSING_STATUS_LABEL = "Closing session"
 CLOSED_STATUS_LABEL = "Session closed"
 
@@ -45,23 +43,19 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            await delete_session(
-                name, SESSION_DELETE_METHOD, inputs.sessionId, inputs.userId, token
-            )
+            await delete_session(name, inputs.sessionId, token)
         except httpx.HTTPStatusError as error:
             raise AgentRuntimeError.from_response(
                 error.response,
                 f"Could not close session {inputs.sessionId} on agent runtime '{name}'",
             ) from error
         except NEVER_SENT as error:
-            # The request never left, so the session is untouched.
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to close session {inputs.sessionId}: "
                 f"{error}"
             ) from error
         except (httpx.TransportError, TimeoutError) as error:
-            # Written in part or in full, so the session may already be gone. Closing it again
-            # fails with no reason given, so a caller told it did not close would retry into that.
+            # May already be gone, and closing it again fails with no reason given.
             raise AgentRuntimeError(
                 f"Closing session {inputs.sessionId} on agent runtime '{name}' was not seen "
                 f"through, so whether it closed is unknown. Check before closing it again: {error}"

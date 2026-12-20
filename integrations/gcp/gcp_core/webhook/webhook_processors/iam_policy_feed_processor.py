@@ -5,7 +5,7 @@ from google.iam.v1 import policy_pb2  # type: ignore[import-untyped]
 from google.protobuf import json_format  # type: ignore[import-untyped]
 from loguru import logger
 
-from gcp_core.errors import AssetHasNoProjectAncestorError
+from gcp_core.exceptions import AssetHasNoProjectAncestorError
 from gcp_core.feed_event import (
     FeedContent,
     canonical_resource_name,

@@ -4,7 +4,7 @@ import os
 import typing
 from collections.abc import MutableSequence
 from typing import Any, TypedDict
-from gcp_core.errors import ResourceNotFoundError
+from gcp_core.exceptions import ResourceNotFoundError
 from loguru import logger
 import proto  # type: ignore
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter

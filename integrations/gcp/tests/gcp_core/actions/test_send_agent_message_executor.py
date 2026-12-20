@@ -56,6 +56,10 @@ A2A_ENGINE = {
     }
 }
 SILENT_ENGINE = {"spec": {"agentFramework": "google-adk"}}
+# Publishes, but nothing that carries a message.
+NO_MESSAGE_ENGINE = {
+    "spec": {"classMethods": [method("register_feedback", "", "feedback")]}
+}
 # Not one of the three: what a framework publishing only the unary method looks like.
 UNARY_ENGINE = {"spec": {"classMethods": [method("query", "", "message", "user_id")]}}
 
@@ -133,7 +137,9 @@ async def run_executor(
         patch.object(
             module,
             "read_session",
-            AsyncMock(return_value=session if session is not None else {"id": "s"}),
+            AsyncMock(
+                return_value=session if session is not None else {"userId": "jason"}
+            ),
         ),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -224,7 +230,9 @@ async def test_an_agent_publishing_nothing_is_refused_by_name(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, SILENT_ENGINE)
 
-    assert "nothing" in str(error.value)
+    # The API lists an engine's methods when it refuses one, so a spec without the field is not
+    # evidence that the engine publishes none.
+    assert "does not carry classMethods" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -295,7 +303,9 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
         patch.object(module, "send_message", send),
-        patch.object(module, "read_session", AsyncMock(return_value={})),
+        patch.object(
+            module, "read_session", AsyncMock(return_value={"userId": "someone-else"})
+        ),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -307,34 +317,6 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
 
     assert "not-the-owner" in str(error.value)
     send.assert_not_awaited()
-
-
-async def test_the_pair_is_not_proved_where_the_engine_cannot_be_asked(
-    module: Any, port_client: MagicMock
-) -> None:
-    """An engine publishing no session read leaves the pair unprovable, and refusing every
-    session on it would be worse than sending."""
-    run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="someone"
-    )
-    read_session = AsyncMock(return_value={})
-    send = AsyncMock(return_value=None)
-
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
-        patch.object(module, "send_message", send),
-        patch.object(module, "read_session", read_session),
-        patch(
-            "gcp_core.actions.utils.cloud_platform_token.get",
-            AsyncMock(return_value="tok"),
-        ),
-    ):
-        mock_ocean.port_client = port_client
-        await module.SendAgentMessageExecutor().execute(run)
-
-    read_session.assert_not_awaited()
-    send.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -644,7 +626,7 @@ async def test_an_answer_does_not_cost_the_run_its_session(
     """The caller still needs to know which conversation the turn landed in, so reporting the
     agent's words must not replace the context around them."""
     run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="someone"
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="jason"
     )
 
     await run_executor(
@@ -668,13 +650,12 @@ async def test_a_numeric_input_takes_what_port_sends_it(
     assert send.await_args.args[4] == 42.0
 
 
-async def test_a_session_is_checked_only_where_the_engine_can_be_asked(
+async def test_the_pair_is_proved_whatever_the_engine_publishes(
     module: Any, port_client: MagicMock
 ) -> None:
-    """The check is a `get_session` call, so an engine that does not publish one cannot be asked.
-    The session is still sent on, and the run says so rather than passing over it silently.
-    """
-    checked = AsyncMock(return_value={"id": "s"})
+    """The read addresses the session directly, so it no longer depends on the engine publishing
+    a method to ask with."""
+    checked = AsyncMock(return_value={"userId": "jason"})
     run = make_run(
         agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
     )
@@ -692,33 +673,9 @@ async def test_a_session_is_checked_only_where_the_engine_can_be_asked(
         mock_ocean.port_client = port_client
         await module.SendAgentMessageExecutor().execute(run)
 
-    checked.assert_not_awaited()
-    assert port_client.report_run_completed.await_args.kwargs["success"] is True
-
-
-async def test_a_session_is_checked_where_the_engine_publishes_the_read(
-    module: Any, port_client: MagicMock
-) -> None:
-    checked = AsyncMock(return_value={"id": "s-1"})
-    run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
-    )
-
-    with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
-        patch.object(module, "send_message", AsyncMock(return_value=None)),
-        patch.object(module, "read_session", checked),
-        patch(
-            "gcp_core.actions.utils.cloud_platform_token.get",
-            AsyncMock(return_value="tok"),
-        ),
-    ):
-        mock_ocean.port_client = port_client
-        await module.SendAgentMessageExecutor().execute(run)
-
     assert checked.await_args is not None
-    assert checked.await_args.args[2:4] == ("s-1", "jason")
+    assert checked.await_args.args[1] == "s-1"
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
 
 
 async def test_the_user_the_message_was_sent_as_is_published(
@@ -925,10 +882,11 @@ async def test_the_refusal_names_no_route_the_override_also_refuses(
     run = make_run(agentRuntime=ENGINE, message="hello")
 
     with pytest.raises(module.AgentNotTriggerableError) as error:
-        await run_executor(module, port_client, run, SILENT_ENGINE)
+        await run_executor(module, port_client, run, NO_MESSAGE_ENGINE)
 
     assert "another name" not in str(error.value)
     assert "message parameter" in str(error.value)
+    assert "register_feedback" in str(error.value)
 
 
 async def test_an_a2a_success_body_carries_a_task_and_no_flat_error(

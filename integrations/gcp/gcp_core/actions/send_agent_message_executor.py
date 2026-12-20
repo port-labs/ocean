@@ -38,7 +38,6 @@ A2A_API_MODE = "a2a_extension"
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
 
 # `spec.agentFramework` decides this name; any other is reached through `classMethod`.
-SESSION_READ_METHOD = "get_session"
 
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
@@ -53,6 +52,12 @@ def _select_method(
     A2A is preferred where published: it answers with a task rather than with the turn itself.
     """
     methods = engine.spec.classMethods
+    if methods is None:
+        # The API lists an engine's methods when it refuses one; an absent field is not that.
+        raise AgentNotTriggerableError(
+            f"Agent runtime '{name}' does not carry classMethods on its spec, so the transport a "
+            "message would take cannot be chosen. Name one with classMethod."
+        )
     published = {method.name: method for method in methods}
 
     if override is not None:
@@ -60,7 +65,7 @@ def _select_method(
         if chosen is None:
             raise AgentNotTriggerableError(
                 f"Agent runtime '{name}' publishes no method named '{override}'. "
-                f"It publishes: {sorted(published) or 'nothing'}"
+                f"It publishes: {sorted(published)}"
             )
         if chosen.api_mode == A2A_API_MODE:
             raise AgentNotTriggerableError(
@@ -78,15 +83,14 @@ def _select_method(
         if method.api_mode == A2A_API_MODE:
             return method
 
-    # Nothing in the payload ranks methods that are equally able, so the engine's order decides
-    # and `classMethod` overrides it.
+    # Nothing ranks equally able methods, so the engine's order decides.
     carriers = [method for method in methods if method.accepts_a_message()]
     if carriers:
         return carriers[0]
 
     raise AgentNotTriggerableError(
         f"Agent runtime '{name}' publishes no method that declares a message parameter. "
-        f"It publishes: {sorted(published) or 'nothing'}."
+        f"It publishes: {sorted(published)}."
     )
 
 
@@ -101,12 +105,9 @@ def _endpoint_for(method: PublishedMethod) -> str:
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
-    """A send naming a session the user cannot address answers 200 and lands nowhere, so the
-    pair is proved first."""
+    """A send naming a session the user cannot address answers 200 and lands nowhere."""
     try:
-        session = await read_session(
-            name, SESSION_READ_METHOD, session_id, user_id, token
-        )
+        session = await read_session(name, session_id, token)
     except httpx.HTTPStatusError as error:
         raise AgentRuntimeError.from_response(
             error.response,
@@ -117,10 +118,11 @@ async def _require_session(
             f"Could not read session {session_id} on agent runtime '{name}': {error}"
         ) from error
 
-    if not session.get("id"):
+    held_by = session.get("userId")
+    if held_by != user_id:
         raise SessionNotFoundError(
-            f"Agent runtime '{name}' holds no session {session_id} for user {user_id}. A session "
-            "is addressed by both together, so check the pair."
+            f"Session {session_id} on agent runtime '{name}' belongs to user {held_by!r}, not "
+            f"{user_id!r}. A send under the wrong user lands nowhere."
         )
 
 
@@ -143,9 +145,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
     ACTION_NAME = "send_agent_message"
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        # Runs carrying one conversation run in sequence: a session on the other transports, a
-        # task context on A2A. Outside the code that reports failures, so anything unusable reads
-        # as None.
+        # One conversation at a time: a session on the other transports, a task context on A2A.
         for field in ("sessionId", "contextId"):
             value = run.execution_properties.get(field)
             if isinstance(value, str):
@@ -191,11 +191,9 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         endpoint = _endpoint_for(method)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
-        # Only the non-A2A transports address a user.
         user_id: str | None = None
 
         if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
-            # Neither input reaches an A2A send, so a supplied one is refused, not dropped.
             supplied = [
                 field
                 for field, value in (
@@ -228,19 +226,15 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 )
             user_id = inputs.userId or run.id
             if inputs.sessionId:
-                if engine.publishes(SESSION_READ_METHOD):
-                    await _require_session(name, inputs.sessionId, user_id, token)
-                else:
-                    logger.info(
-                        f"Agent runtime {name} publishes no {SESSION_READ_METHOD}, so session "
-                        f"{inputs.sessionId} is sent on unchecked"
-                    )
+                await _require_session(name, inputs.sessionId, user_id, token)
+
             method_input: dict[str, Any] = {
                 "message": inputs.message,
                 "user_id": user_id,
             }
             if inputs.sessionId:
                 method_input["session_id"] = inputs.sessionId
+
             payload = {"classMethod": method.name, "input": method_input}
             via = method.name
 
@@ -251,14 +245,11 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 error.response, f"Could not send a message to agent runtime '{name}'"
             ) from error
         except NEVER_SENT as error:
-            # The request never left, so the agent was never reached.
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
         except TimeoutError as error:
-            # The whole-turn bound wraps connect, the pool wait and the write as well as the read,
-            # and `timeoutSeconds` can be shorter than the connect bound, so which phase it fired
-            # in is not knowable. It cannot claim the agent has the message.
+            # The bound spans every phase, so which one it fired in is not knowable.
             raise SendAgentMessageIndeterminateError(
                 f"The send to agent runtime '{name}' via {via} outlasted its bound, so whether "
                 "the message arrived is unknown. Check the agent before resending."
@@ -277,8 +268,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 "whether the message arrived is unknown. Check the agent before resending."
             ) from error
 
-        # A failure can arrive inside a 2xx. Measured inert on A2A, whose failures arrive as 4xx,
-        # and load-bearing on `:streamQuery`, whose body Google documents nowhere.
+        # A failure can arrive inside a 2xx, which `:streamQuery` does and A2A does not.
         reported = error_message(body)
         if reported:
             raise AgentRuntimeError(
@@ -294,8 +284,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         ) or inputs.contextId
         answer = _answer(body)
 
-        # Published so a later step can read the task back or continue the conversation. Only a
-        # workflow node carries output.
+        # Published so a later step can read the task back or continue the conversation.
         if isinstance(run, WorkflowNodeRun):
             run.output = {
                 key: value
@@ -305,7 +294,6 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     ("taskId", task_id),
                     ("contextId", context_id),
                     ("sessionId", inputs.sessionId),
-                    # Defaults to the run id, and nothing else reveals it.
                     ("userId", user_id),
                 )
                 if value

@@ -92,8 +92,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         )
 
         if isinstance(run, WorkflowNodeRun):
-            # Not pruned of empty values: a step branching on whether anything was said needs
-            # the count and the list even when both are empty.
+            # Kept even when empty: a step branching on whether anything was said reads both.
             run.output = {
                 "agentRuntime": name,
                 "sessionId": inputs.sessionId,
@@ -102,8 +101,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
             }
 
         if not turns and not complete:
-            # The listing offered another page and returned nothing, so no answer was read at all.
-            # Reporting an empty conversation would be a claim this run cannot make.
+            # Nothing was read at all, so calling the conversation empty would be a false claim.
             raise AgentRuntimeError(
                 f"The conversation in session {inputs.sessionId} on agent runtime '{name}' could "
                 "not be read: the listing offered another page but returned no turns."
@@ -127,7 +125,6 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         if not complete:
             summary = f"{summary}, and the listing stopped before its end"
         if complete and len(turns) == wanted:
-            # The conversation may run past the count asked for.
             summary = f"{summary}, the most this run asked for"
         transcript = _transcript(turns)
 
