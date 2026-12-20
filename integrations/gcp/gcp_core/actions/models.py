@@ -72,6 +72,8 @@ class SendAgentMessageInputs(AbstractActionInput):
     message: str = Field(min_length=1)
     sessionId: str | None = None
     userId: str | None = None
+    # Reaches the request body, not a URL, and the API constrains no character set.
+    contextId: str | None = Field(default=None, min_length=1)
     classMethod: str | None = None
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
 

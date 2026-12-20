@@ -143,10 +143,14 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
     ACTION_NAME = "send_agent_message"
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        # Runs carrying a session run in sequence. Outside the code that reports failures, so
-        # anything unusable reads as None.
-        session_id = run.execution_properties.get("sessionId")
-        return session_id if isinstance(session_id, str) else None
+        # Runs carrying one conversation run in sequence: a session on the other transports, a
+        # task context on A2A. Outside the code that reports failures, so anything unusable reads
+        # as None.
+        for field in ("sessionId", "contextId"):
+            value = run.execution_properties.get(field)
+            if isinstance(value, str):
+                return value
+        return None
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = SendAgentMessageInputs.from_execution_properties(
@@ -206,15 +210,22 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     f"task context rather than by session, so {' and '.join(supplied)} cannot be "
                     "used. Remove them."
                 )
-            payload: dict[str, Any] = {
-                "message": {
-                    "role": "ROLE_USER",
-                    "messageId": str(uuid4()),
-                    "content": [{"text": inputs.message}],
-                }
+            message: dict[str, Any] = {
+                "role": "ROLE_USER",
+                "messageId": str(uuid4()),
+                "content": [{"text": inputs.message}],
             }
+            if inputs.contextId:
+                message["contextId"] = inputs.contextId
+            payload: dict[str, Any] = {"message": message}
             via = "A2A"
         else:
+            if inputs.contextId:
+                raise SessionNotSupportedError(
+                    f"Agent runtime '{name}' is not reached over A2A, so it threads a conversation "
+                    "by session rather than by task context and contextId cannot be used. Remove "
+                    "it, or pass sessionId and userId instead."
+                )
             user_id = inputs.userId or run.id
             if inputs.sessionId:
                 if engine.publishes(SESSION_READ_METHOD):
@@ -273,8 +284,9 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         task = (body or {}).get("task") if isinstance(body, dict) else None
         task_id = task.get("id") if isinstance(task, dict) else None
-        # An A2A conversation threads by task context, and it only ever arrives here.
-        context_id = task.get("contextId") if isinstance(task, dict) else None
+        context_id = (
+            task.get("contextId") if isinstance(task, dict) else None
+        ) or inputs.contextId
         answer = _answer(body)
 
         # Published so a later step can read the task back or continue the conversation. Only a
