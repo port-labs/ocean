@@ -577,6 +577,7 @@ async def list_all_agent_sessions_per_project(
 async def list_all_agent_environments_per_project(
     project: dict[str, Any],
     rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for environments in _list_per_engine(
@@ -584,7 +585,7 @@ async def list_all_agent_environments_per_project(
         AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT,
         "sandboxEnvironments",
         rate_limiter,
-        None,
+        listing_filter,
     ):
         for environment in environments:
             # How to connect to the running sandbox. Nothing in a catalog needs it.

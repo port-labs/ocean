@@ -1034,9 +1034,9 @@ async def test_environments_name_their_engine_and_leave_connection_info_out(
     asked: list[str] = []
 
     async def pages(
-        parent_url: str, collection: str, *args: Any
+        parent_url: str, collection: str, rate_limiter: Any, listing_filter: str | None
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        asked.append(f"{parent_url}/{collection}")
+        asked.append(f"{parent_url}/{collection}?{listing_filter}")
         yield [
             {"name": "shell", "connectionInfo": {"routingToken": "secret"}},
             {"name": "code"},
@@ -1049,13 +1049,13 @@ async def test_environments_name_their_engine_and_leave_connection_info_out(
     environments = [
         environment
         async for batch in resource_searches.list_all_agent_environments_per_project(
-            SESSION_PROJECT, rate_limiter=MagicMock()
+            SESSION_PROJECT, rate_limiter=MagicMock(), listing_filter="state=x"
         )
         for environment in batch
     ]
 
     assert asked == [
-        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{engine}/sandboxEnvironments"
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{engine}/sandboxEnvironments?state=x"
     ]
     stamps = {"__project": SESSION_PROJECT, "__engine": {"name": engine}}
     assert environments == [{"name": "shell", **stamps}, {"name": "code", **stamps}]

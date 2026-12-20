@@ -257,6 +257,14 @@ class GCPAgentSkillResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentEnvironmentSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the environment listing, e.g. state="STATE_RUNNING". Supports display_name, labels, create_time, update_time and state; any other field is rejected with a 400. Unset sends no filter and lists every environment.',
+    )
+
+
 class GCPAgentEnvironmentResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -266,7 +274,7 @@ class GCPAgentEnvironmentResourceConfig(ResourceConfig):
         title="GCP Agent Environment",
         description="Sandbox an agent deployed to Vertex AI Agent Runtime runs code in. Short-lived, so a resync shows the ones that exist while it runs. Costs at least one API call per agent runtime on every resync.",
     )
-    selector: Selector = Field(
+    selector: GCPAgentEnvironmentSelector = Field(
         title="Agent Environment Selector",
         description="Selector for the GCP Agent Environment resource.",
     )
