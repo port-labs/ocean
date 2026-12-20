@@ -18,8 +18,8 @@ class NoProjectsFoundError(ResourceNotFoundError, OceanAbortException):
 
 
 class MissingPermissionError(Exception):
-    """The service account lacks a permission the kind needs on a project."""
+    pass
 
 
 class UnreachableLocationError(Exception):
-    """The host of a location named in a selector cannot be connected to."""
+    pass

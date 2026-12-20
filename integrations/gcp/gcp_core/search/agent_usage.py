@@ -173,7 +173,6 @@ async def fetch_request_metrics(
             "failedRequestCount": int(total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)),
         }
     for engine, by_class in latencies.items():
-        # Latency is not split by response class.
         usage.setdefault(engine, {})["requestLatencyMs"] = round(by_class[None], 2)
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage

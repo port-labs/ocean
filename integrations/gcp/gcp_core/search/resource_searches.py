@@ -54,7 +54,6 @@ from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
 
-# Shared by every project: they are read in parallel too, so a limit each would multiply.
 MAX_CONCURRENT_ENGINES = 10
 ENGINE_SEMAPHORE = BoundedSemaphore(MAX_CONCURRENT_ENGINES)
 
@@ -453,10 +452,7 @@ def _require_location(location: str) -> None:
 
 def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
     """`project["name"]` is the project-number form, and the API names every resource it
-    returns the same way.
-
-    Hosts: https://docs.cloud.google.com/agent-registry/regional-endpoints
-    """
+    returns the same way."""
     _require_location(location)
     host = AGENT_REGISTRY_HOST
     if location != "global":
@@ -518,9 +514,7 @@ async def list_all_mcp_servers_per_project(
 
 @cache_iterator_result()
 async def _agent_engine_names(project_name: str) -> AsyncIterator[list[str]]:
-    """The sessions and environments kinds both start here, so the listing is shared.
-
-    It comes from `list_asset_names_in_project` because that raises on a missing
+    """The engines come from `list_asset_names_in_project` because it raises on a missing
     permission: an empty engine list would read as a project with nothing in it.
     """
     engines = await list_asset_names_in_project(

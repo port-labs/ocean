@@ -1113,7 +1113,6 @@ async def test_one_refused_engine_among_several_still_raises(
 async def test_the_engine_listing_is_shared_by_the_kinds_that_need_it(
     monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]
 ) -> None:
-    """A project without engines is the common case, so it has to be remembered too."""
     from gcp_core.search import resource_searches
 
     stored: dict[str, Any] = {}
