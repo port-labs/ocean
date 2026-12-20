@@ -1,0 +1,7 @@
+bump: minor
+changelog-type: improvement
+changelog: >-
+  Merge request __checksSummary now lists the names of the failing and pending
+  required jobs and bridges of the head pipeline (jobs with allow_failure are
+  skipped) instead of the pipeline name when enrichWithHeadChecks is enabled, and
+  reports checks_status "none" with empty lists when there is no head pipeline
