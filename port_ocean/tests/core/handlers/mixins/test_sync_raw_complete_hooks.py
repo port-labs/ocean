@@ -136,3 +136,66 @@ async def test_the_hook_does_not_run_when_a_kind_reports_errors(
 
     hook.assert_not_awaited()
     assert calls == ["started", "finished"]
+
+
+async def test_every_registered_hook_runs_in_registration_order(
+    mixin: SyncRawMixin, calls: list[str]
+) -> None:
+    async def _first() -> None:
+        calls.append("hook-1")
+
+    async def _second() -> None:
+        calls.append("hook-2")
+
+    mixin.on_resync_complete(_first)
+    mixin.on_resync_complete(_second)
+    mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
+
+    assert await _resync(mixin) is True
+
+    assert calls == ["started", "finished", "hook-1", "hook-2"]
+
+
+async def test_a_resync_without_hooks_still_succeeds(
+    mixin: SyncRawMixin, calls: list[str]
+) -> None:
+    mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
+
+    assert await _resync(mixin) is True
+
+    assert calls == ["started", "finished"]
+
+
+async def test_a_raising_hook_propagates_after_the_resync_was_reported_finished(
+    mixin: SyncRawMixin, calls: list[str]
+) -> None:
+    async def _boom() -> None:
+        calls.append("hook")
+        raise RuntimeError("hook failed")
+
+    mixin.on_resync_complete(_boom)
+    mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
+
+    with pytest.raises(RuntimeError, match="hook failed"):
+        await _resync(mixin)
+
+    assert calls == ["started", "finished", "hook"]
+
+
+async def test_the_hook_is_skipped_when_only_some_kinds_report_errors(
+    mixin: SyncRawMixin, calls: list[str]
+) -> None:
+    hook = _register_hook(mixin, calls)
+    mixin.process_resource = AsyncMock(  # type: ignore[method-assign]
+        side_effect=[([], []), ([], [RuntimeError("kind failed")])]
+    )
+    handler = MagicMock()
+    handler.get_port_app_config = AsyncMock(
+        return_value=PortAppConfig(resources=[_resource(), _resource()])
+    )
+    mixin._port_app_config_handler = handler
+
+    assert await _resync(mixin) is True
+
+    hook.assert_not_awaited()
+    assert calls == ["started", "finished"]
