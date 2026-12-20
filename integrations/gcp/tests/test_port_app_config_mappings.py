@@ -60,6 +60,28 @@ AGENT_NEVER_ACTIVATED: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+# Given a skill through its environment rather than through a tool.
+AGENT_WITH_SKILL: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/agents/port-ocean-skill-link-probe",
+    "id": "port-ocean-skill-link-probe",
+    "created": "2026-12-20T05:07:55.420404Z",
+    "updated": "2026-12-20T05:07:55.420404Z",
+    "system_instruction": "Temporary test agent.",
+    "base_environment": {
+        "type": "remote",
+        "network": {"allowlist": [{"domain": "*"}]},
+        "sources": [
+            {
+                "type": "SKILL_REGISTRY",
+                "source": "projects/external-a2a-agents/locations/us-central1/skills/port-ocean-skill-probe",
+                "target": "/workspace/skills/s0",
+            }
+        ],
+    },
+    "base_agent": "antigravity-preview-05-2026",
+    "__project": PROJECT,
+}
+
 RUNTIME_FROM_GIT: dict[str, Any] = {
     "name": "projects/308151239094/locations/us-east1/reasoningEngines/684115035290599424",
     "displayName": "port-catalogue-sample-runtime",
@@ -280,6 +302,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
         AGENT,
         AGENT_NEVER_ACTIVATED,
         AGENT_WITHOUT_TOOLS,
+        AGENT_WITH_SKILL,
     ),
     "aiplatform.googleapis.com/ReasoningEngine": (
         RUNTIME_FROM_GIT,
@@ -386,6 +409,63 @@ def test_a_never_activated_agent_nulls_the_fields_it_lacks() -> None:
     for name in ("model", "status", "observabilityEnabled", "metadata"):
         assert _apply(properties[name], AGENT_NEVER_ACTIVATED) is None
     assert _apply(properties["toolTypes"], AGENT_NEVER_ACTIVATED) == ["mcp_server"]
+
+
+def test_an_agents_environment_sources_leave_inline_content_out() -> None:
+    expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
+        "environmentSources"
+    ]
+    environment = AGENT_WITH_SKILL["base_environment"]
+    with_inline = {
+        "base_environment": {
+            **environment,
+            "sources": [
+                *environment["sources"],
+                {"type": "INLINE", "content": "a secret", "target": "/workspace/f"},
+            ],
+        }
+    }
+    assert _apply(expression, with_inline) == [
+        "SKILL_REGISTRY projects/external-a2a-agents/locations/us-central1/skills/port-ocean-skill-probe"
+    ]
+    assert _apply(expression, {"base_environment": "remote"}) == []
+    assert _apply(expression, AGENT) == []
+
+
+def test_an_mcp_servers_read_only_tools_are_the_ones_it_says_are() -> None:
+    expression = _mappings("gcpMcpServer")["properties"]["readOnlyTools"]
+    tools = [
+        {"name": "list_agents", "annotations": {"readOnlyHint": True}},
+        {"name": "delete_agent", "annotations": {"readOnlyHint": False}},
+        {"name": "get_agent"},
+    ]
+    assert _apply(expression, {"tools": tools}) == ["list_agents"]
+    assert _apply(expression, {}) == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "payload", "expected"),
+    [
+        (
+            "aiplatform.googleapis.com/Agent",
+            "ownerId",
+            {"owner": {"id": "owner-1"}},
+            "owner-1",
+        ),
+        (
+            "gcpAgentSession",
+            "labels",
+            {"labels": {"team": "data"}},
+            {"team": "data"},
+        ),
+    ],
+)
+def test_owner_and_labels_are_read_when_set_and_null_otherwise(
+    kind: str, field: str, payload: dict[str, Any], expected: Any
+) -> None:
+    expression = _mappings(kind)["properties"][field]
+    assert _apply(expression, payload) == expected
+    assert _apply(expression, {}) is None
 
 
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:

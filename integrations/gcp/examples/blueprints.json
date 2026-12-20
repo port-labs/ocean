@@ -164,6 +164,16 @@
           "title": "Base Environment",
           "description": "The environment the agent runs in"
         },
+        "environmentSources": {
+          "type": "array",
+          "title": "Environment Sources",
+          "description": "The skills, repositories and buckets mounted into the agent's environment"
+        },
+        "ownerId": {
+          "type": "string",
+          "title": "Owner ID",
+          "description": "The person a personal agent acts on behalf of"
+        },
         "encryptionKey": {
           "type": "string",
           "title": "Encryption Key",
@@ -350,6 +360,11 @@
           "title": "Caller",
           "description": "The user id the session was opened with"
         },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "User-defined labels on the session"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -420,6 +435,11 @@
           "type": "array",
           "title": "Tools",
           "description": "The tools the server exposes"
+        },
+        "readOnlyTools": {
+          "type": "array",
+          "title": "Read-Only Tools",
+          "description": "The tools the server declares as read-only"
         },
         "createdAt": {
           "type": "string",
