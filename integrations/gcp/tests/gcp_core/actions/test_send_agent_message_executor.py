@@ -383,6 +383,9 @@ async def test_a_send_that_never_left_is_a_failure_not_an_unknown_outcome(
     [
         pytest.param(httpx.ReadTimeout("no bytes"), id="read timeout"),
         pytest.param(httpx.ReadError("dropped"), id="read error"),
+        # The whole-turn bound. It fires only after connect succeeded, so it is the same event as
+        # a read that stalled and gets the same verdict.
+        pytest.param(TimeoutError("the turn outlasted its bound"), id="turn bound"),
     ],
 )
 async def test_a_response_that_was_not_read_still_reports_the_send(
