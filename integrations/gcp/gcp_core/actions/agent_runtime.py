@@ -13,6 +13,9 @@ from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 # The send waits for an agent to work; every other call here waits for a page of data.
 AGENT_TURN_TIMEOUT = 600.0
 
+# How often a long-running operation is asked whether it is done.
+OPERATION_POLL_SECONDS = 1.0
+
 # The endpoint's own default.
 DEFAULT_EVENT_COUNT = 100
 
@@ -28,12 +31,17 @@ TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-def _base_url(name: str) -> str:
-    """The engine's resource name carries the region the host is keyed on."""
+def _api_url(name: str, path: str) -> str:
+    """The engine's resource name carries the region the host is keyed on; `path` is what to
+    address on it, which is not always the engine itself."""
     if not RESOURCE_NAME_PATTERN.match(name):
         raise ValueError(f"{name!r} is not an Agent Runtime resource name")
     location = name.split("/")[3]
-    return f"https://{location}-aiplatform.googleapis.com/v1beta1/{name}"
+    return f"https://{location}-aiplatform.googleapis.com/v1beta1/{path}"
+
+
+def _base_url(name: str) -> str:
+    return _api_url(name, name)
 
 
 async def read_engine(name: str, token: str) -> dict[str, Any]:
@@ -100,22 +108,67 @@ async def read_session(
 
 async def create_session(
     name: str,
-    class_method: str,
-    user_id: str,
     session_id: str | None,
-    state: dict[str, Any] | None,
+    body: dict[str, Any],
     token: str,
 ) -> dict[str, Any]:
-    """Open a session, answering with the session itself.
+    """Open a session with everything it carries, in one call.
 
-    `session_id` names it; `state` seeds the session's own memory.
+    The engine's own `create_session` takes only the user, the id and the state, so anything else
+    would need a second call once the session already existed, and a refusal there would leave it
+    behind. Here the API refuses the whole thing and creates nothing.
+
+    Answers with an operation rather than the session, so this waits for it and returns what the
+    operation carries.
     """
-    method_input: dict[str, Any] = {"user_id": user_id}
-    if session_id is not None:
-        method_input["session_id"] = session_id
-    if state is not None:
-        method_input["state"] = state
-    return await _query(name, class_method, method_input, token)
+    if session_id is not None and not SESSION_ID_PATTERN.match(session_id):
+        raise ValueError(f"{session_id!r} is not a session id")
+    url = f"{_base_url(name)}/sessions"
+    response = await http_async_client.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        params={"sessionId": session_id} if session_id else None,
+        json=body,
+        timeout=DEFAULT_REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    return await _await_operation(name, dict(response.json()), token)
+
+
+async def _await_operation(
+    name: str, operation: dict[str, Any], token: str
+) -> dict[str, Any]:
+    """Wait for a long-running operation and return what it produced.
+
+    Nothing else in this integration waits on one. Bounded by the same deadline as the calls it
+    polls, so a service that never finishes does not hold an action worker.
+    """
+    operation_name = operation.get("name")
+    if not operation_name:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered a create with no operation to wait on"
+        )
+
+    # The operation names itself by project number where the engine was named by project id.
+    url = _api_url(name, str(operation_name))
+    async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
+        while not operation.get("done"):
+            await asyncio.sleep(OPERATION_POLL_SECONDS)
+            response = await http_async_client.get(
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=DEFAULT_REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            operation = dict(response.json())
+
+    reported = error_message(operation)
+    if reported:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' could not open the session: {reported}"
+        )
+    result = operation.get("response")
+    return dict(result) if isinstance(result, dict) else {}
 
 
 async def delete_session(
@@ -125,28 +178,6 @@ async def delete_session(
     await _query(
         name, class_method, {"user_id": user_id, "session_id": session_id}, token
     )
-
-
-async def patch_session(
-    name: str, session_id: str, fields: dict[str, Any], token: str
-) -> dict[str, Any]:
-    """Set a session's metadata, answering with the session.
-
-    A patch that leaves `labels` out of its mask empties them, so every field being written
-    travels in the mask together and this is called once.
-    """
-    if not SESSION_ID_PATTERN.match(session_id):
-        raise ValueError(f"{session_id!r} is not a session id")
-    url = f"{_base_url(name)}/sessions/{session_id}"
-    response = await http_async_client.patch(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        params={"updateMask": ",".join(sorted(fields))},
-        json=fields,
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    return dict(response.json())
 
 
 async def read_session_events(

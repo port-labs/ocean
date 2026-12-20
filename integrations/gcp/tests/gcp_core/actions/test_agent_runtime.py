@@ -157,94 +157,106 @@ async def test_a_task_id_cannot_walk_the_request_path() -> None:
 
 
 async def test_a_session_id_cannot_walk_the_request_path() -> None:
-    """The id reaches the request path when metadata is set, so it is checked where the task id
-    is. The client is patched so a failing guard cannot reach the network from a test.
-    """
-    from gcp_core.actions.agent_runtime import patch_session
+    """The id reaches the request as a query parameter, so it is checked where the task id is. The
+    client is patched so a failing guard cannot reach the network from a test."""
+    from gcp_core.actions.agent_runtime import create_session
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.patch", AsyncMock()
-    ) as request:
+        "gcp_core.actions.agent_runtime.http_async_client.post", AsyncMock()
+    ) as post:
         with pytest.raises(ValueError):
-            await patch_session(ENGINE, "../sessions/other", {"ttl": "86400s"}, "tok")
+            await create_session(ENGINE, "../sessions/other", {"userId": "u"}, "tok")
 
-    request.assert_not_awaited()
-
-
-async def test_every_field_being_set_travels_in_the_mask_together() -> None:
-    """A patch that leaves labels out of its mask empties them, so the mask is built from what is
-    being written rather than named field by field."""
-    from gcp_core.actions.agent_runtime import patch_session
-
-    fields = {"ttl": "86400s", "displayName": "Review", "labels": {"team": "platform"}}
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.patch",
-        AsyncMock(return_value=ok({"name": "s/1"})),
-    ) as request:
-        await patch_session(ENGINE, "session-1", fields, "tok")
-
-    assert request.await_args is not None
-    assert request.await_args.kwargs["params"] == {
-        "updateMask": "displayName,labels,ttl"
-    }
-    assert request.await_args.kwargs["json"] == fields
+    post.assert_not_awaited()
 
 
-async def test_an_unset_session_field_is_omitted_rather_than_sent_as_null() -> None:
-    """The engine names the session itself when it is not given one, and seeds no memory when it
-    is given no state, so an unset input must not reach it as a null."""
+async def test_the_whole_session_travels_in_the_call_that_creates_it() -> None:
+    """Everything a session carries goes in one body. The engine's own create takes only the user,
+    the id and the state, so the rest would need a second call after the session existed, and a
+    refusal there would leave it behind."""
     from gcp_core.actions.agent_runtime import create_session
 
+    body = {
+        "userId": "someone",
+        "displayName": "Review",
+        "labels": {"team": "platform"},
+        "ttl": "86400s",
+        "sessionState": {"ticket": "PORT-1"},
+    }
+    done = ok({"name": "op/1", "done": True, "response": {"name": "x/sessions/chosen"}})
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok({"output": {"id": "s-1"}})),
+        AsyncMock(return_value=done),
     ) as post:
-        await create_session(ENGINE, "create_session", "someone", None, None, "tok")
+        session = await create_session(ENGINE, "chosen", body, "tok")
+
+    assert session == {"name": "x/sessions/chosen"}
+    assert post.await_args is not None
+    assert post.await_args.kwargs["json"] == body
+    assert post.await_args.kwargs["params"] == {"sessionId": "chosen"}
+
+
+async def test_an_unnamed_session_sends_no_session_id() -> None:
+    """The engine names it when it is not given one, so an unset input must not reach the request
+    as a null."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    done = ok({"name": "op/1", "done": True, "response": {"name": "x/sessions/auto"}})
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=done),
+    ) as post:
+        await create_session(ENGINE, None, {"userId": "someone"}, "tok")
 
     assert post.await_args is not None
-    assert post.await_args.kwargs["json"] == {
-        "classMethod": "create_session",
-        "input": {"user_id": "someone"},
-    }
+    assert post.await_args.kwargs["params"] is None
 
 
-async def test_a_named_session_and_its_seeded_memory_reach_the_method() -> None:
+async def test_a_create_waits_for_the_operation_before_answering() -> None:
+    """The create answers with an operation, not the session, so returning before it finished
+    would hand the next step an id for something that does not exist yet."""
     from gcp_core.actions.agent_runtime import create_session
 
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok({"output": {"id": "chosen"}})),
-    ) as post:
-        session = await create_session(
-            ENGINE, "create_session", "someone", "chosen", {"ticket": "PORT-1"}, "tok"
-        )
-
-    assert session == {"id": "chosen"}
-    assert post.await_args is not None
-    assert post.await_args.kwargs["json"]["input"] == {
-        "user_id": "someone",
-        "session_id": "chosen",
-        "state": {"ticket": "PORT-1"},
-    }
-
-
-async def test_an_error_inside_a_successful_query_is_not_read_as_an_empty_session() -> (
-    None
-):
-    """`:query` answered 200 carrying a flat code and message on this API, and this reads only
-    `output`, so without the check a refusal would pass for a session with no id."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(
-            return_value=ok({"code": 400, "message": "user_id must not be empty"})
+    pending = ok({"name": "op/1", "done": False})
+    finished = ok(
+        {"name": "op/1", "done": True, "response": {"name": "x/sessions/late"}}
+    )
+    with (
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(return_value=pending),
         ),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.get",
+            AsyncMock(return_value=finished),
+        ) as get,
+        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
+    ):
+        session = await create_session(ENGINE, "late", {"userId": "u"}, "tok")
+
+    assert session == {"name": "x/sessions/late"}
+    assert get.await_count == 1
+
+
+async def test_an_operation_that_failed_is_not_read_as_a_session() -> None:
+    """A long-running operation reports its failure in its own body rather than as a status code."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    failed = ok(
+        {
+            "name": "op/1",
+            "done": True,
+            "error": {"message": "`ttl` must be at least 24 hours."},
+        }
+    )
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=failed),
     ):
         with pytest.raises(AgentRuntimeError) as error:
-            await create_session(ENGINE, "create_session", "", None, None, "tok")
+            await create_session(ENGINE, "s", {"userId": "u", "ttl": "60s"}, "tok")
 
-    assert "user_id must not be empty" in str(error.value)
+    assert "at least 24 hours" in str(error.value)
 
 
 async def test_a_json_error_message_is_capped_like_a_plain_one() -> None:

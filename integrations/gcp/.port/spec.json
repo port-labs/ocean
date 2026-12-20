@@ -148,7 +148,7 @@
     {
       "name": "create_agent_session",
       "icon": "GoogleCloud",
-      "description": "Open a session on a Vertex AI Agent Runtime agent, so a conversation can run over more than one message. Requires aiplatform.reasoningEngines.query on the project holding the agent. Without a session, each message opens one the agent names itself, which nothing afterwards can address. Agents reached over A2A do not use sessions and will refuse this: they thread a conversation by task context instead.",
+      "description": "Open a session on a Vertex AI Agent Runtime agent, so a conversation can run over more than one message. Requires aiplatform.reasoningEngines.query on the project holding the agent. Without a session, each message opens one the agent names itself, which nothing afterwards can address. Everything the session carries is set in the one call that creates it, so a value the API refuses fails the run and leaves nothing behind. Agents reached over A2A do not use sessions: they thread a conversation by task context instead.",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -182,21 +182,21 @@
           "name": "displayName",
           "title": "Display name",
           "type": "string",
-          "description": "A name for the session in the Google Cloud console. Set together with labels and expiry in a single call made right after the session is opened; none of them can be changed by a later run of this action.",
+          "description": "A name for the session in the Google Cloud console. Set when the session is created and not changeable by a later run of this action.",
           "required": false
         },
         {
           "name": "labels",
           "title": "Labels",
           "type": "jqObject",
-          "description": "Labels on the session, as key-value pairs, for finding it again outside Port. Values must be text; anything else is refused before the session is opened.",
+          "description": "Labels on the session, as key-value pairs, for finding it again outside Port. The API takes lowercase letters, digits, dashes and underscores, under 64 characters; anything it refuses fails the run and no session is created.",
           "required": false
         },
         {
           "name": "ttl",
           "title": "Time to live",
           "type": "string",
-          "description": "How long the session lasts before Google deletes it, in seconds with a trailing s, for example 86400s. The minimum the API accepts is 86400s, which is checked before the session is opened. Unset leaves the agent's own default.",
+          "description": "How long the session lasts before Google deletes it, in seconds with a trailing s, for example 86400s. The API's own minimum is 24 hours and it refuses anything shorter, which fails the run and creates no session. Unset leaves the agent's own default.",
           "required": false
         }
       ]

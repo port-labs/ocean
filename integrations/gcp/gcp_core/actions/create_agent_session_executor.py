@@ -6,12 +6,10 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
-from gcp_core.actions.agent_runtime import create_session, patch_session
+from gcp_core.actions.agent_runtime import create_session
 from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import CreateAgentSessionInputs
 from gcp_core.actions.utils import access_token
-
-SESSION_CREATE_METHOD = "create_session"
 
 OPENING_STATUS_LABEL = "Opening session"
 OPENED_STATUS_LABEL = "Session opened"
@@ -45,68 +43,41 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            session = await create_session(
-                name,
-                SESSION_CREATE_METHOD,
-                inputs.userId,
-                inputs.sessionId,
-                inputs.state,
-                token,
-            )
+            session = await create_session(name, inputs.sessionId, inputs.body(), token)
         except httpx.HTTPStatusError as error:
+            # Nothing was created: the API refuses the whole session, by field name.
             raise AgentRuntimeError.from_response(
                 error.response, f"Could not open a session on agent runtime '{name}'"
+            ) from error
+        except TimeoutError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' did not finish opening a session in time, so whether it "
+                f"exists is unknown. Check before retrying with the same id: {error}"
             ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(
                 f"Could not open a session on agent runtime '{name}': {error}"
             ) from error
 
-        session_id = session.get("id")
+        session_id = str(session.get("name", "")).rsplit("/", 1)[-1]
         if not session_id:
             raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered '{SESSION_CREATE_METHOD}' with no session id"
+                f"Agent runtime '{name}' opened a session but named no id for it"
             )
-
-        expires = None
-        metadata = inputs.metadata()
-        if metadata:
-            # A patch that leaves labels out of its mask empties them, so there is only one.
-            try:
-                patched = await patch_session(name, str(session_id), metadata, token)
-            except httpx.HTTPStatusError as error:
-                raise AgentRuntimeError.from_response(
-                    error.response,
-                    f"Opened session {session_id} on agent runtime '{name}' but could not set "
-                    "what it carries",
-                ) from error
-            except (httpx.HTTPError, json.JSONDecodeError, ValueError) as error:
-                raise AgentRuntimeError(
-                    f"Opened session {session_id} on agent runtime '{name}' but could not set "
-                    f"what it carries: {error}"
-                ) from error
-            expires = patched.get("expireTime")
 
         logger.info(f"Opened session {session_id} on agent runtime {name}")
 
         if isinstance(run, WorkflowNodeRun):
             run.output = {
-                key: value
-                for key, value in (
-                    ("agentRuntime", name),
-                    ("sessionId", str(session_id)),
-                    ("userId", inputs.userId),
-                    ("expireTime", expires),
-                )
-                if value
+                "agentRuntime": name,
+                "sessionId": session_id,
+                "userId": inputs.userId,
             }
 
         summary = (
             f"Opened session {session_id} on {name} for {inputs.userId}. Pass both to "
             "send_agent_message to hold a conversation in it."
         )
-        if expires:
-            summary = f"{summary} It expires at {expires}."
 
         await ocean.port_client.report_run_completed(
             run,
