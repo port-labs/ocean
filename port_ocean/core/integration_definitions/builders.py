@@ -9,15 +9,12 @@ to disk and the runtime publisher sends it to Port.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import tomli
 
-from port_ocean.core.handlers.integration_actions.models import (
-    IntegrationActionsDocument,
-)
+from port_ocean.core.handlers.actions.action_input import JQ_OBJECT_FORMAT
 from port_ocean.core.handlers.port_app_config.schema import (
     build_port_app_config_json_schema,
     build_port_app_config_ui_schema,
@@ -65,25 +62,34 @@ def build_factory_executor(
     return contract.to_definition() if contract is not None else None
 
 
+def _formats(schema: Any) -> set[str]:
+    if isinstance(schema, list):
+        return set().union(*map(_formats, schema))
+    if not isinstance(schema, dict):
+        return set()
+    own = {schema["format"]} if isinstance(schema.get("format"), str) else set()
+    return own.union(*map(_formats, schema.values()))
+
+
 def build_actions(
     integration_class: type[BaseIntegration], path: Path
 ) -> dict[str, Any] | None:
-    """Prefer ``.port/actions.json`` when present, else the action slice of the spec."""
-    actions_file = path / ".port" / "actions.json"
-    if actions_file.is_file():
-        raw = json.loads(actions_file.read_text(encoding="utf-8"))
-        return IntegrationActionsDocument.parse_obj(raw).to_definition()
-
-    spec = get_spec_file(path)
-    if spec is None or (
-        "actions" not in spec and "actionsProcessingEnabled" not in spec
-    ):
-        return None
-    return IntegrationActionsDocument.parse_obj(
-        {
-            "actionsProcessingEnabled": spec.get(
-                "actionsProcessingEnabled", bool(spec.get("actions"))
-            ),
-            "actions": spec.get("actions", []),
+    """The actions of the integration's executors that declare ACTION_INPUTS."""
+    actions = []
+    for executor in integration_class.action_executors:
+        if executor.ACTION_INPUTS is None:
+            continue
+        inputs = executor.ACTION_INPUTS.model_json_schema()
+        if unsupported := _formats(inputs) - {JQ_OBJECT_FORMAT}:
+            raise ValueError(
+                f"Action '{executor.ACTION_NAME}' uses unsupported input formats: "
+                f"{', '.join(sorted(unsupported))}"
+            )
+        action = {
+            "name": executor.ACTION_NAME,
+            "icon": executor.ACTION_ICON,
+            "description": executor.ACTION_DESCRIPTION,
+            "inputs": inputs,
         }
-    ).to_definition()
+        actions.append({key: value for key, value in action.items() if value})
+    return {"actions": actions} if actions else None

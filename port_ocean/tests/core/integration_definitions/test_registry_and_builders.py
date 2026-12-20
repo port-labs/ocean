@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -11,8 +12,11 @@ from port_ocean.core.integration_definitions.registry import (
     content_hash,
     select_definitions,
 )
+from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput, JqObject
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.integrations.base import BaseIntegration
+from port_ocean.core.models import IntegrationRun
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
 from port_ocean.core.handlers.port_app_config.models import (
     PortAppConfig,
@@ -43,8 +47,6 @@ def integration_dir(tmp_path: Path) -> Path:
         json.dumps(
             {
                 "description": "demo",
-                "actionsProcessingEnabled": True,
-                "actions": [{"name": "run", "icon": "Port", "description": "Run"}],
             }
         )
     )
@@ -76,39 +78,79 @@ def test_spec_builder_adds_type_and_version(integration_dir: Path) -> None:
     assert spec["version"] == "1.2.3"
 
 
-def test_actions_builder_reads_the_spec_slice(integration_dir: Path) -> None:
+class _Executor(AbstractExecutor):
+    async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
+        return False
+
+    async def get_remaining_seconds_until_rate_limit(
+        self, run: IntegrationRun
+    ) -> float:
+        return 0
+
+    async def execute(self, run: IntegrationRun) -> None:
+        pass
+
+
+class _RunInputs(AbstractActionInput):
+    message: str
+    payload: JqObject | None = None
+
+
+class _RunExecutor(_Executor):
+    ACTION_NAME = "run"
+    ACTION_INPUTS = _RunInputs
+    ACTION_ICON = "Port"
+    ACTION_DESCRIPTION = "Run"
+
+
+class _UndeclaredExecutor(_Executor):
+    ACTION_NAME = "undeclared"
+
+
+def test_actions_builder_publishes_declared_executors_with_input_schema(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    class Integration(BaseIntegration):
+        action_executors = [_RunExecutor, _UndeclaredExecutor]
+
     # Act
-    actions = DEFINITIONS["actions"].build(BaseIntegration, integration_dir)
+    actions = DEFINITIONS["actions"].build(Integration, tmp_path)
 
     # Assert
     assert actions is not None
-    assert [a["name"] for a in actions["actions"]] == ["run"]
-    assert actions["actionsProcessingEnabled"] is True
+    [action] = actions["actions"]
+    assert action["name"] == "run"
+    assert action["icon"] == "Port"
+    assert action["inputs"]["required"] == ["message"]
+    assert action["inputs"] == _RunInputs.model_json_schema()
 
 
-def test_actions_builder_prefers_actions_json(integration_dir: Path) -> None:
+def test_actions_builder_rejects_unsupported_input_formats(tmp_path: Path) -> None:
     # Arrange
-    (integration_dir / ".port" / "actions.json").write_text(
-        json.dumps(
-            {"actions": [{"name": "other", "icon": "Port", "description": "Other"}]}
-        )
-    )
+    class DateInputs(AbstractActionInput):
+        when: datetime
 
-    # Act
-    actions = DEFINITIONS["actions"].build(BaseIntegration, integration_dir)
+    class DateExecutor(_Executor):
+        ACTION_NAME = "date"
+        ACTION_INPUTS = DateInputs
 
-    # Assert
-    assert actions is not None
-    assert [a["name"] for a in actions["actions"]] == ["other"]
+    class Integration(BaseIntegration):
+        action_executors = [DateExecutor]
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="date-time"):
+        DEFINITIONS["actions"].build(Integration, tmp_path)
 
 
-def test_actions_builder_returns_none_without_actions(tmp_path: Path) -> None:
+def test_actions_builder_returns_none_without_declared_actions(tmp_path: Path) -> None:
     # Arrange
-    (tmp_path / ".port").mkdir()
-    (tmp_path / ".port" / "spec.json").write_text(json.dumps({"description": "x"}))
+    class Integration(BaseIntegration):
+        action_executors = [_UndeclaredExecutor]
 
     # Act / Assert
     assert DEFINITIONS["actions"].build(BaseIntegration, tmp_path) is None
+    assert DEFINITIONS["actions"].build(Integration, tmp_path) is None
 
 
 def test_factory_executor_builder_returns_none_by_default(tmp_path: Path) -> None:
