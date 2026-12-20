@@ -53,6 +53,19 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
                 error.response,
                 f"Could not close session {inputs.sessionId} on agent runtime '{name}'",
             ) from error
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+            # No connection was established, so the session is untouched.
+            raise AgentRuntimeError(
+                f"Could not reach agent runtime '{name}' to close session {inputs.sessionId}: "
+                f"{error}"
+            ) from error
+        except (httpx.ReadTimeout, httpx.ReadError) as error:
+            # The request was written, so the session may already be gone. Closing it again fails
+            # with no reason given, so a caller told it did not close would retry into that.
+            raise AgentRuntimeError(
+                f"Closing session {inputs.sessionId} on agent runtime '{name}' was not answered, "
+                f"so whether it closed is unknown. Check before closing it again: {error}"
+            ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(
                 f"Could not close session {inputs.sessionId} on agent runtime '{name}': {error}"

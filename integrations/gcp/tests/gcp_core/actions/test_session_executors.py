@@ -487,3 +487,47 @@ async def test_a_create_that_never_left_says_nothing_was_opened(
         await run_create(create_module, port_client, run, session=failure)
 
     assert "Could not reach" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ReadTimeout("no answer"), id="read timed out"),
+        pytest.param(httpx.ReadError("dropped"), id="read failed"),
+    ],
+)
+async def test_a_close_whose_outcome_cannot_be_established_says_so(
+    delete_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The request was written, so the session may be gone. Closing an already-closed session
+    fails with no reason given, so a caller told it did not close would retry into that.
+    """
+    run = make_run(
+        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
+    )
+
+    with pytest.raises(delete_module.AgentRuntimeError) as error:
+        await run_delete(delete_module, port_client, run, outcome=failure)
+
+    assert "unknown" in str(error.value).lower()
+    port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="no route"),
+        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
+    ],
+)
+async def test_a_close_that_never_left_says_the_session_is_untouched(
+    delete_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    run = make_run(
+        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
+    )
+
+    with pytest.raises(delete_module.AgentRuntimeError) as error:
+        await run_delete(delete_module, port_client, run, outcome=failure)
+
+    assert "Could not reach" in str(error.value)
