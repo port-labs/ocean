@@ -51,8 +51,6 @@ resources:
           blueprint: '"gcpAgent"'
           properties:
             description: .description
-            # The agent's whole system prompt. Drop this line if prompts should not
-            # leave the project; everything below it is configuration, not content.
             instructions: .system_instruction
             model: .modelConfig.model
             baseAgent: .base_agent
@@ -62,10 +60,7 @@ resources:
             observabilityEnabled: .observabilityConfig.observabilityEnabled
             metadata: .metadata
             agentEmail: .agentIdentity.email
-            # An environment id, or an object holding one. The schema spells the key
-            # environmentId, while this payload is partly snake_case.
             baseEnvironment: '.base_environment | if type == "object" then .environment_id // .environmentId else . end'
-            # What is mounted into that environment. Inline content is left out.
             environmentSources: '[.base_environment | objects | (.sources // [])[] | select(.source) | "\(.type) \(.source)"]'
             ownerId: .owner.id
             encryptionKey: .encryptionSpec.kmsKeyName
@@ -73,32 +68,19 @@ resources:
             updatedAt: .updated
           relations:
             project: .__project.name
-            # The agent names its MCP server tools by project id, while the MCP server
-            # kind is listed by project number. Both id spellings are read: the project
-            # sweep is cached for the whole run and parsed with whichever case style the
-            # kind that filled it asked for.
             mcpServers: >-
               [.__project as $p
                | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
-               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
-                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
                | select(test("^projects/[0-9]+/"))]
-            # A source names a skill, a revision of one, or a location's whole collection.
-            # The first two lead to the skill; the last names none, and
-            # environmentSources still shows it. Rewritten to project number as above.
             skills: >-
               [.__project as $p
-               | .base_environment | objects | (.sources // [])[]
-               | select(.type // "" | ascii_downcase == "skill_registry") | .source // empty
-               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
-                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")
-               | sub("/revisions/[^/]+$"; "")
-               | select(test("^projects/[0-9]+/locations/[^/]+/skills/[^/]+$"))] | unique
+               | .base_environment | objects | .sources[]? | .source // empty
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | capture("^(?<skill>projects/[0-9]+/locations/[^/]+/skills/[^/]+)").skill] | unique
   - kind: aiplatform.googleapis.com/ReasoningEngine
     selector:
       query: "true"
-      # Both default to false. Each needs a permission the documented runtime roles do
-      # not grant: monitoring.timeSeries.list and cloudtrace.traces.list.
       includeRequestMetrics: false
       includeTokenUsage: false
       usageLookbackHours: 24
@@ -128,8 +110,6 @@ resources:
             encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .createTime
             updatedAt: .updateTime
-            # Null unless the matching selector flag is set, which is what an agent with
-            # no traffic in the window also looks like.
             requestCount: .__usage.requestCount
             failedRequestCount: .__usage.failedRequestCount
             requestLatencyMs: .__usage.requestLatencyMs
@@ -141,8 +121,6 @@ resources:
   - kind: gcpAgentSession
     selector:
       query: "true"
-      # Evaluated by Vertex AI, not here. Unset lists every session that has not expired.
-      # filter: 'user_id="123"'
     port:
       entity:
         mappings:
@@ -161,10 +139,8 @@ resources:
   - kind: gcpAgentSkill
     selector:
       query: "true"
-      # A skill exists only in the location it was created in.
       locations:
         - global
-        # - us-central1
     port:
       entity:
         mappings:
@@ -194,7 +170,6 @@ resources:
           blueprint: '"gcpAgentEnvironment"'
           properties:
             status: .state
-            # The spec holds one key, named after the type.
             environmentType: '[(.spec // {}) | keys[] | select(endswith("Environment"))] | first'
             location: '.name | split("/") | .[3]'
             template: .sandboxEnvironmentTemplate
@@ -232,9 +207,6 @@ resources:
   - kind: gcpMcpServer
     selector:
       query: "true"
-      # Evaluated by the Agent Registry, not here. Unset lists the whole
-      # collection, which is mostly Google's own entries.
-      # filter: 'displayName!="agentregistry.googleapis.com"'
       locations:
         - global
     port:
@@ -249,7 +221,6 @@ resources:
             endpointUrls: "[(.interfaces // [])[].url]"
             protocolBindings: "[(.interfaces // [])[].protocolBinding]"
             toolNames: "[(.tools // [])[].name]"
-            # The server's own claim. A tool without the hint is not listed.
             readOnlyTools: "[(.tools // [])[] | select(.annotations.readOnlyHint) | .name]"
             createdAt: .createTime
             updatedAt: .updateTime
@@ -258,13 +229,8 @@ resources:
   - kind: gcpRegistryAgent
     selector:
       query: "true"
-      # Evaluated by the Agent Registry, not here. Unset lists the whole
-      # collection, which is mostly Google's own entries.
-      # filter: 'displayName!="Workspace Agent"'
-      # An agent deployed to a region is registered there and not in global.
       locations:
         - global
-        # - us-east1
     port:
       entity:
         mappings:
@@ -275,23 +241,17 @@ resources:
             description: .description
             agentUrn: .agentId
             version: .version
-            # Not every entry carries its location, but every name does.
             location: '.location // (.name | split("/") | .[3])'
             protocolTypes: "[(.protocols // [])[].type]"
             endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
             skillIds: "[(.skills // [])[].id]"
             framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
             runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
-            # Google's catalog entries carry no attributes at all; an entry the
-            # organization published carries at least one.
             isOrganizationOwned: "(.attributes | length) > 0"
             createdAt: .createTime
             updatedAt: .updateTime
           relations:
             project: .__project.name
-            # A registry entry points home through one RuntimeReference, and the target is
-            # an agent, an agent runtime or a service. aiplatform names in project-number
-            # form, the same form both of its kinds are listed under, so they need no rewrite.
             vertexAgent: >-
               (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
               | if test("^//aiplatform[.]googleapis[.]com/.+/agents/")
@@ -300,9 +260,6 @@ resources:
               (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
               | if test("^//aiplatform[.]googleapis[.]com/.+/reasoningEngines/")
                 then ltrimstr("//aiplatform.googleapis.com/") else null end
-            # Cloud Asset names a service by project id while this uri carries the number,
-            # and a service always registers into its own project, so the one rewrite is
-            # from this project's number.
             registryService: >-
               .__project as $p
               | (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
