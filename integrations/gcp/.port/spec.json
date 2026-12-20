@@ -112,7 +112,7 @@
           "name": "classMethod",
           "title": "Class method",
           "type": "string",
-          "description": "Names the method to send through when the agent does not publish one of the names its framework usually uses. It must be a method the agent publishes and must take a message; the endpoint follows from the method itself, not from this field. An agent reached over A2A serves every method through one endpoint, so naming one there is refused.",
+          "description": "Names the method to send through when the agent does not publish one of the names its framework usually uses. It must be a method the agent publishes and must declare a parameter called message: a method that takes the message under another name cannot be used, whichever way it is selected. The endpoint follows from the method itself, not from this field. An agent reached over A2A serves every method through one endpoint, so naming one there is refused.",
           "required": false
         },
         {

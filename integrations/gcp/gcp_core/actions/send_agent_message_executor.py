@@ -84,9 +84,8 @@ def _select_method(
         return carriers[0]
 
     raise AgentNotTriggerableError(
-        f"Agent runtime '{name}' publishes no method a message can be sent through. "
-        f"It publishes: {sorted(published) or 'nothing'}. Name one with classMethod if it "
-        "accepts a message under another name."
+        f"Agent runtime '{name}' publishes no method that declares a message parameter. "
+        f"It publishes: {sorted(published) or 'nothing'}."
     )
 
 
@@ -274,7 +273,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 "whether the message arrived is unknown. Check the agent before resending."
             ) from error
 
-        # A failure can arrive inside a 2xx.
+        # A failure can arrive inside a 2xx. Measured inert on A2A, whose failures arrive as 4xx,
+        # and load-bearing on `:streamQuery`, whose body Google documents nowhere.
         reported = error_message(body)
         if reported:
             raise AgentRuntimeError(

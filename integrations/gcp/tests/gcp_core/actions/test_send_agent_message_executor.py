@@ -909,3 +909,41 @@ async def test_runs_in_one_conversation_are_queued_behind_each_other(
     key = await module.SendAgentMessageExecutor()._get_partition_key(run)
 
     assert key == expected
+
+
+async def test_the_refusal_names_no_route_the_override_also_refuses(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`accepts_a_message` requires a parameter called `message` on both the automatic and the
+    `classMethod` path, so advising a method that takes one under another name named a route that
+    does not exist. The restriction itself stays, and lives in the input's description.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, SILENT_ENGINE)
+
+    assert "another name" not in str(error.value)
+    assert "message parameter" in str(error.value)
+
+
+async def test_an_a2a_success_body_carries_a_task_and_no_flat_error(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Why `error_message` on a 2xx is inert here: A2A answers success under `task` and failure as
+    a 4xx. The check earns its place on `:streamQuery`, whose body is documented nowhere.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    body = {
+        "task": {
+            "id": "t-1",
+            "contextId": "ctx-1",
+            "status": {"state": "TASK_STATE_WORKING"},
+        }
+    }
+
+    assert module.error_message(body) is None
+
+    await run_executor(module, port_client, run, A2A_ENGINE, send_body=body)
+
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
