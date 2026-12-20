@@ -732,7 +732,7 @@ async def test_each_registry_location_is_read_from_the_host_that_serves_it(
 
     assert asked == [
         "https://agentregistry.googleapis.com/v1/projects/1/locations/global",
-        "https://agentregistry.googleapis.com/v1/projects/1/locations/us",
+        "https://agentregistry.us.rep.googleapis.com/v1/projects/1/locations/us",
         "https://agentregistry.us-east1.rep.googleapis.com/v1/projects/1/locations/us-east1",
     ]
     assert len(listed) == 3
@@ -1178,3 +1178,47 @@ async def test_the_engine_limit_is_shared_across_projects(
 
     assert read_counts == [12, 12, 12]
     assert peak == resource_searches.MAX_CONCURRENT_ENGINES
+
+
+@pytest.mark.asyncio
+async def test_a_location_google_does_not_serve_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import UnreachableLocationError
+    from gcp_core.search import resource_searches
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise httpx.ConnectError("no name", request=httpx.Request("GET", parent_url))
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+
+    with pytest.raises(
+        UnreachableLocationError, match="rep.googleapis.com .*'us-east9'"
+    ):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"}, rate_limiter=MagicMock(), locations=["us-east9"]
+        ):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_a_project_logs_once_however_many_engines_it_has(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def no_pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        return
+        yield []
+
+    logger = MagicMock()
+    monkeypatch.setattr(resource_searches, "logger", logger)
+    await _sessions(
+        monkeypatch,
+        _engines(*(f"{ENGINES}/us-east1/reasoningEngines/{n}" for n in range(5))),
+        no_pages,
+    )
+
+    logger.info.assert_called_once()
+    assert "5 agent engines" in logger.info.call_args.args[0]

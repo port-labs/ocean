@@ -5,7 +5,7 @@ from typing import Any
 import typing
 
 from google.api_core.exceptions import NotFound, PermissionDenied
-from httpx import HTTPStatusError, codes
+from httpx import ConnectError, HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.exceptions.core import OceanAbortException
@@ -14,7 +14,11 @@ from port_ocean.utils.async_iterators import (
     stream_async_iterators_tasks,
 )
 from port_ocean.utils.cache import cache_iterator_result
-from gcp_core.errors import MissingPermissionError, ResourceNotFoundError
+from gcp_core.errors import (
+    MissingPermissionError,
+    ResourceNotFoundError,
+    UnreachableLocationError,
+)
 from gcp_core.feed_event import FeedEvent
 from gcp_core.utils import (
     EXTRA_ENGINE_FIELD,
@@ -55,8 +59,6 @@ MAX_CONCURRENT_ENGINES = 10
 ENGINE_SEMAPHORE = BoundedSemaphore(MAX_CONCURRENT_ENGINES)
 
 AGENT_REGISTRY_HOST = "agentregistry.googleapis.com"
-# The locations the main host serves. A region is served by a host of its own only.
-AGENT_REGISTRY_MAIN_HOST_LOCATIONS = {"global", "us", "eu"}
 
 LOCATION_PATTERN = re.compile(r"[a-z0-9-]+")
 
@@ -396,7 +398,6 @@ async def _list_collection(
     listing that failed for any other reason reads at the consumer as a project that holds
     nothing.
     """
-    logger.info(f"Searching all {kind}'s in {parent_url}")
     try:
         async for items in paginated_collection_query(
             parent_url, collection, rate_limiter, listing_filter
@@ -419,7 +420,29 @@ async def _list_collection(
             f"integration's service account {', '.join(permissions)} on project "
             f"{project['name']} to sync {kind}"
         ) from error
-    logger.info(f"Successfully listed all {kind}'s in {parent_url}")
+
+
+async def _list_per_location(
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    parent_urls: dict[str, str],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    for location, parent_url in parent_urls.items():
+        logger.info(f"Searching all {kind}'s in {parent_url}")
+        try:
+            async for items in _list_collection(
+                project, kind, parent_url, collection, rate_limiter, listing_filter
+            ):
+                yield items
+        except ConnectError as error:
+            raise UnreachableLocationError(
+                f"Could not connect to {error.request.url.host} to list {collection}. "
+                f"Check that Google serves them in {location!r}, one of the locations "
+                f"in the {kind} selector"
+            ) from error
 
 
 def _require_location(location: str) -> None:
@@ -430,10 +453,13 @@ def _require_location(location: str) -> None:
 
 def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
     """`project["name"]` is the project-number form, and the API names every resource it
-    returns the same way."""
+    returns the same way.
+
+    Hosts: https://docs.cloud.google.com/agent-registry/regional-endpoints
+    """
     _require_location(location)
     host = AGENT_REGISTRY_HOST
-    if location not in AGENT_REGISTRY_MAIN_HOST_LOCATIONS:
+    if location != "global":
         host = f"agentregistry.{location}.rep.googleapis.com"
     return f"https://{host}/v1/{project['name']}/locations/{location}"
 
@@ -455,16 +481,18 @@ async def list_all_registry_agents_per_project(
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    for location in locations:
-        async for agents in _list_collection(
-            project,
-            AssetTypesWithSpecialHandling.REGISTRY_AGENT,
-            _agent_registry_parent_url(project, location),
-            "agents",
-            rate_limiter,
-            listing_filter,
-        ):
-            yield agents
+    async for agents in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.REGISTRY_AGENT,
+        "agents",
+        {
+            location: _agent_registry_parent_url(project, location)
+            for location in locations
+        },
+        rate_limiter,
+        listing_filter,
+    ):
+        yield agents
 
 
 async def list_all_mcp_servers_per_project(
@@ -474,16 +502,18 @@ async def list_all_mcp_servers_per_project(
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    for location in locations:
-        async for servers in _list_collection(
-            project,
-            AssetTypesWithSpecialHandling.MCP_SERVER,
-            _agent_registry_parent_url(project, location),
-            "mcpServers",
-            rate_limiter,
-            listing_filter,
-        ):
-            yield servers
+    async for servers in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.MCP_SERVER,
+        "mcpServers",
+        {
+            location: _agent_registry_parent_url(project, location)
+            for location in locations
+        },
+        rate_limiter,
+        listing_filter,
+    ):
+        yield servers
 
 
 @cache_iterator_result()
@@ -537,6 +567,10 @@ async def _list_per_engine(
     project_name = project["name"]
     try:
         async for engine_names in _agent_engine_names(project_name):
+            logger.info(
+                f"Searching {collection} of {len(engine_names)} agent engines "
+                f"in {project_name}"
+            )
             async for items in stream_async_iterators_tasks(
                 *[
                     semaphore_async_iterator(
@@ -602,16 +636,18 @@ async def list_all_agent_skills_per_project(
     locations: list[str],
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    for location in locations:
-        async for skills in _list_collection(
-            project,
-            AssetTypesWithSpecialHandling.AGENT_SKILL,
-            _aiplatform_parent_url(f"{project['name']}/locations/{location}"),
-            "skills",
-            rate_limiter,
-            None,
-        ):
-            yield skills
+    async for skills in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_SKILL,
+        "skills",
+        {
+            location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
+            for location in locations
+        },
+        rate_limiter,
+        None,
+    ):
+        yield skills
 
 
 @cache_iterator_result()

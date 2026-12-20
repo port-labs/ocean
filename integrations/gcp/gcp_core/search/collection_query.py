@@ -89,7 +89,7 @@ async def paginated_collection_query(
 
         page_token = body.get("nextPageToken")
         if not page_token:
-            logger.info(
+            logger.debug(
                 f"No more pages left for {collection} in {parent_url}. "
                 f"Query complete after {page} pages."
             )
