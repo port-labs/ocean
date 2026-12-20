@@ -106,6 +106,7 @@ async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield await pager_duty_client.update_oncall_users(services)
 
 
+@ocean.on_incremental_resync(Kinds.SCHEDULES)
 @ocean.on_resync(Kinds.SCHEDULES)
 async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     logger.info(f"Listing Pagerduty resource: {kind}")
@@ -114,9 +115,11 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyScheduleResourceConfig, event.resource_config
     ).selector.api_query_params
 
-    async for schedules in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.SCHEDULES,
-        params=query_params.generate_request_params() if query_params else None,
+    # None on a full resync.
+    sync_cursor = active_incremental_cursor()
+
+    async for schedules in pager_duty_client.paginate_schedules(
+        query_params, changed_since=sync_cursor
     ):
         yield await pager_duty_client.transform_user_ids_to_emails(schedules)
 

@@ -9,13 +9,18 @@ import httpx
 from loguru import logger
 from consts import ALL_EVENTS
 from clients.incremental import (
+    AUDIT_TRAIL_RESOURCE_TYPES,
     CHANGE_FEED_OVERLAP,
     PagerDutyChangeFeedTooLargeError,
     build_single_incident_params,
     get_incident_ids_changed_between,
+    get_resource_ids_changed_between,
     incident_matches_query_params,
 )
-from integration import PagerdutyIncidentAPIQueryParams
+from integration import (
+    PagerdutyIncidentAPIQueryParams,
+    PagerdutyScheduleAPIQueryParams,
+)
 from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
@@ -41,10 +46,11 @@ OAUTH_TOKEN_PREFIX = "pd"
 MAX_PAGERDUTY_RESOURCES = 10_000
 
 INCIDENTS_RESOURCE = "incidents"
+SCHEDULES_RESOURCE = "schedules"
 
-# Changed incidents are fetched this many at a time, and each batch is yielded as one,
-# so it also sets how many incidents share one analytics call.
-CHANGED_INCIDENTS_FETCH_BATCH_SIZE = 100
+# Changed resources are fetched this many at a time, and each batch is yielded as one,
+# so for incidents it also sets how many share one analytics call.
+CHANGED_RESOURCES_FETCH_BATCH_SIZE = 100
 
 
 class PagerDutyEndpointNotFoundError(Exception):
@@ -144,6 +150,72 @@ class PagerDutyClient(OAuthClient):
                 )
                 raise
 
+    async def paginate_schedules(
+        self,
+        query_params: PagerdutyScheduleAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """Schedules, narrowed to those changed since `changed_since`.
+
+        `None` means no narrowing: every schedule the list endpoint returns. The list
+        is also the fallback when the audit trail cannot be read for the window.
+        """
+        request_params = (
+            query_params.generate_request_params() if query_params else None
+        )
+        changed_ids = (
+            await self._get_changed_schedule_ids(changed_since)
+            if changed_since
+            else None
+        )
+        if changed_ids is None:
+            async for schedules in self.paginate_request_to_pager_duty(
+                resource=SCHEDULES_RESOURCE, params=request_params
+            ):
+                yield schedules
+            return
+
+        logger.info(
+            f"{len(changed_ids)} schedules created or updated since {changed_since}"
+        )
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
+            responses = await asyncio.gather(
+                *(
+                    self.get_single_resource(
+                        SCHEDULES_RESOURCE, schedule_id, request_params
+                    )
+                    for schedule_id in batch
+                )
+            )
+            schedules = []
+            for schedule_id, response in zip(batch, responses):
+                # A deleted schedule answers 404, which comes back as an empty body.
+                if schedule := response.get("schedule"):
+                    schedules.append(schedule)
+                else:
+                    logger.warning(
+                        f"Skipping schedule {schedule_id}, it no longer exists in PagerDuty"
+                    )
+            if schedules:
+                yield schedules
+
+    async def _get_changed_schedule_ids(self, since: datetime) -> list[str] | None:
+        """Ids of schedules changed since `since`, or `None` if the audit trail can't be read."""
+        try:
+            return await get_resource_ids_changed_between(
+                self,
+                AUDIT_TRAIL_RESOURCE_TYPES[SCHEDULES_RESOURCE],
+                since - CHANGE_FEED_OVERLAP,
+                datetime.now(UTC),
+                PAGE_SIZE,
+            )
+        except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+            logger.warning(
+                f"Could not read the audit trail since {since}, "
+                f"listing every schedule instead: {err}"
+            )
+            return None
+
     async def paginate_incidents(
         self,
         query_params: PagerdutyIncidentAPIQueryParams | None,
@@ -185,7 +257,7 @@ class PagerDutyClient(OAuthClient):
         logger.info(
             f"{len(changed_ids)} incidents created or updated since {changed_since}"
         )
-        for batch in batched(changed_ids, CHANGED_INCIDENTS_FETCH_BATCH_SIZE):
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
             incidents = await self._get_incidents_by_id(
                 batch, query_params or PagerdutyIncidentAPIQueryParams()
             )

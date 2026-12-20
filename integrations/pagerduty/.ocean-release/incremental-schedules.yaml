@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added incremental resync for the schedules kind. Each run reads the audit trail since the last run and re-fetches only the schedules that were created or updated, falling back to listing every schedule when the audit trail cannot be read (for example when the token lacks the audit_records.read scope or the plan has no Audit Trail)

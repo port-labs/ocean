@@ -19,6 +19,13 @@ if TYPE_CHECKING:
     from clients.pagerduty import PagerDutyClient
 
 LOG_ENTRIES_ENDPOINT = "log_entries"
+AUDIT_RECORDS_ENDPOINT = "audit/records"
+
+# The audit trail's `root_resource_types[]` value for the kinds read through it.
+AUDIT_TRAIL_RESOURCE_TYPES = {"schedules": "schedules"}
+
+# `until` may not be more than 31 days after `since`.
+MAX_AUDIT_RECORDS_WINDOW = timedelta(days=31)
 
 # Log entries land a little after the change they record, so the window starts
 # slightly before the point it was asked to start from. Re-reading an incident
@@ -27,7 +34,7 @@ CHANGE_FEED_OVERLAP = timedelta(minutes=2)
 
 
 class PagerDutyChangeFeedTooLargeError(Exception):
-    """The window holds more log entries than offset pagination can reach."""
+    """The window is more than the change feed can cover in one read."""
 
 
 def build_log_entries_params(
@@ -45,6 +52,22 @@ def build_log_entries_params(
         "limit": limit,
         "offset": offset,
     }
+
+
+def build_audit_records_params(
+    resource_type: str, since: datetime, until: datetime, cursor: str | None, limit: int
+) -> dict[str, Any]:
+    """One page of the audit records that created or updated a `resource_type` resource."""
+    params: dict[str, Any] = {
+        "since": to_rfc3339(since),
+        "until": to_rfc3339(until),
+        "root_resource_types[]": [resource_type],
+        "actions[]": ["create", "update"],
+        "limit": limit,
+    }
+    if cursor:
+        params["cursor"] = cursor
+    return params
 
 
 def build_single_incident_params(
@@ -84,6 +107,40 @@ async def get_incident_ids_changed_between(
     raise PagerDutyChangeFeedTooLargeError(
         f"More than {max_results} log entries between {since} and {until}"
     )
+
+
+async def get_resource_ids_changed_between(
+    client: "PagerDutyClient",
+    resource_type: str,
+    since: datetime,
+    until: datetime,
+    page_size: int,
+) -> list[str]:
+    """Ids of the `resource_type` resources the audit trail shows created or updated in the window.
+
+    Raises `PagerDutyChangeFeedTooLargeError` when the window is longer than the audit
+    trail can be read in one request.
+    """
+    if until - since > MAX_AUDIT_RECORDS_WINDOW:
+        raise PagerDutyChangeFeedTooLargeError(
+            f"The audit trail can be read {MAX_AUDIT_RECORDS_WINDOW.days} days at a time, "
+            f"asked for {since} to {until}"
+        )
+
+    resource_ids: dict[str, None] = {}
+    cursor: str | None = None
+    while True:
+        data = await client.send_api_request(
+            endpoint=AUDIT_RECORDS_ENDPOINT,
+            query_params=build_audit_records_params(
+                resource_type, since, until, cursor, page_size
+            ),
+        )
+        for record in data.get("records", []):
+            if resource_id := (record.get("root_resource") or {}).get("id"):
+                resource_ids[resource_id] = None
+        if not (cursor := data.get("next_cursor")):
+            return list(resource_ids)
 
 
 def incident_matches_query_params(
