@@ -525,3 +525,28 @@ async def test_one_failed_metric_keeps_the_other_and_invents_no_zero(
         if failing == "request_count"
         else {"requestCount": 5, "failedRequestCount": 0}
     )
+
+
+@pytest.mark.asyncio
+async def test_a_refused_trace_read_is_not_repeated_for_every_batch(usage: Any) -> None:
+    refused = MagicMock(spec=httpx.Response)
+    refused.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "403", request=MagicMock(), response=MagicMock()
+    )
+    get = AsyncMock(return_value=refused)
+    with (
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
+        patch.object(usage.http_async_client, "get", get),
+    ):
+        async with event_context(EventType.RESYNC):
+            for _ in range(2):
+                await usage.enrich_with_usage(
+                    [runtime(ENGINE)],
+                    include_request_metrics=False,
+                    include_token_usage=True,
+                    lookback_hours=24,
+                )
+
+    assert get.await_count == 1

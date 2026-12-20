@@ -165,15 +165,16 @@ async def fetch_request_metrics(
         f"request latencies for project {project_id}",
     )
 
-    usage: dict[str, RequestMetrics] = defaultdict(RequestMetrics)
+    usage: dict[str, RequestMetrics] = {}
     for engine, by_class in counts.items():
         total = sum(by_class.values())
-        usage[engine]["requestCount"] = int(total)
-        usage[engine]["failedRequestCount"] = int(
-            total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)
-        )
+        usage[engine] = {
+            "requestCount": int(total),
+            "failedRequestCount": int(total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)),
+        }
     for engine, by_class in latencies.items():
-        usage[engine]["requestLatencyMs"] = round(by_class[None], 2)
+        # Latency is not split by response class.
+        usage.setdefault(engine, {})["requestLatencyMs"] = round(by_class[None], 2)
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage
 
@@ -188,6 +189,15 @@ async def fetch_token_usage(
         logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}
 
+    return await _read(
+        _token_usage(project_id, lookback_hours, token),
+        f"Cloud Trace token usage for project {project_id}",
+    )
+
+
+async def _token_usage(
+    project_id: str, lookback_hours: int, token: str
+) -> dict[str, TokenUsage]:
     start, end = _interval(lookback_hours)
     usage: dict[str, TokenUsage] = {}
     page_token: str | None = None
@@ -286,10 +296,7 @@ async def enrich_with_usage(
         if include_request_metrics:
             metrics = await fetch_request_metrics(project_id, lookback_hours)
         if include_token_usage:
-            tokens = await _read(
-                fetch_token_usage(project_id, lookback_hours),
-                f"Cloud Trace token usage for project {project_id}",
-            )
+            tokens = await fetch_token_usage(project_id, lookback_hours)
 
         for runtime in runtimes:
             engine_id = runtime["name"].rsplit("/", 1)[-1]
