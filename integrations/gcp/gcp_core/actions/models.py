@@ -1,4 +1,3 @@
-import re
 from typing import Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
@@ -13,13 +12,6 @@ from gcp_core.actions.agent_runtime import (
 # A run holds one of the pod's action workers until it ends. Both chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
 MAX_CONVERSATION_TURNS = 1000
-
-# A google-duration, held to the API's own minimum and to the format's own bounds. Checked here
-# because the refusal arrives after the session exists. ASCII digits only: a Unicode digit parses
-# as a number and would otherwise pass both checks.
-SESSION_TTL_PATTERN = re.compile(r"^[0-9]+(\.[0-9]{1,9})?s\Z")
-MIN_SESSION_TTL_SECONDS = 86_400
-MAX_SESSION_TTL_SECONDS = 315_576_000_000
 
 
 def _whole_number(value: Any) -> Any:
@@ -143,7 +135,6 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
     # The session's own memory, which takes values of any shape.
     state: dict[str, Any] | None = None
     displayName: str | None = None
-    # The API takes text only, and refuses the rest after the session exists.
     labels: dict[str, str] | None = None
     ttl: str | None = None
 
@@ -154,33 +145,14 @@ class CreateAgentSessionInputs(_AgentRuntimeInput):
             raise ValueError("sessionId must be a session id, with no path separators")
         return value
 
-    @field_validator("ttl")
-    @classmethod
-    def validate_ttl(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        if not SESSION_TTL_PATTERN.match(value):
-            raise ValueError(
-                "ttl must be a number of seconds with a trailing s, for example 86400s"
-            )
-        seconds = float(value[:-1])
-        if seconds < MIN_SESSION_TTL_SECONDS:
-            raise ValueError(
-                f"ttl must be at least {MIN_SESSION_TTL_SECONDS}s, which is the minimum the "
-                "API accepts"
-            )
-        if seconds > MAX_SESSION_TTL_SECONDS:
-            raise ValueError(
-                f"ttl must be at most {MAX_SESSION_TTL_SECONDS}s, which is the longest duration "
-                "the API's own format carries"
-            )
-        return value
-
-    def metadata(self) -> dict[str, Any]:
-        """What the session carries beyond the conversation itself, in one patch or none."""
+    def body(self) -> dict[str, Any]:
+        """The whole session, in the one call that creates it. A field the API refuses takes the
+        create down with it, so nothing is left behind to clean up."""
         return {
             key: value
             for key, value in (
+                ("userId", self.userId),
+                ("sessionState", self.state),
                 ("displayName", self.displayName),
                 ("labels", self.labels),
                 ("ttl", self.ttl),
