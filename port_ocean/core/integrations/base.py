@@ -10,10 +10,16 @@ from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.event_listener.factory import (
     EventListenerFactory,
 )
+from port_ocean.core.handlers.factory_executor.handler import (
+    FactoryExecutorHandler as _FactoryExecutorHandler,
+)
 from port_ocean.core.integrations.mixins import SyncRawMixin, SyncMixin
 from port_ocean.core.probe import ProbeConfig, ProbeContext, ProbeStatus
 from port_ocean.core.probe.reporters import REPORTER_MODES
-from port_ocean.exceptions.core import IntegrationAlreadyStartedException, ModeNotSupportedException
+from port_ocean.exceptions.core import (
+    IntegrationAlreadyStartedException,
+    ModeNotSupportedException,
+)
 from port_ocean.exceptions.probe import ProbeFailedError
 
 
@@ -43,6 +49,10 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         ModeNotSupportedException: Raised if probe mode is invoked but no ``on_probe``
             handler is registered.
     """
+
+    # Optional: override with a subclass that sets CONTRACT_CLASS to publish a
+    # factory_executor.json definition for this integration.
+    FactoryExecutorHandler: type[_FactoryExecutorHandler] = _FactoryExecutorHandler
 
     def __init__(self, context: PortOceanContext):
         SyncRawMixin.__init__(self)
@@ -78,6 +88,7 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         self.started = True
 
         if self.event_strategy.start:
+
             async def run_on_start_tasks() -> None:
                 try:
                     async with event_context(
