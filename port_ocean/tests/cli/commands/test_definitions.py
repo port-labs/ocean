@@ -92,7 +92,8 @@ def test_export_rejects_unknown_definition(tmp_path: Path) -> None:
     )
 
     # Assert
-    assert result.exit_code == 1
+    assert result.exit_code == 2
+    assert "nope" in result.output
 
 
 def test_export_continues_after_a_failed_definition_and_exits_non_zero(
@@ -112,12 +113,3 @@ def test_export_continues_after_a_failed_definition_and_exits_non_zero(
     assert result.exit_code == 1
     assert (out / "spec.json").is_file()
     assert not (out / "actions.json").exists()
-
-
-def test_list_prints_type_and_file_name() -> None:
-    # Act
-    result = _invoke("list")
-
-    # Assert
-    assert "actions\tactions.json" in result.output
-    assert "factory_executor\tfactory_executor.json" in result.output

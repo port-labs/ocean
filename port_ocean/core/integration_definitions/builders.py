@@ -23,9 +23,7 @@ from port_ocean.core.handlers.port_app_config.schema import (
     build_port_app_config_ui_schema,
 )
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.utils.misc import SPEC_FILE_NAME, get_spec_file
-
-ACTIONS_FILE_NAME = "actions.json"
+from port_ocean.utils.misc import get_spec_file
 
 
 def read_pyproject_identity(path: Path) -> tuple[str, str]:
@@ -63,7 +61,7 @@ def build_port_app_config_ui(
 def build_factory_executor(
     integration_class: type[BaseIntegration], path: Path
 ) -> dict[str, Any] | None:
-    contract = integration_class.FactoryExecutorHandler.contract()
+    contract = integration_class.factory_executor
     return contract.to_definition() if contract is not None else None
 
 
@@ -71,7 +69,7 @@ def build_actions(
     integration_class: type[BaseIntegration], path: Path
 ) -> dict[str, Any] | None:
     """Prefer ``.port/actions.json`` when present, else the action slice of the spec."""
-    actions_file = path / ".port" / ACTIONS_FILE_NAME
+    actions_file = path / ".port" / "actions.json"
     if actions_file.is_file():
         raw = json.loads(actions_file.read_text(encoding="utf-8"))
         return IntegrationActionsDocument.parse_obj(raw).to_definition()
@@ -81,24 +79,11 @@ def build_actions(
         "actions" not in spec and "actionsProcessingEnabled" not in spec
     ):
         return None
-    document = IntegrationActionsDocument.parse_obj(
+    return IntegrationActionsDocument.parse_obj(
         {
             "actionsProcessingEnabled": spec.get(
                 "actionsProcessingEnabled", bool(spec.get("actions"))
             ),
             "actions": spec.get("actions", []),
         }
-    )
-    return document.to_definition()
-
-
-__all__ = [
-    "ACTIONS_FILE_NAME",
-    "SPEC_FILE_NAME",
-    "build_actions",
-    "build_factory_executor",
-    "build_port_app_config",
-    "build_port_app_config_ui",
-    "build_spec",
-    "read_pyproject_identity",
-]
+    ).to_definition()

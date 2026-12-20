@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Added the integration definitions registry (spec, port_app_config, port_app_config_ui, factory_executor and actions) and the `ocean definitions export` and `ocean definitions list` commands to export them as JSON files, so each definition can be published as a versioned artifact
+changelog: Added the integration definitions registry (spec, port_app_config, port_app_config_ui, factory_executor and actions) and the `ocean definitions export` command to export them as JSON files, so each definition can be published as a versioned artifact

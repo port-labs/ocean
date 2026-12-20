@@ -5,13 +5,13 @@ from typing import Literal
 import pytest
 from pydantic.v1 import Field
 
-from port_ocean.core.integration_definitions import (
+from port_ocean.core.integration_definitions.registry import (
     DEFINITIONS,
     UnknownDefinitionError,
-    build_definition,
     content_hash,
     select_definitions,
 )
+from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
 from port_ocean.core.handlers.port_app_config.models import (
@@ -34,9 +34,6 @@ class _DemoHandler(APIPortAppConfig):
 
 class DemoIntegration(BaseIntegration):
     AppConfigHandlerClass = _DemoHandler
-
-
-_REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 @pytest.fixture
@@ -69,26 +66,9 @@ def test_select_definitions_filters_and_rejects_unknown() -> None:
         select_definitions(["nope"])
 
 
-def test_file_names_match_the_ci_definition_list() -> None:
-    # Arrange
-    listed = [
-        line.split("\t")
-        for line in (_REPO_ROOT / "scripts/ci/integration_definition_files.txt")
-        .read_text()
-        .splitlines()
-        if line
-    ]
-
-    # Act
-    expected = [[d.type, d.file_name] for d in DEFINITIONS.values() if d.type != "spec"]
-
-    # Assert
-    assert listed == expected
-
-
 def test_spec_builder_adds_type_and_version(integration_dir: Path) -> None:
     # Act
-    spec = build_definition(DEFINITIONS["spec"], BaseIntegration, integration_dir)
+    spec = DEFINITIONS["spec"].build(BaseIntegration, integration_dir)
 
     # Assert
     assert spec is not None
@@ -98,7 +78,7 @@ def test_spec_builder_adds_type_and_version(integration_dir: Path) -> None:
 
 def test_actions_builder_reads_the_spec_slice(integration_dir: Path) -> None:
     # Act
-    actions = build_definition(DEFINITIONS["actions"], BaseIntegration, integration_dir)
+    actions = DEFINITIONS["actions"].build(BaseIntegration, integration_dir)
 
     # Assert
     assert actions is not None
@@ -115,7 +95,7 @@ def test_actions_builder_prefers_actions_json(integration_dir: Path) -> None:
     )
 
     # Act
-    actions = build_definition(DEFINITIONS["actions"], BaseIntegration, integration_dir)
+    actions = DEFINITIONS["actions"].build(BaseIntegration, integration_dir)
 
     # Assert
     assert actions is not None
@@ -128,21 +108,33 @@ def test_actions_builder_returns_none_without_actions(tmp_path: Path) -> None:
     (tmp_path / ".port" / "spec.json").write_text(json.dumps({"description": "x"}))
 
     # Act / Assert
-    assert build_definition(DEFINITIONS["actions"], BaseIntegration, tmp_path) is None
+    assert DEFINITIONS["actions"].build(BaseIntegration, tmp_path) is None
 
 
 def test_factory_executor_builder_returns_none_by_default(tmp_path: Path) -> None:
     # Act / Assert
-    assert (
-        build_definition(DEFINITIONS["factory_executor"], BaseIntegration, tmp_path)
-        is None
-    )
+    assert DEFINITIONS["factory_executor"].build(BaseIntegration, tmp_path) is None
+
+
+def test_factory_executor_builder_uses_the_integration_attribute(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    class ExecutorIntegration(BaseIntegration):
+        factory_executor = FactoryExecutor(kind="demo", answer="plain")
+
+    # Act
+    definition = DEFINITIONS["factory_executor"].build(ExecutorIntegration, tmp_path)
+
+    # Assert
+    assert definition is not None
+    assert definition["kind"] == "demo"
 
 
 def test_port_app_config_builders_return_schemas(tmp_path: Path) -> None:
     # Act
-    schema = build_definition(DEFINITIONS["port_app_config"], DemoIntegration, tmp_path)
-    ui = build_definition(DEFINITIONS["port_app_config_ui"], DemoIntegration, tmp_path)
+    schema = DEFINITIONS["port_app_config"].build(DemoIntegration, tmp_path)
+    ui = DEFINITIONS["port_app_config_ui"].build(DemoIntegration, tmp_path)
 
     # Assert
     assert schema is not None and "properties" in schema

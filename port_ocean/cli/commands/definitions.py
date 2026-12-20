@@ -8,36 +8,29 @@ import click
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
-from port_ocean.core.integration_definitions import (
-    DEFINITIONS,
+from port_ocean.core.integration_definitions.registry import (
+    IntegrationDefinitionSpec,
     UnknownDefinitionError,
-    build_definition,
     select_definitions,
 )
 
 
 def _parse_only(
     _ctx: click.Context, _param: click.Parameter, value: str | None
-) -> list[str] | None:
-    if value is None:
-        return None
-    types = [item.strip() for item in value.split(",") if item.strip()]
-    if not types:
+) -> list[IntegrationDefinitionSpec]:
+    types = [item.strip() for item in (value or "").split(",") if item.strip()]
+    if value is not None and not types:
         raise click.BadParameter("must contain at least one definition type")
-    return types
+    try:
+        return select_definitions(types)
+    except UnknownDefinitionError as error:
+        raise click.BadParameter(str(error)) from error
 
 
 @cli_start.group("definitions")
 def definitions() -> None:
     """Commands related to the integration's versioned definitions"""
     pass
-
-
-@definitions.command("list")
-def definitions_list() -> None:
-    """Print the definition types and the file name each one is published as."""
-    for definition in DEFINITIONS.values():
-        click.echo(f"{definition.type}\t{definition.file_name}")
 
 
 @definitions.command("export")
@@ -52,22 +45,13 @@ def definitions_list() -> None:
 )
 @click.option(
     "--only",
-    "only",
+    "selected",
     default=None,
     callback=_parse_only,
     help="Comma separated definition types to export. Defaults to all of them.",
 )
-@click.option(
-    "--pretty/--compact",
-    "pretty",
-    default=True,
-    help="Pretty print JSON output (default: pretty).",
-)
 def definitions_export(
-    path: str,
-    output_dir: str,
-    only: list[str] | None,
-    pretty: bool,
+    path: str, output_dir: str, selected: list[IntegrationDefinitionSpec]
 ) -> None:
     """
     Export the integration's definitions as JSON files.
@@ -78,21 +62,14 @@ def definitions_export(
     fails to build is reported and the others are still written; the exit code
     is then non-zero.
     """
-    try:
-        selected = select_definitions(only)
-    except UnknownDefinitionError as error:
-        click.echo(str(error), err=True)
-        sys.exit(1)
-
     integration_class = _load_integration_class(path)
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
-    indent = 2 if pretty else None
 
     failed = False
     for definition in selected:
         try:
-            content = build_definition(definition, integration_class, Path(path))
+            content = definition.build(integration_class, Path(path))
         except Exception as error:
             failed = True
             click.echo(f"Failed to build '{definition.type}': {error}", err=True)
@@ -101,10 +78,8 @@ def definitions_export(
             click.echo(f"Skipped '{definition.type}': nothing to publish", err=True)
             continue
         target = output_path / definition.file_name
-        target.write_text(json.dumps(content, indent=indent))
-        click.echo(
-            click.style(f"Wrote {definition.type} to {target}", fg="green"), err=True
-        )
+        target.write_text(json.dumps(content, indent=2))
+        click.echo(f"Wrote {definition.type} to {target}", err=True)
 
     if failed:
         sys.exit(1)

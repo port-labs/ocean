@@ -17,14 +17,11 @@ from typing import Any
 from port_ocean.core.integration_definitions import builders
 from port_ocean.core.integrations.base import BaseIntegration
 
+# Returns None when the integration has nothing to publish for that definition.
 DefinitionBuilder = Callable[[type[BaseIntegration], Path], dict[str, Any] | None]
 
 
 class UnknownDefinitionError(ValueError):
-    pass
-
-
-class DefinitionBuildError(RuntimeError):
     pass
 
 
@@ -33,8 +30,6 @@ class IntegrationDefinitionSpec:
     type: str
     file_name: str
     build: DefinitionBuilder
-    # An optional definition may return None ("nothing to publish").
-    optional: bool = True
 
 
 DEFINITIONS: dict[str, IntegrationDefinitionSpec] = {
@@ -59,33 +54,19 @@ DEFINITIONS: dict[str, IntegrationDefinitionSpec] = {
 
 def select_definitions(
     only: Iterable[str] | None = None,
-    registry: dict[str, IntegrationDefinitionSpec] | None = None,
 ) -> list[IntegrationDefinitionSpec]:
-    registry = DEFINITIONS if registry is None else registry
     if not only:
-        return list(registry.values())
-    selected: list[IntegrationDefinitionSpec] = []
-    for definition_type in only:
-        if definition_type not in registry:
-            raise UnknownDefinitionError(
-                f"Unknown definition '{definition_type}'. "
-                f"Available: {', '.join(registry)}"
-            )
-        selected.append(registry[definition_type])
-    return selected
-
-
-def build_definition(
-    definition: IntegrationDefinitionSpec,
-    integration_class: type[BaseIntegration],
-    path: Path,
-) -> dict[str, Any] | None:
-    content = definition.build(integration_class, path)
-    if content is None and not definition.optional:
-        raise DefinitionBuildError(
-            f"Definition '{definition.type}' is required but produced no content"
+        return list(DEFINITIONS.values())
+    unknown = [
+        definition_type
+        for definition_type in only
+        if definition_type not in DEFINITIONS
+    ]
+    if unknown:
+        raise UnknownDefinitionError(
+            f"Unknown definition '{', '.join(unknown)}'. Available: {', '.join(DEFINITIONS)}"
         )
-    return content
+    return [DEFINITIONS[definition_type] for definition_type in only]
 
 
 def content_hash(content: dict[str, Any]) -> str:

@@ -1,4 +1,0 @@
-port_app_config	port_app_config.json
-port_app_config_ui	port_app_config.ui.json
-factory_executor	factory_executor.json
-actions	actions.json
