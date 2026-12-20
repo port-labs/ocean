@@ -1,3 +1,4 @@
+import re
 from typing import Any
 import typing
 
@@ -5,6 +6,7 @@ from google.api_core.exceptions import NotFound, PermissionDenied
 from httpx import HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.cache import cache_iterator_result
 from gcp_core.errors import ResourceNotFoundError
 from gcp_core.feed_event import FeedEvent
@@ -38,9 +40,11 @@ from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
 
-# agentregistry serves every collection from global; a region answers 503.
-AGENT_REGISTRY_BASE_URL = "https://agentregistry.googleapis.com/v1"
-AGENT_REGISTRY_LOCATION = "global"
+AGENT_REGISTRY_HOST = "agentregistry.googleapis.com"
+# The locations the main host serves. A region is served by a host of its own only.
+AGENT_REGISTRY_MAIN_HOST_LOCATIONS = {"global", "us", "eu"}
+
+LOCATION_PATTERN = re.compile(r"[a-z0-9-]+")
 
 AIPLATFORM_ASSET_PREFIX = "//aiplatform.googleapis.com/"
 
@@ -422,18 +426,26 @@ async def _list_collection(
     logger.info(f"Successfully listed all {kind}'s in {parent_url}")
 
 
-def _agent_registry_parent_url(project: dict[str, Any]) -> str:
+def _require_location(location: str) -> None:
+    """A location becomes part of the host the access token is sent to."""
+    if not LOCATION_PATTERN.fullmatch(location):
+        raise OceanAbortException(f"{location!r} is not a Google Cloud location")
+
+
+def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
     """`project["name"]` is the project-number form, and the API names every resource it
     returns the same way."""
-    return (
-        f"{AGENT_REGISTRY_BASE_URL}/{project['name']}"
-        f"/locations/{AGENT_REGISTRY_LOCATION}"
-    )
+    _require_location(location)
+    host = AGENT_REGISTRY_HOST
+    if location not in AGENT_REGISTRY_MAIN_HOST_LOCATIONS:
+        host = f"agentregistry.{location}.rep.googleapis.com"
+    return f"https://{host}/v1/{project['name']}/locations/{location}"
 
 
 def _aiplatform_parent_url(resource_name: str) -> str:
     """Each aiplatform host serves one location and refuses a resource in any other."""
     location = resource_name.split("/")[3]
+    _require_location(location)
     host = "aiplatform.googleapis.com"
     if location != "global":
         host = f"{location}-{host}"
@@ -443,35 +455,39 @@ def _aiplatform_parent_url(resource_name: str) -> str:
 async def list_all_registry_agents_per_project(
     project: dict[str, Any],
     rate_limiter: FixedWindowLimiter,
+    locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for agents in _list_collection(
-        project,
-        AssetTypesWithSpecialHandling.REGISTRY_AGENT,
-        _agent_registry_parent_url(project),
-        "agents",
-        rate_limiter,
-        listing_filter,
-    ):
-        yield agents
+    for location in locations:
+        async for agents in _list_collection(
+            project,
+            AssetTypesWithSpecialHandling.REGISTRY_AGENT,
+            _agent_registry_parent_url(project, location),
+            "agents",
+            rate_limiter,
+            listing_filter,
+        ):
+            yield agents
 
 
 async def list_all_mcp_servers_per_project(
     project: dict[str, Any],
     rate_limiter: FixedWindowLimiter,
+    locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for servers in _list_collection(
-        project,
-        AssetTypesWithSpecialHandling.MCP_SERVER,
-        _agent_registry_parent_url(project),
-        "mcpServers",
-        rate_limiter,
-        listing_filter,
-    ):
-        yield servers
+    for location in locations:
+        async for servers in _list_collection(
+            project,
+            AssetTypesWithSpecialHandling.MCP_SERVER,
+            _agent_registry_parent_url(project, location),
+            "mcpServers",
+            rate_limiter,
+            listing_filter,
+        ):
+            yield servers
 
 
 async def list_all_agent_sessions_per_project(

@@ -183,6 +183,7 @@ async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         get_projects_in_scope(None),
         asset_type=kind,
         rate_limiter=rate_limiter,
+        locations=selector.locations,
         listing_filter=selector.filter,
     ):
         yield batch
@@ -199,6 +200,7 @@ async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         get_projects_in_scope(None),
         asset_type=kind,
         rate_limiter=rate_limiter,
+        locations=selector.locations,
         listing_filter=selector.filter,
     ):
         yield batch

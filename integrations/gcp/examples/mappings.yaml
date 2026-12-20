@@ -173,6 +173,8 @@ resources:
       # Evaluated by the Agent Registry, not here. Unset lists the whole
       # collection, which is mostly Google's own entries.
       # filter: 'displayName!="agentregistry.googleapis.com"'
+      locations:
+        - global
     port:
       entity:
         mappings:
@@ -195,6 +197,10 @@ resources:
       # Evaluated by the Agent Registry, not here. Unset lists the whole
       # collection, which is mostly Google's own entries.
       # filter: 'displayName!="Workspace Agent"'
+      # An agent deployed to a region is registered there and not in global.
+      locations:
+        - global
+        # - us-east1
     port:
       entity:
         mappings:
@@ -205,7 +211,8 @@ resources:
             description: .description
             agentUrn: .agentId
             version: .version
-            location: .location
+            # Not every entry carries its location, but every name does.
+            location: '.location // (.name | split("/") | .[3])'
             protocolTypes: "[(.protocols // [])[].type]"
             endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
             skillIds: "[(.skills // [])[].id]"
@@ -219,11 +226,15 @@ resources:
           relations:
             project: .__project.name
             # A registry entry points home through one RuntimeReference, and the target is
-            # either an agent or a service. aiplatform names in project-number form, the
-            # same form the agent kind is listed under, so that one needs no rewrite.
+            # an agent, an agent runtime or a service. aiplatform names in project-number
+            # form, the same form both of its kinds are listed under, so they need no rewrite.
             vertexAgent: >-
               (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
-              | if startswith("//aiplatform.googleapis.com/")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/agents/")
+                then ltrimstr("//aiplatform.googleapis.com/") else null end
+            agentRuntime: >-
+              (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/reasoningEngines/")
                 then ltrimstr("//aiplatform.googleapis.com/") else null end
             # Cloud Asset names a service by project id while this uri carries the number,
             # and a service always registers into its own project, so the one rewrite is

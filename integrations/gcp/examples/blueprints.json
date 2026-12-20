@@ -537,6 +537,12 @@
         "required": false,
         "many": false
       },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      },
       "registryService": {
         "target": "gcpRegistryService",
         "title": "Registry Service",

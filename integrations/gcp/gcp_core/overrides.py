@@ -181,6 +181,12 @@ class GCPAgentRegistrySelector(Selector):
         title="Filter",
         description='Server-side filter passed to the Agent Registry listing, e.g. displayName!="agentregistry.googleapis.com" to leave out one of Google\'s own entries. Supports equality, negation and the substring operator; an unknown field is rejected with a 400. Unset sends no filter and lists the whole collection.',
     )
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Agent Registry locations to read, e.g. us-east1. An agent deployed to a region is registered in that region and is absent from global, so name every region agents run in. Each location adds at least one API call per project.",
+    )
 
 
 class GCPRegistryAgentResourceConfig(ResourceConfig):

@@ -624,7 +624,10 @@ async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
     project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
     items: list[Any] = []
     async for batch in resource_searches.list_all_registry_agents_per_project(
-        project, rate_limiter=MagicMock(), asset_type="gcpRegistryAgent"
+        project,
+        rate_limiter=MagicMock(),
+        locations=["global"],
+        asset_type="gcpRegistryAgent",
     ):
         items.extend(batch)
 
@@ -661,6 +664,7 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     async for _ in resource_searches.list_all_mcp_servers_per_project(
         project,
         rate_limiter=limiter,
+        locations=["global"],
         listing_filter='displayName!="x"',
         asset_type="gcpMcpServer",
     ):
@@ -690,9 +694,69 @@ async def test_the_agent_registry_listing_lets_a_failure_through(
 
     with pytest.raises(PermissionError):
         async for _ in resource_searches.list_all_registry_agents_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="x"
+            {"name": "projects/1"},
+            rate_limiter=MagicMock(),
+            locations=["global"],
+            asset_type="x",
         ):
             pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "lister",
+    ["list_all_registry_agents_per_project", "list_all_mcp_servers_per_project"],
+)
+async def test_each_registry_location_is_read_from_the_host_that_serves_it(
+    monkeypatch: pytest.MonkeyPatch, lister: str
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(parent_url)
+        yield [{"name": parent_url}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    listed = [
+        item
+        async for batch in getattr(resource_searches, lister)(
+            {"name": "projects/1"},
+            rate_limiter=MagicMock(),
+            locations=["global", "us", "us-east1"],
+        )
+        for item in batch
+    ]
+
+    assert asked == [
+        "https://agentregistry.googleapis.com/v1/projects/1/locations/global",
+        "https://agentregistry.googleapis.com/v1/projects/1/locations/us",
+        "https://agentregistry.us-east1.rep.googleapis.com/v1/projects/1/locations/us-east1",
+    ]
+    assert len(listed) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "location", ["evil.example.com/", "a.evil.example.com?x=", "us-east1\n", ""]
+)
+async def test_a_location_that_would_change_the_host_is_never_requested(
+    monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    """The host receives the access token."""
+    from gcp_core.search import resource_searches
+    from port_ocean.exceptions.core import OceanAbortException
+
+    query = MagicMock()
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", query)
+
+    with pytest.raises(OceanAbortException, match="not a Google Cloud location"):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"}, rate_limiter=MagicMock(), locations=[location]
+        ):
+            pass
+    query.assert_not_called()
 
 
 def _forbidden(reason: str) -> Any:
@@ -735,7 +799,10 @@ async def test_a_project_without_the_registry_api_is_skipped_not_failed(
     batches = [
         batch
         async for batch in resource_searches.list_all_mcp_servers_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="gcpMcpServer"
+            {"name": "projects/1"},
+            rate_limiter=MagicMock(),
+            locations=["global"],
+            asset_type="gcpMcpServer",
         )
     ]
     assert batches == []
@@ -759,6 +826,7 @@ async def test_a_project_refusing_the_listing_still_raises(
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"},
             rate_limiter=MagicMock(),
+            locations=["global"],
             asset_type="gcpRegistryAgent",
         ):
             pass

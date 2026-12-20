@@ -219,6 +219,26 @@ REGISTRY_AGENT_AUTO_PUBLISHED: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+# Published when an engine was deployed, into the registry of the engine's own region.
+REGISTRY_AGENT_FOR_RUNTIME: dict[str, Any] = {
+    "name": "projects/308151239094/locations/us-east1/agents/agentregistry-00000000-0000-0000-a9ad-0e50c97197da",
+    "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:us-east1:aiplatform:reasoningEngines:5956784563383435264",
+    "displayName": "root_agent",
+    "description": "An agent that can provide information about the weather and time.",
+    "version": "0.1.0",
+    "protocols": [{"type": "A2A_AGENT", "protocolVersion": "0.3.0", "interfaces": []}],
+    "skills": [{"id": "root_agent"}, {"id": "root_agent-get_weather"}],
+    "attributes": {
+        "agentregistry.googleapis.com/system/RuntimeReference": {
+            "uri": "//aiplatform.googleapis.com/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
+        },
+        "agentregistry.googleapis.com/system/Framework": {"framework": "custom"},
+    },
+    "createTime": "2026-05-13T14:33:28.420275Z",
+    "updateTime": "2026-05-13T14:33:28.420275Z",
+    "__project": PROJECT,
+}
+
 MCP_SERVER: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/mcpServers/agentregistry-00000000-0000-0000-deda-e21953cab17a",
     "displayName": "agentregistry.googleapis.com",
@@ -270,6 +290,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
         REGISTRY_AGENT_GOOGLE,
         REGISTRY_AGENT_VIA_SERVICE,
         REGISTRY_AGENT_AUTO_PUBLISHED,
+        REGISTRY_AGENT_FOR_RUNTIME,
     ),
     "gcpMcpServer": (MCP_SERVER,),
     "gcpAgentSession": (SESSION,),
@@ -466,23 +487,40 @@ def test_an_agent_without_tools_maps_to_empty_rather_than_raising() -> None:
 
 
 def test_a_registry_agent_points_home_at_whatever_published_it() -> None:
-    """One RuntimeReference carries either an agent or a service, so each relation has to
-    fill only on its own target and stay null on the other."""
+    """One RuntimeReference carries an agent, an engine or a service, so each relation has
+    to fill only on its own target and stay null on the others."""
     relations = _mappings("gcpRegistryAgent")["relations"]
-    vertex_identifier = _mappings("aiplatform.googleapis.com/Agent")["identifier"]
-    service_identifier = _mappings("agentregistry.googleapis.com/Service")["identifier"]
+    targets: dict[str, tuple[dict[str, Any], str, dict[str, Any]]] = {
+        "vertexAgent": (
+            REGISTRY_AGENT_AUTO_PUBLISHED,
+            "aiplatform.googleapis.com/Agent",
+            AGENT,
+        ),
+        "agentRuntime": (
+            REGISTRY_AGENT_FOR_RUNTIME,
+            "aiplatform.googleapis.com/ReasoningEngine",
+            RUNTIME_FROM_INLINE,
+        ),
+        "registryService": (
+            REGISTRY_AGENT_VIA_SERVICE,
+            "agentregistry.googleapis.com/Service",
+            SERVICE,
+        ),
+    }
+    for relation, (published, kind, target) in targets.items():
+        assert _apply(relations[relation], published) == _apply(
+            _mappings(kind)["identifier"], target
+        )
+        for other in PAYLOADS["gcpRegistryAgent"]:
+            if other is not published:
+                assert _apply(relations[relation], other) is None
 
-    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_AUTO_PUBLISHED) == _apply(
-        vertex_identifier, AGENT
-    )
-    assert _apply(relations["registryService"], REGISTRY_AGENT_VIA_SERVICE) == _apply(
-        service_identifier, SERVICE
-    )
 
-    assert _apply(relations["registryService"], REGISTRY_AGENT_AUTO_PUBLISHED) is None
-    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_VIA_SERVICE) is None
-    assert _apply(relations["vertexAgent"], REGISTRY_AGENT_GOOGLE) is None
-    assert _apply(relations["registryService"], REGISTRY_AGENT_GOOGLE) is None
+def test_a_registry_agents_location_is_read_off_its_name_when_absent() -> None:
+    expression = _mappings("gcpRegistryAgent")["properties"]["location"]
+    assert "location" not in REGISTRY_AGENT_FOR_RUNTIME
+    assert _apply(expression, REGISTRY_AGENT_FOR_RUNTIME) == "us-east1"
+    assert _apply(expression, REGISTRY_AGENT_GOOGLE) == "global"
 
 
 def test_googles_catalog_entries_are_told_apart_by_attributes() -> None:

@@ -593,7 +593,7 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
     )
 
     iterator = MagicMock(side_effect=lambda *a, **k: single_page([])())
-    selector = MagicMock(filter=None)
+    selector = MagicMock(filter=None, locations=["us-east1"])
 
     with (
         patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
@@ -611,9 +611,11 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
     ):
         await collect(gcp_main.resync_registry_agents, REGISTRY_AGENT)
         assert iterator.call_args.args[0] is list_all_registry_agents_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
 
         await collect(gcp_main.resync_mcp_servers, MCP_SERVER)
         assert iterator.call_args.args[0] is list_all_mcp_servers_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
 
         await collect(gcp_main.resync_agent_sessions, AGENT_SESSION)
         assert iterator.call_args.args[0] is list_all_agent_sessions_per_project
