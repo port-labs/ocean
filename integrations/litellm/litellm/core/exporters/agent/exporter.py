@@ -7,7 +7,7 @@ from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
-from litellm.core.exporters.agent.models import LiteLLMAgent
+from litellm.core.exporters.agent.models import LiteLLMAgent, McpServerRef
 from litellm.core.exporters.agent.options import ListAgentOptions
 from litellm.core.exporters.mcp_server.exporter import (
     MCP_SERVERS_ENDPOINT,
@@ -126,14 +126,15 @@ async def mcp_server_lookup(client: LiteLLMClient) -> dict[str, str]:
     """
     items = await client.send_list_request(MCP_SERVERS_ENDPOINT)
     servers = [
-        server for item in items if (server := public_mcp_server(item)) is not None
+        McpServerRef.model_validate(public)
+        for item in items
+        if (public := public_mcp_server(item)) is not None
     ]
     lookup: dict[str, str] = {}
     for field in ("server_id", "alias", "server_name"):
         for server in servers:
-            key = server.get(field)
-            if isinstance(key, str) and key:
-                lookup.setdefault(key, server["server_id"])
+            if key := getattr(server, field):
+                lookup.setdefault(key, server.server_id)
     return lookup
 
 

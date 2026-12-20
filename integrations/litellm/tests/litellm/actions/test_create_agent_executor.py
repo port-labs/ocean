@@ -73,7 +73,10 @@ async def test_without_mcp_servers_skips_the_server_lookup(
     port_client: MagicMock,
     ocean_mocks: MagicMock,
 ) -> None:
-    client.send_api_request.return_value = CREATED
+    client.send_api_request.return_value = {
+        "agent_id": "agent-1",
+        "agent_name": "helpdesk",
+    }
     run = make_action_run("create_agent", {"name": "helpdesk"})
 
     await executor.execute(run)
@@ -204,7 +207,10 @@ async def test_config_object_fields_must_be_objects(
 ) -> None:
     run = make_run("create_agent", {"name": "helpdesk", "config": config})
 
-    with pytest.raises(LitellmActionError, match=f"{field} must be an object"):
+    with pytest.raises(
+        InvalidActionParametersError,
+        match=f"{field}: Input should be a valid dictionary",
+    ):
         await executor.execute(run)
 
     client.send_api_request.assert_not_awaited()
@@ -317,7 +323,9 @@ async def test_config_cannot_grant_access_or_set_credentials(
 ) -> None:
     run = make_run("create_agent", {"name": "helpdesk", "config": {field: {}}})
 
-    with pytest.raises(LitellmActionError, match=f"config cannot set {field}"):
+    with pytest.raises(
+        InvalidActionParametersError, match=f"config cannot set {field}"
+    ):
         await executor.execute(run)
 
     client.send_api_request.assert_not_awaited()

@@ -185,7 +185,8 @@
           "title": "Report completion",
           "type": "boolean",
           "description": "Whether the run waits for the agent to finish and reports its reply. When false, the message is sent with A2A blocking set to false and the run completes as soon as the agent accepts it, with the taskId and contextId in its output; check the task later with get_task. An agent server that ignores the blocking flag still answers in full, and that answer is reported.",
-          "default": false
+          "default": false,
+          "required": false
         }
       ]
     },

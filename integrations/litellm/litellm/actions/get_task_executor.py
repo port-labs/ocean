@@ -54,13 +54,10 @@ class GetTaskExecutor(AbstractA2AExecutor):
                 f"{inputs.taskId} within {GET_TASK_TIMEOUT_SECONDS} seconds.",
                 status_label=CHECK_FAILED_STATUS_LABEL,
             )
-        # Some agent servers leave the id out of the task they return.
-        reply.task_id = reply.task_id or inputs.taskId
-
         logger.info(
             "LiteLLM agent {} task {} is {}",
             inputs.agentId,
-            reply.task_id,
+            inputs.taskId,
             reply.state,
         )
         await self._report(
@@ -68,4 +65,6 @@ class GetTaskExecutor(AbstractA2AExecutor):
             inputs.agentId,
             reply,
             "Run get_task again later to check it.",
+            # Some agent servers leave the id out of the task they return.
+            task_id=inputs.taskId,
         )

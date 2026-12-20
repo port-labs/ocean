@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import cached_property
 
 import httpx
 from loguru import logger
@@ -14,6 +15,7 @@ from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.clients.client_factory import create_litellm_client
 from litellm.clients.http.litellm_client import LiteLLMClient
+from litellm.actions.utils import resolve_requested_mcp_servers
 from litellm.core.exporters.agent.exporter import (
     mcp_server_lookup,
     public_agent,
@@ -61,10 +63,11 @@ class AbstractLitellmExecutor(AbstractExecutor):
     # `AbstractExecutor` only annotates this, and `register_executor` reads it.
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
-    @property
+    @cached_property
     def client(self) -> LiteLLMClient:
         # Resolved on first use, not at import, so the integration still starts
-        # when actions are off or the config is incomplete.
+        # when actions are off or the config is incomplete. The factory is
+        # cached too, so actions and the resync share one client.
         return create_litellm_client()
 
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
@@ -76,18 +79,25 @@ class AbstractLitellmExecutor(AbstractExecutor):
     ) -> float:
         return 0.0
 
-    async def mcp_server_lookup(self) -> dict[str, str]:
-        with litellm_errors("Could not list LiteLLM MCP servers", "Lookup failed"):
-            return await mcp_server_lookup(self.client)
+    async def resolve_mcp_servers(self, requested: list[str]) -> list[str] | None:
+        """Return the server_id of each requested MCP server, or None for none.
 
-    async def register_agent(
-        self, agent: RAW_ITEM, lookup: dict[str, str], run: IntegrationRun
-    ) -> None:
+        The servers are only listed when some are requested, so a key that
+        cannot read them can still run the action without any.
+        """
+        if not requested:
+            return None
+        with litellm_errors("Could not list LiteLLM MCP servers", "Lookup failed"):
+            lookup = await mcp_server_lookup(self.client)
+        return resolve_requested_mcp_servers(requested, lookup)
+
+    async def register_agent(self, agent: RAW_ITEM, run: IntegrationRun) -> None:
         """Upsert the agent into the catalog so Port shows it before the next resync.
 
-        The agent goes through the same shaping as the resync. A failure here
-        is logged and never fails the run: the change already happened in
-        LiteLLM, and the next resync brings the catalog up to date.
+        The agent goes through the same shaping as the resync. A failure here,
+        including a key that cannot list MCP servers for the agent's
+        relations, is logged and never fails the run: the change already
+        happened in LiteLLM, and the next resync brings the catalog up to date.
         """
         shaped = public_agent(agent)
         if shaped is None:
@@ -104,6 +114,9 @@ class AbstractLitellmExecutor(AbstractExecutor):
                 # The resync leaves disabled agents out under this mapping, so
                 # writing one now would only be deleted again at the next sync.
                 return
+            lookup = (
+                await mcp_server_lookup(self.client) if _has_mcp_servers(shaped) else {}
+            )
             resolved = resolve_mcp_servers(shaped, lookup)
             if _has_skill_ids(resolved):
                 # Same check as the resync, so an unknown id creates no empty
@@ -129,6 +142,11 @@ def _syncs_disabled_agents(config: object) -> bool:
         and getattr(resource.selector, "include_disabled", False) is True
         for resource in resources
     )
+
+
+def _has_mcp_servers(agent: RAW_ITEM) -> bool:
+    permission = agent.get("object_permission")
+    return isinstance(permission, dict) and bool(permission.get("mcp_servers"))
 
 
 def _has_skill_ids(agent: RAW_ITEM) -> bool:

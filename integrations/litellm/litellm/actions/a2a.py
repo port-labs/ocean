@@ -1,16 +1,21 @@
 """A2A calls through the LiteLLM proxy, shared by trigger_agent and get_task."""
 
-import json
-from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import quote
 
 import httpx
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from pydantic import (
+    BaseModel,
+    Discriminator,
+    Tag,
+    ValidationError,
+    field_validator,
+)
 
 from litellm.actions.abstract_executor import CLIENT_ERRORS, AbstractLitellmExecutor
-from litellm.helpers.exceptions import MAX_ERROR_DETAIL_LENGTH, LitellmActionError
+from litellm.helpers.exceptions import LitellmActionError
 
 AGENT_FAILED_STATUS_LABEL = "Agent failed"
 REPLIED_STATUS_LABEL = "Agent replied"
@@ -56,64 +61,110 @@ def jsonrpc(request_id: str, method: str, params: dict[str, Any]) -> dict[str, A
     return {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
 
 
-def _text(parts: object) -> list[str]:
-    if not isinstance(parts, list):
-        return []
-    return [
-        part["text"]
-        for part in parts
-        if isinstance(part, dict) and isinstance(part.get("text"), str)
-    ]
+class Part(BaseModel):
+    # Only text parts carry a reply; file and data parts have no `text`.
+    text: str | None = None
 
 
-def _state(task: dict[str, Any]) -> str:
-    status = task.get("status")
-    state = status.get("state") if isinstance(status, dict) else None
-    if not isinstance(state, str):
-        return "unknown"
-    return state.lower().removeprefix("task_state_").replace("_", "-")
+def _texts(parts: list[Part]) -> list[str]:
+    return [part.text for part in parts if part.text is not None]
 
 
-def read_reply(result: dict[str, Any]) -> tuple[str, str | None, str | None, str]:
-    """Return (reply text, context id, task id, state) from an A2A result.
+class A2AMessage(BaseModel):
+    """A finished turn: the agent answered without a task to track."""
 
-    The agent answers either with a Message, which is a finished turn, or with
-    a Task, whose status says whether it finished. A2A 1.0 wraps either one in
-    a `message` or `task` key; 0.3, which these requests use, sends it bare.
-    """
-    for key in ("task", "message"):
-        wrapped = result.get(key)
-        if isinstance(wrapped, dict) and "parts" not in result:
-            result = wrapped
-            break
-    if "status" not in result:
-        text = "\n".join(_text(result.get("parts")))
-        return (
-            text,
-            _str(result.get("contextId")),
-            _str(result.get("taskId")),
-            "completed",
-        )
-    status = result.get("status")
-    status_message = status.get("message") if isinstance(status, dict) else None
-    texts = [
-        text
-        for artifact in result.get("artifacts") or []
-        if isinstance(artifact, dict)
-        for text in _text(artifact.get("parts"))
-    ]
-    if isinstance(status_message, dict):
-        texts.extend(_text(status_message.get("parts")))
-    return (
-        "\n".join(texts),
-        _str(result.get("contextId")),
-        _str(result.get("id")),
-        _state(result),
-    )
+    parts: list[Part] = []
+    contextId: str | None = None
+    taskId: str | None = None
+
+    @property
+    def text(self) -> str:
+        return "\n".join(_texts(self.parts))
+
+    @property
+    def state(self) -> str:
+        return "completed"
+
+    @property
+    def task_id(self) -> str | None:
+        return self.taskId
 
 
-def _str(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
+class TaskStatus(BaseModel):
+    state: str = "unknown"
+    message: A2AMessage | None = None
+
+    @field_validator("state", mode="before")
+    @classmethod
+    def _normalize(cls, value: object) -> object:
+        # 0.3 sends `input-required`, 1.0 sends `TASK_STATE_INPUT_REQUIRED`.
+        if not isinstance(value, str):
+            return "unknown"
+        return value.lower().removeprefix("task_state_").replace("_", "-")
+
+
+class Artifact(BaseModel):
+    parts: list[Part] = []
+
+
+class A2ATask(BaseModel):
+    id: str | None = None
+    contextId: str | None = None
+    status: TaskStatus = TaskStatus()
+    artifacts: list[Artifact] = []
+
+    @property
+    def text(self) -> str:
+        texts = [text for artifact in self.artifacts for text in _texts(artifact.parts)]
+        if self.status.message:
+            texts.extend(_texts(self.status.message.parts))
+        return "\n".join(texts)
+
+    @property
+    def state(self) -> str:
+        return self.status.state
+
+    @property
+    def task_id(self) -> str | None:
+        return self.id
+
+
+def _result_kind(value: object) -> str:
+    return "task" if isinstance(value, dict) and "status" in value else "message"
+
+
+# The agent answers either with a Message, a finished turn, or with a Task,
+# whose status says whether it finished.
+A2AResult = Annotated[
+    Annotated[A2ATask, Tag("task")] | Annotated[A2AMessage, Tag("message")],
+    Discriminator(_result_kind),
+]
+
+
+class JsonRpcError(BaseModel):
+    code: int | None = None
+    message: str | None = None
+
+    def describe(self) -> str:
+        if self.message and self.message.strip():
+            return self.message.strip()
+        return f"JSON-RPC error {self.code}" if self.code is not None else "no message"
+
+
+class JsonRpcResponse(BaseModel):
+    result: A2AResult | None = None
+    error: JsonRpcError | None = None
+
+    @field_validator("result", mode="before")
+    @classmethod
+    def _unwrap(cls, value: object) -> object:
+        # A2A 1.0 wraps the result in a `task` or `message` key; 0.3, which
+        # these requests use, sends it bare.
+        if isinstance(value, dict) and "parts" not in value:
+            for key in ("task", "message"):
+                if isinstance(value.get(key), dict):
+                    return value[key]
+        return value
 
 
 def _ids(context_id: str | None, task_id: str | None) -> str:
@@ -123,23 +174,6 @@ def _ids(context_id: str | None, task_id: str | None) -> str:
         if value
     ]
     return f" ({', '.join(ids)})" if ids else ""
-
-
-def _error_message(error: object) -> str:
-    """The JSON-RPC error's message, or the whole error when it has none."""
-    if isinstance(error, dict):
-        message = error.get("message")
-        if isinstance(message, str) and message.strip():
-            return message.strip()
-    return json.dumps(error, default=str)[:MAX_ERROR_DETAIL_LENGTH]
-
-
-@dataclass
-class Reply:
-    text: str
-    context_id: str | None
-    task_id: str | None
-    state: str
 
 
 class AbstractA2AExecutor(AbstractLitellmExecutor):
@@ -152,7 +186,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
         timeout: float,
         step: str,
         failure_label: str,
-    ) -> Reply:
+    ) -> A2ATask | A2AMessage:
         """Send one JSON-RPC request through the proxy and read the agent's answer."""
         try:
             response = await self.client.send_api_request(
@@ -170,42 +204,45 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
                 f"Could not {step} LiteLLM agent {agent_id}",
                 failure_label,
             ) from error
-        if not isinstance(response, dict):
+        try:
+            parsed = JsonRpcResponse.model_validate(response)
+        except ValidationError:
             raise LitellmActionError(
                 f"LiteLLM agent {agent_id} returned a response that is not a "
-                "JSON-RPC object.",
+                "JSON-RPC result.",
                 status_label=failure_label,
             )
-        rpc_error = response.get("error")
-        if rpc_error is not None:
+        if parsed.error is not None:
             # The agent server's own JSON-RPC error, forwarded with HTTP 200.
             raise LitellmActionError(
                 f"LiteLLM agent {agent_id} returned an error: "
-                f"{_error_message(rpc_error)}",
+                f"{parsed.error.describe()}",
                 status_label=AGENT_FAILED_STATUS_LABEL,
             )
-        result = response.get("result")
-        if not isinstance(result, dict):
+        if parsed.result is None:
             raise LitellmActionError(
                 f"LiteLLM agent {agent_id} returned no result.",
                 status_label=failure_label,
             )
-        return Reply(*read_reply(result))
+        return parsed.result
 
     async def _report(
         self,
         run: IntegrationRun,
         agent_id: str,
-        reply: Reply,
+        reply: A2ATask | A2AMessage,
         unfinished: str,
+        task_id: str | None = None,
     ) -> None:
         """Complete the run from the task's state.
 
         A failed task fails the run. A completed task, or one waiting for
         input, succeeds with the reply. A task still in progress succeeds too,
         with `unfinished` saying why the run did not wait for it to end.
+        `task_id` stands in for an id the agent left out of its answer.
         """
         text, state = reply.text, reply.state
+        task_id = reply.task_id or task_id
         if text:
             await ocean.port_client.post_run_log(
                 run,
@@ -216,14 +253,14 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
             run.output.update(
                 {
                     "agentId": agent_id,
-                    "contextId": reply.context_id,
-                    "taskId": reply.task_id,
+                    "contextId": reply.contextId,
+                    "taskId": task_id,
                     "state": state,
                     "reply": _cap(text, MAX_REPLY_IN_OUTPUT),
                 }
             )
 
-        ids = _ids(reply.context_id, reply.task_id)
+        ids = _ids(reply.contextId, task_id)
         if state in FAILED_STATES:
             raise LitellmActionError(
                 f"LiteLLM agent {agent_id} ended the task as {state}{ids}."

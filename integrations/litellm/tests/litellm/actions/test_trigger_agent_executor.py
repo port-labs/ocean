@@ -6,7 +6,7 @@ import httpx
 import pytest
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from litellm.actions.a2a import read_reply
+from litellm.actions.a2a import A2AMessage, A2ATask, JsonRpcResponse
 from litellm.actions.trigger_agent_executor import TriggerAgentExecutor
 from litellm.helpers.exceptions import LitellmActionError
 from tests.litellm.actions.conftest import make_action_run, make_run
@@ -305,9 +305,23 @@ async def test_partition_key_follows_the_conversation(
     )
 
 
-def test_read_reply_unwraps_a2a_1_0_results() -> None:
+def test_a2a_1_0_results_are_unwrapped() -> None:
     wrapped = {"message": {"contextId": "c", "parts": [{"text": "hi"}]}}
-    assert read_reply(wrapped) == ("hi", "c", None, "completed")
+    reply = JsonRpcResponse.model_validate({"result": wrapped}).result
+    assert isinstance(reply, A2AMessage)
+    assert (reply.text, reply.contextId, reply.task_id, reply.state) == (
+        "hi",
+        "c",
+        None,
+        "completed",
+    )
+
+
+def test_a2a_1_0_task_states_are_normalized() -> None:
+    task = {"task": {"id": "t", "status": {"state": "TASK_STATE_INPUT_REQUIRED"}}}
+    reply = JsonRpcResponse.model_validate({"result": task}).result
+    assert isinstance(reply, A2ATask)
+    assert reply.state == "input-required"
 
 
 async def test_long_reply_is_capped_everywhere_port_stores_it(
@@ -443,7 +457,9 @@ async def test_agent_error_without_a_message_shows_the_error(
         "error": {"code": -32603},
     }
 
-    with pytest.raises(LitellmActionError, match='returned an error: {"code": -32603}'):
+    with pytest.raises(
+        LitellmActionError, match="returned an error: JSON-RPC error -32603"
+    ):
         await executor.execute(
             make_run("trigger_agent", {"agentId": "a", "prompt": "p"})
         )

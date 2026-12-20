@@ -1,6 +1,6 @@
 import asyncio
 import time
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
 import httpx
@@ -13,11 +13,18 @@ from pydantic import Field
 from litellm.actions.a2a import (
     FINAL_STATES,
     TASK_RUNNING_STATUS_LABEL,
+    A2AMessage,
+    A2ATask,
     AbstractA2AExecutor,
-    Reply,
     jsonrpc,
 )
-from litellm.actions.utils import EntityId, NonEmptyStr
+from litellm.actions.utils import (
+    EntityId,
+    NonEmptyStr,
+    OptionalStr,
+    default_when_none,
+    optional_str_or_none,
+)
 from litellm.helpers.exceptions import LitellmActionError
 
 SENDING_STATUS_LABEL = "Sending message"
@@ -35,14 +42,14 @@ POLL_INTERVAL_SECONDS = 10
 class TriggerAgentInputs(AbstractActionInput):
     agentId: EntityId
     prompt: NonEmptyStr
-    contextId: str | None = None
-    taskId: str | None = None
-    timeoutSeconds: int | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
-    reportCompletion: bool = False
-
-    @property
-    def timeout(self) -> int:
-        return self.timeoutSeconds or DEFAULT_TIMEOUT_SECONDS
+    contextId: OptionalStr = None
+    taskId: OptionalStr = None
+    timeoutSeconds: Annotated[
+        int,
+        Field(ge=1, le=MAX_TIMEOUT_SECONDS),
+        default_when_none(DEFAULT_TIMEOUT_SECONDS),
+    ] = DEFAULT_TIMEOUT_SECONDS
+    reportCompletion: Annotated[bool, default_when_none(False)] = False
 
 
 def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str, Any]:
@@ -51,11 +58,11 @@ def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str,
         "messageId": str(uuid4()),
         "parts": [{"kind": "text", "text": inputs.prompt}],
     }
-    if inputs.contextId and inputs.contextId.strip():
-        message["contextId"] = inputs.contextId.strip()
-    if inputs.taskId and inputs.taskId.strip():
+    if inputs.contextId:
+        message["contextId"] = inputs.contextId
+    if inputs.taskId:
         # Answers a task that is waiting for input instead of starting a new one.
-        message["taskId"] = inputs.taskId.strip()
+        message["taskId"] = inputs.taskId
     params: dict[str, Any] = {"message": message}
     if not inputs.reportCompletion:
         # Asks the agent server to answer with the task as soon as it accepts
@@ -84,14 +91,11 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         # Messages in one conversation are sent in order; new conversations
         # run in parallel.
-        context_id = run.execution_properties.get("contextId")
-        if not isinstance(context_id, str) or not context_id.strip():
-            return None
-        return context_id.strip()
+        return optional_str_or_none(run.execution_properties.get("contextId"))
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
-        deadline = time.monotonic() + inputs.timeout
+        deadline = time.monotonic() + inputs.timeoutSeconds
 
         await ocean.port_client.post_run_log(
             run,
@@ -104,14 +108,14 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             reply = await self._call(
                 inputs.agentId,
                 build_message_send(inputs, run.id),
-                inputs.timeout,
+                inputs.timeoutSeconds,
                 "send the message to",
                 TRIGGER_FAILED_STATUS_LABEL,
             )
         except httpx.TimeoutException:
             raise LitellmActionError(
                 f"LiteLLM agent {inputs.agentId} did not answer within "
-                f"{inputs.timeout} seconds. It may still be working on the "
+                f"{inputs.timeoutSeconds} seconds. It may still be working on the "
                 "message. Raise timeoutSeconds (up to "
                 f"{MAX_TIMEOUT_SECONDS}) to wait longer.",
                 status_label=TRIGGER_FAILED_STATUS_LABEL,
@@ -120,7 +124,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
         unfinished = "reportCompletion is false, so the run did not wait for it to end."
         if inputs.reportCompletion and reply.state not in FINAL_STATES:
             unfinished = "The agent sent no taskId, so the run cannot check it."
-            if reply.task_id:
+            if isinstance(reply, A2ATask) and reply.id:
                 reply, stopped = await self._wait_for_task(run, inputs, reply, deadline)
                 unfinished = f"The run stopped waiting: {stopped}."
         if reply.task_id:
@@ -138,9 +142,9 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
         self,
         run: IntegrationRun,
         inputs: TriggerAgentInputs,
-        reply: Reply,
+        reply: A2ATask,
         deadline: float,
-    ) -> tuple[Reply, str]:
+    ) -> tuple[A2ATask | A2AMessage, str]:
         """Check a task with tasks/get until it ends, needs input, or time runs out.
 
         Returns the latest reply and, when the task had not ended, why the
@@ -150,25 +154,25 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             run,
             f"LiteLLM agent {inputs.agentId} is working on task {reply.task_id} "
             f"({reply.state}). Checking it every {POLL_INTERVAL_SECONDS} seconds "
-            f"for up to {inputs.timeout} seconds.",
+            f"for up to {inputs.timeoutSeconds} seconds.",
             status_label=TASK_RUNNING_STATUS_LABEL,
             should_raise=False,
         )
-        task_id = reply.task_id or ""
+        task_id = reply.id or ""
         attempt = 0
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeout} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
                 )
             await asyncio.sleep(min(POLL_INTERVAL_SECONDS, remaining))
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeout} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
                 )
             attempt += 1
             try:
@@ -182,17 +186,33 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             except httpx.TimeoutException:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeout} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
                 )
             except LitellmActionError as error:
                 # The agent server may not implement tasks/get. The message was
                 # accepted, so the run reports the task rather than failing.
                 return reply, f"the task could not be checked: {error}"
-            reply = Reply(
-                latest.text or reply.text,
-                latest.context_id or reply.context_id,
-                latest.task_id or reply.task_id,
-                latest.state,
-            )
+            if isinstance(latest, A2AMessage):
+                # A finished turn instead of the task: nothing left to check.
+                return latest, ""
+            reply = _carry_over(reply, latest)
             if reply.state in FINAL_STATES:
                 return reply, ""
+
+
+def _carry_over(earlier: A2ATask, latest: A2ATask) -> A2ATask:
+    """Keep what an agent server leaves out of a tasks/get answer.
+
+    Some servers return only the task's status, so its ids and, when the
+    latest answer has no text, the earlier reply are kept.
+    """
+    update: dict[str, Any] = {
+        "id": latest.id or earlier.id,
+        "contextId": latest.contextId or earlier.contextId,
+    }
+    if not latest.text:
+        update["artifacts"] = earlier.artifacts
+        update["status"] = latest.status.model_copy(
+            update={"message": earlier.status.message}
+        )
+    return latest.model_copy(update=update)

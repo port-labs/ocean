@@ -179,7 +179,9 @@ async def test_nothing_to_update_fails_without_patching(
 async def test_config_cannot_set_access_fields(
     executor: UpdateAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
 ) -> None:
-    with pytest.raises(LitellmActionError, match="config cannot set object_permission"):
+    with pytest.raises(
+        InvalidActionParametersError, match="config cannot set object_permission"
+    ):
         await executor.execute(
             make_run(
                 "update_agent",

@@ -1,13 +1,30 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
 
-from pydantic import BeforeValidator, StringConstraints
+from pydantic import BeforeValidator, StringConstraints, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 
 from litellm.helpers.exceptions import LitellmActionError
 
+T = TypeVar("T")
+
 # A required text input. Surrounding whitespace, which Port templates can
 # leave behind, is stripped, and a blank value is rejected before any call.
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def _blank_to_none(value: object) -> object:
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+# An optional text input: stripped, and None when it is left blank.
+OptionalStr = Annotated[str | None, BeforeValidator(_blank_to_none)]
+
+
+def default_when_none(default: Any) -> BeforeValidator:
+    """Use `default` when Port sends null for an optional input left empty."""
+    return BeforeValidator(lambda value: default if value is None else value)
 
 
 def _entity_identifier(value: object) -> object:
@@ -30,30 +47,37 @@ def _entity_identifier(value: object) -> object:
 # A LiteLLM id given as text or as the Port entity that represents it.
 EntityId = Annotated[NonEmptyStr, BeforeValidator(_entity_identifier)]
 
+# Several EntityId inputs; empty when Port sends null.
+EntityIdList = Annotated[list[EntityId], default_when_none([])]
+
+_ENTITY_ID: TypeAdapter[str] = TypeAdapter(EntityId)
+_NON_EMPTY_STR: TypeAdapter[str] = TypeAdapter(NonEmptyStr)
+
+
+def _validate_or_none(adapter: TypeAdapter[T], value: object) -> T | None:
+    try:
+        return adapter.validate_python(value)
+    except ValidationError:
+        return None
+
 
 def entity_id_or_none(value: object) -> str | None:
-    """Read an EntityId input without validating it, for a partition key.
+    """Read an EntityId input for a partition key, or None when it is invalid.
 
     Partition keys are computed before `execute`, outside the code that reports
-    failures, so a missing or invalid value gives None and `execute` reports it.
+    failures, so an invalid value gives None and `execute` reports it. The
+    input models use the same type, so the two cannot drift apart.
     """
-    if isinstance(value, dict):
-        value = value.get("identifier")
-    if not isinstance(value, str) or not value.strip():
-        return None
-    return value.strip()
+    return _validate_or_none(_ENTITY_ID, value)
 
 
-def config_object(config: dict[str, Any], key: str) -> dict[str, Any]:
-    """Return `config[key]` as an object, or fail the run if it is another type."""
-    value = config.get(key)
-    if value is None:
-        return {}
-    if not isinstance(value, dict):
-        raise LitellmActionError(
-            f"config.{key} must be an object.", status_label="Invalid inputs"
-        )
-    return value
+def optional_str_or_none(value: object) -> str | None:
+    """Read an OptionalStr input for a partition key, or None when it is blank.
+
+    NonEmptyStr strips and rejects a blank value, which is what OptionalStr
+    turns into None.
+    """
+    return _validate_or_none(_NON_EMPTY_STR, value)
 
 
 def resolve_requested_mcp_servers(
