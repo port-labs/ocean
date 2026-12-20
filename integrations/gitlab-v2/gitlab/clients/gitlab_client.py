@@ -20,8 +20,9 @@ from gitlab.helpers.merge_request_checks import (
     should_fetch_head_detail_on_resync,
 )
 from gitlab.helpers.merge_request_comments import (
-    has_merge_request_note_body,
+    GitlabMergeRequestNote,
     normalize_merge_request_note,
+    should_include_merge_request_note_in_comments,
 )
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
@@ -84,15 +85,18 @@ def _apply_merge_request_notes_enrichment(
 
     merge_request["__notes"] = result
     agent_logins = frozenset(name.lower() for name in coding_agent_usernames)
-    merge_request["__comments"] = [
-        normalize_merge_request_note(
-            note,
-            merge_request,
-            coding_agent_logins=agent_logins,
-        )
-        for note in result
-        if has_merge_request_note_body(note)
-    ]
+    comments: list[dict[str, Any]] = []
+    for note in result:
+        parsed = GitlabMergeRequestNote.from_mapping(note)
+        if should_include_merge_request_note_in_comments(parsed):
+            comments.append(
+                normalize_merge_request_note(
+                    parsed,
+                    merge_request,
+                    coding_agent_logins=agent_logins,
+                )
+            )
+    merge_request["__comments"] = comments
 
 
 def _member_row_for_port(member: dict[str, Any], context: str) -> dict[str, Any] | None:
