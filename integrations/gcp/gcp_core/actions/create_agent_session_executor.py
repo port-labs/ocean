@@ -49,10 +49,18 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError.from_response(
                 error.response, f"Could not open a session on agent runtime '{name}'"
             ) from error
-        except TimeoutError as error:
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+            # No connection was established, so nothing was created.
             raise AgentRuntimeError(
-                f"Agent runtime '{name}' did not finish opening a session in time, so whether it "
-                f"exists is unknown. Check before retrying with the same id: {error}"
+                f"Could not reach agent runtime '{name}' to open a session: {error}"
+            ) from error
+        except (httpx.ReadTimeout, httpx.ReadError, TimeoutError) as error:
+            # The create was written, or an operation was already running, so it may have been
+            # accepted. Saying it was not created would send the caller to retry an id that is
+            # taken.
+            raise AgentRuntimeError(
+                f"Opening a session on agent runtime '{name}' did not finish in time, so whether "
+                f"it exists is unknown. Check before retrying with the same id: {error}"
             ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(

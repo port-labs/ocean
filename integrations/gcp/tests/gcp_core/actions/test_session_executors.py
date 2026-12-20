@@ -442,3 +442,48 @@ async def test_everything_the_session_carries_goes_in_one_body(
         "labels": {"team": "platform"},
         "ttl": "86400s",
     }
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ReadTimeout("no answer"), id="the create was written"),
+        pytest.param(
+            TimeoutError("waited too long"), id="the operation never finished"
+        ),
+    ],
+)
+async def test_a_create_whose_outcome_cannot_be_established_says_so(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """A timeout after the create left cannot claim nothing was created: saying so would send the
+    caller to retry an id that is already taken."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+    )
+
+    with pytest.raises(create_module.AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    assert "unknown" in str(error.value).lower()
+    assert "retrying with the same id" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="no route"),
+        pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
+        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
+    ],
+)
+async def test_a_create_that_never_left_says_nothing_was_opened(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """No connection was established, so unlike a read timeout this one does know."""
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
+
+    with pytest.raises(create_module.AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    assert "Could not reach" in str(error.value)
