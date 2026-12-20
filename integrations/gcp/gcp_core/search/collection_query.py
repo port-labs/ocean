@@ -1,5 +1,6 @@
 from typing import Any
 
+from httpx import HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.exceptions.core import OceanAbortException
@@ -11,6 +12,30 @@ from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
 # The cap aiplatform documents. agentregistry documents none, but returns no more than this.
 COLLECTION_PAGE_SIZE = 100
+
+# Reasons an API answers nothing for a project, whoever is asking.
+UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
+
+
+def unavailable_api_reason(error: HTTPStatusError) -> str | None:
+    """A 403 is `PERMISSION_DENIED` whether the API is off, the project is unbilled or the
+    caller lacks the grant, so only the error reason separates a project that cannot hold
+    these resources from one whose listing is being refused.
+    """
+    if error.response.status_code != codes.FORBIDDEN:
+        return None
+    try:
+        details = error.response.json()["error"]["details"]
+    except (ValueError, KeyError):
+        return None
+    return next(
+        (
+            detail["reason"]
+            for detail in details
+            if detail.get("reason") in UNAVAILABLE_API_REASONS
+        ),
+        None,
+    )
 
 
 async def paginated_collection_query(

@@ -814,6 +814,8 @@ async def test_a_project_refusing_the_listing_still_raises(
 ) -> None:
     """The same status code covers a missing grant, which must not read as an empty
     project: that is how a kind silently deletes everything it synced before."""
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPRegistryAgentResourceConfig
     from gcp_core.search import resource_searches
 
     async def denied(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -821,8 +823,15 @@ async def test_a_project_refusing_the_listing_still_raises(
         yield []
 
     monkeypatch.setattr(resource_searches, "paginated_collection_query", denied)
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPRegistryAgentResourceConfig,
+    )
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(
+        MissingPermissionError, match="agentregistry.agents.list on project projects/1"
+    ):
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"},
             rate_limiter=MagicMock(),
@@ -918,11 +927,20 @@ async def test_a_deleted_project_holds_no_sessions(
 async def test_a_refused_session_listing_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentSessionResourceConfig
+    from gcp_core.search import resource_searches
+
     async def denied(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
         raise _forbidden("IAM_PERMISSION_DENIED")
         yield []
 
-    with pytest.raises(httpx.HTTPStatusError):
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentSessionResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError, match="aiplatform.sessions.list"):
         await _sessions(
             monkeypatch, _engines(f"{ENGINES}/us-east1/reasoningEngines/1"), denied
         )

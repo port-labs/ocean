@@ -15,3 +15,7 @@ class ResourceNotFoundError(Exception):
 
 class NoProjectsFoundError(ResourceNotFoundError, OceanAbortException):
     pass
+
+
+class MissingPermissionError(Exception):
+    """The service account lacks a permission the kind needs on a project."""

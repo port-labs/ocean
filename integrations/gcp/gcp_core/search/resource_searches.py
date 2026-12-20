@@ -8,11 +8,12 @@ from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.cache import cache_iterator_result
-from gcp_core.errors import ResourceNotFoundError
+from gcp_core.errors import MissingPermissionError, ResourceNotFoundError
 from gcp_core.feed_event import FeedEvent
 from gcp_core.utils import (
     EXTRA_ENGINE_FIELD,
     EXTRA_PROJECT_FIELD,
+    get_current_resource_config,
     get_service_account_project_id,
     search_all_resources_qpm_per_project,
     AssetData,
@@ -21,7 +22,10 @@ from gcp_core.utils import (
     parse_protobuf_messages,
     parse_latest_resource_from_asset,
 )
-from gcp_core.search.collection_query import paginated_collection_query
+from gcp_core.search.collection_query import (
+    paginated_collection_query,
+    unavailable_api_reason,
+)
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -47,9 +51,6 @@ AGENT_REGISTRY_MAIN_HOST_LOCATIONS = {"global", "us", "eu"}
 LOCATION_PATTERN = re.compile(r"[a-z0-9-]+")
 
 AIPLATFORM_ASSET_PREFIX = "//aiplatform.googleapis.com/"
-
-# Reasons an API answers nothing for a project, whoever is asking.
-UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
 
 
 async def search_all_resources(
@@ -370,27 +371,6 @@ async def list_all_subscriptions_per_project(
         )
 
 
-def _unavailable_api_reason(error: HTTPStatusError) -> str | None:
-    """A 403 is `PERMISSION_DENIED` whether the API is off, the project is unbilled or the
-    caller lacks the grant, so only the error reason separates a project that cannot hold
-    these resources from one whose listing is being refused.
-    """
-    if error.response.status_code != codes.FORBIDDEN:
-        return None
-    try:
-        details = error.response.json()["error"]["details"]
-    except (ValueError, KeyError):
-        return None
-    return next(
-        (
-            detail["reason"]
-            for detail in details
-            if detail.get("reason") in UNAVAILABLE_API_REASONS
-        ),
-        None,
-    )
-
-
 async def _list_collection(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
@@ -415,14 +395,20 @@ async def _list_collection(
                 item[EXTRA_PROJECT_FIELD] = project
             yield items
     except HTTPStatusError as error:
-        reason = _unavailable_api_reason(error)
-        if not reason:
+        if reason := unavailable_api_reason(error):
+            logger.info(
+                f"Skipping {kind}'s in {parent_url}: the API is unavailable to project "
+                f"{project['name']} ({reason})"
+            )
+            return
+        if error.response.status_code != codes.FORBIDDEN:
             raise
-        logger.info(
-            f"Skipping {kind}'s in {parent_url}: the API is unavailable to project "
-            f"{project['name']} ({reason})"
-        )
-        return
+        permissions = get_current_resource_config().probe_permissions or ()
+        raise MissingPermissionError(
+            f"Google refused to list {collection} in {parent_url}. Grant the "
+            f"integration's service account {', '.join(permissions)} on project "
+            f"{project['name']} to sync {kind}"
+        ) from error
     logger.info(f"Successfully listed all {kind}'s in {parent_url}")
 
 
