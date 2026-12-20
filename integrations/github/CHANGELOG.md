@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.34.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.33.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 6.33.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.32.0 (2026-12-17)
+
+
+### Features
+
+- Added a create_repository action that creates a repository in a GitHub organization (private by default) and returns its id, full name and URL
+
+
+## 6.31.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 6.31.0 (2026-12-17)
+
+
+### Features
+
+- Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
+
+
 ## 6.30.0 (2026-12-16)
 
 
