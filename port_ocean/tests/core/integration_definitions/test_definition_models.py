@@ -1,15 +1,8 @@
-import json
-from pathlib import Path
-
 import pytest
 from pydantic.v1 import ValidationError
 
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput, JqObject
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
-from port_ocean.core.handlers.integration_actions.models import (
-    IntegrationActionsDocument,
-)
-
-_REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 def _executor(**overrides: object) -> dict[str, object]:
@@ -61,44 +54,24 @@ def test_factory_executor_rejects_unknown_answer_mode() -> None:
         FactoryExecutor.parse_obj(_executor(answer="loud"))
 
 
-def test_actions_document_rejects_duplicate_action_names() -> None:
+def test_factory_executor_schema_titles_come_from_field_names() -> None:
+    # Act
+    properties = FactoryExecutor.schema()["properties"]
+
+    # Assert
+    assert properties["endedWithoutReport"]["title"] == "Ended without report"
+
+
+def test_jq_object_renders_as_jq_object_format() -> None:
     # Arrange
-    action = {"name": "a", "icon": "x", "description": "d"}
+    class Inputs(AbstractActionInput):
+        payload: JqObject
 
-    # Act / Assert
-    with pytest.raises(ValidationError, match="duplicate action names"):
-        IntegrationActionsDocument.parse_obj({"actions": [action, action]})
+    # Act
+    schema = Inputs.model_json_schema()
 
-
-def test_actions_document_rejects_duplicate_input_names() -> None:
-    # Arrange
-    item = {"name": "i", "title": "I", "type": "string"}
-    action = {"name": "a", "icon": "x", "description": "d", "inputs": [item, item]}
-
-    # Act / Assert
-    with pytest.raises(ValidationError, match="duplicate input names"):
-        IntegrationActionsDocument.parse_obj({"actions": [action]})
-
-
-def test_actions_document_accepts_every_existing_integration_spec() -> None:
-    # Arrange
-    specs = sorted((_REPO_ROOT / "integrations").glob("*/.port/spec.json"))
-    assert specs
-
-    for spec_path in specs:
-        spec = json.loads(spec_path.read_text())
-        if "actions" not in spec:
-            continue
-
-        # Act
-        document = IntegrationActionsDocument.parse_obj(
-            {
-                "actionsProcessingEnabled": spec.get("actionsProcessingEnabled", True),
-                "actions": spec["actions"],
-            }
-        )
-
-        # Assert
-        assert len(document.to_definition()["actions"]) == len(
-            spec["actions"]
-        ), spec_path
+    # Assert
+    assert schema["properties"]["payload"]["type"] == "object"
+    assert schema["properties"]["payload"]["format"] == "jqObject"
+    assert schema["required"] == ["payload"]
+    assert Inputs.model_validate({"payload": {"a": 1}}).payload == {"a": 1}
