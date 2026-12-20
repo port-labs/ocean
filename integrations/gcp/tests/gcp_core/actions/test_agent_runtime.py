@@ -485,3 +485,37 @@ async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
     with patch("gcp_core.actions.agent_runtime.http_async_client.post", never_finishes):
         with pytest.raises(TimeoutError):
             await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectTimeout("no connection"), id="connect"),
+        pytest.param(httpx.PoolTimeout("no slot"), id="pool"),
+        pytest.param(httpx.ReadTimeout("no answer"), id="read"),
+    ],
+)
+async def test_a_poll_that_fails_does_not_mean_the_create_was_refused(
+    failure: Exception,
+) -> None:
+    """The create was accepted before the first poll, so a connection failing while the operation
+    is watched cannot mean nothing was created."""
+    from gcp_core.actions.agent_runtime import create_session
+    from gcp_core.actions.exceptions import AgentRuntimeError
+
+    pending = ok({"name": "op/1", "done": False})
+    with (
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(return_value=pending),
+        ),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.get",
+            AsyncMock(side_effect=failure),
+        ),
+        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await create_session(ENGINE, "s", {"userId": "u"}, "tok")
+
+    assert "accepted the request but whether it finished is unknown" in str(error.value)

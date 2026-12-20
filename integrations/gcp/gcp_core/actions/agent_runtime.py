@@ -151,16 +151,24 @@ async def _await_operation(
 
     # The operation names itself by project number where the engine was named by project id.
     url = _api_url(name, str(operation_name))
-    async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
-        while not operation.get("done"):
-            await asyncio.sleep(OPERATION_POLL_SECONDS)
-            response = await http_async_client.get(
-                url,
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=DEFAULT_REQUEST_TIMEOUT,
-            )
-            response.raise_for_status()
-            operation = dict(response.json())
+    try:
+        async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
+            while not operation.get("done"):
+                await asyncio.sleep(OPERATION_POLL_SECONDS)
+                response = await http_async_client.get(
+                    url,
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=DEFAULT_REQUEST_TIMEOUT,
+                )
+                response.raise_for_status()
+                operation = dict(response.json())
+    except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
+        # The call that started this was already accepted, so nothing that goes wrong while
+        # watching it can mean the work was never begun.
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' accepted the request but whether it finished is unknown: "
+            f"{error}"
+        ) from error
 
     reported = error_message(operation)
     if reported:
