@@ -124,3 +124,15 @@ async def test_the_hook_does_not_run_when_the_resync_is_cancelled(
 
     hook.assert_not_awaited()
     assert calls == ["started", "aborted"]
+
+
+async def test_the_hook_does_not_run_when_a_kind_reports_errors(
+    mixin: SyncRawMixin, calls: list[str]
+) -> None:
+    hook = _register_hook(mixin, calls)
+    mixin.process_resource = AsyncMock(return_value=([], [RuntimeError("kind failed")]))  # type: ignore[method-assign]
+
+    assert await _resync(mixin) is True
+
+    hook.assert_not_awaited()
+    assert calls == ["started", "finished"]

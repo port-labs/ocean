@@ -1707,7 +1707,14 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
                     )
-                    await self._run_resync_complete_hooks()
+                    _, kind_errors = zip_and_sum(creation_results) or ([], [])
+                    if kind_errors:
+                        logger.warning(
+                            "Skipping resync_complete hooks, "
+                            f"{len(kind_errors)} kind errors were reported during the resync"
+                        )
+                    else:
+                        await self._run_resync_complete_hooks()
                     return True
 
                 success = await self.resync_reconciliation(
