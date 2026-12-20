@@ -951,3 +951,53 @@ async def test_an_a2a_success_body_carries_a_task_and_no_flat_error(
     await run_executor(module, port_client, run, A2A_ENGINE, send_body=body)
 
     assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        pytest.param({"sessionId": ""}, id="an empty session"),
+        pytest.param({"userId": ""}, id="an empty user"),
+        pytest.param({"classMethod": ""}, id="an empty class method"),
+    ],
+)
+async def test_an_expression_that_resolved_to_nothing_is_refused(
+    module: Any, port_client: MagicMock, properties: dict[str, Any]
+) -> None:
+    """An empty value would read as absent, and the send would quietly do something other than what
+    it was asked: open a new session, send as the run id, or pick the method itself."""
+    run = make_run(agentRuntime=ENGINE, message="hello", **properties)
+    send = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+    send.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+        pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+    ],
+)
+async def test_a_send_that_may_have_left_is_never_a_definite_failure(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """httpx has twelve transport failures and only six of them prove the request never left."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageIndeterminateError):
+        await run_executor(module, port_client, run, ADK_ENGINE, send=failure)

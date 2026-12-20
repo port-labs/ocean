@@ -68,7 +68,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            events = await read_session_events(
+            events, complete = await read_session_events(
                 name,
                 inputs.sessionId,
                 wanted,
@@ -101,6 +101,14 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
                 "turns": turns,
             }
 
+        if not turns and not complete:
+            # The listing offered another page and returned nothing, so no answer was read at all.
+            # Reporting an empty conversation would be a claim this run cannot make.
+            raise AgentRuntimeError(
+                f"The conversation in session {inputs.sessionId} on agent runtime '{name}' could "
+                "not be read: the listing offered another page but returned no turns."
+            )
+
         if not turns:
             # Not a failure: a session is opened before anything is said in it.
             await ocean.port_client.report_run_completed(
@@ -114,8 +122,11 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
             )
             return
 
-        summary = f"Session {inputs.sessionId} on {name} holds {len(turns)} turn(s)"
-        if len(turns) == wanted:
+        held = "holds" if complete else "holds at least"
+        summary = f"Session {inputs.sessionId} on {name} {held} {len(turns)} turn(s)"
+        if not complete:
+            summary = f"{summary}, and the listing stopped before its end"
+        if complete and len(turns) == wanted:
             # The conversation may run past the count asked for.
             summary = f"{summary}, the most this run asked for"
         transcript = _transcript(turns)

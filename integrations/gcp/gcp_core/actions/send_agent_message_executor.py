@@ -21,6 +21,7 @@ from gcp_core.actions.agent_runtime import (
 from gcp_core.actions.exceptions import (
     AgentNotTriggerableError,
     AgentRuntimeError,
+    NEVER_SENT,
     SendAgentMessageIndeterminateError,
     SessionNotFoundError,
     SessionNotSupportedError,
@@ -249,12 +250,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError.from_response(
                 error.response, f"Could not send a message to agent runtime '{name}'"
             ) from error
-        except (
-            httpx.ConnectError,
-            httpx.ConnectTimeout,
-            httpx.PoolTimeout,
-        ) as error:
-            # No connection was established, so the agent was never reached.
+        except NEVER_SENT as error:
+            # The request never left, so the agent was never reached.
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error

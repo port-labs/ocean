@@ -9,6 +9,18 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 MAX_DETAIL_CHARS = 1000
 
 
+# A request that never left cannot have changed anything. Every other transport failure may have
+# been applied, so a call that mutates must not report it as a definite failure.
+NEVER_SENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.ProxyError,
+    httpx.UnsupportedProtocol,
+    httpx.LocalProtocolError,
+)
+
+
 def error_message(body: Any) -> str | None:
     """The message out of a Vertex AI error body, in either spelling this API uses.
 

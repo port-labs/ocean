@@ -95,7 +95,9 @@ async def run_executor(
     read = (
         AsyncMock(side_effect=events)
         if isinstance(events, Exception)
-        else AsyncMock(return_value=events)
+        else AsyncMock(
+            return_value=events if isinstance(events, tuple) else (events, True)
+        )
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
@@ -469,3 +471,42 @@ async def test_the_largest_allowed_count_is_accepted(
 
     assert read.await_args is not None
     assert read.await_args.args[2] == MAX_CONVERSATION_TURNS
+
+
+async def test_a_listing_that_stopped_early_is_not_reported_as_empty(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The listing offered another page and returned nothing, so no answer was read. Saying the
+    conversation is empty would be a claim this run cannot make."""
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, ([], False))
+
+    assert "could not be read" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_listing_that_stopped_early_says_at_least(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Turns were read, but not to the end, so the count is a floor rather than the total."""
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    await run_executor(module, port_client, run, (CONVERSATION[:2], False))
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "holds at least 2 turn(s)" in message
+    assert "stopped before its end" in message
+
+
+async def test_a_listing_read_to_its_end_says_holds(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    await run_executor(module, port_client, run, (CONVERSATION[:2], True))
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "holds 2 turn(s)" in message
+    assert "at least" not in message

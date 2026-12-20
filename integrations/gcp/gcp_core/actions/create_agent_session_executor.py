@@ -7,7 +7,7 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import create_session
-from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.exceptions import NEVER_SENT, AgentRuntimeError
 from gcp_core.actions.models import CreateAgentSessionInputs
 from gcp_core.actions.utils import access_token
 
@@ -49,18 +49,17 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError.from_response(
                 error.response, f"Could not open a session on agent runtime '{name}'"
             ) from error
-        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
-            # No connection was established, so nothing was created.
+        except NEVER_SENT as error:
+            # The request never left, so nothing was created.
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to open a session: {error}"
             ) from error
-        except (httpx.ReadTimeout, httpx.ReadError, TimeoutError) as error:
-            # The create was written, or an operation was already running, so it may have been
-            # accepted. Saying it was not created would send the caller to retry an id that is
-            # taken.
+        except (httpx.TransportError, TimeoutError) as error:
+            # Written in part or in full, so it may have been accepted. Saying it was not created
+            # would send the caller to retry an id that is taken.
             raise AgentRuntimeError(
-                f"Opening a session on agent runtime '{name}' did not finish in time, so whether "
-                f"it exists is unknown. Check before retrying with the same id: {error}"
+                f"Opening a session on agent runtime '{name}' was not seen through, so whether it "
+                f"exists is unknown. Check before retrying with the same id: {error}"
             ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(

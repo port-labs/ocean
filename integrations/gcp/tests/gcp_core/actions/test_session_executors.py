@@ -531,3 +531,68 @@ async def test_a_close_that_never_left_says_the_session_is_untouched(
         await run_delete(delete_module, port_client, run, outcome=failure)
 
     assert "Could not reach" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+        pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+    ],
+)
+async def test_a_create_that_may_have_left_is_never_a_definite_failure(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """Only six of httpx's twelve transport failures prove the request never left. A write that
+    broke part-way may still have created the session."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+    )
+
+    with pytest.raises(create_module.AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    assert "unknown" in str(error.value).lower()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+    ],
+)
+async def test_a_close_that_may_have_left_is_never_a_definite_failure(
+    delete_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    run = make_run(
+        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
+    )
+
+    with pytest.raises(delete_module.AgentRuntimeError) as error:
+        await run_delete(delete_module, port_client, run, outcome=failure)
+
+    assert "unknown" in str(error.value).lower()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
+        pytest.param(
+            httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"
+        ),
+        pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
+    ],
+)
+async def test_every_never_sent_failure_says_nothing_was_created(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """These three fail before anything is written, so unlike a write failure they do know."""
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
+
+    with pytest.raises(create_module.AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    assert "Could not reach" in str(error.value)

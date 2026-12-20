@@ -195,11 +195,14 @@ async def read_session_events(
     order_by: str | None,
     listing_filter: str | None,
     token: str,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
     """The turns of one conversation, up to `wanted` of them or to the end of the listing.
 
     `get_session` carries the same events unpaged, unordered and unfiltered. A page may be shorter
     than it was asked for, so the absence of `nextPageToken` ends this rather than a short page.
+
+    Answers with the turns and whether the listing was read to its end, because a listing that
+    stops early is not the same as a conversation that is short.
     """
     if not SESSION_ID_PATTERN.match(session_id):
         raise ValueError(f"{session_id!r} is not a session id")
@@ -236,13 +239,13 @@ async def read_session_events(
                 f"The events listing for session {session_id} offered another page after an "
                 f"empty one, so it was stopped at {len(events)} events"
             )
-            return events
+            return events, False
 
         if not page_token or len(events) >= wanted:
             logger.debug(
                 f"Read {len(events)} events from session {session_id} over {page} page(s)"
             )
-            return events[:wanted]
+            return events[:wanted], True
 
 
 async def send_message(

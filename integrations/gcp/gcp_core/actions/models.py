@@ -62,11 +62,11 @@ class SendAgentMessageInputs(AbstractActionInput):
 
     agentRuntime: str = Field(min_length=1)
     message: str = Field(min_length=1)
-    sessionId: str | None = None
-    userId: str | None = None
+    sessionId: str | None = Field(default=None, min_length=1)
+    userId: str | None = Field(default=None, min_length=1)
     # Reaches the request body, not a URL, and the API constrains no character set.
     contextId: str | None = Field(default=None, min_length=1)
-    classMethod: str | None = None
+    classMethod: str | None = Field(default=None, min_length=1)
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
 
     @field_validator("agentRuntime")
@@ -131,12 +131,12 @@ class _AgentRuntimeInput(AbstractActionInput):
 
 class CreateAgentSessionInputs(_AgentRuntimeInput):
     userId: str = Field(min_length=1)
-    sessionId: str | None = None
+    sessionId: str | None = Field(default=None, min_length=1)
     # The session's own memory, which takes values of any shape.
     state: dict[str, Any] | None = None
-    displayName: str | None = None
+    displayName: str | None = Field(default=None, min_length=1)
     labels: dict[str, str] | None = None
-    ttl: str | None = None
+    ttl: str | None = Field(default=None, min_length=1)
 
     @field_validator("sessionId")
     @classmethod
@@ -176,8 +176,8 @@ class DeleteAgentSessionInputs(_AgentRuntimeInput):
 class ReadAgentConversationInputs(_AgentRuntimeInput):
     sessionId: str = Field(min_length=1)
     pageSize: int | None = Field(default=None, ge=1, le=MAX_CONVERSATION_TURNS)
-    orderBy: str | None = None
-    filter: str | None = None
+    orderBy: str | None = Field(default=None, min_length=1)
+    filter: str | None = Field(default=None, min_length=1)
 
     @field_validator("pageSize", mode="before")
     @classmethod

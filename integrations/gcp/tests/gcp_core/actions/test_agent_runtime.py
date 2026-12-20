@@ -327,7 +327,9 @@ async def test_the_conversation_is_assembled_from_every_page() -> None:
             ]
         ),
     ) as get:
-        events = await read_session_events(ENGINE, "s-1", 10, None, None, "tok")
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 10, None, None, "tok"
+        )
 
     assert len(events) == 4
     assert get.await_count == 2
@@ -360,7 +362,9 @@ async def test_reaching_the_count_stops_the_reading() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=events_page(2, "there-is-always-more")),
     ) as get:
-        events = await read_session_events(ENGINE, "s-1", 2, None, None, "tok")
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 2, None, None, "tok"
+        )
 
     assert get.await_count == 1
     assert len(events) == 2
@@ -374,7 +378,9 @@ async def test_no_more_than_the_count_is_returned() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=events_page(10, None)),
     ):
-        events = await read_session_events(ENGINE, "s-1", 3, None, None, "tok")
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 3, None, None, "tok"
+        )
 
     assert len(events) == 3
 
@@ -386,7 +392,10 @@ async def test_a_listing_with_no_events_at_all_ends() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=ok({})),
     ) as get:
-        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == []
+        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == (
+            [],
+            True,
+        )
 
     assert get.await_count == 1
 
@@ -448,8 +457,11 @@ async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> Non
             ]
         ),
     ) as get:
-        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == []
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 10, None, None, "tok"
+        )
 
+    assert (events, complete) == ([], False)
     assert get.await_count == 1
 
 
@@ -468,7 +480,9 @@ async def test_a_short_page_mid_listing_is_still_followed() -> None:
             ]
         ),
     ) as get:
-        events = await read_session_events(ENGINE, "s-1", 10, None, None, "tok")
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 10, None, None, "tok"
+        )
 
     assert len(events) == 3
     assert get.await_count == 3
