@@ -1,11 +1,13 @@
 """`on_resync_complete` hooks run when a resync handed its data off to the DSP."""
 
 import asyncio
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from port_ocean.clients.port.types import UserAgentType
+from port_ocean.context.event import EventType, event_context
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.handlers.port_app_config.models import (
     PortAppConfig,
@@ -166,20 +168,58 @@ async def test_a_resync_without_hooks_still_succeeds(
     assert calls == ["started", "finished"]
 
 
-async def test_a_raising_hook_propagates_after_the_resync_was_reported_finished(
+async def test_a_raising_hook_is_logged_and_does_not_fail_the_resync(
     mixin: SyncRawMixin, calls: list[str]
 ) -> None:
     async def _boom() -> None:
-        calls.append("hook")
+        calls.append("hook-1")
         raise RuntimeError("hook failed")
 
+    async def _after() -> None:
+        calls.append("hook-2")
+
     mixin.on_resync_complete(_boom)
+    mixin.on_resync_complete(_after)
     mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
 
-    with pytest.raises(RuntimeError, match="hook failed"):
-        await _resync(mixin)
+    assert await _resync(mixin) is True
 
-    assert calls == ["started", "finished", "hook"]
+    assert calls == ["started", "finished", "hook-1", "hook-2"]
+
+
+async def test_a_raising_hook_does_not_fail_a_non_dsp_resync(
+    mixin: SyncRawMixin, calls: list[str], mock_ocean: Ocean
+) -> None:
+    async def _boom() -> None:
+        calls.append("hook-1")
+        raise RuntimeError("hook failed")
+
+    async def _after() -> None:
+        calls.append("hook-2")
+
+    mixin.on_resync_complete(_boom)
+    mixin.on_resync_complete(_after)
+    mixin.process_resource = AsyncMock(return_value=([], []))  # type: ignore[method-assign]
+    mock_ocean.port_client.search_entities = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    applier = MagicMock()
+    applier.delete_diff = AsyncMock(return_value=None)
+    mixin._entities_state_applier = applier
+
+    with patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=False)):
+        async with event_context(
+            EventType.RESYNC,
+            trigger_type="machine",
+            attributes={"resync_start_time": datetime.now(UTC)},
+        ) as event:
+            event.port_app_config = PortAppConfig(resources=[_resource()])
+            assert (
+                await mixin.sync_raw_all(
+                    trigger_type="machine", user_agent_type=UserAgentType.exporter
+                )
+                is True
+            )
+
+    assert calls == ["hook-1", "hook-2"]
 
 
 async def test_the_hook_is_skipped_when_only_some_kinds_report_errors(

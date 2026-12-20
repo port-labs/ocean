@@ -1107,7 +1107,14 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         logger.info("Executing resync_complete hooks")
 
         for resync_complete_fn in self.event_strategy.resync_complete:
-            await resync_complete_fn()
+            try:
+                await resync_complete_fn()
+            except Exception:
+                # Hooks run after the resync is done, so a failing hook must not
+                # change the resync result or stop the remaining hooks.
+                logger.exception(
+                    f"resync_complete hook {getattr(resync_complete_fn, '__name__', resync_complete_fn)} failed"
+                )
 
         logger.info("Finished executing resync_complete hooks")
 
