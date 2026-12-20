@@ -299,6 +299,18 @@ SKILL: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+ENVIRONMENT: dict[str, Any] = {
+    "name": f"{RUNTIME_FROM_GIT['name']}/sandboxEnvironments/1451081570269003776",
+    "displayName": "port-ocean-sandbox-probe",
+    "createTime": "2026-12-20T04:49:12.453699Z",
+    "updateTime": "2026-12-20T04:49:12.453699Z",
+    "state": "STATE_RUNNING",
+    "spec": {"codeExecutionEnvironment": {}},
+    "expireTime": "2026-12-20T05:46:52.399505Z",
+    "__project": PROJECT,
+    "__engine": {"name": RUNTIME_FROM_GIT["name"]},
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
@@ -307,6 +319,7 @@ AGENT_KINDS = (
     "gcpMcpServer",
     "gcpAgentSession",
     "gcpAgentSkill",
+    "gcpAgentEnvironment",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
@@ -330,6 +343,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
     "gcpMcpServer": (MCP_SERVER,),
     "gcpAgentSession": (SESSION,),
     "gcpAgentSkill": (SKILL,),
+    "gcpAgentEnvironment": (ENVIRONMENT,),
 }
 
 
@@ -752,6 +766,7 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     assert by_kind["gcpMcpServer"] == "GCPMcpServerResourceConfig"
     assert by_kind["gcpAgentSession"] == "GCPAgentSessionResourceConfig"
     assert by_kind["gcpAgentSkill"] == "GCPAgentSkillResourceConfig"
+    assert by_kind["gcpAgentEnvironment"] == "GCPAgentEnvironmentResourceConfig"
 
     # No selector of their own, so the generic Cloud Asset path is the right home.
     assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"
@@ -889,6 +904,20 @@ def test_a_session_relates_to_the_runtime_it_ran_on() -> None:
     ]
     relation = _mappings("gcpAgentSession")["relations"]["agentRuntime"]
     assert _apply(relation, SESSION) == _apply(runtime_identifier, RUNTIME_FROM_INLINE)
+
+
+def test_an_environment_relates_to_its_runtime_and_names_its_type() -> None:
+    mappings = _mappings("gcpAgentEnvironment")
+    runtime = _mappings("aiplatform.googleapis.com/ReasoningEngine")["identifier"]
+    environment_type = mappings["properties"]["environmentType"]
+
+    assert _apply(mappings["relations"]["agentRuntime"], ENVIRONMENT) == _apply(
+        runtime, RUNTIME_FROM_GIT
+    )
+    assert _apply(environment_type, ENVIRONMENT) == "codeExecutionEnvironment"
+    on_gke = {"spec": {"useGkeTd": True, "shellEnvironment": {}}}
+    assert _apply(environment_type, on_gke) == "shellEnvironment"
+    assert _apply(environment_type, {}) is None
 
 
 def test_a_session_is_titled_by_its_id_unless_it_was_named() -> None:

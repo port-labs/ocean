@@ -25,6 +25,7 @@ REGISTRY_AGENT = "gcpRegistryAgent"
 MCP_SERVER = "gcpMcpServer"
 AGENT_SESSION = "gcpAgentSession"
 AGENT_SKILL = "gcpAgentSkill"
+AGENT_ENVIRONMENT = "gcpAgentEnvironment"
 REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
 CLOUD_RESOURCE = "cloudResource"
 IAM_POLICY = "iamPolicy"
@@ -565,7 +566,13 @@ def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> N
     Cloud Audit Logs entry for the incremental cursor to select."""
     integration = ocean_module._port_ocean.app.integration
 
-    for kind in (REGISTRY_AGENT, MCP_SERVER, AGENT_SESSION, AGENT_SKILL):
+    for kind in (
+        REGISTRY_AGENT,
+        MCP_SERVER,
+        AGENT_SESSION,
+        AGENT_SKILL,
+        AGENT_ENVIRONMENT,
+    ):
         assert integration.event_strategy.resync[kind], f"resync lost {kind}"
         assert not integration.event_strategy.incremental[
             kind
@@ -588,6 +595,7 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
     """They are not Cloud Asset asset types, so the generic search would hand their kind
     name to searchAllResources as an asset type and find nothing."""
     from gcp_core.search.resource_searches import (
+        list_all_agent_environments_per_project,
         list_all_agent_sessions_per_project,
         list_all_agent_skills_per_project,
         list_all_mcp_servers_per_project,
@@ -625,3 +633,6 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
         await collect(gcp_main.resync_agent_skills, AGENT_SKILL)
         assert iterator.call_args.args[0] is list_all_agent_skills_per_project
         assert iterator.call_args.kwargs["locations"] == ["us-east1"]
+
+        await collect(gcp_main.resync_agent_environments, AGENT_ENVIRONMENT)
+        assert iterator.call_args.args[0] is list_all_agent_environments_per_project

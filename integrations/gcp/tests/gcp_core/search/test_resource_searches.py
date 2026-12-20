@@ -1002,3 +1002,41 @@ async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
             SESSION_PROJECT, rate_limiter=MagicMock(), locations=["us-east1"]
         ):
             pass
+
+
+@pytest.mark.asyncio
+async def test_environments_name_their_engine_and_leave_connection_info_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Connection info is the way into a running sandbox."""
+    from gcp_core.search import resource_searches
+
+    engine = f"{ENGINES}/us-east1/reasoningEngines/1"
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [
+            {"name": "shell", "connectionInfo": {"routingToken": "secret"}},
+            {"name": "code"},
+        ]
+
+    monkeypatch.setattr(
+        resource_searches, "list_asset_names_in_project", _engines(engine)
+    )
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    environments = [
+        environment
+        async for batch in resource_searches.list_all_agent_environments_per_project(
+            SESSION_PROJECT, rate_limiter=MagicMock()
+        )
+        for environment in batch
+    ]
+
+    assert asked == [
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{engine}/sandboxEnvironments"
+    ]
+    stamps = {"__project": SESSION_PROJECT, "__engine": {"name": engine}}
+    assert environments == [{"name": "shell", **stamps}, {"name": "code", **stamps}]

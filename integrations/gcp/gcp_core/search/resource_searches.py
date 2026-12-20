@@ -490,16 +490,17 @@ async def list_all_mcp_servers_per_project(
             yield servers
 
 
-async def list_all_agent_sessions_per_project(
+async def _list_per_engine(
     project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
     rate_limiter: FixedWindowLimiter,
-    listing_filter: str | None = None,
-    **kwargs: Any,
+    listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Sessions are listed per engine, so each is stamped with the engine it came from.
+    """Lists a collection that hangs off an engine, stamping each item with its engine.
 
     The engines come from `list_asset_names_in_project` because it raises on a missing
-    permission: an empty engine list would read as a project with no sessions.
+    permission: an empty engine list would read as a project with nothing in it.
     """
     project_name = project["name"]
     try:
@@ -515,22 +516,56 @@ async def list_all_agent_sessions_per_project(
     for engine in engines:
         engine_name = engine["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
         try:
-            async for sessions in _list_collection(
+            async for items in _list_collection(
                 project,
-                AssetTypesWithSpecialHandling.AGENT_SESSION,
+                kind,
                 _aiplatform_parent_url(engine_name),
-                "sessions",
+                collection,
                 rate_limiter,
                 listing_filter,
             ):
-                for session in sessions:
-                    session[EXTRA_ENGINE_FIELD] = {"name": engine_name}
-                yield sessions
+                for item in items:
+                    item[EXTRA_ENGINE_FIELD] = {"name": engine_name}
+                yield items
         except HTTPStatusError as error:
             # Cloud Asset can still list an engine that was just deleted.
             if error.response.status_code != codes.NOT_FOUND:
                 raise
-            logger.info(f"Skipping sessions of {engine_name}: the engine is gone")
+            logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
+
+
+async def list_all_agent_sessions_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for sessions in _list_per_engine(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_SESSION,
+        "sessions",
+        rate_limiter,
+        listing_filter,
+    ):
+        yield sessions
+
+
+async def list_all_agent_environments_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for environments in _list_per_engine(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT,
+        "sandboxEnvironments",
+        rate_limiter,
+        None,
+    ):
+        for environment in environments:
+            # How to connect to the running sandbox. Nothing in a catalog needs it.
+            environment.pop("connectionInfo", None)
+        yield environments
 
 
 async def list_all_agent_skills_per_project(

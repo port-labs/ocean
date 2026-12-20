@@ -29,6 +29,7 @@ from gcp_core.probe.probe import GcpPermissionProbe
 from gcp_core.search.agent_usage import enrich_with_usage
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    list_all_agent_environments_per_project,
     list_all_agent_sessions_per_project,
     list_all_agent_skills_per_project,
     list_all_mcp_servers_per_project,
@@ -236,6 +237,18 @@ async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asset_type=kind,
         rate_limiter=rate_limiter,
         locations=selector.locations,
+    ):
+        yield batch
+
+
+@ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT)
+async def resync_agent_environments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    rate_limiter, _ = await resolve_request_controllers(kind)
+    async for batch in iterate_per_project(
+        list_all_agent_environments_per_project,
+        get_projects_in_scope(None),
+        asset_type=kind,
+        rate_limiter=rate_limiter,
     ):
         yield batch
 

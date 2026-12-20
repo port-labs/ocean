@@ -183,6 +183,28 @@ resources:
             updatedAt: .updateTime
           relations:
             project: .__project.name
+  - kind: gcpAgentEnvironment
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentEnvironment"'
+          properties:
+            status: .state
+            # The spec holds one key, named after the type.
+            environmentType: '[(.spec // {}) | keys[] | select(endswith("Environment"))] | first'
+            location: '.name | split("/") | .[3]'
+            template: .sandboxEnvironmentTemplate
+            owner: .owner
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
   - kind: agentregistry.googleapis.com/Service
     selector:
       query: "true"

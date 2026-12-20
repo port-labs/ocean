@@ -480,6 +480,77 @@
     }
   },
   {
+    "identifier": "gcpAgentEnvironment",
+    "description": "A sandbox that an agent deployed to Vertex AI Agent Runtime runs code in",
+    "title": "GCP Agent Environment",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "Runtime state, such as STATE_RUNNING or STATE_PAUSED"
+        },
+        "environmentType": {
+          "type": "string",
+          "title": "Environment Type",
+          "description": "What the sandbox is for, such as codeExecutionEnvironment"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the sandbox runs in"
+        },
+        "template": {
+          "type": "string",
+          "title": "Template",
+          "description": "The sandbox template it was created from"
+        },
+        "owner": {
+          "type": "string",
+          "title": "Owner",
+          "description": "The owner set on the sandbox"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the sandbox was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the sandbox was last updated"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Expires At",
+          "description": "When GCP removes the sandbox"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
     "identifier": "gcpMcpServer",
     "description": "An MCP server published to the GCP Agent Registry",
     "title": "GCP MCP Server",

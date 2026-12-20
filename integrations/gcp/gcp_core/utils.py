@@ -146,6 +146,7 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     # Cloud Asset carries none of these.
     AGENT_SESSION = "gcpAgentSession"
     AGENT_SKILL = "gcpAgentSkill"
+    AGENT_ENVIRONMENT = "gcpAgentEnvironment"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:

@@ -257,6 +257,21 @@ class GCPAgentSkillResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentEnvironmentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+        "aiplatform.sandboxEnvironments.list",
+    )
+    kind: Literal["gcpAgentEnvironment"] = Field(
+        title="GCP Agent Environment",
+        description="Sandbox an agent deployed to Vertex AI Agent Runtime runs code in. Short-lived, so a resync shows the ones that exist while it runs. Costs at least one API call per agent runtime on every resync.",
+    )
+    selector: Selector = Field(
+        title="Agent Environment Selector",
+        description="Selector for the GCP Agent Environment resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -311,6 +326,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPMcpServerResourceConfig
         | GCPAgentSessionResourceConfig
         | GCPAgentSkillResourceConfig
+        | GCPAgentEnvironmentResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",
