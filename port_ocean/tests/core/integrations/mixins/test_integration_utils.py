@@ -1,8 +1,14 @@
 import hashlib
 import json
+import asyncio
+import socket
+import time
+from contextlib import asynccontextmanager
 from typing import Any
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from port_ocean.context.ocean import PortOceanContext
@@ -28,6 +34,7 @@ from port_ocean.core.integrations.mixins.utils import (
     is_redis_live_events_enabled,
     post_live_event_batch_to_lakehouse,
     post_raw_to_lakehouse_and_should_skip_ocean_core,
+    probe_dsp_prerequisites,
     warn_if_deprecated_dsp_settings_overridden,
     resync_error_handling,
     resync_function_wrapper,
@@ -1077,7 +1084,46 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
             assert calls[1].kwargs == {"should_log": False}
 
 
+def _configure_probe(
+    mock_ocean_context: MagicMock,
+    flags: list[str] | None = None,
+    ingest_url: str = "https://ingest.example.test",
+) -> None:
+    mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
+        return_value=(
+            [
+                IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+                IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
+            ]
+            if flags is None
+            else flags
+        )
+    )
+    mock_ocean_context.port_client.get_ingest_attributes = AsyncMock(
+        return_value={"ingestUrl": ingest_url}
+    )
+    mock_ocean_context.port_client.auth.headers = AsyncMock(
+        return_value={"Authorization": "Bearer test-token"}
+    )
+
+
 class TestProcessingModes:
+    @pytest.fixture(autouse=True)
+    def probe_get(self) -> Any:
+        """Stub the probe's own (non-retrying) HTTP client."""
+        get = AsyncMock(return_value=httpx.Response(200))
+        with (
+            patch(
+                "port_ocean.core.integrations.mixins.utils.httpx.AsyncClient"
+            ) as client_cls,
+            patch(
+                "port_ocean.core.integrations.mixins.utils.resolve_verify_param",
+                return_value=True,
+            ),
+        ):
+            client_cls.return_value.__aenter__.return_value.get = get
+            yield get
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "mode,lakehouse_enabled,flags",
@@ -1169,6 +1215,147 @@ class TestProcessingModes:
             warn_if_deprecated_dsp_settings_overridden(config)
 
         mock_logger.warning.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_is_silent_when_everything_is_reachable(self) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_for_missing_flags(self) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context, flags=[])
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.bind.assert_not_called()
+        mock_logger.error.assert_called_once()
+        assert "feature flags" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_when_flag_read_fails(self) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
+                side_effect=Exception("boom")
+            )
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_called_once()
+        assert "feature flags" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_on_dns_failure(
+        self, probe_get: AsyncMock
+    ) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            probe_get.side_effect = httpx.ConnectError("Name or service not known")
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_called_once()
+        assert "DNS" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_code", [404, 405])
+    async def test_startup_probe_ignores_method_or_path_not_allowed(
+        self, status_code: int, probe_get: AsyncMock
+    ) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            probe_get.return_value = httpx.Response(status_code)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_on_http_server_error(
+        self, probe_get: AsyncMock
+    ) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            probe_get.return_value = httpx.Response(503)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.error.assert_called_once()
+        assert "503" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_logs_error_on_http_client_error(
+        self, probe_get: AsyncMock
+    ) -> None:
+        with patch(
+            "port_ocean.core.integrations.mixins.utils.ocean"
+        ) as mock_ocean_context:
+            _configure_probe(mock_ocean_context)
+            probe_get.return_value = httpx.Response(403)
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await probe_dsp_prerequisites()
+
+        mock_logger.bind.assert_not_called()
+        mock_logger.error.assert_called_once()
+        assert "403" in mock_logger.error.call_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_startup_probe_is_bounded_and_logs_error_on_timeout(
+        self, probe_get: AsyncMock
+    ) -> None:
+        async def hang(*_: Any, **__: Any) -> None:
+            await asyncio.sleep(60)
+
+        with (
+            patch(
+                "port_ocean.core.integrations.mixins.utils.ocean"
+            ) as mock_ocean_context,
+            patch(
+                "port_ocean.core.integrations.mixins.utils.DSP_PROBE_TIMEOUT_SECONDS",
+                0.05,
+            ),
+        ):
+            _configure_probe(mock_ocean_context)
+            probe_get.side_effect = hang
+            with patch(
+                "port_ocean.core.integrations.mixins.utils.logger"
+            ) as mock_logger:
+                await asyncio.wait_for(probe_dsp_prerequisites(), timeout=5)
+
+        mock_logger.bind.assert_not_called()
+        mock_logger.error.assert_called()
+        assert "timed out" in mock_logger.error.call_args.args[0]
 
     @pytest.mark.asyncio
     async def test_is_live_event_payload_logging_config_off_skips_feature_flags(
@@ -1302,6 +1489,97 @@ class TestProcessingModes:
         assert "Failed to check Redis live events settings" in (
             mock_bound.warning.call_args.args[0]
         )
+
+
+class TestStartupProbeRealClient:
+    """Run the probe through a real HTTP client against local sockets.
+
+    The probe must not go through the retrying Port client: its backoff outlasts
+    the probe bound and would hide the cause behind the generic timeout message.
+    """
+
+    @staticmethod
+    @asynccontextmanager
+    async def _serve(status_code: int) -> AsyncIterator[tuple[str, list[str]]]:
+        requests: list[str] = []
+
+        async def handle(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            head = await reader.readuntil(b"\r\n\r\n")
+            requests.append(head.decode())
+            writer.write(
+                f"HTTP/1.1 {status_code} X\r\nContent-Length: 0\r\n"
+                "Connection: close\r\n\r\n".encode()
+            )
+            await writer.drain()
+            writer.close()
+
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            yield f"http://127.0.0.1:{port}/ingest", requests
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    async def _run_probe(self, ingest_url: str) -> MagicMock:
+        with (
+            patch(
+                "port_ocean.core.integrations.mixins.utils.ocean"
+            ) as mock_ocean_context,
+            patch(
+                "port_ocean.core.integrations.mixins.utils.resolve_verify_param",
+                return_value=True,
+            ),
+            patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger,
+        ):
+            _configure_probe(mock_ocean_context, ingest_url=ingest_url)
+            await asyncio.wait_for(probe_dsp_prerequisites(), timeout=4)
+        return mock_logger
+
+    @pytest.mark.asyncio
+    async def test_connection_refused_logs_unreachable_not_timeout(self) -> None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+
+        started = time.monotonic()
+        mock_logger = await self._run_probe(f"http://127.0.0.1:{port}/ingest")
+
+        assert time.monotonic() - started < 2
+        mock_logger.error.assert_called_once()
+        message = mock_logger.error.call_args.args[0]
+        assert "unreachable" in message
+        assert "timed out" not in message
+
+    @pytest.mark.asyncio
+    async def test_server_error_is_reported_after_a_single_request(self) -> None:
+        async with self._serve(503) as (url, requests):
+            mock_logger = await self._run_probe(url)
+
+        assert len(requests) == 1
+        mock_logger.error.assert_called_once()
+        message = mock_logger.error.call_args.args[0]
+        assert "503" in message
+        assert "timed out" not in message
+
+    @pytest.mark.asyncio
+    async def test_probe_request_carries_the_delivery_auth_headers(self) -> None:
+        async with self._serve(200) as (url, requests):
+            mock_logger = await self._run_probe(url)
+
+        assert len(requests) == 1
+        assert "authorization: bearer test-token" in requests[0].lower()
+        mock_logger.error.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_not_found_is_treated_as_reachable(self) -> None:
+        async with self._serve(404) as (url, requests):
+            mock_logger = await self._run_probe(url)
+
+        assert len(requests) == 1
+        mock_logger.error.assert_not_called()
 
 
 class TestResyncErrorHandling:

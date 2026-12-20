@@ -1,7 +1,9 @@
+import asyncio
 import hashlib
 import json
 import os
 import re
+import socket
 import time
 import uuid
 import warnings
@@ -11,6 +13,7 @@ from datetime import datetime
 from typing import Any, cast
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
+import httpx
 from loguru import logger
 
 from port_ocean.clients.dsp.lifecycle_http import (
@@ -33,6 +36,7 @@ from port_ocean.exceptions.core import (
     KindNotImplementedException,
 )
 from port_ocean.helpers.metric.metric import MetricType, MetricPhase
+from port_ocean.helpers.ssl import resolve_verify_param
 from port_ocean.helpers.monitor.monitor import get_monitor
 from port_ocean.utils.async_http import _http_client
 from port_ocean.core.models import (
@@ -106,6 +110,8 @@ class _UnsetBatchEventId:
 
 
 _UNSET_BATCH_EVENT_ID = _UnsetBatchEventId()
+
+DSP_PROBE_TIMEOUT_SECONDS = 5.0
 
 
 async def post_live_event_batch_to_lakehouse(
@@ -384,6 +390,69 @@ def warn_if_deprecated_dsp_settings_overridden(
             f"{', '.join(overridden)} {verb} deprecated and ignored: "
             "processing always uses the DSP path"
         )
+
+
+async def _probe_ingest_endpoint() -> None:
+    try:
+        attributes = await ocean.port_client.get_ingest_attributes()
+        # Authenticate like the real delivery requests, so a 401/403 means the
+        # endpoint rejects our credentials and not just anonymous requests.
+        headers = await ocean.port_client.auth.headers()
+        # Deliberately not ``ocean.port_client.client``: its transport retries
+        # connection errors and 5xx responses with a backoff that outlasts the
+        # probe bound, which would hide the cause behind the generic timeout.
+        async with httpx.AsyncClient(
+            timeout=DSP_PROBE_TIMEOUT_SECONDS,
+            verify=resolve_verify_param(ocean.config.ssl.port),
+        ) as probe_client:
+            response = await probe_client.get(attributes["ingestUrl"], headers=headers)
+        if response.status_code in (401, 403) or response.status_code >= 500:
+            logger.error(
+                f"Ingest endpoint rejected the request (HTTP {response.status_code}); "
+                "data delivery may fail"
+            )
+    except (httpx.ConnectError, socket.gaierror) as e:
+        logger.error(
+            f"Ingest endpoint is unreachable (DNS or connection failure): {e}; "
+            "data delivery will fail"
+        )
+    except Exception as e:
+        logger.error(f"Failed to check the ingest endpoint: {e}")
+
+
+async def _probe_organization_flags() -> None:
+    try:
+        flags = await ocean.port_client.get_organization_feature_flags()
+        required = (
+            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE,
+            IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED,
+        )
+        missing = [str(flag) for flag in required if flag not in flags]
+        if missing:
+            logger.error(
+                f"Organization feature flags are missing: {', '.join(missing)}"
+            )
+    except Exception as e:
+        logger.error(f"Failed to read organization feature flags: {e}")
+
+
+async def probe_dsp_prerequisites() -> None:
+    """Log an error naming the cause when ingest or the org flags are unavailable.
+
+    Bounded by ``DSP_PROBE_TIMEOUT_SECONDS`` and never raises, so it cannot
+    delay or block startup.
+    """
+    try:
+        async with asyncio.timeout(DSP_PROBE_TIMEOUT_SECONDS):
+            await _probe_ingest_endpoint()
+            await _probe_organization_flags()
+    except TimeoutError:
+        logger.error(
+            f"DSP prerequisites check timed out after {DSP_PROBE_TIMEOUT_SECONDS}s; "
+            "ingest endpoint or organization feature flags may be unavailable"
+        )
+    except Exception as e:
+        logger.error(f"Failed to check DSP prerequisites: {e}")
 
 
 async def is_live_event_payload_logging_enabled() -> bool:

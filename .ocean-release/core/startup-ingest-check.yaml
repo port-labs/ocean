@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Ocean now checks the Port ingest endpoint and the organization feature flags at startup and logs an error naming the cause when either is unavailable. The check is bounded to 5 seconds and never fails startup.
