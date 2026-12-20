@@ -288,6 +288,17 @@ SESSION: dict[str, Any] = {
     "__engine": {"name": RUNTIME_FROM_INLINE["name"]},
 }
 
+SKILL: dict[str, Any] = {
+    "name": "projects/308151239094/locations/us-central1/skills/port-ocean-skill-probe",
+    "createTime": "2026-12-20T05:07:35.832699Z",
+    "updateTime": "2026-12-20T05:07:51.881970Z",
+    "displayName": "port-ocean-skill-probe",
+    "description": "Temporary probe for the Port GCP integration",
+    "state": "ACTIVE",
+    "skillSource": "USER",
+    "__project": PROJECT,
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
@@ -295,6 +306,7 @@ AGENT_KINDS = (
     "gcpRegistryAgent",
     "gcpMcpServer",
     "gcpAgentSession",
+    "gcpAgentSkill",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
@@ -317,6 +329,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
     ),
     "gcpMcpServer": (MCP_SERVER,),
     "gcpAgentSession": (SESSION,),
+    "gcpAgentSkill": (SKILL,),
 }
 
 
@@ -430,6 +443,64 @@ def test_an_agents_environment_sources_leave_inline_content_out() -> None:
     ]
     assert _apply(expression, {"base_environment": "remote"}) == []
     assert _apply(expression, AGENT) == []
+
+
+@pytest.mark.parametrize("source_type", ["SKILL_REGISTRY", "skill_registry"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "projects/external-a2a-agents/locations/us-central1/skills/port-ocean-skill-probe",
+        SKILL["name"],
+        f"{SKILL['name']}/revisions/1481990811094047854",
+    ],
+)
+def test_an_agents_skill_relation_resolves_to_a_listed_skill(
+    source: str, source_type: str
+) -> None:
+    """The agent API returns the type in the case it was sent in."""
+    mappings = _mappings("aiplatform.googleapis.com/Agent")
+    sources = [{"type": source_type, "source": source}] * 2
+    agent = {**AGENT_WITH_SKILL, "base_environment": {"sources": sources}}
+    assert _apply(mappings["relations"]["skills"], agent) == [
+        _apply(_mappings("gcpAgentSkill")["identifier"], SKILL)
+    ]
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [
+        None,
+        "remote",
+        {"type": "remote"},
+        {"sources": [{"type": "INLINE", "content": "text"}]},
+        {"sources": [{"type": "GCS", "source": "gs://bucket/skills/one"}]},
+        {
+            "sources": [
+                {
+                    "type": "SKILL_REGISTRY",
+                    "source": "projects/308151239094/locations/global/skills",
+                }
+            ]
+        },
+        {
+            "sources": [
+                {
+                    "type": "SKILL_REGISTRY",
+                    "source": "projects/another-project/locations/global/skills/one",
+                }
+            ]
+        },
+    ],
+)
+def test_an_environment_that_names_no_listed_skill_relates_to_none(
+    environment: Any,
+) -> None:
+    """Port creates an empty entity for a relation target it was never sent."""
+    expression = _mappings("aiplatform.googleapis.com/Agent")["relations"]["skills"]
+    assert (
+        _apply(expression, {"base_environment": environment, "__project": PROJECT})
+        == []
+    )
 
 
 def test_an_mcp_servers_read_only_tools_are_the_ones_it_says_are() -> None:
@@ -680,6 +751,7 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     assert by_kind["gcpRegistryAgent"] == "GCPRegistryAgentResourceConfig"
     assert by_kind["gcpMcpServer"] == "GCPMcpServerResourceConfig"
     assert by_kind["gcpAgentSession"] == "GCPAgentSessionResourceConfig"
+    assert by_kind["gcpAgentSkill"] == "GCPAgentSkillResourceConfig"
 
     # No selector of their own, so the generic Cloud Asset path is the right home.
     assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"

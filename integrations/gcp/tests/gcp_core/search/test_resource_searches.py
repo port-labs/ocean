@@ -949,3 +949,56 @@ async def test_an_engine_deleted_mid_resync_does_not_stop_the_others(
         pages,
     )
     assert [session["name"] for session in sessions] == ["s"]
+
+
+@pytest.mark.asyncio
+async def test_skills_are_read_from_every_named_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    skills = [
+        skill
+        async for batch in resource_searches.list_all_agent_skills_per_project(
+            SESSION_PROJECT,
+            rate_limiter=MagicMock(),
+            locations=["global", "us-central1"],
+        )
+        for skill in batch
+    ]
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/skills",
+        f"https://us-central1-aiplatform.googleapis.com/v1beta1/{ENGINES}/us-central1/skills",
+    ]
+    assert [skill["__project"] for skill in skills] == [SESSION_PROJECT] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def unavailable(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        request = httpx.Request("GET", "https://us-east1-aiplatform.googleapis.com")
+        raise httpx.HTTPStatusError(
+            "503", request=request, response=httpx.Response(503, request=request)
+        )
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", unavailable)
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_agent_skills_per_project(
+            SESSION_PROJECT, rate_limiter=MagicMock(), locations=["us-east1"]
+        ):
+            pass

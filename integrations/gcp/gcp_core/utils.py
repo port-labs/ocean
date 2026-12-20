@@ -143,8 +143,9 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
     REGISTRY_AGENT = "gcpRegistryAgent"
     MCP_SERVER = "gcpMcpServer"
-    # Cloud Asset does not carry sessions at all.
+    # Cloud Asset carries none of these.
     AGENT_SESSION = "gcpAgentSession"
+    AGENT_SKILL = "gcpAgentSkill"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:

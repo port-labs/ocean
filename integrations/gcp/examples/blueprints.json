@@ -209,6 +209,12 @@
         "title": "MCP Servers",
         "required": false,
         "many": true
+      },
+      "skills": {
+        "target": "gcpAgentSkill",
+        "title": "Skills",
+        "required": false,
+        "many": true
       }
     }
   },
@@ -400,6 +406,75 @@
         "target": "gcpAgentRuntime",
         "title": "Agent Runtime",
         "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentSkill",
+    "description": "A Vertex AI skill that agents can mount into their environment",
+    "title": "GCP Agent Skill",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "What the skill does and when to use it"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "Lifecycle state, such as ACTIVE or FAILED"
+        },
+        "source": {
+          "type": "string",
+          "title": "Source",
+          "description": "USER for a skill the organization created, SYSTEM for one Google provides"
+        },
+        "license": {
+          "type": "string",
+          "title": "License",
+          "description": "The SPDX license identifier of the skill"
+        },
+        "compatibility": {
+          "type": "string",
+          "title": "Compatibility",
+          "description": "The environment the skill needs"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "User-defined labels on the skill"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the skill was created in"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the skill was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the skill was last updated"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
         "many": false
       }
     }

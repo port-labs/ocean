@@ -83,6 +83,17 @@ resources:
                | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
                      "projects/" + ($p.name | ltrimstr("projects/")) + "/")
                | select(test("^projects/[0-9]+/"))]
+            # A source names a skill, a revision of one, or a location's whole collection.
+            # The first two lead to the skill; the last names none, and
+            # environmentSources still shows it. Rewritten to project number as above.
+            skills: >-
+              [.__project as $p
+               | .base_environment | objects | (.sources // [])[]
+               | select(.type // "" | ascii_downcase == "skill_registry") | .source // empty
+               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
+                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")
+               | sub("/revisions/[^/]+$"; "")
+               | select(test("^projects/[0-9]+/locations/[^/]+/skills/[^/]+$"))] | unique
   - kind: aiplatform.googleapis.com/ReasoningEngine
     selector:
       query: "true"
@@ -147,6 +158,31 @@ resources:
           relations:
             project: .__project.name
             agentRuntime: .__engine.name
+  - kind: gcpAgentSkill
+    selector:
+      query: "true"
+      # A skill exists only in the location it was created in.
+      locations:
+        - global
+        # - us-central1
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentSkill"'
+          properties:
+            description: .description
+            status: .state
+            source: .skillSource
+            license: .license
+            compatibility: .compatibility
+            labels: .labels
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
   - kind: agentregistry.googleapis.com/Service
     selector:
       query: "true"

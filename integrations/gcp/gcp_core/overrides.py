@@ -236,6 +236,27 @@ class GCPAgentSessionResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentSkillSelector(Selector):
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Vertex AI locations to read skills from, e.g. us-central1. A skill exists only in the location it was created in, and Vertex AI offers skills in some regions only: naming a region without them fails the kind. Each location adds at least one API call per project.",
+    )
+
+
+class GCPAgentSkillResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("aiplatform.skills.list",)
+    kind: Literal["gcpAgentSkill"] = Field(
+        title="GCP Agent Skill",
+        description="Vertex AI skill, the kind an agent mounts into its environment. The Agent Registry keeps a separate list of skills, which agents cannot mount and this kind does not read.",
+    )
+    selector: GCPAgentSkillSelector = Field(
+        title="Agent Skill Selector",
+        description="Selector for the GCP Agent Skill resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -289,6 +310,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPRegistryAgentResourceConfig
         | GCPMcpServerResourceConfig
         | GCPAgentSessionResourceConfig
+        | GCPAgentSkillResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",
