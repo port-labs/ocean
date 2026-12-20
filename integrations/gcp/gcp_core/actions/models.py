@@ -98,12 +98,6 @@ class GetAgentTaskInputs(AbstractActionInput):
 
     agentRuntime: str = Field(min_length=1)
     taskId: str = Field(min_length=1)
-    historyLength: int | None = Field(default=None, ge=0)
-
-    @field_validator("historyLength", mode="before")
-    @classmethod
-    def whole_numbers_are_counts(cls, value: Any) -> Any:
-        return _whole_number(value)
 
     @field_validator("agentRuntime")
     @classmethod

@@ -135,13 +135,6 @@
           "type": "string",
           "description": "The task to read, as send_agent_message publishes it in taskId",
           "required": true
-        },
-        {
-          "name": "historyLength",
-          "title": "History length",
-          "type": "number",
-          "description": "How many turns of the conversation come back with the task. Unset returns all of it, which the API's own default does, so set this where a long conversation would be reported in full.",
-          "required": false
         }
       ]
     },
@@ -232,7 +225,7 @@
     {
       "name": "read_agent_conversation",
       "icon": "GoogleCloud",
-      "description": "Read back what was said in a session on a Vertex AI Agent Runtime agent, without sending anything to the agent. Requires aiplatform.sessionEvents.list on the project holding the agent. Agents reached over A2A do not use sessions: read their conversation with get_agent_task instead, which returns the turns of a task.",
+      "description": "Read back what was said in a session on a Vertex AI Agent Runtime agent, without sending anything to the agent. Requires aiplatform.sessionEvents.list on the project holding the agent. Agents reached over A2A do not use sessions: get_agent_task reports a task's state and whatever the agent said about it.",
       "inputs": [
         {
           "name": "agentRuntime",

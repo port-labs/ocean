@@ -46,21 +46,14 @@ async def read_engine(name: str, token: str) -> dict[str, Any]:
     return dict(response.json())
 
 
-async def read_task(
-    name: str, task_id: str, token: str, history_length: int | None
-) -> dict[str, Any]:
-    """Read an A2A task. The send wraps its task under `task`; this answers with the task itself.
-
-    Unset `history_length` returns the whole conversation.
-    """
+async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
+    """Read an A2A task. The send wraps its task under `task`; this answers with the task itself."""
     if not TASK_ID_PATTERN.match(task_id):
         raise ValueError(f"{task_id!r} is not an A2A task id")
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
-    params = {"historyLength": history_length} if history_length is not None else None
     response = await http_async_client.get(
         url,
         headers={"Authorization": f"Bearer {token}"},
-        params=params,
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
