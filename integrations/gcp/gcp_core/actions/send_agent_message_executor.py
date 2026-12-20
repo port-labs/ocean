@@ -258,9 +258,16 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
-        except (httpx.ReadTimeout, httpx.ReadError, TimeoutError) as error:
+        except TimeoutError as error:
+            # The whole-turn bound wraps connect, the pool wait and the write as well as the read,
+            # and `timeoutSeconds` can be shorter than the connect bound, so which phase it fired
+            # in is not knowable. It cannot claim the agent has the message.
+            raise SendAgentMessageIndeterminateError(
+                f"The send to agent runtime '{name}' via {via} outlasted its bound, so whether "
+                "the message arrived is unknown. Check the agent before resending."
+            ) from error
+        except (httpx.ReadTimeout, httpx.ReadError) as error:
             # Written in full, and the request is the invocation, so the agent has the message.
-            # `TimeoutError` is the whole-turn bound, which can only fire once connect succeeded.
             logger.warning(
                 f"The response from agent runtime {name} via {via} was not read, so only the send "
                 f"itself is reported: {error}"

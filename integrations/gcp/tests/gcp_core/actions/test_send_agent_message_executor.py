@@ -383,9 +383,6 @@ async def test_a_send_that_never_left_is_a_failure_not_an_unknown_outcome(
     [
         pytest.param(httpx.ReadTimeout("no bytes"), id="read timeout"),
         pytest.param(httpx.ReadError("dropped"), id="read error"),
-        # The whole-turn bound. It fires only after connect succeeded, so it is the same event as
-        # a read that stalled and gets the same verdict.
-        pytest.param(TimeoutError("the turn outlasted its bound"), id="turn bound"),
     ],
 )
 async def test_a_response_that_was_not_read_still_reports_the_send(
@@ -402,15 +399,22 @@ async def test_a_response_that_was_not_read_still_reports_the_send(
     assert completed["message"] == f"Message sent to {ENGINE} via async_stream_query"
 
 
-async def test_a_request_lost_before_it_was_written_is_unknown(
-    module: Any, port_client: MagicMock
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.WriteTimeout("stalled"), id="lost before it was written"),
+        # The whole-turn bound wraps connect, the pool wait and the write as well as the read, and
+        # `timeoutSeconds` can be shorter than the connect bound, so it cannot claim delivery.
+        pytest.param(TimeoutError("outlasted its bound"), id="the turn bound"),
+    ],
+)
+async def test_a_send_whose_outcome_cannot_be_established_says_so(
+    module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(agentRuntime=ENGINE, message="hello")
 
     with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
-        await run_executor(
-            module, port_client, run, ADK_ENGINE, send=httpx.WriteTimeout("stalled")
-        )
+        await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
 
     assert error.value.status_label == "Outcome unknown"
     port_client.report_run_completed.assert_not_awaited()
