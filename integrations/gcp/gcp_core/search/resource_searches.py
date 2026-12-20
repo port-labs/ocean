@@ -50,6 +50,10 @@ from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
 
+# Shared by every project: they are read in parallel too, so a limit each would multiply.
+MAX_CONCURRENT_ENGINES = 10
+ENGINE_SEMAPHORE = BoundedSemaphore(MAX_CONCURRENT_ENGINES)
+
 AGENT_REGISTRY_HOST = "agentregistry.googleapis.com"
 # The locations the main host serves. A region is served by a host of its own only.
 AGENT_REGISTRY_MAIN_HOST_LOCATIONS = {"global", "us", "eu"}
@@ -531,13 +535,12 @@ async def _list_per_engine(
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     project_name = project["name"]
-    semaphore = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
     try:
         async for engine_names in _agent_engine_names(project_name):
             async for items in stream_async_iterators_tasks(
                 *[
                     semaphore_async_iterator(
-                        semaphore,
+                        ENGINE_SEMAPHORE,
                         partial(
                             _list_engine_collection,
                             engine_name,

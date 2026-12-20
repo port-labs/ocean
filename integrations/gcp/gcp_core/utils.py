@@ -236,6 +236,9 @@ async def get_quotas_for_project(
                     )
                 )
                 return (topic_rate_limiter, topic_semaphore)
+            # shortcut: the agent kinds borrow Cloud Asset's limiter, whose default quota is
+            # below theirs. If a project raises it, pace them from aiplatform's
+            # resource_management_requests and agentregistry's regional-api-requests.
             case _:
                 asset_rate_limiter = await search_all_resources_qpm_per_project.limiter(
                     project_id

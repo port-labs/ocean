@@ -1139,3 +1139,42 @@ async def test_the_engine_listing_is_shared_by_the_kinds_that_need_it(
         assert len(listed) == len(names)
 
     assert engines.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_the_engine_limit_is_shared_across_projects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    running = peak = 0
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    monkeypatch.setattr(
+        resource_searches,
+        "list_asset_names_in_project",
+        _engines(*(f"{ENGINES}/us-east1/reasoningEngines/{n}" for n in range(12))),
+    )
+
+    async def read(project: str) -> int:
+        return len(
+            [
+                batch
+                async for batch in resource_searches.list_all_agent_sessions_per_project(
+                    {"name": project}, rate_limiter=MagicMock()
+                )
+            ]
+        )
+
+    read_counts = await asyncio.gather(*(read(f"projects/{n}") for n in range(3)))
+
+    assert read_counts == [12, 12, 12]
+    assert peak == resource_searches.MAX_CONCURRENT_ENGINES
