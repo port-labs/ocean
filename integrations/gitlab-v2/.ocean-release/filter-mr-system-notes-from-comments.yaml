@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Exclude non-review GitLab system notes from merge request __comments while keeping approval and review-state system notes
