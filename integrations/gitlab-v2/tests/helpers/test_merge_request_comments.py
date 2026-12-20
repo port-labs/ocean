@@ -28,6 +28,11 @@ NOW = datetime.now(UTC)
 
 NO_CODING_AGENT_LOGINS: frozenset[str] = frozenset()
 
+
+def _parsed_note(note: dict[str, Any]) -> GitlabMergeRequestNote:
+    return GitlabMergeRequestNote.from_mapping(note)
+
+
 MERGE_REQUEST = {
     "id": 99,
     "iid": 1,
@@ -131,10 +136,12 @@ def test_resolved_body_prefers_body_then_note() -> None:
 
 def test_normalize_discussion_and_diff_notes() -> None:
     discussion = normalize_merge_request_note(
-        NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+        _parsed_note(NOTE), MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
     )
     review = normalize_merge_request_note(
-        DIFF_NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+        _parsed_note(DIFF_NOTE),
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
     assert discussion["__commentId"] == "99/302"
     assert discussion["__commentType"] == "comment"
@@ -157,7 +164,9 @@ def test_normalize_discussion_and_diff_notes() -> None:
 
 def test_normalize_legacy_diff_note_as_review_comment() -> None:
     normalized = normalize_merge_request_note(
-        LEGACY_DIFF_NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+        _parsed_note(LEGACY_DIFF_NOTE),
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
     assert normalized["__commentType"] == "review_comment"
     assert normalized["path"] == "src/main.py"
@@ -175,7 +184,9 @@ def test_normalize_uses_webhook_note_field() -> None:
         "url": "https://gitlab.example.com/group/project/-/merge_requests/1#note_305",
     }
     normalized = normalize_merge_request_note(
-        webhook_note, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+        _parsed_note(webhook_note),
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
     assert normalized["body"] == "From webhook payload"
     assert normalized["author"]["name"] == "alice"
@@ -187,14 +198,16 @@ def test_normalize_uses_webhook_note_field() -> None:
 
 def test_normalize_system_approval_and_changes_requested() -> None:
     approval = normalize_merge_request_note(
-        APPROVAL_NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+        _parsed_note(APPROVAL_NOTE),
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
     assert approval["__commentType"] == "review"
     assert approval["__reviewState"] == "approved"
     assert approval["__authorRole"] == "human"
 
     changes = normalize_merge_request_note(
-        CHANGES_REQUESTED_NOTE,
+        _parsed_note(CHANGES_REQUESTED_NOTE),
         MERGE_REQUEST,
         coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
@@ -202,7 +215,7 @@ def test_normalize_system_approval_and_changes_requested() -> None:
     assert changes["__reviewState"] == "changes_requested"
 
     submitted = normalize_merge_request_note(
-        REVIEW_SUBMITTED_NOTE,
+        _parsed_note(REVIEW_SUBMITTED_NOTE),
         MERGE_REQUEST,
         coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
@@ -210,7 +223,7 @@ def test_normalize_system_approval_and_changes_requested() -> None:
     assert submitted["__reviewState"] == "commented"
 
     unapproved = normalize_merge_request_note(
-        UNAPPROVAL_NOTE,
+        _parsed_note(UNAPPROVAL_NOTE),
         MERGE_REQUEST,
         coding_agent_logins=NO_CODING_AGENT_LOGINS,
     )
@@ -234,7 +247,7 @@ def test_merge_request_note_author_role(
     coding_agent_usernames: tuple[str, ...],
 ) -> None:
     normalized = normalize_merge_request_note(
-        note,
+        _parsed_note(note),
         MERGE_REQUEST,
         coding_agent_logins=frozenset(name.lower() for name in coding_agent_usernames),
     )
@@ -259,7 +272,7 @@ def test_should_include_merge_request_note_in_comments(
     note: dict[str, Any],
     expected: bool,
 ) -> None:
-    assert should_include_merge_request_note_in_comments(note) is expected
+    assert should_include_merge_request_note_in_comments(_parsed_note(note)) is expected
 
 
 @pytest.mark.asyncio
@@ -458,6 +471,51 @@ async def test_webhook_non_review_system_note_refetches_merge_request() -> None:
         ].enrich_with_review_discussion
         is True
     )
+
+
+@pytest.mark.asyncio
+async def test_webhook_approval_system_note_refetch_includes_review_state() -> None:
+    processor = _processor()
+    event = MagicMock()
+    event.headers = {"x-gitlab-event": "Note Hook"}
+    approval_payload = _payload(
+        object_attributes={
+            "id": 306,
+            "note": "approved this merge request",
+            "noteable_type": "MergeRequest",
+            "created_at": "2026-10-01T00:00:00.000Z",
+            "updated_at": "2026-10-01T00:00:00.000Z",
+            "system": True,
+            "type": None,
+            "url": (
+                "https://gitlab.example.com/group/project/-/merge_requests/1#note_306"
+            ),
+        }
+    )
+    event.payload = approval_payload
+    assert await processor.should_process_event(event) is True
+
+    approval_comment = normalize_merge_request_note(
+        _parsed_note(APPROVAL_NOTE),
+        MERGE_REQUEST,
+        coding_agent_logins=NO_CODING_AGENT_LOGINS,
+    )
+    fetched_mr = MERGE_REQUEST.copy()
+    processor._gitlab_webhook_client = MagicMock()
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock(
+        return_value={**fetched_mr, "__comments": [approval_comment]}
+    )
+
+    result = await processor.handle_event(
+        approval_payload, _config(enrich_with_review_discussion=True)
+    )
+    comment = result.updated_raw_results[0]["__comments"][0]
+    assert comment["__commentId"] == "99/306"
+    assert comment["system"] is True
+    assert comment["__commentType"] == "review"
+    assert comment["__reviewState"] == "approved"
+    assert result.deleted_raw_results == []
+    processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
 
 
 @pytest.mark.asyncio

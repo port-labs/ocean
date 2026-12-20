@@ -153,7 +153,7 @@ def _inline_diff_metadata(
 
 
 def normalize_merge_request_note(
-    note: NoteInput,
+    note: GitlabMergeRequestNote,
     merge_request: dict[str, Any],
     *,
     coding_agent_logins: frozenset[str],
@@ -167,36 +167,35 @@ def normalize_merge_request_note(
     the note has no ``url``. Webhook notes use ``note`` for the body; that is
     copied onto ``body`` when missing so mappings can always read ``.item.body``.
     """
-    parsed = GitlabMergeRequestNote.from_mapping(note)
-    body = parsed.resolved_body()
-    comment_type, review_state = parsed.comment_type()
+    body = note.resolved_body()
+    comment_type, review_state = note.comment_type()
     normalized: dict[str, Any] = {
-        **parsed.dict(exclude_none=True),
+        **note.dict(exclude_none=True),
         "body": body,
-        "__commentId": f"{merge_request['id']}/{parsed.id}",
+        "__commentId": f"{merge_request['id']}/{note.id}",
         "__commentType": comment_type,
         "__authorRole": (
-            parsed.author.author_role(coding_agent_logins=coding_agent_logins)
-            if parsed.author is not None
+            note.author.author_role(coding_agent_logins=coding_agent_logins)
+            if note.author is not None
             else AuthorRole.UNKNOWN
         ),
     }
     if review_state is not None:
         normalized["__reviewState"] = review_state
     if comment_type == CommentType.REVIEW_COMMENT:
-        path, commit_sha = _inline_diff_metadata(parsed)
+        path, commit_sha = _inline_diff_metadata(note)
         if path is not None:
             normalized["path"] = path
         if commit_sha is not None:
             normalized["commit_sha"] = commit_sha
-    if not parsed.url:
+    if not note.url:
         web_url = str(merge_request.get("web_url") or "")
         if web_url:
-            normalized["__url"] = f"{web_url}#note_{parsed.id}"
+            normalized["__url"] = f"{web_url}#note_{note.id}"
     return normalized
 
 
-def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
+def should_include_merge_request_note_in_comments(note: GitlabMergeRequestNote) -> bool:
     """Return True when a note should appear under merge-request ``__comments``.
 
     Human and DiffNotes are included when they have body text. System notes are
@@ -204,10 +203,9 @@ def should_include_merge_request_note_in_comments(note: NoteInput) -> bool:
     review comment), so activity notes like \"added 1 commit\" stay in ``__notes``
     only.
     """
-    parsed = GitlabMergeRequestNote.from_mapping(note)
-    if not parsed.has_non_empty_body():
+    if not note.has_non_empty_body():
         return False
-    comment_type, _ = parsed.comment_type()
-    if parsed.system:
+    comment_type, _ = note.comment_type()
+    if note.system:
         return comment_type == CommentType.REVIEW
     return True
