@@ -51,14 +51,15 @@ REQUEST_LATENCY = _Metric(
     (ENGINE_LABEL,),
 )
 
-# Trace volume follows how often the agents were called, so the read is capped.
+# Trace volume follows how often the agents were called, so the read is capped. Cloud Trace
+# publishes no page limit; both numbers are chosen.
 TRACE_PAGE_SIZE = 1000
 MAX_TRACE_PAGES = 20
 
 AGENT_TRACE_FILTER = "label:cloud.resource_id"
 
 
-class RequestMetrics(TypedDict):
+class RequestMetrics(TypedDict, total=False):
     requestCount: int
     failedRequestCount: int
     requestLatencyMs: float
@@ -146,26 +147,33 @@ async def _aggregated_metric(
 async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
-    """Request counts, failures and mean latency per engine, from Cloud Monitoring."""
+    """Request counts, failures and mean latency per engine, from Cloud Monitoring.
+
+    The counts and the latency are read separately, so one failing keeps the other.
+    """
     token = await cloud_platform_token.get()
     if not token:
         logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
 
-    counts = await _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token)
-    latencies = await _aggregated_metric(
-        project_id, REQUEST_LATENCY, lookback_hours, token
+    counts = await _read(
+        _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token),
+        f"request counts for project {project_id}",
+    )
+    latencies = await _read(
+        _aggregated_metric(project_id, REQUEST_LATENCY, lookback_hours, token),
+        f"request latencies for project {project_id}",
     )
 
-    usage: dict[str, RequestMetrics] = {}
-    for engine in set(counts) | set(latencies):
-        by_class = counts.get(engine, {})
+    usage: dict[str, RequestMetrics] = defaultdict(RequestMetrics)
+    for engine, by_class in counts.items():
         total = sum(by_class.values())
-        usage[engine] = {
-            "requestCount": int(total),
-            "failedRequestCount": int(total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)),
-            "requestLatencyMs": round(latencies.get(engine, {}).get(None, 0), 2),
-        }
+        usage[engine]["requestCount"] = int(total)
+        usage[engine]["failedRequestCount"] = int(
+            total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)
+        )
+    for engine, by_class in latencies.items():
+        usage[engine]["requestLatencyMs"] = round(by_class[None], 2)
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage
 
@@ -241,7 +249,7 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
 
 
 async def _read(lookup: Awaitable[dict[str, _Usage]], what: str) -> dict[str, _Usage]:
-    """Run one usage lookup, or give up on it alone: each needs its own permission."""
+    """Run one usage lookup, or give up on it alone."""
     try:
         return await lookup
     except (httpx.HTTPError, KeyError, ValueError) as error:
@@ -276,10 +284,7 @@ async def enrich_with_usage(
         metrics: dict[str, RequestMetrics] = {}
         tokens: dict[str, TokenUsage] = {}
         if include_request_metrics:
-            metrics = await _read(
-                fetch_request_metrics(project_id, lookback_hours),
-                f"Cloud Monitoring metrics for project {project_id}",
-            )
+            metrics = await fetch_request_metrics(project_id, lookback_hours)
         if include_token_usage:
             tokens = await _read(
                 fetch_token_usage(project_id, lookback_hours),

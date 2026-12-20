@@ -138,18 +138,18 @@ class GCPFolderResourceConfig(ResourceConfig):
     )
 
 
-class GCPAgentRuntimeSelector(GCPResourceSelector):
+class GCPAgentRuntimeSelector(Selector):
     include_request_metrics: bool = Field(
         default=False,
         alias="includeRequestMetrics",
         title="Include Request Metrics",
-        description="Add request counts, failed request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+        description="Add request counts, failed request counts and mean latency from Cloud Monitoring. Costs two API calls per project regardless of how many agents there are, on every full resync and on an incremental one for each changed project, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
     )
     include_token_usage: bool = Field(
         default=False,
         alias="includeTokenUsage",
         title="Include Token Usage",
-        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist. Paid on every full resync and on an incremental one for each changed project. Needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
     )
     usage_lookback_hours: int = Field(
         default=24,
@@ -175,7 +175,7 @@ class GCPAgentRuntimeResourceConfig(ResourceConfig):
     )
 
 
-class GCPAgentRegistrySelector(GCPResourceSelector):
+class GCPAgentRegistrySelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",
@@ -207,7 +207,7 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     )
 
 
-class GCPAgentSessionSelector(GCPResourceSelector):
+class GCPAgentSessionSelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",

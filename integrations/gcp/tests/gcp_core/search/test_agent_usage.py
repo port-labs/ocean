@@ -480,3 +480,48 @@ async def test_latency_is_not_split_by_response_class(usage: Any) -> None:
         "metric.labels.response_code_class",
     ]
     assert latency_groups == ["resource.labels.reasoning_engine_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failing", ["request_count", "request_latencies"])
+async def test_one_failed_metric_keeps_the_other_and_invents_no_zero(
+    usage: Any, failing: str
+) -> None:
+    """A property that was not read stays empty: a zero would read as no traffic."""
+    latency = {
+        "metric": {},
+        "resource": {"labels": {"reasoning_engine_id": ENGINE}},
+        "points": [{"value": {"doubleValue": 9.83}}],
+    }
+    refused = MagicMock(spec=httpx.Response)
+    refused.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "400", request=MagicMock(), response=MagicMock()
+    )
+
+    async def get(url: str, params: dict[str, Any], **kwargs: Any) -> MagicMock:
+        if failing in params["filter"]:
+            return refused
+        if "request_count" in params["filter"]:
+            return response({"timeSeries": [count_series("2xx", 5)]})
+        return response({"timeSeries": [latency]})
+
+    with (
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
+        patch.object(usage.http_async_client, "get", get),
+    ):
+        async with event_context(EventType.RESYNC):
+            runtimes = [runtime(ENGINE)]
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=True,
+                include_token_usage=False,
+                lookback_hours=24,
+            )
+
+    assert runtimes[0][usage.EXTRA_USAGE_FIELD] == (
+        {"requestLatencyMs": 9.83}
+        if failing == "request_count"
+        else {"requestCount": 5, "failedRequestCount": 0}
+    )

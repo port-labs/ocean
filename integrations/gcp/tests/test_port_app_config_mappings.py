@@ -568,6 +568,25 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     assert by_kind["agentregistry.googleapis.com/Service"] == "GCPResourceConfig"
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "aiplatform.googleapis.com/ReasoningEngine",
+        "gcpRegistryAgent",
+        "gcpAgentSession",
+    ],
+)
+def test_the_agent_selectors_do_not_offer_a_case_style(kind: str) -> None:
+    """None of these payloads is parsed with it, and the project stamped on them is."""
+    from gcp_core.overrides import GCPPortAppConfig
+
+    resource = {**_resources()[kind]}
+    resource["selector"] = {"query": "true", "preserveApiResponseCaseStyle": True}
+    (parsed,) = GCPPortAppConfig.parse_obj({"resources": [resource]}).resources
+    assert type(parsed).__name__ != "GCPResourceConfig"
+    assert not hasattr(parsed.selector, "preserve_api_response_case_style")
+
+
 def test_a_runtime_without_env_vars_maps_without_raising() -> None:
     """deploymentSpec.env is optional. All three live engines carry it, but they came
     off one ADK deploy, and an expression that raises drops the whole runtime rather

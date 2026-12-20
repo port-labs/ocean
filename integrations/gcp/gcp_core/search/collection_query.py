@@ -9,7 +9,7 @@ from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
-# Both agentregistry and aiplatform cap a page at 100.
+# The cap aiplatform documents. agentregistry documents none, but returns no more than this.
 COLLECTION_PAGE_SIZE = 100
 
 
