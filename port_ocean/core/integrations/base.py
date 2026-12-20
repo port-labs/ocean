@@ -1,4 +1,5 @@
 import asyncio
+from typing import ClassVar
 
 from loguru import logger
 
@@ -10,9 +11,7 @@ from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.event_listener.factory import (
     EventListenerFactory,
 )
-from port_ocean.core.handlers.factory_executor.handler import (
-    FactoryExecutorHandler as _FactoryExecutorHandler,
-)
+from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.integrations.mixins import SyncRawMixin, SyncMixin
 from port_ocean.core.probe import ProbeConfig, ProbeContext, ProbeStatus
 from port_ocean.core.probe.reporters import REPORTER_MODES
@@ -50,9 +49,8 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
             handler is registered.
     """
 
-    # Optional: override with a subclass that sets CONTRACT_CLASS to publish a
-    # factory_executor.json definition for this integration.
-    FactoryExecutorHandler: type[_FactoryExecutorHandler] = _FactoryExecutorHandler
+    # Set on integrations that run as a factory executor to publish factory_executor.json.
+    factory_executor: ClassVar[FactoryExecutor | None] = None
 
     def __init__(self, context: PortOceanContext):
         SyncRawMixin.__init__(self)

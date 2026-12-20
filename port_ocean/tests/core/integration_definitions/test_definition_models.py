@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 from pydantic.v1 import ValidationError
 
-from port_ocean.core.handlers.factory_executor.handler import FactoryExecutorHandler
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.handlers.integration_actions.models import (
     IntegrationActionsDocument,
@@ -60,28 +59,6 @@ def test_factory_executor_rejects_unknown_answer_mode() -> None:
     # Act / Assert
     with pytest.raises(ValidationError):
         FactoryExecutor.parse_obj(_executor(answer="loud"))
-
-
-def test_handler_publishes_nothing_without_contract_class() -> None:
-    # Act / Assert
-    assert FactoryExecutorHandler.contract() is None
-
-
-def test_handler_builds_contract_from_contract_class() -> None:
-    # Arrange
-    class Contract(FactoryExecutor):
-        kind: str = "demo"
-        answer: str = "plain"  # type: ignore[assignment]
-
-    class Handler(FactoryExecutorHandler):
-        CONTRACT_CLASS = Contract
-
-    # Act
-    contract = Handler.contract()
-
-    # Assert
-    assert contract is not None
-    assert contract.kind == "demo"
 
 
 def test_actions_document_rejects_duplicate_action_names() -> None:

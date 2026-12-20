@@ -9,6 +9,12 @@ from typing import Any
 from pydantic.v1 import BaseModel, Extra, Field, validator
 
 
+def _reject_duplicates(names: list[str], what: str) -> None:
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"duplicate {what} names: {', '.join(duplicates)}")
+
+
 class IntegrationActionInput(BaseModel):
     name: str = Field(title="Name", description="Input key sent to the executor.")
     title: str = Field(title="Title", description="Human-readable input title.")
@@ -64,10 +70,7 @@ class IntegrationAction(BaseModel):
     def _unique_input_names(
         cls, inputs: list[IntegrationActionInput]
     ) -> list[IntegrationActionInput]:
-        names = [item.name for item in inputs]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate input names: {', '.join(duplicates)}")
+        _reject_duplicates([item.name for item in inputs], "input")
         return inputs
 
     class Config:
@@ -92,10 +95,7 @@ class IntegrationActionsDocument(BaseModel):
     def _unique_action_names(
         cls, actions: list[IntegrationAction]
     ) -> list[IntegrationAction]:
-        names = [action.name for action in actions]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate action names: {', '.join(duplicates)}")
+        _reject_duplicates([action.name for action in actions], "action")
         return actions
 
     def to_definition(self) -> dict[str, Any]:
