@@ -102,6 +102,13 @@
           "required": false
         },
         {
+          "name": "contextId",
+          "title": "Context ID",
+          "type": "string",
+          "description": "Continues an existing conversation on an agent reached over A2A, as a previous send_agent_message publishes it in contextId. Only for A2A agents; the others thread by session, and passing this to one of them is refused. A context that no longer exists is not detected: the agent accepts the value and starts a new conversation under it, so take this from a previous run's output rather than typing it. Runs of this action sharing a context are executed in order.",
+          "required": false
+        },
+        {
           "name": "classMethod",
           "title": "Class method",
           "type": "string",

@@ -501,6 +501,11 @@ async def test_an_action_run_has_no_output_to_publish_to(
             {"agentRuntime": ENGINE, "message": "x", "timeoutSeconds": 999999},
             id="a timeout past the ceiling",
         ),
+        # An expression that resolved to nothing must not read as "no context".
+        pytest.param(
+            {"agentRuntime": ENGINE, "message": "x", "contextId": ""},
+            id="an empty context",
+        ),
     ],
 )
 async def test_invalid_inputs_fail_before_any_call(
@@ -764,3 +769,140 @@ async def test_an_a2a_send_publishes_no_user_because_it_addresses_none(
 
     assert "userId" not in run.output
     assert run.output["taskId"] == "t-1"
+
+
+async def test_a_context_reaches_the_agent_inside_the_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The API takes it on the message. At the body root it answers 400."""
+    run = make_run(agentRuntime=ENGINE, message="hello", contextId="ctx-1")
+
+    send = await run_executor(
+        module, port_client, run, A2A_ENGINE, send_body={"task": {"id": "t-1"}}
+    )
+
+    assert send.await_args is not None
+    assert send.await_args.args[2] == {
+        "message": {
+            "role": "ROLE_USER",
+            "messageId": send.await_args.args[2]["message"]["messageId"],
+            "content": [{"text": "hello"}],
+            "contextId": "ctx-1",
+        }
+    }
+
+
+async def test_no_context_sends_no_context_key(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    send = await run_executor(
+        module, port_client, run, A2A_ENGINE, send_body={"task": {"id": "t-1"}}
+    )
+
+    assert send.await_args is not None
+    assert "contextId" not in send.await_args.args[2]["message"]
+
+
+async def test_a_context_is_refused_where_it_cannot_act(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Only A2A threads by task context. On the other transports the input would be dropped, which
+    is what sessionId and userId are refused on A2A to avoid."""
+    run = make_run(agentRuntime=ENGINE, message="hello", contextId="ctx-1")
+    send = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.SessionNotSupportedError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+    send.assert_not_awaited()
+
+
+async def test_the_context_sent_is_published_when_no_task_comes_back(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A supplied context is known without asking the response, so the next node can continue the
+    conversation whatever the agent answered with."""
+    run = WorkflowNodeRun(
+        id="wf-ctx",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "contextId": "ctx-1",
+            },
+        ),
+    )
+
+    await run_executor(module, port_client, run, A2A_ENGINE, send_body={})
+
+    assert run.output["contextId"] == "ctx-1"
+
+
+async def test_the_agent_s_own_context_wins_over_the_one_sent(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = WorkflowNodeRun(
+        id="wf-ctx2",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "contextId": "ctx-1",
+            },
+        ),
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={"task": {"id": "t-1", "contextId": "ctx-from-agent"}},
+    )
+
+    assert run.output["contextId"] == "ctx-from-agent"
+
+
+@pytest.mark.parametrize(
+    "properties,expected",
+    [
+        pytest.param({"sessionId": "s-1"}, "s-1", id="a session"),
+        pytest.param({"contextId": "ctx-1"}, "ctx-1", id="a context"),
+        pytest.param({}, None, id="neither"),
+        pytest.param({"contextId": 7}, None, id="a context that is not a string"),
+    ],
+)
+async def test_runs_in_one_conversation_are_queued_behind_each_other(
+    module: Any, properties: dict[str, Any], expected: str | None
+) -> None:
+    """A session on the other transports, a task context on A2A: both name one conversation, and
+    turns within one are ordered."""
+    run = make_run(agentRuntime=ENGINE, message="hello", **properties)
+
+    key = await module.SendAgentMessageExecutor()._get_partition_key(run)
+
+    assert key == expected
