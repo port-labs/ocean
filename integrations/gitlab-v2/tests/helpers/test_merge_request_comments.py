@@ -461,6 +461,49 @@ async def test_webhook_non_review_system_note_refetches_merge_request() -> None:
 
 
 @pytest.mark.asyncio
+async def test_webhook_approval_system_note_refetch_includes_review_state() -> None:
+    processor = _processor()
+    event = MagicMock()
+    event.headers = {"x-gitlab-event": "Note Hook"}
+    approval_payload = _payload(
+        object_attributes={
+            "id": 306,
+            "note": "approved this merge request",
+            "noteable_type": "MergeRequest",
+            "created_at": "2026-10-01T00:00:00.000Z",
+            "updated_at": "2026-10-01T00:00:00.000Z",
+            "system": True,
+            "type": None,
+            "url": (
+                "https://gitlab.example.com/group/project/-/merge_requests/1#note_306"
+            ),
+        }
+    )
+    event.payload = approval_payload
+    assert await processor.should_process_event(event) is True
+
+    approval_comment = normalize_merge_request_note(
+        APPROVAL_NOTE, MERGE_REQUEST, coding_agent_logins=NO_CODING_AGENT_LOGINS
+    )
+    fetched_mr = MERGE_REQUEST.copy()
+    processor._gitlab_webhook_client = MagicMock()
+    processor._gitlab_webhook_client.get_merge_request = AsyncMock(
+        return_value={**fetched_mr, "__comments": [approval_comment]}
+    )
+
+    result = await processor.handle_event(
+        approval_payload, _config(enrich_with_review_discussion=True)
+    )
+    comment = result.updated_raw_results[0]["__comments"][0]
+    assert comment["__commentId"] == "99/306"
+    assert comment["system"] is True
+    assert comment["__commentType"] == "review"
+    assert comment["__reviewState"] == "approved"
+    assert result.deleted_raw_results == []
+    processor._gitlab_webhook_client.get_merge_request.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_webhook_deletes_when_state_not_in_selector() -> None:
     processor = _processor()
     processor._gitlab_webhook_client = MagicMock()
