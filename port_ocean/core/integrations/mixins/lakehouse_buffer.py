@@ -5,7 +5,11 @@ import uuid
 
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import LakehouseDataEntry, LakehouseDataEntryBatch, LakehouseEventType
+from port_ocean.core.models import (
+    LakehouseDataEntry,
+    LakehouseDataEntryBatch,
+    LakehouseEventType,
+)
 from port_ocean.core.utils.json_compat import make_json_compatible
 
 _DEFAULT_MAX_SIZE_BYTES = 100 * 1024 * 1024  # 100 MB
@@ -80,7 +84,7 @@ class LakehouseBuffer:
                 event,
             )
         except Exception as e:
-            logger.warning(
+            logger.error(
                 f"Failed to flush lakehouse buffer for kind '{self.kind}': {e}. "
                 f"Discarding {len(self._buffer)} buffered items."
             )

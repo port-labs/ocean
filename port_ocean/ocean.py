@@ -30,7 +30,10 @@ from port_ocean.core.handlers.webhook.processor_manager import (
     LiveEventsProcessorManager,
 )
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.core.integrations.mixins.utils import is_dsp_mode_enabled
+from port_ocean.core.integrations.mixins.utils import (
+    is_dsp_mode_enabled,
+    warn_if_deprecated_dsp_settings_overridden,
+)
 from port_ocean.health import create_health_router, set_ready
 from port_ocean.log.sensetive import sensitive_log_filter
 from port_ocean.middlewares import request_handler
@@ -74,6 +77,7 @@ class Ocean:
             **(config_override or {}),
         )
         self._warn_non_default_ssl_settings()
+        warn_if_deprecated_dsp_settings_overridden(self.config)
         # add the integration sensitive configuration to the sensitive patterns to mask out
         sensitive_log_filter.hide_sensitive_strings(
             *self.config.get_sensitive_fields_data()
