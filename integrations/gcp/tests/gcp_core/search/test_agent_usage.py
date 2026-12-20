@@ -95,6 +95,7 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
         {
             "timeSeries": [
                 {
+                    "metric": {"labels": {"response_code_class": "2xx"}},
                     "resource": {"labels": {"reasoning_engine_id": ENGINE}},
                     "points": [{"value": {"int64Value": "5"}}],
                 }
@@ -105,6 +106,7 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
         {
             "timeSeries": [
                 {
+                    "metric": {},
                     "resource": {"labels": {"reasoning_engine_id": ENGINE}},
                     "points": [{"value": {"doubleValue": 9.8261648}}],
                 }
@@ -122,7 +124,13 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
         async with event_context(EventType.RESYNC):
             result = await usage.fetch_request_metrics(PROJECT_NUMBER, 24)
 
-    assert result == {ENGINE: {"requestCount": 5.0, "requestLatencyMs": 9.83}}
+    assert result == {
+        ENGINE: {
+            "requestCount": 5,
+            "failedRequestCount": 0,
+            "requestLatencyMs": 9.83,
+        }
+    }
 
 
 @pytest.mark.asyncio
@@ -315,6 +323,7 @@ async def test_one_failed_lookup_keeps_the_other_one(usage: Any) -> None:
         {
             "timeSeries": [
                 {
+                    "metric": {"labels": {"response_code_class": "2xx"}},
                     "resource": {"labels": {"reasoning_engine_id": ENGINE}},
                     "points": [{"value": {"int64Value": "5"}}],
                 }
@@ -376,6 +385,7 @@ async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
         {
             "timeSeries": [
                 {
+                    "metric": {"labels": {"response_code_class": "2xx"}},
                     "resource": {"labels": {"reasoning_engine_id": "engine-a"}},
                     "points": [{"value": {"int64Value": "5"}}],
                 }
@@ -387,6 +397,7 @@ async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
         {
             "timeSeries": [
                 {
+                    "metric": {"labels": {"response_code_class": "2xx"}},
                     "resource": {"labels": {"reasoning_engine_id": "engine-b"}},
                     "points": [{"value": {"int64Value": "7"}}],
                 }
@@ -409,3 +420,63 @@ async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
 
     assert result["engine-a"]["requestCount"] == 5
     assert result["engine-b"]["requestCount"] == 7
+
+
+def count_series(response_class: str, count: int) -> dict[str, Any]:
+    return {
+        "metric": {"labels": {"response_code_class": response_class}},
+        "resource": {"labels": {"reasoning_engine_id": ENGINE}},
+        "points": [{"value": {"int64Value": str(count)}}],
+    }
+
+
+@pytest.mark.asyncio
+async def test_failures_are_every_response_class_but_2xx(usage: Any) -> None:
+    """The classes arrive as separate series for one engine, across pages."""
+    first = response(
+        {
+            "timeSeries": [count_series("2xx", 41), count_series("4xx", 18)],
+            "nextPageToken": "more",
+        }
+    )
+    second = response({"timeSeries": [count_series("5xx", 9)]})
+    latencies = response({"timeSeries": []})
+    with (
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
+        patch.object(
+            usage.http_async_client,
+            "get",
+            AsyncMock(side_effect=[first, second, latencies]),
+        ),
+    ):
+        async with event_context(EventType.RESYNC):
+            result = await usage.fetch_request_metrics(PROJECT_NUMBER, 24)
+
+    assert result[ENGINE]["requestCount"] == 68
+    assert result[ENGINE]["failedRequestCount"] == 27
+
+
+@pytest.mark.asyncio
+async def test_latency_is_not_split_by_response_class(usage: Any) -> None:
+    """A mean per class cannot be recombined into the engine's mean."""
+    get = AsyncMock(return_value=response({"timeSeries": []}))
+    with (
+        patch.object(
+            usage.cloud_platform_token, "get", AsyncMock(return_value="token")
+        ),
+        patch.object(usage.http_async_client, "get", get),
+    ):
+        async with event_context(EventType.RESYNC):
+            await usage.fetch_request_metrics(PROJECT_NUMBER, 24)
+
+    count_groups, latency_groups = (
+        call.kwargs["params"]["aggregation.groupByFields"]
+        for call in get.await_args_list
+    )
+    assert count_groups == [
+        "resource.labels.reasoning_engine_id",
+        "metric.labels.response_code_class",
+    ]
+    assert latency_groups == ["resource.labels.reasoning_engine_id"]

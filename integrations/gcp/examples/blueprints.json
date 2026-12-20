@@ -298,6 +298,11 @@
           "title": "Request Count",
           "description": "Requests over the selector's lookback window, from Cloud Monitoring. Empty unless includeRequestMetrics is set."
         },
+        "failedRequestCount": {
+          "type": "number",
+          "title": "Failed Request Count",
+          "description": "Requests over the lookback window that were answered with anything other than a 2xx. Empty unless includeRequestMetrics is set."
+        },
         "requestLatencyMs": {
           "type": "number",
           "title": "Mean Request Latency (ms)",

@@ -117,6 +117,7 @@ resources:
             # Null unless the matching selector flag is set, which is what an agent with
             # no traffic in the window also looks like.
             requestCount: .__usage.requestCount
+            failedRequestCount: .__usage.failedRequestCount
             requestLatencyMs: .__usage.requestLatencyMs
             inputTokens: .__usage.inputTokens
             outputTokens: .__usage.outputTokens

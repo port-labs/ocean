@@ -143,7 +143,7 @@ class GCPAgentRuntimeSelector(GCPResourceSelector):
         default=False,
         alias="includeRequestMetrics",
         title="Include Request Metrics",
-        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+        description="Add request counts, failed request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
     )
     include_token_usage: bool = Field(
         default=False,

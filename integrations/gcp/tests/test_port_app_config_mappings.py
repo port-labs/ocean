@@ -518,6 +518,7 @@ def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
         **RUNTIME_FROM_GIT,
         "__usage": {
             "requestCount": 5.0,
+            "failedRequestCount": 2,
             "requestLatencyMs": 9.83,
             "inputTokens": 120,
             "outputTokens": 45,
@@ -525,11 +526,12 @@ def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
         },
     }
     assert _apply(properties["requestCount"], enriched) == 5.0
+    assert _apply(properties["failedRequestCount"], enriched) == 2
     assert _apply(properties["requestLatencyMs"], enriched) == 9.83
     assert _apply(properties["inputTokens"], enriched) == 120
     assert _apply(properties["models"], enriched) == ["gemini-flash-latest"]
 
-    for name in ("requestCount", "inputTokens", "models"):
+    for name in ("requestCount", "failedRequestCount", "inputTokens", "models"):
         assert _apply(properties[name], RUNTIME_FROM_GIT) is None
 
 

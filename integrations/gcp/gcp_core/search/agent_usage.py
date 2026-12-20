@@ -23,12 +23,18 @@ _Usage = TypeVar("_Usage")
 # No limiter: the only one available paces Cloud Asset, and these read Monitoring and Trace.
 
 
+ENGINE_LABEL = "resource.labels.reasoning_engine_id"
+RESPONSE_CLASS_LABEL = "metric.labels.response_code_class"
+SUCCESS_RESPONSE_CLASS = "2xx"
+
+
 class _Metric(NamedTuple):
     """One Cloud Monitoring read. A DISTRIBUTION metric rejects ALIGN_MEAN with a 400."""
 
     type: str
     aligner: str
     reducer: str
+    group_by: tuple[str, ...]
 
 
 # One request per metric: a filter matching more than one is rejected.
@@ -36,11 +42,13 @@ REQUEST_COUNT = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_count",
     "ALIGN_SUM",
     "REDUCE_SUM",
+    (ENGINE_LABEL, RESPONSE_CLASS_LABEL),
 )
 REQUEST_LATENCY = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_latencies",
     "ALIGN_DELTA",
     "REDUCE_MEAN",
+    (ENGINE_LABEL,),
 )
 
 # Trace volume follows how often the agents were called, so the read is capped.
@@ -52,6 +60,7 @@ AGENT_TRACE_FILTER = "label:cloud.resource_id"
 
 class RequestMetrics(TypedDict):
     requestCount: int
+    failedRequestCount: int
     requestLatencyMs: float
 
 
@@ -85,19 +94,22 @@ def _point_value(point: dict[str, Any]) -> float:
 
 async def _aggregated_metric(
     project_id: str, metric: _Metric, lookback_hours: int, token: str
-) -> dict[str, float]:
-    """One metric, summed or averaged per engine over the whole lookback window."""
+) -> dict[str, dict[str | None, float]]:
+    """One metric over the whole lookback window, per engine and response class.
+
+    The class is None for a metric that is not grouped by it.
+    """
     start, end = _interval(lookback_hours)
-    params = {
+    params: dict[str, Any] = {
         "filter": f'metric.type="{metric.type}"',
         "interval.startTime": start,
         "interval.endTime": end,
         "aggregation.alignmentPeriod": f"{lookback_hours * 3600}s",
         "aggregation.perSeriesAligner": metric.aligner,
         "aggregation.crossSeriesReducer": metric.reducer,
-        "aggregation.groupByFields": "resource.labels.reasoning_engine_id",
+        "aggregation.groupByFields": list(metric.group_by),
     }
-    totals: dict[str, float] = {}
+    totals: dict[str, dict[str | None, float]] = defaultdict(dict)
     page_token: str | None = None
 
     while True:
@@ -116,7 +128,10 @@ async def _aggregated_metric(
             engine = series["resource"]["labels"].get("reasoning_engine_id")
             points = series.get("points", [])
             if engine and points:
-                totals[engine] = _point_value(points[0])
+                response_class = (
+                    series["metric"].get("labels", {}).get("response_code_class")
+                )
+                totals[engine][response_class] = _point_value(points[0])
             else:
                 logger.debug(
                     f"Skipping a {metric.type} series with no engine or points"
@@ -131,7 +146,7 @@ async def _aggregated_metric(
 async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
-    """Request counts and mean latency per engine, from Cloud Monitoring."""
+    """Request counts, failures and mean latency per engine, from Cloud Monitoring."""
     token = await cloud_platform_token.get()
     if not token:
         logger.warning("No access token for Cloud Monitoring; skipping agent usage")
@@ -142,13 +157,15 @@ async def fetch_request_metrics(
         project_id, REQUEST_LATENCY, lookback_hours, token
     )
 
-    usage: dict[str, RequestMetrics] = {
-        engine: {
-            "requestCount": int(counts.get(engine, 0)),
-            "requestLatencyMs": round(latencies.get(engine, 0), 2),
+    usage: dict[str, RequestMetrics] = {}
+    for engine in set(counts) | set(latencies):
+        by_class = counts.get(engine, {})
+        total = sum(by_class.values())
+        usage[engine] = {
+            "requestCount": int(total),
+            "failedRequestCount": int(total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)),
+            "requestLatencyMs": round(latencies.get(engine, {}).get(None, 0), 2),
         }
-        for engine in set(counts) | set(latencies)
-    }
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage
 
