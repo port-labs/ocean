@@ -57,7 +57,7 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            task = await read_task(name, inputs.taskId, token, inputs.historyLength)
+            task = await read_task(name, inputs.taskId, token)
         except httpx.HTTPStatusError as error:
             raise AgentRuntimeError.from_response(
                 error.response,

@@ -146,26 +146,9 @@ async def test_a_task_id_cannot_walk_the_request_path() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get", AsyncMock()
     ) as get:
         with pytest.raises(ValueError):
-            await read_task(ENGINE, "../../tasks/other", "tok", None)
+            await read_task(ENGINE, "../../tasks/other", "tok")
 
     get.assert_not_awaited()
-
-
-async def test_the_history_length_reaches_the_request_only_when_asked_for() -> None:
-    """Unset returns the whole conversation, which the parameter's own description says, so the
-    unset case must send no parameter rather than a zero."""
-    from gcp_core.actions.agent_runtime import read_task
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
-        AsyncMock(return_value=ok({"id": "t"})),
-    ) as get:
-        await read_task(ENGINE, "task-1", "tok", 5)
-        assert get.await_args is not None
-        assert get.await_args.kwargs["params"] == {"historyLength": 5}
-
-        await read_task(ENGINE, "task-1", "tok", None)
-        assert get.await_args.kwargs["params"] is None
 
 
 async def test_a_session_id_cannot_walk_the_request_path() -> None:
