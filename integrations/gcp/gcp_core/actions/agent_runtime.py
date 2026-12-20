@@ -1,7 +1,9 @@
+import asyncio
 import json
 import re
 from typing import Any
 
+import httpx
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
@@ -214,15 +216,20 @@ async def send_message(
     The response is read in full before this returns, so a streaming endpoint has finished the
     turn by then. `:streamQuery` answers with `GoogleApiHttpBody`, which need not be JSON or an
     object, so an unreadable body reads as None and the caller decides what that means.
+
+    httpx bounds each read, not the turn, so an agent that keeps emitting outlasts any value given
+    here. `timeout` is the whole turn; connect keeps the bound every other call here uses, so a
+    `TimeoutError` can only mean the request was written and the response did not finish.
     """
     url = f"{_base_url(name)}{endpoint}"
     logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
-    response = await http_async_client.post(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        json=payload,
-        timeout=timeout,
-    )
+    async with asyncio.timeout(timeout):
+        response = await http_async_client.post(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            json=payload,
+            timeout=httpx.Timeout(timeout, connect=DEFAULT_REQUEST_TIMEOUT),
+        )
     response.raise_for_status()
     if not response.content:
         return None

@@ -259,8 +259,9 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
-        except (httpx.ReadTimeout, httpx.ReadError) as error:
+        except (httpx.ReadTimeout, httpx.ReadError, TimeoutError) as error:
             # Written in full, and the request is the invocation, so the agent has the message.
+            # `TimeoutError` is the whole-turn bound, which can only fire once connect succeeded.
             logger.warning(
                 f"The response from agent runtime {name} via {via} was not read, so only the send "
                 f"itself is reported: {error}"

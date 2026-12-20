@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Generator
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
 from gcp_core.actions.agent_runtime import _base_url, read_engine, send_message
+from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.actions.exceptions import (
     MAX_DETAIL_CHARS,
     AgentRuntimeError,
@@ -60,7 +62,6 @@ def test_a_location_cannot_redirect_the_request_host(name: str) -> None:
 
 
 async def test_the_engine_read_is_bounded_like_the_integration_s_other_reads() -> None:
-    from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.get",
@@ -84,7 +85,11 @@ async def test_a_send_carries_its_own_timeout_and_is_never_marked_retryable() ->
 
     assert body == {"task": {"id": "t"}}
     assert post.await_args is not None
-    assert post.await_args.kwargs["timeout"] == 600.0
+    sent = post.await_args.kwargs["timeout"]
+    assert sent.read == 600.0
+    # Connect keeps the bound every other call here uses, so the whole-turn bound can only fire
+    # after a connection was made.
+    assert sent.connect == DEFAULT_REQUEST_TIMEOUT
     assert "extensions" not in post.await_args.kwargs
 
 
@@ -455,3 +460,16 @@ async def test_a_short_page_mid_listing_is_still_followed() -> None:
 
     assert len(events) == 3
     assert get.await_count == 3
+
+
+async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
+    """httpx bounds each read, not the turn, so an agent that keeps emitting would outlast any
+    value passed to it. The whole-turn bound is what stops it."""
+    from gcp_core.actions.agent_runtime import send_message
+
+    async def never_finishes(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(30)
+
+    with patch("gcp_core.actions.agent_runtime.http_async_client.post", never_finishes):
+        with pytest.raises(TimeoutError):
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05)
