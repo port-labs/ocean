@@ -589,3 +589,71 @@ def test_an_mcp_server_without_tools_or_interfaces_maps_without_raising() -> Non
     assert _apply(properties["toolNames"], bare) == []
     assert _apply(properties["endpointUrls"], bare) == []
     assert _apply(properties["protocolBindings"], bare) == []
+
+
+KMS_KEY = "projects/p/locations/us-east1/keyRings/r/cryptoKeys/k"
+GATEWAYS = "projects/p/locations/us-east1/agentGateways"
+
+
+def test_an_agents_optional_configuration_is_read_when_set() -> None:
+    """No live agent sets these, so the payload follows the v1beta1 discovery document."""
+    properties = _mappings("aiplatform.googleapis.com/Agent")["properties"]
+    configured = {
+        **AGENT,
+        "agentIdentity": {"email": "agent@example.com"},
+        "base_environment": "env-1",
+        "encryptionSpec": {"kmsKeyName": KMS_KEY},
+    }
+    expected = {
+        "agentEmail": "agent@example.com",
+        "baseEnvironment": "env-1",
+        "encryptionKey": KMS_KEY,
+    }
+    for name, value in expected.items():
+        assert _apply(properties[name], configured) == value
+        assert _apply(properties[name], AGENT) is None
+
+
+@pytest.mark.parametrize("id_key", ["environment_id", "environmentId"])
+def test_an_agents_base_environment_is_read_out_of_an_object(id_key: str) -> None:
+    expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
+        "baseEnvironment"
+    ]
+    agent = {**AGENT, "base_environment": {id_key: "env-1"}}
+    assert _apply(expression, agent) == "env-1"
+
+
+def test_a_runtimes_optional_configuration_is_read_when_set() -> None:
+    """No live runtime sets these, so the payload follows the v1beta1 discovery document."""
+    properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
+    configured = {
+        **RUNTIME_FROM_GIT,
+        "labels": {"team": "port"},
+        "encryptionSpec": {"kmsKeyName": KMS_KEY},
+        "spec": {
+            "identityType": "AGENT_IDENTITY",
+            "deploymentSpec": {
+                "agentGatewayConfig": {
+                    "clientToAgentConfig": {"agentGateway": f"{GATEWAYS}/in"},
+                    "agentToAnywhereConfig": {"agentGateway": f"{GATEWAYS}/out"},
+                }
+            },
+        },
+    }
+    expected = {
+        "labels": {"team": "port"},
+        "identityType": "AGENT_IDENTITY",
+        "inboundGateway": f"{GATEWAYS}/in",
+        "outboundGateway": f"{GATEWAYS}/out",
+        "encryptionKey": KMS_KEY,
+    }
+    for name, value in expected.items():
+        assert _apply(properties[name], configured) == value
+        assert _apply(properties[name], RUNTIME_FROM_GIT) is None
+
+
+@pytest.mark.parametrize("kind", AGENT_KINDS)
+def test_every_mapped_property_is_declared_on_its_blueprint(kind: str) -> None:
+    mappings = _mappings(kind)
+    blueprint = _blueprints()[mappings["blueprint"].strip('"')]
+    assert set(mappings["properties"]) <= set(blueprint["schema"]["properties"])

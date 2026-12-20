@@ -154,6 +154,21 @@
           "title": "Metadata",
           "description": "Free-form labels set on the agent"
         },
+        "agentEmail": {
+          "type": "string",
+          "title": "Agent Email",
+          "description": "The email of the identity assigned to the agent"
+        },
+        "baseEnvironment": {
+          "type": "string",
+          "title": "Base Environment",
+          "description": "The environment the agent runs in"
+        },
+        "encryptionKey": {
+          "type": "string",
+          "title": "Encryption Key",
+          "description": "The customer-managed Cloud KMS key. Empty when Google manages the key."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -240,6 +255,31 @@
           "type": "boolean",
           "title": "Telemetry Enabled",
           "description": "Whether the deployment was given GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY, without which no token usage is recorded"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "Labels set on the deployment"
+        },
+        "identityType": {
+          "type": "string",
+          "title": "Identity Type",
+          "description": "The type of identity the deployment runs as"
+        },
+        "inboundGateway": {
+          "type": "string",
+          "title": "Inbound Gateway",
+          "description": "The Agent Gateway that traffic to the agent passes through"
+        },
+        "outboundGateway": {
+          "type": "string",
+          "title": "Outbound Gateway",
+          "description": "The Agent Gateway that traffic from the agent passes through"
+        },
+        "encryptionKey": {
+          "type": "string",
+          "title": "Encryption Key",
+          "description": "The customer-managed Cloud KMS key. Empty when Google manages the key."
         },
         "createdAt": {
           "type": "string",

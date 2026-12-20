@@ -61,6 +61,11 @@ resources:
             effectiveIdentity: .effectiveIdentity
             observabilityEnabled: .observabilityConfig.observabilityEnabled
             metadata: .metadata
+            agentEmail: .agentIdentity.email
+            # An environment id, or an object holding one. The schema spells the key
+            # environmentId, while this payload is partly snake_case.
+            baseEnvironment: '.base_environment | if type == "object" then .environment_id // .environmentId else . end'
+            encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .created
             updatedAt: .updated
           relations:
@@ -102,6 +107,11 @@ resources:
               [(.spec.deploymentSpec.env // [])[]
                | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
                | .value] | first == "true"
+            labels: .labels
+            identityType: .spec.identityType
+            inboundGateway: .spec.deploymentSpec.agentGatewayConfig.clientToAgentConfig.agentGateway
+            outboundGateway: .spec.deploymentSpec.agentGatewayConfig.agentToAnywhereConfig.agentGateway
+            encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .createTime
             updatedAt: .updateTime
             # Null unless the matching selector flag is set, which is what an agent with
