@@ -27,10 +27,10 @@ mock and **0 raw results** (skill step *Report*), or when the only change is hop
 materialize catalog entities.
 
 If resync completed, mocks matched, sail log shows **DSP mode** and **0 entities** with no
-4xx, entity comparison may be inconclusive on DSP orgs. Report that once. Use
-`OCEAN__PROCESSING_MODE=ocean-core` and `OCEAN__LAKEHOUSE_ENABLED=false` in the subprocess
-environment only when the developer explicitly wants catalog assertions — not to hide 4xx
-fetch failures.
+4xx, entity comparison is inconclusive: Ocean always hands raw data to the DSP and never
+creates entities itself. Report that once. `OCEAN__PROCESSING_MODE` and
+`OCEAN__LAKEHOUSE_ENABLED` are ignored (Ocean logs a deprecation warning), so they cannot be
+used to get catalog assertions.
 
 ## Mock port selection
 

@@ -220,11 +220,8 @@ async def post_raw_to_lakehouse_and_should_skip_ocean_core(
     Posts with a dedicated ``sync_id`` (never the ambient event/resync id) so
     LIVE_EVENT batches are not attributed to an in-flight resync.
 
-    ``is_dsp_mode_enabled()`` already requires lakehouse config +
-    ``LAKEHOUSE_ELIGIBLE``. The extra ``lakehouse_enabled`` check is defensive
-    against disagreeing flag reads (cache expiry / fetch errors between calls).
-    Unlike live events, raw posts are ``fatal`` when DSP is on so a failed
-    lakehouse write cannot skip Ocean-core and drop data.
+    Unlike live events, raw posts are ``fatal`` so a failed lakehouse write
+    cannot drop data silently.
     """
     lakehouse_enabled = await is_lakehouse_data_enabled()
     dsp_enabled = await is_dsp_mode_enabled()
