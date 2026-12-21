@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -510,3 +511,28 @@ async def test_a_listing_read_to_its_end_says_holds(
     message = port_client.report_run_completed.await_args.kwargs["message"]
     assert "holds 2 turn(s)" in message
     assert "at least" not in message
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="never reached the API"),
+        pytest.param(httpx.ReadTimeout("stalled"), id="answer never finished"),
+        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+        pytest.param(
+            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+        ),
+    ],
+)
+async def test_a_listing_that_fails_names_the_session_rather_than_the_exception(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """A read changes nothing, so every one of these is a plain failure and none needs the unknown
+    wording the writes use."""
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, failure)
+
+    assert "sess-1" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()

@@ -575,3 +575,65 @@ async def test_a_close_waits_for_the_operation_it_started() -> None:
     assert poll.await_count == 1
     assert poll.await_args is not None
     assert "operations/op-1" in poll.await_args.args[0]
+
+
+async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
+    """The typed a2aTasks collection and the A2A passthrough are two surfaces. A task opened by a
+    send lives on the passthrough, which is the one addressed here."""
+    from gcp_core.actions.agent_runtime import read_task
+
+    task = {
+        "id": "task-1",
+        "contextId": "ctx-1",
+        "status": {"state": "completed", "message": {"content": [{"text": "done"}]}},
+    }
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=ok(task)),
+    ) as get:
+        assert await read_task(ENGINE, "task-1", "tok") == task
+
+    assert get.await_args is not None
+    url, kwargs = get.await_args.args[0], get.await_args.kwargs
+    assert url == f"{_base_url(ENGINE)}/a2a/v1/tasks/task-1"
+    assert kwargs["headers"] == {"Authorization": "Bearer tok"}
+    assert kwargs["timeout"] == DEFAULT_REQUEST_TIMEOUT
+
+
+async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() -> None:
+    """Measured against a deployed engine that serves :query and :streamQuery: the passthrough
+    answers 400, not 404, and its message names what to do. The executor turns the status into that
+    message, so the read must not absorb it."""
+    from gcp_core.actions.agent_runtime import read_task
+
+    refusal = MagicMock()
+    refusal.status_code = 400
+    refusal.raise_for_status = MagicMock(
+        side_effect=httpx.HTTPStatusError("400", request=MagicMock(), response=refusal)
+    )
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=refusal),
+    ):
+        with pytest.raises(httpx.HTTPStatusError):
+            await read_task(ENGINE, "task-1", "tok")
+
+
+async def test_a_create_answered_without_an_operation_is_not_reported_as_opened() -> (
+    None
+):
+    """The create answers with a long-running operation, and the session only exists once it
+    finishes. With no operation to wait on there is nothing to poll, so this fails rather than
+    reporting a session it never confirmed."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=ok({})),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await create_session(ENGINE, "sess-1", {"userId": "jason"}, "tok")
+
+    assert "no operation to wait on" in str(error.value)

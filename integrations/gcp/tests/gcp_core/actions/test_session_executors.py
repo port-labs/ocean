@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -537,13 +538,19 @@ async def test_a_close_that_never_left_says_the_session_is_untouched(
         pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
         pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
         pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
+        pytest.param(
+            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+        ),
     ],
 )
 async def test_a_create_that_may_have_left_is_never_a_definite_failure(
     create_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     """Only six of httpx's twelve transport failures prove the request never left. A write that
-    broke part-way may still have created the session."""
+    broke part-way may still have created the session, and so may one whose answer could not be
+    read: an undecodable or non-JSON body arrives only once the status has passed."""
     run = make_run(
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
@@ -559,6 +566,11 @@ async def test_a_create_that_may_have_left_is_never_a_definite_failure(
     [
         pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
         pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
+        pytest.param(
+            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+        ),
     ],
 )
 async def test_a_close_that_may_have_left_is_never_a_definite_failure(

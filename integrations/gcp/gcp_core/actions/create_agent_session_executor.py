@@ -52,15 +52,13 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
             raise AgentRuntimeError(
                 f"Could not reach agent runtime '{name}' to open a session: {error}"
             ) from error
-        except (httpx.TransportError, TimeoutError) as error:
-            # May have been accepted, and a retry would hit an id that is taken.
+        except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
+            # Everything left here was sent. An undecodable or non-JSON body arrives only after the
+            # status passed, so the session is likelier to exist than not, and a retry would hit an
+            # id that is taken.
             raise AgentRuntimeError(
                 f"Opening a session on agent runtime '{name}' was not seen through, so whether it "
                 f"exists is unknown. Check before retrying with the same id: {error}"
-            ) from error
-        except (httpx.HTTPError, json.JSONDecodeError) as error:
-            raise AgentRuntimeError(
-                f"Could not open a session on agent runtime '{name}': {error}"
             ) from error
 
         session_id = str(session.get("name", "")).rsplit("/", 1)[-1]

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1059,3 +1060,111 @@ async def test_an_unusable_api_mode_fails_before_any_call(
             await module.SendAgentMessageExecutor().execute(run)
 
     read.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure, expected_detail",
+    [
+        pytest.param(
+            http_error(
+                {
+                    "error": {
+                        "code": 404,
+                        "message": "Session not found: sess-1",
+                        "status": "NOT_FOUND",
+                    }
+                }
+            ),
+            "Session not found: sess-1",
+            id="the API refuses the read and names the session",
+        ),
+        pytest.param(
+            httpx.ConnectError("no route"),
+            "no route",
+            id="the read never reaches the API",
+        ),
+    ],
+)
+async def test_a_session_that_cannot_be_proved_stops_the_send(
+    module: Any, port_client: MagicMock, failure: Exception, expected_detail: str
+) -> None:
+    """A send naming a session the user cannot address answers 200 and lands nowhere, so an
+    unprovable session must stop before the message goes out rather than after."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="jason"
+    )
+    send = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
+        patch.object(module, "send_message", send),
+        patch.object(module, "read_session", AsyncMock(side_effect=failure)),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(module.AgentRuntimeError) as error:
+            await module.SendAgentMessageExecutor().execute(run)
+
+    assert "sess-1" in str(error.value)
+    assert expected_detail in str(error.value)
+    send.assert_not_awaited()
+
+
+async def test_a_named_method_the_engine_publishes_overrides_the_engine_ordering(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Three refusals are pinned above; this is the case classMethod exists for. The engine lists
+    async_stream_query first, so naming stream_query proves the name is honoured rather than the
+    ordering happening to agree."""
+    run = make_run(agentRuntime=ENGINE, message="hello", classMethod="stream_query")
+
+    send = await run_executor(module, port_client, run, ADK_ENGINE)
+
+    _, endpoint, payload, *_ = send.await_args.args
+    assert payload["classMethod"] == "stream_query"
+    assert endpoint == module.STREAM_QUERY_ENDPOINT
+
+
+async def test_naming_a_method_the_engine_lacks_is_answered_with_the_ones_it_has(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The input's own description promises this, and it is the likeliest way to get classMethod
+    wrong."""
+    run = make_run(agentRuntime=ENGINE, message="hello", classMethod="no_such_method")
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, ADK_ENGINE)
+
+    assert "no method named 'no_such_method'" in str(error.value)
+    assert "stream_query" in str(error.value)
+
+
+async def test_an_engine_read_that_is_not_json_is_named_as_such(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    failure = json.JSONDecodeError("not json", "doc", 0)
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, failure)
+
+    assert "not JSON" in str(error.value)
+
+
+async def test_a_refused_send_carries_the_api_s_own_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    refusal = http_error(
+        {"error": {"code": 429, "message": "Quota exceeded for requests"}},
+        status_code=429,
+    )
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, ADK_ENGINE, send=refusal)
+
+    assert "Quota exceeded for requests" in str(error.value)
