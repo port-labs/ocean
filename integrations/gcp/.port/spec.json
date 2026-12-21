@@ -71,7 +71,7 @@
     {
       "name": "send_agent_message",
       "icon": "GoogleCloud",
-      "description": "Send a message to a Vertex AI Agent Runtime agent. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, which the read-only roles used for syncing do not include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out.",
+      "description": "Send a message to a Vertex AI Agent Runtime agent. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, and aiplatform.sessions.get when a session is named, which the read-only roles used for syncing do not include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out.",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -204,7 +204,7 @@
     {
       "name": "delete_agent_session",
       "icon": "GoogleCloud",
-      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it. Requires aiplatform.reasoningEngines.query on the project holding the agent. A message still in flight on the same session is not held back by this, because runs of different actions are not ordered against each other, so close a session only once its conversation is finished. Closing a session that is already closed fails rather than doing nothing, and the agent reports that failure without saying why, so retry a close only if you know the session is still open.",
+      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it. Requires aiplatform.sessions.delete on the project holding the agent. A message still in flight on the same session is not held back by this, because runs of different actions are not ordered against each other, so close a session only once its conversation is finished. Closing a session that is already closed fails with the API's own message naming the session, so a retry is safe to attempt and tells you which it was.",
       "inputs": [
         {
           "name": "agentRuntime",
