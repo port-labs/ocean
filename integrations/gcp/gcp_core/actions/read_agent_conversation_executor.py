@@ -14,7 +14,7 @@ from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 READING_STATUS_LABEL = "Reading conversation"
 READ_STATUS_LABEL = "Conversation read"
-EMPTY_STATUS_LABEL = "Nothing said yet"
+EMPTY_STATUS_LABEL = "Nothing said"
 
 
 def _turn(event: dict[str, Any]) -> dict[str, Any]:

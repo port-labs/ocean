@@ -87,7 +87,7 @@ class SessionNotFoundError(ActionExecutionError):
     other user answers empty rather than refusing, so a wrong user and a wrong id look alike.
     """
 
-    DEFAULT_STATUS_LABEL = "No such session"
+    DEFAULT_STATUS_LABEL = "Session missing"
 
 
 class AgentTaskFailedError(ActionExecutionError):

@@ -198,7 +198,7 @@ async def test_a_session_with_nothing_said_in_it_is_not_a_failure(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Nothing said yet"
+    assert completed["status_label"] == "Nothing said"
 
 
 async def test_a_turn_that_failed_still_reads_as_something(

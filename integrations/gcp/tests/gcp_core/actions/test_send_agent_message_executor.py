@@ -33,7 +33,8 @@ def method(name: str, api_mode: str, *properties: str) -> dict[str, Any]:
     }
 
 
-# The three engines in external-a2a-agents, as GET on each returns them.
+# Taken from the three engines that were in external-a2a-agents; they no longer exist, so the
+# parameter lists follow ADK's own published signatures rather than a GET that can be repeated.
 ADK_ENGINE = {
     "spec": {
         "agentFramework": "google-adk",
@@ -41,8 +42,10 @@ ADK_ENGINE = {
             method("get_session", "", "user_id", "session_id"),
             method("create_session", "", "user_id", "session_id", "state"),
             method("delete_session", "", "user_id", "session_id"),
-            method("async_stream_query", "async_stream", "message", "user_id"),
-            method("stream_query", "stream", "message", "user_id"),
+            method(
+                "async_stream_query", "async_stream", "message", "user_id", "session_id"
+            ),
+            method("stream_query", "stream", "message", "user_id", "session_id"),
             method("streaming_agent_run_with_events", "async_stream", "request_json"),
         ],
     }
@@ -62,7 +65,10 @@ NO_MESSAGE_ENGINE = {
     "spec": {"classMethods": [method("register_feedback", "", "feedback")]}
 }
 # Not one of the three: what a framework publishing only the unary method looks like.
-UNARY_ENGINE = {"spec": {"classMethods": [method("query", "", "message", "user_id")]}}
+# Publishes no get_session, which is the point: the session read no longer needs one.
+UNARY_ENGINE = {
+    "spec": {"classMethods": [method("query", "", "message", "user_id", "session_id")]}
+}
 
 
 @pytest.fixture(autouse=True)
@@ -1168,3 +1174,48 @@ async def test_a_refused_send_carries_the_api_s_own_message(
         await run_executor(module, port_client, run, ADK_ENGINE, send=refusal)
 
     assert "Quota exceeded for requests" in str(error.value)
+
+
+# Measured on a deployed engine: `only_message(message)` answers when sent `message` alone and
+# fails execution when sent `user_id` as well.
+BARE_ENGINE = {"spec": {"classMethods": [method("only_message", "", "message")]}}
+
+
+async def test_a_method_declaring_only_a_message_is_sent_only_a_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Selection proves the method takes a message, not that it takes the user the run invents for
+    it. The API answers a keyword a method does not declare by failing the execution."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    send = await run_executor(
+        module, port_client, run, BARE_ENGINE, send_body={"output": "bare"}
+    )
+
+    _, _, payload, *_ = send.await_args.args
+    assert payload["input"] == {"message": "hello"}
+
+
+@pytest.mark.parametrize(
+    "properties, refused",
+    [
+        pytest.param(
+            {"sessionId": "s-1", "userId": "jason"}, "session_id", id="session"
+        ),
+        pytest.param({"userId": "jason"}, "user_id", id="user"),
+    ],
+)
+async def test_an_input_the_method_cannot_take_is_refused_rather_than_dropped(
+    module: Any,
+    port_client: MagicMock,
+    properties: dict[str, Any],
+    refused: str,
+) -> None:
+    """Dropping it quietly would send the message somewhere the caller did not ask for, which is
+    the mistake this pair was written to stop."""
+    run = make_run(agentRuntime=ENGINE, message="hello", **properties)
+
+    with pytest.raises(module.SessionNotSupportedError) as error:
+        await run_executor(module, port_client, run, BARE_ENGINE)
+
+    assert f"declares no '{refused}'" in str(error.value)

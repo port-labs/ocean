@@ -91,14 +91,14 @@
           "name": "sessionId",
           "title": "Session ID",
           "type": "string",
-          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and reading one under another user returns an empty result rather than an error. Not supported for agents reached over A2A, which thread by task context instead. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
+          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and the session is read before the send to prove the pair, since a send naming a session the user does not hold answers normally and lands nowhere. Not supported for agents reached over A2A, which thread by task context instead. Refused when the agent's method declares no session, because the API would fail the send rather than apply it. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
           "required": false
         },
         {
           "name": "userId",
           "title": "User ID",
           "type": "string",
-          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so a session opened under it cannot be continued by a later run. Set it when the conversation is meant to be continued. Not supported for agents reached over A2A.",
+          "description": "Who the message is sent as. Defaults to the Port run id, which is never reused, so a session opened under it cannot be continued by a later run. Set it when the conversation is meant to be continued. Not supported for agents reached over A2A, and refused when the agent's method declares no user.",
           "required": false
         },
         {

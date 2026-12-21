@@ -35,8 +35,16 @@ class PublishedMethod(BaseModel):
     def accepts_a_message(self) -> bool:
         """A method is not obliged to take a `message`: `streaming_agent_run_with_events` takes a
         single `request_json` instead."""
-        properties = (self.parameters or {}).get("properties") or {}
-        return "message" in properties
+        return self.declares("message")
+
+    def declares(self, parameter: str) -> bool:
+        """A method that publishes its parameters is taken at its word, since the API answers a
+        keyword it does not declare with a 400 naming it. One that publishes none cannot refuse
+        anything here, and a source-deployed engine takes `user_id` while publishing no list.
+        """
+        if self.parameters is None:
+            return parameter != "message"
+        return parameter in (self.parameters.get("properties") or {})
 
 
 class EngineSpec(BaseModel):

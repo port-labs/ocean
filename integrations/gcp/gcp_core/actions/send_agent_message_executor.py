@@ -237,13 +237,24 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     "it, or pass sessionId and userId instead."
                 )
             user_id = inputs.userId or run.id
+            for given, parameter in (
+                (inputs.sessionId, "session_id"),
+                (inputs.userId, "user_id"),
+            ):
+                if given and not method.declares(parameter):
+                    raise SessionNotSupportedError(
+                        f"Method '{method.name}' on agent runtime '{name}' declares no "
+                        f"'{parameter}', so the API would refuse the send rather than apply it. "
+                        f"Name a method that takes one, or drop the input."
+                    )
             if inputs.sessionId:
                 await _require_session(name, inputs.sessionId, user_id, token)
 
-            method_input: dict[str, Any] = {
-                "message": inputs.message,
-                "user_id": user_id,
-            }
+            method_input: dict[str, Any] = {"message": inputs.message}
+            # The selection proves only that the method takes a message, so each further parameter
+            # is asked for separately rather than assumed.
+            if method.declares("user_id"):
+                method_input["user_id"] = user_id
             if inputs.sessionId:
                 method_input["session_id"] = inputs.sessionId
 
