@@ -6,7 +6,10 @@ from pydantic import ValidationError
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.core.exporters.abstract_exporter import AbstractExporter
-from litellm.core.exporters.model_cost.models import DailyActivityResponse
+from litellm.core.exporters.model_cost.models import (
+    DailyActivityParams,
+    DailyActivityResponse,
+)
 from litellm.core.exporters.model_cost.options import ListModelCostOptions
 from litellm.helpers.exceptions import LitellmResponseError
 
@@ -58,14 +61,9 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
         start, end = date_range(options.lookback_days)
         payload = await self.client.send_api_request(
             DAILY_ACTIVITY_ENDPOINT,
-            params={
-                "start_date": start,
-                "end_date": end,
-                # Per-user rows (with emails) and per-key rows are not read,
-                # so the proxy is asked not to build them.
-                "include_entity_breakdown": False,
-                "api_key_limit": 1,
-            },
+            params=DailyActivityParams.model_validate(
+                {"start_date": start, "end_date": end}
+            ).model_dump(mode="json"),
         )
         try:
             activity = DailyActivityResponse.model_validate(payload)

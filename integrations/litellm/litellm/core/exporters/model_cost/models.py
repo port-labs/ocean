@@ -1,4 +1,17 @@
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+
+
+class DailyActivityParams(BaseModel):
+    """Query of GET /user/daily/activity/aggregated (LiteLLM 1.113.1 OpenAPI)."""
+
+    start_date: date
+    end_date: date
+    # Per-user rows (with emails) and per-key rows are not read, so the proxy
+    # is asked not to build them.
+    include_entity_breakdown: bool = False
+    api_key_limit: int = Field(default=1, ge=1)
 
 
 class SpendMetrics(BaseModel):
