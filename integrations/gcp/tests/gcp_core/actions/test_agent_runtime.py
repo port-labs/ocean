@@ -14,6 +14,7 @@ from gcp_core.actions.agent_runtime import (
     QUERY_ENDPOINT,
     STREAM_QUERY_ENDPOINT,
     _base_url,
+    _quota,
     delete_session,
     read_engine,
     read_session_events,
@@ -767,3 +768,49 @@ async def test_a_send_waits_on_the_allowance_its_endpoint_actually_spends(
         await send_message(ENGINE, endpoint, {"input": {}}, "tok", 30)
 
     assert asked == [spends]
+
+
+async def test_a_session_is_held_to_the_session_allowance_not_the_engine_s() -> None:
+    """Opening and closing a session spends the 500/min session write allowance. The engine write
+    allowance is 20/min and covers creating and deleting engines, which no action here does, so
+    holding a session to it would throttle it twenty-five times tighter than GCP does.
+    """
+    asked: list[str] = []
+
+    async def record(name: str, quota_id: str) -> AsyncMock:
+        asked.append(quota_id)
+        return AsyncMock()
+
+    with (
+        patch("gcp_core.actions.agent_runtime._quota", side_effect=record),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.delete",
+            AsyncMock(
+                return_value=httpx.Response(
+                    200,
+                    json={
+                        "name": "operations/op-1",
+                        "done": True,
+                        "response": {},
+                    },
+                    request=httpx.Request("DELETE", "https://x"),
+                )
+            ),
+        ),
+    ):
+        await delete_session(ENGINE, "s-1", "tok")
+
+    assert asked == ["SessionWriteRequestsPerMinutePerProject"]
+
+
+async def test_two_regions_of_one_project_do_not_share_a_window() -> None:
+    """Every allowance GCP publishes for these calls is per project and per region, so a burst
+    against one region must not delay a region whose own allowance is untouched."""
+    other = ENGINE.replace("us-east1", "us-central1")
+
+    first = await _quota(ENGINE, "QueryReasoningEngineRequestsPerMinutePerProject")
+    same = await _quota(ENGINE, "QueryReasoningEngineRequestsPerMinutePerProject")
+    elsewhere = await _quota(other, "QueryReasoningEngineRequestsPerMinutePerProject")
+
+    assert first is same
+    assert first is not elsewhere

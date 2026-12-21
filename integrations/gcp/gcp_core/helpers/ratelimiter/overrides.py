@@ -41,10 +41,16 @@ class QueryReasoningEngineRequestsPerMinutePerProject(AIPlatformAPI):
     _default_quota = 180
 
 
-class ReasoningEngineWriteRequestsPerMinutePerProject(AIPlatformAPI):
-    quota_id = "ReasoningEngineWriteRequestsPerMinutePerProjectPerRegion"
+class SessionWriteRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "SessionWriteRequestsPerMinutePerProjectPerRegion"
     container_type = ContainerType.PROJECT
-    _default_quota = 20
+    _default_quota = 500
+
+
+class SessionReadRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "SessionReadRequestsPerMinutePerProjectPerRegion"
+    container_type = ContainerType.PROJECT
+    _default_quota = 10000
 
 
 class A2AAgentPostRequestsPerMinutePerProject(AIPlatformAPI):

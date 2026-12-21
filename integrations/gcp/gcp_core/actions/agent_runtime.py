@@ -82,7 +82,8 @@ async def _quota(name: str, quota_id: str) -> "FixedWindowLimiter":
     """
     from gcp_core.helpers.ratelimiter import overrides
 
-    key = (name.split("/")[1], quota_id)
+    parts = name.split("/")
+    key = (f"{parts[1]}/{parts[3]}", quota_id)
     if key not in _LIMITERS:
         quota: GCPResourceRateLimiter = getattr(overrides, quota_id)()
         _LIMITERS[key] = await quota.default_rate_limiter()
@@ -147,7 +148,7 @@ async def create_session(
     if session_id is not None and not SESSION_ID_PATTERN.match(session_id):
         raise ValueError(f"{session_id!r} is not a session id")
     url = f"{_base_url(name)}/sessions"
-    async with await _quota(name, "ReasoningEngineWriteRequestsPerMinutePerProject"):
+    async with await _quota(name, "SessionWriteRequestsPerMinutePerProject"):
         response = await http_async_client.post(
             url,
             headers={"Authorization": f"Bearer {token}"},
@@ -210,7 +211,7 @@ async def _await_operation(
 async def delete_session(name: str, session_id: str, token: str) -> None:
     """Close a session. The collection answers with an operation, as the create does."""
     url = _api_url(name, f"{name}/sessions/{session_id}")
-    async with await _quota(name, "ReasoningEngineWriteRequestsPerMinutePerProject"):
+    async with await _quota(name, "SessionWriteRequestsPerMinutePerProject"):
         response = await http_async_client.delete(
             url,
             headers={"Authorization": f"Bearer {token}"},
@@ -243,6 +244,7 @@ async def read_session_events(
     events: list[dict[str, Any]] = []
     page_token: str | None = None
     page = 0
+    reads = await _quota(name, "SessionReadRequestsPerMinutePerProject")
 
     async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
         while True:
@@ -255,9 +257,10 @@ async def read_session_events(
             if page_token:
                 params["pageToken"] = page_token
 
-            response = await http_async_client.get(
-                url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
-            )
+            async with reads:
+                response = await http_async_client.get(
+                    url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
+                )
             response.raise_for_status()
             body = response.json()
             page += 1
