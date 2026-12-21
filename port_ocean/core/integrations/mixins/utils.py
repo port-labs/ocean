@@ -4,6 +4,7 @@ import os
 import re
 import time
 import uuid
+import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -369,14 +370,21 @@ def warn_if_deprecated_dsp_settings_overridden(
     config: IntegrationConfiguration,
 ) -> None:
     """Warn once when the deprecated, ignored settings differ from their defaults."""
+    with warnings.catch_warnings():
+        # Reading a deprecated field warns; the point here is to read it.
+        warnings.simplefilter("ignore", DeprecationWarning)
+        processing_mode = config.processing_mode
+        lakehouse_enabled = config.lakehouse_enabled
+
     overridden = []
-    if config.processing_mode != ProcessingMode.dsp:
+    if processing_mode != ProcessingMode.dsp:
         overridden.append("processing_mode")
-    if not config.lakehouse_enabled:
+    if not lakehouse_enabled:
         overridden.append("lakehouse_enabled")
     if overridden:
+        verb = "is" if len(overridden) == 1 else "are"
         logger.warning(
-            f"{', '.join(overridden)} deprecated and ignored: "
+            f"{', '.join(overridden)} {verb} deprecated and ignored: "
             "processing always uses the DSP path"
         )
 

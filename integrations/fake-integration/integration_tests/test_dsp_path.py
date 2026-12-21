@@ -8,7 +8,11 @@ from typing import Any
 
 import pytest
 
-from port_ocean.integration_testing import IntegrationTestHarness, ResyncResult
+from port_ocean.integration_testing import (
+    BaseIntegrationTest,
+    IntegrationTestHarness,
+    ResyncResult,
+)
 
 from test_integration_resync import (
     TestFakeIntegrationErrorHandling,
@@ -132,3 +136,28 @@ class TestDspKindFailure(TestFakeIntegrationErrorHandling):
         ]
 
         assert resync_level == ["started", "finished"]
+
+
+class TestDspIngestRejectsData(BaseIntegrationTest):
+    """A failed delivery of raw data fails the kind instead of being dropped."""
+
+    dsp_enabled = True
+    lake_write_status = 403
+
+    create_third_party_transport = (
+        TestFakeIntegrationResync.create_third_party_transport
+    )
+    create_mapping_config = TestFakeIntegrationResync.create_mapping_config
+    create_integration_config = TestFakeIntegrationResync.create_integration_config
+
+    @pytest.mark.asyncio
+    async def test_every_kind_is_reported_failed_and_no_entities_are_created(
+        self, resync: ResyncResult
+    ) -> None:
+        assert resync.upserted_entities == []
+        assert resync.errors
+        assert not resync.reconciliation_success
+
+        failed_kinds = {event["kind_identifier"] for event in resync.lifecycle_failures}
+        mapping = self.create_mapping_config()["resources"]
+        assert failed_kinds == {f"{r['kind']}-{i}" for i, r in enumerate(mapping)}

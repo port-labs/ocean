@@ -1,4 +1,5 @@
 import pytest
+from collections.abc import Iterator
 from unittest.mock import MagicMock, mock_open, patch
 from port_ocean.ocean import Ocean
 from port_ocean.context.ocean import PortOceanContext
@@ -276,3 +277,68 @@ class TestBaseUrl:
         mock_ocean_with_integration_config.config.path_prefix = path_prefix
 
         assert mock_ocean_with_integration_config.base_url == expected
+
+
+_MINIMAL_CONFIG = {
+    "port": {"client_id": "id", "client_secret": "secret"},
+    "integration": {"identifier": "test-integration", "type": "test"},
+    "event_listener": {"type": "ONCE"},
+}
+
+
+@pytest.fixture
+def fresh_ocean_context() -> Iterator[None]:
+    """Let a test construct a real `Ocean`, then put the global state back."""
+    import port_ocean.context.ocean as ocean_ctx
+    import port_ocean.utils.signal as signal_module
+
+    previous_context = ocean_ctx._port_ocean
+    ocean_ctx._port_ocean = PortOceanContext(None)
+    signal_module._signal_handler.push(signal_module.SignalHandler())
+    try:
+        yield
+    finally:
+        signal_module._signal_handler.pop()
+        ocean_ctx._port_ocean = previous_context
+
+
+@pytest.mark.usefixtures("fresh_ocean_context")
+class TestDeprecatedDspSettings:
+    """`processing_mode` and `lakehouse_enabled` are accepted but ignored."""
+
+    @pytest.mark.parametrize("field", ["processing_mode", "lakehouse_enabled"])
+    def test_fields_are_marked_deprecated(self, field: str) -> None:
+        assert IntegrationConfiguration.model_fields[field].deprecated
+
+    def test_construction_warns_with_the_overridden_names(self) -> None:
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            Ocean(
+                config_override={
+                    **_MINIMAL_CONFIG,
+                    "processing_mode": "ocean-core",
+                    "lakehouse_enabled": False,
+                }
+            )
+
+        messages = [call.args[0] for call in mock_logger.warning.call_args_list]
+        assert any(
+            "processing_mode, lakehouse_enabled are deprecated and ignored" in message
+            for message in messages
+        )
+
+    def test_construction_names_only_the_overridden_setting(self) -> None:
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            Ocean(config_override={**_MINIMAL_CONFIG, "lakehouse_enabled": False})
+
+        messages = [call.args[0] for call in mock_logger.warning.call_args_list]
+        assert any(
+            "lakehouse_enabled is deprecated and ignored" in message
+            and "processing_mode" not in message
+            for message in messages
+        )
+
+    def test_construction_does_not_warn_with_defaults(self) -> None:
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            Ocean(config_override=_MINIMAL_CONFIG)
+
+        mock_logger.warning.assert_not_called()

@@ -55,6 +55,11 @@ class BaseIntegrationTest:
     # and lifecycle notifications, and the harness derives entities from them.
     dsp_enabled: bool = False
 
+    # HTTP status the mocked lakehouse ingest endpoint answers with. Set to an
+    # error status (403 fails fast, 5xx is retried with a long backoff) to test
+    # how a failed delivery of raw data surfaces.
+    lake_write_status: int = 200
+
     @property
     def integration_path(self) -> str:
         """Path to the integration directory.
@@ -107,6 +112,7 @@ class BaseIntegrationTest:
             port_search_entities_response=self.get_port_search_entities_response(),
             dsp_enabled=self.dsp_enabled,
         )
+        h.port_mock.lake_write_status = self.lake_write_status
         try:
             await h.start()
             yield h
