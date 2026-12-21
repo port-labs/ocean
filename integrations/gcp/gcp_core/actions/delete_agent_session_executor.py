@@ -55,8 +55,6 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
                 f"{error}"
             ) from error
         except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
-            # Everything left here was sent, so the session may already be gone and closing it
-            # again fails with no reason given.
             raise AgentRuntimeError(
                 f"Closing session {inputs.sessionId} on agent runtime '{name}' was not seen "
                 f"through, so whether it closed is unknown. Check before closing it again: {error}"

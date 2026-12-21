@@ -141,8 +141,8 @@ async def _await_operation(
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' answered the call to {doing} with no operation to "
-            f"wait on"
+            f"Agent runtime '{name}' accepted the call to {doing} but answered with no "
+            f"operation to wait on, so whether it took effect is unknown"
         )
 
     # The operation names itself by project number where the engine was named by project id.

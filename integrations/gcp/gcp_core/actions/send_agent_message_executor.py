@@ -279,13 +279,11 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 f"Could not reach agent runtime '{name}' to send a message: {error}"
             ) from error
         except TimeoutError as error:
-            # The bound spans every phase, so which one it fired in is not knowable.
             raise SendAgentMessageIndeterminateError(
                 f"The send to agent runtime '{name}' via {via} outlasted its bound, so whether "
                 "the message arrived is unknown. Check the agent before resending."
             ) from error
         except httpx.HTTPError as error:
-            # Written in part, read back in part, or lost before either: all open the same way.
             raise SendAgentMessageIndeterminateError(
                 f"The send to agent runtime '{name}' via {via} was cut off before it answered, so "
                 "whether the message arrived is unknown. Check the agent before resending."
