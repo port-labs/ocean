@@ -1,8 +1,8 @@
 from collections.abc import AsyncIterator
+from typing import Any, NamedTuple
 
 import jq  # type: ignore[import-not-found]
 from loguru import logger
-from pydantic import ValidationError
 
 from port_ocean.core.ocean_types import RAW_ITEM
 
@@ -11,12 +11,12 @@ from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT, public_agent
 from litellm.core.exporters.agent_usage.models import (
     AgentActivityResponse,
     AgentLink,
-    ListedAgent,
 )
 from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
+from litellm.core.exporters.daily_activity import parse_daily_activity
 from litellm.core.exporters.model_cost.exporter import date_range
 from litellm.core.exporters.model_cost.models import DailyActivityParams
-from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
+from litellm.helpers.exceptions import MissingScopeError
 
 # Every day of the range in one response, like the model route.
 AGENT_ACTIVITY_ENDPOINT = "agent/daily/activity/aggregated"
@@ -44,35 +44,15 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                 start_date=start, end_date=end, include_entity_breakdown=True
             ).model_dump(mode="json"),
         )
-        try:
-            activity = AgentActivityResponse.model_validate(payload)
-        except ValidationError as error:
-            # Name the failing fields only, as the model cost exporter does.
-            fields = sorted({".".join(map(str, e["loc"])) for e in error.errors()})
-            raise LitellmResponseError(
-                f"LiteLLM returned unexpected agent activity from "
-                f"{AGENT_ACTIVITY_ENDPOINT} at {', '.join(fields[:5])}. "
-                "Check the proxy version."
-            ) from None
-        if activity.metadata.has_more:
-            raise LitellmResponseError(
-                f"LiteLLM returned only part of {AGENT_ACTIVITY_ENDPOINT}. "
-                "Check the proxy version."
-            )
-        for day in activity.results:
-            if day.metrics.api_requests and not day.breakdown.entities:
-                # Yielding nothing for the day would delete its entities in Port.
-                raise LitellmResponseError(
-                    f"LiteLLM reported requests on {day.date} from "
-                    f"{AGENT_ACTIVITY_ENDPOINT} but no per-agent breakdown. "
-                    "Check the proxy version."
-                )
-        if not any(day.breakdown.entities for day in activity.results):
+        activity = parse_daily_activity(
+            payload, AgentActivityResponse, AGENT_ACTIVITY_ENDPOINT, "per-agent"
+        )
+        if not any(day.entries for day in activity.results):
             return
         agents = await self._agents(options)
         for day in activity.results:
             records = []
-            for agent_id, entry in day.breakdown.entities.items():
+            for agent_id, entry in day.entries.items():
                 if not agent_id:
                     continue
                 link = agents.get(agent_id)
@@ -104,46 +84,67 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                 "Skipping LiteLLM agent usage relations: the key cannot list agents"
             )
             return {}
+        filters = _compile_filters(options)
         agents: dict[str, AgentLink] = {}
         for item in items:
             # The fields the agent kind syncs, which its queries run on.
             record = public_agent(item)
             if record is None:
                 continue
-            try:
-                agent = ListedAgent.model_validate(record)
-            except ValidationError:
-                logger.warning(
-                    "Skipping a LiteLLM agent with an unexpected shape for agent "
-                    "usage relations"
-                )
-                continue
-            agents[agent.agent_id] = AgentLink(
-                name=agent.agent_name or None,
-                in_catalog=_in_catalog(agent, record, options),
+            name = record.get("agent_name")
+            agents[record["agent_id"]] = AgentLink(
+                name=name if isinstance(name, str) and name else None,
+                in_catalog=_in_catalog(record, filters),
             )
         return agents
 
 
-def _in_catalog(
-    agent: ListedAgent, record: RAW_ITEM, options: ListAgentUsageOptions
-) -> bool:
+class CompiledFilter(NamedTuple):
+    """One agent resource's selector, with its query compiled."""
+
+    # None for a query jq cannot compile, which keeps no agent.
+    program: Any
+    include_disabled: bool
+
+
+def _compile_filters(options: ListAgentUsageOptions) -> list[CompiledFilter] | None:
+    """Compile each agent resource's query once per resync, not per agent."""
     if options.agent_filters is None:
-        return True
-    return any(
-        (agent.enabled is not False or f.include_disabled) and _passes(f.query, record)
+        # Only outside a resync (tests, direct calls): there is no mapping to
+        # check, so every listed agent relates. Resyncs always pass filters.
+        return None
+    return [
+        CompiledFilter(_compile(f.query), f.include_disabled)
         for f in options.agent_filters
-    )
+    ]
 
 
-def _passes(query: str, agent: RAW_ITEM) -> bool:
-    """Whether an agent resource's selector query keeps the agent.
+def _compile(query: str) -> Any:
+    try:
+        return jq.compile(query)
+    except ValueError:
+        return None
+
+
+def _in_catalog(agent: RAW_ITEM, filters: list[CompiledFilter] | None) -> bool:
+    """Whether an agent resource's selector keeps the agent.
 
     Ocean keeps an item only when the query returns `true`, and so does this.
     The query sees the agent as listed, before the agent kind resolves its
     MCP server and skill names to ids.
     """
+    if filters is None:
+        return True
+    enabled = agent.get("enabled") is not False
+    return any(
+        (enabled or f.include_disabled) and _passes(f.program, agent) for f in filters
+    )
+
+
+def _passes(program: Any, agent: RAW_ITEM) -> bool:
+    if program is None:
+        return False
     try:
-        return jq.compile(query).input_value(agent).first() is True
+        return program.input_value(agent).first() is True
     except ValueError:
         return False

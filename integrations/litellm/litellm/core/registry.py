@@ -71,7 +71,12 @@ def _model_cost_options(resource_config: ResourceConfig) -> ListModelCostOptions
 
 
 def _synced_agent_resources() -> list[LitellmAgentResourceConfig] | None:
-    """The agent resources of the running resync, or None outside one."""
+    """The agent resources of the running resync, or None outside one.
+
+    Ocean sets the resync's whole mapping on the event before it resyncs any
+    kind, and the per-kind resync hook gets only its own resource, so the
+    event is the one place to read the agent kind's selectors from.
+    """
     try:
         resources = event.port_app_config.resources
     except (EventContextNotFoundError, ValueError):

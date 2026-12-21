@@ -53,7 +53,9 @@ class LitellmMemorySelector(Selector):
     )
 
 
-class LitellmModelCostSelector(Selector):
+class LitellmDailySpendSelector(Selector):
+    """The selector of the daily spend kinds, model-cost and agent-usage."""
+
     lookback_days: int = Field(
         default=DEFAULT_LOOKBACK_DAYS,
         alias="lookbackDays",
@@ -61,21 +63,7 @@ class LitellmModelCostSelector(Selector):
         ge=1,
         le=MAX_LOOKBACK_DAYS,
         description=(
-            "How many UTC days of spend to sync, counting today. Each resync "
-            "rewrites these days, and records for older days are deleted."
-        ),
-    )
-
-
-class LitellmAgentUsageSelector(Selector):
-    lookback_days: int = Field(
-        default=DEFAULT_LOOKBACK_DAYS,
-        alias="lookbackDays",
-        title="Lookback days",
-        ge=1,
-        le=MAX_LOOKBACK_DAYS,
-        description=(
-            "How many UTC days of agent usage to sync, counting today. Each "
-            "resync rewrites these days, and records for older days are deleted."
+            "How many UTC days to sync, counting today. Each resync rewrites "
+            "these days, and records for older days are deleted."
         ),
     )

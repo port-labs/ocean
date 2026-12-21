@@ -159,6 +159,7 @@ async def test_agents_the_agent_query_leaves_out_get_no_relation() -> None:
     # As in Ocean, only `true` keeps an agent; other results and errors do not.
     assert await relations(".agent_name") == {"agent-1": False, "off": False}
     assert await relations(".agent_name | error") == {"agent-1": False, "off": False}
+    assert await relations("not ( valid") == {"agent-1": False, "off": False}
 
 
 async def test_no_usage_skips_the_agent_listing() -> None:
@@ -278,12 +279,14 @@ def test_options_follow_the_agent_kind_of_the_resync() -> None:
         assert options().agent_filters == []
 
 
-async def test_catalog_check_runs_once_per_agent_not_per_day() -> None:
+async def test_selector_queries_compile_once_per_resync() -> None:
     days = [
         {"date": day, "breakdown": {"entities": {"agent-1": _entity("helpdesk")}}}
         for day in ("2026-12-21", "2026-12-20", "2026-12-19")
     ]
-    options = ListAgentUsageOptions(agent_filters=[AgentFilter(query="true")])
+    options = ListAgentUsageOptions(
+        agent_filters=[AgentFilter(query="true"), AgentFilter(query=".enabled")]
+    )
 
     with patch(
         "litellm.core.exporters.agent_usage.exporter.jq.compile", wraps=jq.compile
@@ -292,5 +295,5 @@ async def test_catalog_check_runs_once_per_agent_not_per_day() -> None:
 
     assert len(records) == 3
     assert all(r["agent_in_catalog"] for r in records)
-    # One query per listed agent with an id, whatever the number of days.
-    assert compile_query.call_count == 3
+    # Once per agent resource, whatever the number of agents and days.
+    assert compile_query.call_count == 2

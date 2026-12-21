@@ -295,6 +295,14 @@
           "type": "number",
           "title": "Total Tokens"
         },
+        "cacheReadInputTokens": {
+          "type": "number",
+          "title": "Cache Read Input Tokens"
+        },
+        "cacheCreationInputTokens": {
+          "type": "number",
+          "title": "Cache Creation Input Tokens"
+        },
         "apiRequests": {
           "type": "number",
           "title": "Requests"
