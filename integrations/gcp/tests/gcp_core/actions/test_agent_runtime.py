@@ -695,3 +695,35 @@ def test_a_failure_inside_a_success_is_cut_to_the_same_length_as_a_refusal() -> 
 
     assert wrapped is not None and len(wrapped) == MAX_DETAIL_CHARS
     assert flat is not None and len(flat) == MAX_DETAIL_CHARS
+
+
+def test_a_global_agent_is_addressed_on_the_host_that_serves_global() -> None:
+    """There is no `global-aiplatform` host: it answers with an HTML error page, which would then
+    be reported as the reason the run failed. The resync half resolves it the same way.
+    """
+    regional = "projects/p/locations/us-central1/reasoningEngines/1"
+    everywhere = "projects/p/locations/global/reasoningEngines/1"
+
+    assert _base_url(regional).startswith(
+        "https://us-central1-aiplatform.googleapis.com/"
+    )
+    assert _base_url(everywhere).startswith("https://aiplatform.googleapis.com/")
+
+
+async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> None:
+    """Every page is a request of its own and nothing upstream bounds the executor, so a listing
+    that keeps offering pages must not hold a worker indefinitely."""
+
+    async def never_ends(*args: Any, **kwargs: Any) -> httpx.Response:
+        await asyncio.sleep(3600)
+        raise AssertionError("unreachable")
+
+    with (
+        patch("gcp_core.actions.agent_runtime.DEFAULT_REQUEST_TIMEOUT", 0.05),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.get",
+            AsyncMock(side_effect=never_ends),
+        ),
+    ):
+        with pytest.raises(TimeoutError):
+            await read_session_events(ENGINE, "s-1", 1000, None, None, "tok")

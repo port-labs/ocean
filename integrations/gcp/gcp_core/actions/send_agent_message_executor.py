@@ -112,7 +112,8 @@ def _endpoint_for(method: PublishedMethod, name: str) -> str:
     raise AgentNotTriggerableError(
         f"Method '{method.name}' on agent runtime '{name}' publishes api_mode "
         f"'{method.api_mode}', which this action does not know how to reach. Name a method whose "
-        f"mode is one of: {', '.join(sorted(KNOWN_API_MODES))}."
+        f"mode is one of {', '.join(sorted(KNOWN_API_MODES - {UNARY_API_MODE}))}, or publishes "
+        f"no mode at all."
     )
 
 

@@ -48,11 +48,12 @@ class PublishedMethod(BaseModel):
     def declares(self, parameter: str) -> bool:
         """A method that publishes its parameters is taken at its word, since the API answers a
         keyword it does not declare with a 400 naming it. A schema may carry its names under
-        `required` alone, with `properties` empty, so both are read. An engine that publishes no
-        method list at all says nothing either way, and is not held to a parameter it never named.
+        `required` alone, with `properties` empty, so both are read. A method that publishes no
+        parameters at all has said nothing about them, whether it came from a list or stood in for
+        an engine that published none, so it is refused nothing here and the API has the last word.
         """
         if self.parameters is None:
-            return parameter != "message"
+            return True
         properties = self.parameters.get("properties") or {}
         required = self.parameters.get("required") or []
         return parameter in properties or parameter in required

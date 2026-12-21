@@ -24,10 +24,12 @@ A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 
 # How an engine says a method answers. Taken from live engines; the discovery document types
 # classMethods as a free-form array and names none of these.
+AIPLATFORM_HOST = "aiplatform.googleapis.com"
+GLOBAL_LOCATION = "global"
+
 A2A_API_MODE = "a2a_extension"
 UNARY_API_MODE = ""
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-# `async` is published by live engines but no endpoint here serves it, so it is not listed.
 KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
 
 # The location segment is interpolated into the request host, and the ids into the request path.
@@ -46,7 +48,12 @@ def _api_url(name: str, path: str) -> str:
     if not RESOURCE_NAME_PATTERN.match(name):
         raise ValueError(f"{name!r} is not an Agent Runtime resource name")
     location = name.split("/")[3]
-    return f"https://{location}-aiplatform.googleapis.com/v1beta1/{path}"
+    host = (
+        AIPLATFORM_HOST
+        if location == GLOBAL_LOCATION
+        else f"{location}-{AIPLATFORM_HOST}"
+    )
+    return f"https://{host}/v1beta1/{path}"
 
 
 def _base_url(name: str) -> str:
@@ -205,40 +212,41 @@ async def read_session_events(
     page_token: str | None = None
     page = 0
 
-    while True:
-        # Only the shortfall, so the last page cannot overshoot.
-        params: dict[str, Any] = {"pageSize": wanted - len(events)}
-        if order_by:
-            params["orderBy"] = order_by
-        if listing_filter:
-            params["filter"] = listing_filter
-        if page_token:
-            params["pageToken"] = page_token
+    async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
+        while True:
+            # Only the shortfall, so the last page cannot overshoot.
+            params: dict[str, Any] = {"pageSize": wanted - len(events)}
+            if order_by:
+                params["orderBy"] = order_by
+            if listing_filter:
+                params["filter"] = listing_filter
+            if page_token:
+                params["pageToken"] = page_token
 
-        response = await http_async_client.get(
-            url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        body = response.json()
-        page += 1
-
-        read = body.get("sessionEvents") or []
-        events.extend(read)
-        page_token = body.get("nextPageToken")
-
-        if not read and page_token:
-            # Otherwise only the count ends this, and a page adding nothing never reaches it.
-            logger.warning(
-                f"The events listing for session {session_id} offered another page after an "
-                f"empty one, so it was stopped at {len(events)} events"
+            response = await http_async_client.get(
+                url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
             )
-            return events, False
+            response.raise_for_status()
+            body = response.json()
+            page += 1
 
-        if not page_token or len(events) >= wanted:
-            logger.debug(
-                f"Read {len(events)} events from session {session_id} over {page} page(s)"
-            )
-            return events[:wanted], not page_token
+            read = body.get("sessionEvents") or []
+            events.extend(read)
+            page_token = body.get("nextPageToken")
+
+            if not read and page_token:
+                # Otherwise only the count ends this, and a page adding nothing never reaches it.
+                logger.warning(
+                    f"The events listing for session {session_id} offered another page after an "
+                    f"empty one, so it was stopped at {len(events)} events"
+                )
+                return events, False
+
+            if not page_token or len(events) >= wanted:
+                logger.debug(
+                    f"Read {len(events)} events from session {session_id} over {page} page(s)"
+                )
+                return events[:wanted], not page_token
 
 
 async def send_message(

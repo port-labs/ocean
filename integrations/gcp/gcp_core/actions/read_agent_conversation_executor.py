@@ -81,6 +81,11 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
                 error.response,
                 f"Could not read session {inputs.sessionId} on agent runtime '{name}'",
             ) from error
+        except TimeoutError as error:
+            raise AgentRuntimeError(
+                f"Reading session {inputs.sessionId} on agent runtime '{name}' outlasted its "
+                f"bound, so the conversation was not read. Ask for fewer turns: {error}"
+            ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(
                 f"Could not read session {inputs.sessionId} on agent runtime '{name}': {error}"

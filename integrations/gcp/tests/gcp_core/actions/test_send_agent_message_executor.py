@@ -1294,3 +1294,33 @@ async def test_a_method_whose_mode_this_action_cannot_reach_is_named(
         await run_executor(module, port_client, run, engine)
 
     assert "async" in str(error.value)
+
+
+async def test_the_modes_this_action_serves_are_named_without_an_empty_one(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The unary mode is the absence of a mode, so listing it leaves the sentence starting with a
+    comma. This is the message a real engine produces."""
+    engine = {"spec": {"classMethods": [method("async_query", "async", "message")]}}
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, engine)
+
+    assert "one of a2a_extension" in str(error.value)
+    assert "one of , " not in str(error.value)
+
+
+async def test_a_method_that_publishes_no_parameters_is_not_refused_for_it(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Publishing no parameter list says nothing about what a method takes, and an engine that
+    publishes no list at all is already sent to on the same reasoning. The API answers a keyword a
+    method does not accept with a 400 naming it, so it has the last word either way."""
+    engine = {"spec": {"classMethods": [{"name": "run", "api_mode": ""}]}}
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    send = await run_executor(module, port_client, run, engine)
+
+    assert send.await_args is not None
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
