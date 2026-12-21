@@ -10,6 +10,8 @@ An integration used to import gitlab-v2 resources into Port.
 
 `enrichWithReviewDiscussion` defaults to false and is not part of the default mapping. When enabled on a `merge-request` block, the integration fetches notes once and attaches raw `__notes` plus normalized `__comments` for `itemsToParse`. Add another `merge-request` block for merge requests that should carry comments, and leave the default block unchanged.
 
+`__notes` is the full note list from GitLab. `__comments` omits activity system notes (for example `added 1 commit` or `changed the description`); those stay on `__notes` only. Review-state system notes (approval, unapproval, requested changes, submitted review) still appear under `__comments`.
+
 Limit that block with `states` and `updatedAfter`. The integration applies both before it calls the notes API.
 
 ```yaml
@@ -34,8 +36,12 @@ Limit that block with `states` and `updatedAfter`. The integration applies both 
           updatedAt: .item.updated_at // .item.created_at
           url: .item.url
           commentType: .item.__commentType
+          authorRole: .item.__authorRole
+          reviewState: .item.__reviewState // null
+          path: .item.path // null
+          commitSha: .item.commit_sha // null
         relations:
           mergeRequest: .id | tostring
 ```
 
-Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review` for a DiffNote and `comment` otherwise.
+Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review_comment` for inline diff notes (`DiffNote`, `LegacyDiffNote`, or any note with a `position`), `review` for system approval, unapproval, change-request, or review-submitted notes, and `comment` otherwise. System review notes set `__reviewState` when the body matches GitLab's fixed strings (`approved`, `unapproved`, `changes_requested`, `commented`). `__authorRole` is `human`, `bot`, `agent`, or `unknown` (`codingAgentUsernames` marks agents). Inline diff notes may include `path` and `commit_sha`.

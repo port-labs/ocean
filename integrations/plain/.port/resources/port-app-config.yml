@@ -1,20 +1,6 @@
 createMissingRelatedEntities: true
 deleteDependentEntities: true
 resources:
-  - kind: company
-    selector:
-      query: "true"
-      pageSize: 100
-    port:
-      entity:
-        mappings:
-          identifier: .id
-          title: .name
-          blueprint: '"plainCompany"'
-          properties:
-            domainName: .domainName
-            createdAt: .createdAt.iso8601
-            updatedAt: .updatedAt.iso8601
   - kind: account
     selector:
       query: "true"
@@ -88,7 +74,6 @@ resources:
             createdAt: .createdAt.iso8601
             updatedAt: .updatedAt.iso8601
           relations:
-            company: .company.id
             accounts: "[.accountMemberships.edges[]?.node.account.id]"
   - kind: thread
     selector:

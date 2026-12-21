@@ -35,6 +35,11 @@
         "title": "Language (LCID)",
         "type": "number"
       },
+      "rawData": {
+        "title": "Definition (raw)",
+        "description": "YAML text from the Dataverse botcomponent data column, before integration parsing",
+        "type": "string"
+      },
       "dataKind": {
         "title": "Definition Kind",
         "description": "Kind of the component definition (for example ConnectorTool, McpTool, InlineAgentSkill, IQCapability, KnowledgeSourceConfiguration, AdaptiveDialog)",

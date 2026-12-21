@@ -1,0 +1,201 @@
+[
+  {
+    "identifier": "litellmAgent",
+    "title": "LiteLLM Agent",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled"
+        },
+        "executionMode": {
+          "type": "string",
+          "title": "Execution Mode"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model"
+        },
+        "team": {
+          "type": "string",
+          "title": "Team"
+        },
+        "environment": {
+          "type": "string",
+          "title": "Environment",
+          "description": "Free-text environment label set on the agent in LiteLLM, for example production or retired."
+        },
+        "url": {
+          "type": "string",
+          "title": "Agent URL",
+          "format": "url"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "skills": {
+        "title": "Skills",
+        "target": "litellmSkill",
+        "required": false,
+        "many": true
+      },
+      "mcpServers": {
+        "title": "MCP Servers",
+        "target": "litellmMcpServer",
+        "required": false,
+        "many": true
+      }
+    }
+  },
+  {
+    "identifier": "litellmMcpServer",
+    "title": "LiteLLM MCP Server",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "serverName": {
+          "type": "string",
+          "title": "Server Name"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "transport": {
+          "type": "string",
+          "title": "Transport"
+        },
+        "authType": {
+          "type": "string",
+          "title": "Auth Type"
+        },
+        "url": {
+          "type": "string",
+          "title": "URL",
+          "format": "url"
+        },
+        "approvalStatus": {
+          "type": "string",
+          "title": "Approval Status"
+        },
+        "healthStatus": {
+          "type": "string",
+          "title": "Health Status",
+          "description": "Last proxy health check: healthy, reachable, unhealthy, or unknown."
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "litellmSkill",
+    "title": "LiteLLM Skill",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "source": {
+          "type": "string",
+          "title": "Source"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "litellmMemory",
+    "title": "LiteLLM Memory",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "value": {
+          "type": "string",
+          "title": "Value",
+          "format": "markdown",
+          "description": "Memory content. Synced only when the selector's includeValue is on."
+        },
+        "userId": {
+          "type": "string",
+          "title": "User ID"
+        },
+        "teamId": {
+          "type": "string",
+          "title": "Team ID"
+        },
+        "metadata": {
+          "type": "object",
+          "title": "Metadata"
+        },
+        "createdBy": {
+          "type": "string",
+          "title": "Created By"
+        },
+        "updatedBy": {
+          "type": "string",
+          "title": "Updated By"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  }
+]

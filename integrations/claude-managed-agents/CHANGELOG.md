@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.5 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.19.4 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.19.3 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.19.2 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.19.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.19.0 (2026-12-14)
+
+
+### Breaking Changes
+
+- >-
+    Removed virtualMcpServerIds and enablePortMcp from create, update, and trigger_agent;
+    Port MCP is no longer written to the agent resource. trigger_agent accepts mcpServers
+    (full URLs) for per-session MCP via agent overrides; when omitted, sessions whose
+    workflow node has executionIdentity get Port MCP by default (pass an empty list to
+    opt out). Port URLs require executionIdentity on the workflow node.
+
+
 ## 0.18.14 (2026-12-13)
 
 

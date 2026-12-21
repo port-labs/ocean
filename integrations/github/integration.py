@@ -43,6 +43,7 @@ from github.core.exporters.plugin_exporter.utils import (
     PluginProvider,
 )
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
+from github.core.exporters.ci_agent_exporter.constants import DEFAULT_CI_AGENT_PATHS
 from github.webhook.live_event_group_selector import get_primary_id
 from github.helpers.pull_request_comments import (
     DEFAULT_PULL_REQUEST_COMMENT_TYPES,
@@ -508,6 +509,58 @@ class GithubMcpResourceConfig(ResourceConfig):
     )
 
 
+class GithubCiAgentPattern(RepositorySourceModel):
+    path: str = Field(
+        title="Path",
+        description=(
+            "Glob path of files that can define a CI agent: workflow files "
+            "(e.g. '.github/workflows/*.yml') or Copilot agent profiles "
+            "(e.g. '.github/agents/*.md')."
+        ),
+    )
+
+    class Config:
+        extra = "forbid"
+
+
+class GithubCiAgentSelector(Selector):
+    paths: list[GithubCiAgentPattern] = Field(
+        title="Paths",
+        default=[GithubCiAgentPattern(path=path) for path in DEFAULT_CI_AGENT_PATHS],
+        description=(
+            "Glob patterns for CI agent discovery. Each entry can set organization "
+            "and repos (same shape as the file kind). Multiple entries enable "
+            "multi-org filtration. Only files that run a known AI agent become "
+            "entities."
+        ),
+    )
+
+    class Config:
+        @staticmethod
+        def schema_extra(schema: dict[str, Any], model: type[BaseModel]) -> None:
+            default_paths = model.__fields__["paths"].default
+            schema["properties"]["paths"]["default"] = [
+                path.dict(by_alias=True, exclude_none=True, exclude_defaults=True)
+                for path in default_paths
+            ]
+
+
+class GithubCiAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[dict[str, tuple[str, ...]]] = {
+        "pat": ("repo",),
+        "app": ("contents",),
+    }
+
+    kind: Literal[ObjectKind.CI_AGENT] = Field(
+        title="Github CI Agent",
+        description="CI agent (AI agent running in GitHub Actions or defined as a Copilot agent profile) resource kind.",
+    )
+    selector: GithubCiAgentSelector = Field(
+        title="CI agent selector",
+        description="Selector for discovering and ingesting CI agents.",
+    )
+
+
 class IncludeSAMLEmailSelector(Selector):
     include_saml_email: bool = Field(
         title="Include SAML email",
@@ -682,6 +735,33 @@ class GithubPullRequestSelector(RepoSearchSelector):
         description=(
             "When set, attach pull request comments under __comments for itemsToParse. "
             "Configure types and maxComments on the object. Omit to skip comment APIs."
+        ),
+    )
+    include_commits: bool = Field(
+        title="Include Commits",
+        alias="includeCommits",
+        default=False,
+        description=(
+            "When enabled, attach each pull request's commits (oldest first, up to "
+            "GitHub's limit of 250) under __commits, in the shape of the REST list "
+            "pull request commits API. With api: graphql, commits are read with a "
+            "separate GraphQL query and come back as a subset of the REST shape: no "
+            "API url, commit.verification has only verified and reason, and authors "
+            "or committers that are bots or not linked to a GitHub user are null. "
+            "Costs one extra REST call per 100 commits of each pull request with "
+            "api: rest, or one extra GraphQL query per 5 pull requests with "
+            "api: graphql."
+        ),
+    )
+    include_review_and_check_status: bool = Field(
+        title="Include Review And Check Status",
+        alias="includeReviewAndCheckStatus",
+        default=False,
+        description=(
+            "When true, attach review_decision and checks_status on each pull request "
+            "from GitHub GraphQL (reviewDecision and statusCheckRollup). With api: "
+            "graphql they are included in the list query; with api: rest they are "
+            "filled via a batched GraphQL side query (not extra REST calls per PR)."
         ),
     )
 
@@ -1407,6 +1487,7 @@ class GithubPortAppConfig(PortAppConfig):
         | GithubSkillResourceConfig
         | GithubPluginResourceConfig
         | GithubMcpResourceConfig
+        | GithubCiAgentResourceConfig
         | GithubBranchConfig
         | GithubSecretScanningAlertConfig
         | GithubUserConfig
