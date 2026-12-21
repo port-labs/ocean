@@ -5,6 +5,23 @@ from pydantic import BaseModel, ConfigDict, Field
 from litellm.core.exporters.model_cost.models import DailySpendMetadata, SpendMetrics
 
 
+class ListedAgent(BaseModel):
+    """The fields of a GET /v1/agents item that agent usage reads."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    agent_id: str = Field(min_length=1)
+    agent_name: str | None = None
+    enabled: bool | None = None
+
+
+class AgentLink(BaseModel):
+    """What a usage record says about the agent it names."""
+
+    name: str | None
+    in_catalog: bool
+
+
 class AgentMetadata(BaseModel):
     model_config = ConfigDict(extra="ignore")
 

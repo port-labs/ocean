@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
 
 import jq  # type: ignore[import-not-found]
 from loguru import logger
@@ -9,7 +8,11 @@ from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT, public_agent
-from litellm.core.exporters.agent_usage.models import AgentActivityResponse
+from litellm.core.exporters.agent_usage.models import (
+    AgentActivityResponse,
+    AgentLink,
+    ListedAgent,
+)
 from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
 from litellm.core.exporters.model_cost.exporter import date_range
 from litellm.core.exporters.model_cost.models import DailyActivityParams
@@ -17,14 +20,6 @@ from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
 
 # Every day of the range in one response, like the model route.
 AGENT_ACTIVITY_ENDPOINT = "agent/daily/activity/aggregated"
-
-
-@dataclass(frozen=True)
-class ListedAgent:
-    name: str | None
-    enabled: bool
-    # The fields the agent kind syncs, for the agent resources' queries.
-    record: RAW_ITEM
 
 
 class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
@@ -74,13 +69,13 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                 )
         if not any(day.breakdown.entities for day in activity.results):
             return
-        agents = await self._agents()
+        agents = await self._agents(options)
         for day in activity.results:
             records = []
             for agent_id, entry in day.breakdown.entities.items():
                 if not agent_id:
                     continue
-                listed = agents.get(agent_id)
+                link = agents.get(agent_id)
                 records.append(
                     {
                         "date": day.date.isoformat(),
@@ -88,16 +83,20 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                         # The proxy's name comes from its database only, so
                         # agents defined in its config fall back to the list.
                         "agent_name": entry.metadata.agent_name
-                        or (listed.name if listed else None),
-                        "agent_in_catalog": _in_catalog(listed, options),
+                        or (link.name if link else None),
+                        "agent_in_catalog": link.in_catalog if link else False,
                         **entry.metrics.model_dump(),
                     }
                 )
             if records:
                 yield records
 
-    async def _agents(self) -> dict[str, ListedAgent]:
-        """The proxy's agents by id, or none when the key cannot list them."""
+    async def _agents(self, options: ListAgentUsageOptions) -> dict[str, AgentLink]:
+        """The proxy's agents by id, or none when the key cannot list them.
+
+        Whether the agent kind syncs each agent is worked out here, once per
+        agent, rather than for every day it has usage.
+        """
         try:
             items = await self.client.send_list_request(AGENTS_ENDPOINT)
         except MissingScopeError:
@@ -105,27 +104,34 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                 "Skipping LiteLLM agent usage relations: the key cannot list agents"
             )
             return {}
-        agents: dict[str, ListedAgent] = {}
+        agents: dict[str, AgentLink] = {}
         for item in items:
-            agent = public_agent(item)
-            if agent is None:
+            # The fields the agent kind syncs, which its queries run on.
+            record = public_agent(item)
+            if record is None:
                 continue
-            name = agent.get("agent_name")
-            agents[str(agent["agent_id"])] = ListedAgent(
-                name=name if isinstance(name, str) and name else None,
-                enabled=agent.get("enabled") is not False,
-                record=agent,
+            try:
+                agent = ListedAgent.model_validate(record)
+            except ValidationError:
+                logger.warning(
+                    "Skipping a LiteLLM agent with an unexpected shape for agent "
+                    "usage relations"
+                )
+                continue
+            agents[agent.agent_id] = AgentLink(
+                name=agent.agent_name or None,
+                in_catalog=_in_catalog(agent, record, options),
             )
         return agents
 
 
-def _in_catalog(listed: ListedAgent | None, options: ListAgentUsageOptions) -> bool:
-    if listed is None:
-        return False
+def _in_catalog(
+    agent: ListedAgent, record: RAW_ITEM, options: ListAgentUsageOptions
+) -> bool:
     if options.agent_filters is None:
         return True
     return any(
-        (listed.enabled or f.include_disabled) and _passes(f.query, listed.record)
+        (agent.enabled is not False or f.include_disabled) and _passes(f.query, record)
         for f in options.agent_filters
     )
 

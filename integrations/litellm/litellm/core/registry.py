@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from port_ocean.context.event import event
+from port_ocean.exceptions.context import EventContextNotFoundError
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 
 from litellm.config.resources import (
@@ -73,26 +74,32 @@ def _synced_agent_resources() -> list[LitellmAgentResourceConfig] | None:
     """The agent resources of the running resync, or None outside one."""
     try:
         resources = event.port_app_config.resources
-    except Exception:
+    except (EventContextNotFoundError, ValueError):
+        # No event, or an event without the mapping ("Port app config is not set").
         return None
     return [r for r in resources if isinstance(r, LitellmAgentResourceConfig)]
 
 
 def _agent_usage_options(resource_config: ResourceConfig) -> ListAgentUsageOptions:
-    options = ListAgentUsageOptions()
-    if isinstance(resource_config, LitellmAgentUsageResourceConfig):
-        options.lookback_days = resource_config.selector.lookback_days
     # Usage relates only to agents the agent kind syncs: an agent the mapping
     # does not create would otherwise become an empty entity in Port.
     agent_resources = _synced_agent_resources()
-    if agent_resources is not None:
-        options.agent_filters = [
+    agent_filters = (
+        None
+        if agent_resources is None
+        else [
             AgentFilter(
                 query=r.selector.query, include_disabled=r.selector.include_disabled
             )
             for r in agent_resources
         ]
-    return options
+    )
+    if isinstance(resource_config, LitellmAgentUsageResourceConfig):
+        return ListAgentUsageOptions(
+            lookback_days=resource_config.selector.lookback_days,
+            agent_filters=agent_filters,
+        )
+    return ListAgentUsageOptions(agent_filters=agent_filters)
 
 
 # Keyed by ObjectKind members, which are strings, so a raw kind looks up directly.

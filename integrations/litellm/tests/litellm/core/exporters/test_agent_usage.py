@@ -75,12 +75,12 @@ async def _collect(
     proxy: _Proxy, options: ListAgentUsageOptions | None = None
 ) -> list[dict[str, Any]]:
     exporter = AgentUsageExporter(cast(LiteLLMClient, proxy))
-    batches = [
-        batch
+    # One batch per day; the records of every day, in order.
+    return [
+        record
         async for batch in exporter.get_resources(options or ListAgentUsageOptions())
+        for record in batch
     ]
-    assert len(batches) <= 1
-    return batches[0] if batches else []
 
 
 def _relations(records: list[dict[str, Any]]) -> dict[str, bool]:
@@ -276,3 +276,21 @@ def test_options_follow_the_agent_kind_of_the_resync() -> None:
 
         event.port_app_config = LitellmPortAppConfig(resources=[usage])
         assert options().agent_filters == []
+
+
+async def test_catalog_check_runs_once_per_agent_not_per_day() -> None:
+    days = [
+        {"date": day, "breakdown": {"entities": {"agent-1": _entity("helpdesk")}}}
+        for day in ("2026-12-21", "2026-12-20", "2026-12-19")
+    ]
+    options = ListAgentUsageOptions(agent_filters=[AgentFilter(query="true")])
+
+    with patch(
+        "litellm.core.exporters.agent_usage.exporter.jq.compile", wraps=jq.compile
+    ) as compile_query:
+        records = await _collect(_Proxy({"results": days}, AGENTS), options)
+
+    assert len(records) == 3
+    assert all(r["agent_in_catalog"] for r in records)
+    # One query per listed agent with an id, whatever the number of days.
+    assert compile_query.call_count == 3
