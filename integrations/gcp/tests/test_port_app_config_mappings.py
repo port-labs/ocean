@@ -570,6 +570,22 @@ def test_a_global_agent_listed_in_a_regional_registry_is_one_entity() -> None:
     assert _apply(identifier, hosted_elsewhere) == REGISTRY_AGENT_GOOGLE["name"]
 
 
+def test_an_agents_teammates_are_read_only_when_google_returns_them() -> None:
+    """Shaped from the API description: no agent in the test project returns the field,
+    so a missing list stays null rather than claiming the agent may contact no one."""
+    expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
+        "allowedTeammates"
+    ]
+    teammates = {
+        "allowedTeammates": {
+            "teammates": [{"email": "a@example.com"}, {"gaiaId": "obfuscated-1"}]
+        }
+    }
+    assert _apply(expression, teammates) == ["a@example.com", "obfuscated-1"]
+    assert _apply(expression, {"allowedTeammates": {"teammates": []}}) == []
+    assert _apply(expression, AGENT) is None
+
+
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     assert _apply(properties["repositoryUrl"], RUNTIME_FROM_GIT) == (

@@ -174,6 +174,11 @@
           "title": "Owner ID",
           "description": "The person a personal agent acts on behalf of"
         },
+        "allowedTeammates": {
+          "type": "array",
+          "title": "Allowed Teammates",
+          "description": "Who the agent may contact outbound, for example over Gmail or Chat: an email, or an obfuscated account id where Google gives no email"
+        },
         "encryptionKey": {
           "type": "string",
           "title": "Encryption Key",

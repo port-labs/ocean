@@ -63,6 +63,7 @@ resources:
             baseEnvironment: '.base_environment | if type == "object" then .environment_id // .environmentId else . end'
             environmentSources: '[.base_environment | objects | (.sources // [])[] | select(.source) | "\(.type) \(.source)"]'
             ownerId: .owner.id
+            allowedTeammates: 'if .allowedTeammates.teammates then [.allowedTeammates.teammates[] | .email // .gaiaId] else null end'
             encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .created
             updatedAt: .updated
