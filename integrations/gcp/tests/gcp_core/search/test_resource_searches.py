@@ -793,7 +793,7 @@ async def test_a_project_without_the_registry_api_is_skipped_not_failed(
 async def test_a_project_refusing_the_listing_still_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from gcp_core.errors import MissingPermissionError
+    from gcp_core.exceptions import MissingPermissionError
     from gcp_core.overrides import GCPRegistryAgentResourceConfig
     from gcp_core.search import resource_searches
 
@@ -903,7 +903,7 @@ async def test_a_deleted_project_holds_no_sessions(
 async def test_a_refused_session_listing_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from gcp_core.errors import MissingPermissionError
+    from gcp_core.exceptions import MissingPermissionError
     from gcp_core.overrides import GCPAgentSessionResourceConfig
     from gcp_core.search import resource_searches
 
@@ -1117,7 +1117,7 @@ async def test_engines_are_read_side_by_side(monkeypatch: pytest.MonkeyPatch) ->
 async def test_one_refused_engine_among_several_still_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from gcp_core.errors import MissingPermissionError
+    from gcp_core.exceptions import MissingPermissionError
     from gcp_core.overrides import GCPAgentSessionResourceConfig
     from gcp_core.search import resource_searches
 
@@ -1214,7 +1214,7 @@ async def test_the_engine_limit_is_shared_across_projects(
 async def test_a_location_google_does_not_serve_is_named(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from gcp_core.errors import UnreachableLocationError
+    from gcp_core.exceptions import UnreachableLocationError
     from gcp_core.search import resource_searches
 
     async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
