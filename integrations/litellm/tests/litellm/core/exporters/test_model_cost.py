@@ -22,7 +22,6 @@ from litellm.core.exporters.model_cost.exporter import (
 from litellm.core.exporters.model_cost.options import ListModelCostOptions
 from litellm.core.registry import resolve_spec
 from litellm.helpers.exceptions import LitellmResponseError
-from litellm.helpers.records import daily_identifier
 from litellm.kinds import ObjectKind
 
 PORT_DIR = Path(__file__).parents[4] / ".port"
@@ -123,7 +122,6 @@ async def test_one_record_per_day_and_model_group() -> None:
     assert batches == [
         [
             {
-                "identifier": "2026-12-21@gpt-4.1-mini",
                 "date": "2026-12-21",
                 "model_group": "gpt-4.1-mini",
                 **{
@@ -131,7 +129,6 @@ async def test_one_record_per_day_and_model_group() -> None:
                 },
             },
             {
-                "identifier": "2026-12-21@claude-sonnet",
                 "date": "2026-12-21",
                 "model_group": "claude-sonnet",
                 **{
@@ -212,7 +209,7 @@ def _model_cost_config(selector: dict[str, Any]) -> LitellmModelCostResourceConf
             "port": {
                 "entity": {
                     "mappings": {
-                        "identifier": ".identifier",
+                        "identifier": ".model_group",
                         "blueprint": '"litellmModelCost"',
                     }
                 }
@@ -278,37 +275,13 @@ async def test_agents_called_as_models_are_dropped() -> None:
     assert record["model_group"] == "gpt-4.1-mini"
 
 
-def test_identifiers_stay_apart_when_names_need_escaping() -> None:
-    assert (
-        daily_identifier("2026-12-21", "openai/gpt-4.1") == "2026-12-21@openai/gpt-4.1"
-    )
-    spaced = daily_identifier("2026-12-21", "gpt 4")
-    assert spaced.startswith("2026-12-21@gpt-4-")
-    assert spaced != daily_identifier("2026-12-21", "gpt-4")
-    assert spaced != daily_identifier("2026-12-21", "gpt_4")
-    assert spaced == daily_identifier("2026-12-21", "gpt 4")
-    assert spaced != daily_identifier("2026-12-21", spaced.split("@", 1)[1])
-
-
-def test_long_names_fit_port_and_keep_their_distinct_suffixes() -> None:
-    common = "a" * 1000
-    first = daily_identifier("2026-12-21", common + "1")
-    second = daily_identifier("2026-12-21", common + "2")
-    assert len(first) == len(second) == 1000
-    assert first != second
-
-
 async def test_default_mapping_reads_the_exported_record() -> None:
     raw = yaml.safe_load(PORT_APP_CONFIG.read_text())
     config = LitellmPortAppConfig.parse_obj(raw)
     [resource] = [r for r in config.resources if r.kind == ObjectKind.MODEL_COST]
     mappings = resource.port.entity.mappings
     example = json.loads((PORT_DIR / "examples/model-cost/a.json").read_text())
-    metrics = {
-        k: v
-        for k, v in example.items()
-        if k not in ("identifier", "date", "model_group")
-    }
+    metrics = {k: v for k, v in example.items() if k not in ("date", "model_group")}
     groups = {"gpt-4.1-mini": {"metrics": metrics}}
     day = {
         "date": "2026-12-21",
@@ -324,6 +297,9 @@ async def test_default_mapping_reads_the_exported_record() -> None:
 
     assert run(resource.selector.query) is True
     assert run(mappings.identifier) == "2026-12-21@gpt-4.1-mini"
+    spaced = {**record, "model_group": "GPT 4 (eu)"}
+    identifier = jq.compile(cast(str, mappings.identifier)).input_value(spaced).first()
+    assert identifier == "2026-12-21@GPT-4--eu-"
     assert run(mappings.title) == "gpt-4.1-mini 2026-12-21"
     blueprints = json.loads((PORT_DIR / "resources/blueprints.json").read_text())
     [blueprint] = [b for b in blueprints if b["identifier"] == run(mappings.blueprint)]

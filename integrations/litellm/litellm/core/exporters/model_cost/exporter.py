@@ -9,7 +9,6 @@ from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.model_cost.models import DailyActivityResponse
 from litellm.core.exporters.model_cost.options import ListModelCostOptions
 from litellm.helpers.exceptions import LitellmResponseError
-from litellm.helpers.records import daily_identifier
 
 # The aggregated route returns every day in the range in one response, so no
 # day is split across pages (the paginated /user/daily/activity pages over
@@ -93,7 +92,6 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
             )
         records = [
             {
-                "identifier": daily_identifier(day.date, model_group),
                 "date": day.date,
                 "model_group": model_group,
                 **entry.metrics.model_dump(),
