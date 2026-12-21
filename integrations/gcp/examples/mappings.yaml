@@ -275,3 +275,32 @@ resources:
                      | sub("^projects/" + ($p.name | ltrimstr("projects/")) + "/";
                            "projects/" + ($p.project_id // $p.projectId // "") + "/")
                 else null end
+  - kind: gcpAgentPolicy
+    selector:
+      query: "true"
+      locations:
+        - global
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.displayName // (.name | split("/") | last)'
+          blueprint: '"gcpAgentPolicy"'
+          properties:
+            description: .description
+            naturalLanguageConstraint: .naturalLanguageConstraint
+            toolCallRule: .toolCallRule.expression
+            tools: "[(.mcpTools // [])[] | (.tools // [])[]]"
+            dryRun: .dryRun == true
+            agentIdentity: .agentIdentity
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+            registryAgent: >-
+              .__project as $p
+              | .agent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+            mcpServers: >-
+              [.__project as $p | (.mcpTools // [])[] | .mcpServer
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")]

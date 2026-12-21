@@ -1003,6 +1003,38 @@ async def test_skills_are_read_from_every_named_location(
 
 
 @pytest.mark.asyncio
+async def test_policies_are_read_from_every_named_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [{"name": "p"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    policies = [
+        policy
+        async for batch in resource_searches.list_all_agent_policies_per_project(
+            SESSION_PROJECT,
+            rate_limiter=MagicMock(),
+            locations=["global", "us-east1"],
+        )
+        for policy in batch
+    ]
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/semanticGovernancePolicies",
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{ENGINES}/us-east1/semanticGovernancePolicies",
+    ]
+    assert [policy["__project"] for policy in policies] == [SESSION_PROJECT] * 2
+
+
+@pytest.mark.asyncio
 async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

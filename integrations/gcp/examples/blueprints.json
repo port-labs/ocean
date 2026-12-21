@@ -816,5 +816,86 @@
         "many": false
       }
     }
+  },
+  {
+    "identifier": "gcpAgentPolicy",
+    "description": "A Vertex AI guardrail policy on an Agent Registry agent",
+    "title": "GCP Agent Policy",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "What the policy is for"
+        },
+        "naturalLanguageConstraint": {
+          "type": "string",
+          "title": "Natural Language Constraint",
+          "description": "The rule in plain language, when the policy is not a tool call rule"
+        },
+        "toolCallRule": {
+          "type": "string",
+          "title": "Tool Call Rule",
+          "description": "The CEL expression that allows or blocks each call to the governed tool"
+        },
+        "tools": {
+          "type": "array",
+          "title": "Tools",
+          "description": "The MCP tools the policy governs"
+        },
+        "dryRun": {
+          "type": "boolean",
+          "title": "Dry Run",
+          "description": "True when violations are reported but not blocked"
+        },
+        "agentIdentity": {
+          "type": "string",
+          "title": "Agent Identity",
+          "description": "The principal of the governed agent"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the policy was created in"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "description": "When the policy was created",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "description": "When the policy was last updated",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "registryAgent": {
+        "target": "gcpRegistryAgent",
+        "title": "Registry Agent",
+        "required": false,
+        "many": false
+      },
+      "mcpServers": {
+        "target": "gcpMcpServer",
+        "title": "MCP Servers",
+        "required": false,
+        "many": true
+      }
+    }
   }
 ]

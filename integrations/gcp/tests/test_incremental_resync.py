@@ -26,6 +26,7 @@ MCP_SERVER = "gcpMcpServer"
 AGENT_SESSION = "gcpAgentSession"
 AGENT_SKILL = "gcpAgentSkill"
 AGENT_ENVIRONMENT = "gcpAgentEnvironment"
+AGENT_POLICY = "gcpAgentPolicy"
 REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
 CLOUD_RESOURCE = "cloudResource"
 IAM_POLICY = "iamPolicy"
@@ -572,6 +573,7 @@ def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> N
         AGENT_SESSION,
         AGENT_SKILL,
         AGENT_ENVIRONMENT,
+        AGENT_POLICY,
     ):
         assert integration.event_strategy.resync[kind], f"resync lost {kind}"
         assert not integration.event_strategy.incremental[
@@ -596,6 +598,7 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
     name to searchAllResources as an asset type and find nothing."""
     from gcp_core.search.resource_searches import (
         list_all_agent_environments_per_project,
+        list_all_agent_policies_per_project,
         list_all_agent_sessions_per_project,
         list_all_agent_skills_per_project,
         list_all_mcp_servers_per_project,
@@ -638,3 +641,7 @@ async def test_the_agent_registry_kinds_route_to_their_own_listing(
         await collect(gcp_main.resync_agent_environments, AGENT_ENVIRONMENT)
         assert iterator.call_args.args[0] is list_all_agent_environments_per_project
         assert iterator.call_args.kwargs["listing_filter"] == "state=x"
+
+        await collect(gcp_main.resync_agent_policies, AGENT_POLICY)
+        assert iterator.call_args.args[0] is list_all_agent_policies_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]

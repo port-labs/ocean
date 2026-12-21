@@ -311,6 +311,24 @@ ENVIRONMENT: dict[str, Any] = {
     "__engine": {"name": RUNTIME_FROM_GIT["name"]},
 }
 
+# Shaped from the API description: no policy exists in the test project to copy.
+POLICY: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/semanticGovernancePolicies/no-deletes",
+    "displayName": "No deletes",
+    "agent": "projects/external-a2a-agents/locations/global/agents/agentregistry-00000000-0000-0000-65b7-4793beca8f0b",
+    "mcpTools": [
+        {
+            "mcpServer": "projects/external-a2a-agents/locations/global/mcpServers/agentregistry-00000000-0000-0000-deda-e21953cab17a",
+            "tools": ["delete_agent"],
+        }
+    ],
+    "toolCallRule": {"expression": "false"},
+    "dryRun": True,
+    "createTime": "2026-12-21T10:00:00Z",
+    "updateTime": "2026-12-21T10:00:00Z",
+    "__project": PROJECT,
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
@@ -320,6 +338,7 @@ AGENT_KINDS = (
     "gcpAgentSession",
     "gcpAgentSkill",
     "gcpAgentEnvironment",
+    "gcpAgentPolicy",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
@@ -344,6 +363,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
     "gcpAgentSession": (SESSION,),
     "gcpAgentSkill": (SKILL,),
     "gcpAgentEnvironment": (ENVIRONMENT,),
+    "gcpAgentPolicy": (POLICY,),
 }
 
 
@@ -592,6 +612,23 @@ def test_a_runtimes_version_is_its_newest_revision_when_one_was_read() -> None:
     assert _apply(properties["version"], runtime) == "2"
     assert _apply(properties["versionState"], runtime) == "ACTIVE"
     assert _apply(properties["version"], RUNTIME_FROM_GIT) is None
+
+
+def test_a_policys_relations_resolve_to_the_listed_agent_and_mcp_server() -> None:
+    """A policy names its agent and MCP server by project id, while both kinds are
+    listed by project number."""
+    mappings = _mappings("gcpAgentPolicy")
+    registry_identifier = _mappings("gcpRegistryAgent")["identifier"]
+    mcp_identifier = _mappings("gcpMcpServer")["identifier"]
+    assert _apply(mappings["relations"]["registryAgent"], POLICY) == _apply(
+        registry_identifier, REGISTRY_AGENT_AUTO_PUBLISHED
+    )
+    assert _apply(mappings["relations"]["mcpServers"], POLICY) == [
+        _apply(mcp_identifier, MCP_SERVER)
+    ]
+    assert _apply(mappings["properties"]["tools"], POLICY) == ["delete_agent"]
+    assert _apply(mappings["properties"]["dryRun"], POLICY) is True
+    assert _apply(mappings["properties"]["dryRun"], {}) is False
 
 
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:

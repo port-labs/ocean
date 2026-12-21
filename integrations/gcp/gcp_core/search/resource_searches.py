@@ -699,6 +699,26 @@ async def list_all_agent_skills_per_project(
         yield skills
 
 
+async def list_all_agent_policies_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    locations: list[str],
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for policies in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_POLICY,
+        "semanticGovernancePolicies",
+        {
+            location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
+            for location in locations
+        },
+        rate_limiter,
+        None,
+    ):
+        yield policies
+
+
 @cache_iterator_result()
 async def search_all_projects(query: str | None = None) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Every project the caller has `resourcemanager.projects.get` on.

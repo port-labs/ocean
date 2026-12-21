@@ -286,6 +286,29 @@ class GCPAgentEnvironmentResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentPolicySelector(Selector):
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Vertex AI locations to read guardrail policies from, e.g. us-central1. A policy exists only in the location it was created in. Each location adds at least one API call per project.",
+    )
+
+
+class GCPAgentPolicyResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "aiplatform.semanticGovernancePolicies.list",
+    )
+    kind: Literal["gcpAgentPolicy"] = Field(
+        title="GCP Agent Policy",
+        description="Vertex AI guardrail policy on an Agent Registry agent: a CEL rule that allows or blocks calls to one MCP tool, or a natural language constraint.",
+    )
+    selector: GCPAgentPolicySelector = Field(
+        title="Agent Policy Selector",
+        description="Selector for the GCP Agent Policy resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -341,6 +364,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPAgentSessionResourceConfig
         | GCPAgentSkillResourceConfig
         | GCPAgentEnvironmentResourceConfig
+        | GCPAgentPolicyResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",
