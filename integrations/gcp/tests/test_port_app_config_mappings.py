@@ -24,7 +24,7 @@ AGENT: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/port-catalogue-sample-agent",
     "id": "port-catalogue-sample-agent",
     "created": "2026-12-16T21:04:01.203077Z",
-    "updated": "2026-12-16T21:04:07.995923Z",
+    "updated": "2026-12-16T21:04:10.349954Z",
     "system_instruction": "You answer questions about the data warehouse using BigQuery.",
     "tools": [
         {"type": "google_search"},
@@ -46,10 +46,15 @@ AGENT: dict[str, Any] = {
 AGENT_NEVER_ACTIVATED: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/port-ocean-mcp-relation-probe",
     "id": "port-ocean-mcp-relation-probe",
-    "created": "2026-12-16T18:17:49.389452Z",
-    "updated": "2026-12-16T18:17:49.389452Z",
+    "created": "2026-12-16T18:17:49.940390Z",
+    "updated": "2026-12-16T18:17:50.932919Z",
     "system_instruction": "Temporary test agent.",
-    "tools": [{"type": "mcp_server"}],
+    "tools": [
+        {
+            "type": "mcp_server",
+            "name": "projects/external-a2a-agents/locations/global/mcpServers/agentregistry-00000000-0000-0000-deda-e21953cab17a",
+        }
+    ],
     "description": "Probe for the gcpAgent mcpServers relation",
     "base_agent": "antigravity-preview-05-2026",
     "__project": PROJECT,
@@ -139,7 +144,7 @@ SERVICE: dict[str, Any] = {
             "version": "0.1.0",
             "protocolVersion": "0.3.0",
             "preferredTransport": "HTTP+JSON",
-            "url": "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264",
+            "url": "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264/a2a",
             "defaultInputModes": ["text/plain"],
             "defaultOutputModes": ["text/plain"],
             "capabilities": {"streaming": False},
@@ -168,7 +173,7 @@ REGISTRY_AGENT_GOOGLE: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-630f-070a9d06e171",
     "agentId": "urn:agent:googleapis.com:locations:global:workspaceagent:workspaceagent--a2a",
     "displayName": "Workspace Agent",
-    "description": "A Workspace Agent powers AI-driven features across Google Workspace.",
+    "description": "A Workspace Agent is designed to power AI-driven features and workflows across Google Workspace applications like Docs and Slides.  It connects AI models, Workspace data, and tools to deliver intelligent features and automation within the Google Workspace ecosystem.",
     "location": "global",
     "version": "1.0",
     "protocols": [
@@ -195,8 +200,24 @@ REGISTRY_AGENT_VIA_SERVICE: dict[str, Any] = {
     "displayName": "Port catalogue sample A2A agent",
     "location": "global",
     "version": "0.1.0",
-    "protocols": [{"type": "A2A_AGENT", "protocolVersion": "0.3.0", "interfaces": []}],
-    "skills": [{"id": "root_agent"}, {"id": "root_agent-get_weather"}],
+    "protocols": [
+        {
+            "type": "A2A_AGENT",
+            "protocolVersion": "0.3.0",
+            "interfaces": [
+                {
+                    "url": "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264/a2a",
+                    "protocolBinding": "HTTP_JSON",
+                }
+            ],
+        }
+    ],
+    "skills": [
+        {"id": "root_agent"},
+        {"id": "root_agent-get_weather"},
+        {"id": "root_agent-get_current_time"},
+        {"id": "root_agent-request_user_input"},
+    ],
     "attributes": {
         "agentregistry.googleapis.com/system/RuntimeReference": {
             "uri": "//agentregistry.googleapis.com/projects/308151239094/locations/global/services/port-catalogue-sample"
@@ -220,7 +241,7 @@ REGISTRY_AGENT_AUTO_PUBLISHED: dict[str, Any] = {
             "uri": "//aiplatform.googleapis.com/projects/308151239094/locations/global/agents/port-catalogue-sample-agent"
         },
         "agentregistry.googleapis.com/system/RuntimeIdentity": {
-            "principal": "principal://agents.global.org-182656965936.system.id.goog/resources/aiplatform"
+            "principal": "principal://agents.global.org-182656965936.system.id.goog/resources/aiplatform/projects/308151239094/locations/global/agents/6031602378283679744"
         },
     },
     "createTime": "2026-12-16T21:04:11.485739Z",
@@ -234,8 +255,37 @@ REGISTRY_AGENT_FOR_RUNTIME: dict[str, Any] = {
     "displayName": "root_agent",
     "description": "An agent that can provide information about the weather and time.",
     "version": "0.1.0",
-    "protocols": [{"type": "A2A_AGENT", "protocolVersion": "0.3.0", "interfaces": []}],
-    "skills": [{"id": "root_agent"}, {"id": "root_agent-get_weather"}],
+    "protocols": [
+        {
+            "type": "A2A_AGENT",
+            "protocolVersion": "0.3.0",
+            "interfaces": [
+                {
+                    "url": "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264/a2a",
+                    "protocolBinding": "HTTP_JSON",
+                }
+            ],
+        },
+        {
+            "type": "CUSTOM",
+            "interfaces": [
+                {
+                    "url": "https://us-east1-aiplatform.googleapis.com/v1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264:query",
+                    "protocolBinding": "HTTP_JSON",
+                },
+                {
+                    "url": "https://us-east1-aiplatform.googleapis.com/v1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264:streamQuery",
+                    "protocolBinding": "HTTP_JSON",
+                },
+            ],
+        },
+    ],
+    "skills": [
+        {"id": "root_agent"},
+        {"id": "root_agent-get_weather"},
+        {"id": "root_agent-get_current_time"},
+        {"id": "root_agent-request_user_input"},
+    ],
     "attributes": {
         "agentregistry.googleapis.com/system/RuntimeReference": {
             "uri": "//aiplatform.googleapis.com/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
@@ -243,7 +293,7 @@ REGISTRY_AGENT_FOR_RUNTIME: dict[str, Any] = {
         "agentregistry.googleapis.com/system/Framework": {"framework": "custom"},
     },
     "createTime": "2026-05-13T14:33:28.420275Z",
-    "updateTime": "2026-05-13T14:33:28.420275Z",
+    "updateTime": "2026-05-13T16:32:40.267551Z",
     "__project": PROJECT,
 }
 
@@ -755,6 +805,20 @@ def test_a_registry_agent_points_home_at_whatever_published_it() -> None:
         for other in PAYLOADS["gcpRegistryAgent"]:
             if other is not published:
                 assert _apply(relations[relation], other) is None
+
+
+def test_a_registry_agents_endpoints_are_read_across_its_protocols() -> None:
+    properties = _mappings("gcpRegistryAgent")["properties"]
+    runtime = "https://us-east1-aiplatform.googleapis.com/v1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
+    assert _apply(properties["protocolTypes"], REGISTRY_AGENT_FOR_RUNTIME) == [
+        "A2A_AGENT",
+        "CUSTOM",
+    ]
+    assert _apply(properties["endpointUrls"], REGISTRY_AGENT_FOR_RUNTIME) == [
+        "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264/a2a",
+        f"{runtime}:query",
+        f"{runtime}:streamQuery",
+    ]
 
 
 def test_a_registry_agents_location_is_read_off_its_name_when_absent() -> None:
