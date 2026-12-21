@@ -134,7 +134,7 @@ async def test_the_hook_does_not_run_when_a_kind_reports_errors(
     hook = _register_hook(mixin, calls)
     mixin.process_resource = AsyncMock(return_value=([], [RuntimeError("kind failed")]))  # type: ignore[method-assign]
 
-    assert await _resync(mixin) is True
+    assert await _resync(mixin) is False
 
     hook.assert_not_awaited()
     assert calls == ["started", "finished"]
@@ -235,7 +235,7 @@ async def test_the_hook_is_skipped_when_only_some_kinds_report_errors(
     )
     mixin._port_app_config_handler = handler
 
-    assert await _resync(mixin) is True
+    assert await _resync(mixin) is False
 
     hook.assert_not_awaited()
     assert calls == ["started", "finished"]

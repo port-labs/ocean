@@ -1724,7 +1724,9 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         )
                     else:
                         await self._run_resync_complete_hooks()
-                    return True
+                    # The DSP is told the resync finished (it reconciles the kinds that
+                    # did arrive); the integration's own state must still show the failure.
+                    return not kind_errors
 
                 success = await self.resync_reconciliation(
                     creation_results,
