@@ -171,3 +171,36 @@ async def test_it_reads_the_collection_under_the_given_parent(
         )
 
     assert get.await_args_list[0].args[0] == f"{PARENT_URL}/mcpServers"
+
+
+@pytest.mark.asyncio
+async def test_items_are_read_from_the_key_named_when_it_differs_from_the_path(
+    collection_query: Any,
+) -> None:
+    """Runtime revisions are listed at `runtimeRevisions` but come back under
+    `reasoningEngineRuntimeRevisions`."""
+    revisions = [{"name": "r/runtimeRevisions/1"}]
+    with (
+        patch.object(
+            collection_query.cloud_platform_token,
+            "get",
+            AsyncMock(return_value="token"),
+        ),
+        patch.object(
+            collection_query.http_async_client,
+            "get",
+            AsyncMock(
+                return_value=page({"reasoningEngineRuntimeRevisions": revisions})
+            ),
+        ),
+    ):
+        batches = await collect(
+            collection_query.paginated_collection_query(
+                PARENT_URL,
+                "runtimeRevisions",
+                limiter(),
+                items_key="reasoningEngineRuntimeRevisions",
+            )
+        )
+
+    assert batches == [revisions]

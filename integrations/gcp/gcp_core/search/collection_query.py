@@ -43,10 +43,12 @@ async def paginated_collection_query(
     collection: str,
     rate_limiter: FixedWindowLimiter,
     listing_filter: str | None = None,
+    items_key: str | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Pages a Google REST collection that Cloud Asset does not serve.
 
-    `collection` is both the URL segment and the key the items come back under.
+    `collection` is the URL segment, and also the key the items come back under unless
+    `items_key` names another.
 
     A failed page raises: these kinds are inventory, and an empty yield reads at the
     consumer as a project that holds nothing.
@@ -78,7 +80,7 @@ async def paginated_collection_query(
         body = response.json()
         page += 1
 
-        items = body.get(collection, [])
+        items = body.get(items_key or collection, [])
         if items:
             logger.info(
                 f"Found {len(items)} {collection} on page {page} in {parent_url}"
