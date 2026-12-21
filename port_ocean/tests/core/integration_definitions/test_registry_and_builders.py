@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 from pydantic.v1 import Field
@@ -13,7 +13,8 @@ from port_ocean.core.integration_definitions.registry import (
     select_definitions,
 )
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
-from port_ocean.core.handlers.actions.action_input import AbstractActionInput, JqObject
+from port_ocean.config.base import SchemaFormat, formatted_field
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
@@ -93,7 +94,9 @@ class _Executor(AbstractExecutor):
 
 class _RunInputs(AbstractActionInput):
     message: str
-    payload: JqObject | None = None
+    payload: dict[str, Any] | None = formatted_field(
+        SchemaFormat.JQ_OBJECT, default=None
+    )
 
 
 class _RunExecutor(_Executor):

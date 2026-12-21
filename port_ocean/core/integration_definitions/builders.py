@@ -14,7 +14,7 @@ from typing import Any
 
 import tomli
 
-from port_ocean.core.handlers.actions.action_input import JQ_OBJECT_FORMAT
+from port_ocean.config.base import SchemaFormat
 from port_ocean.core.handlers.port_app_config.schema import (
     build_port_app_config_json_schema,
     build_port_app_config_ui_schema,
@@ -80,7 +80,7 @@ def build_actions(
         if executor.ACTION_INPUTS is None:
             continue
         inputs = executor.ACTION_INPUTS.model_json_schema()
-        if unsupported := _formats(inputs) - {JQ_OBJECT_FORMAT}:
+        if unsupported := _formats(inputs) - {SchemaFormat.JQ_OBJECT.value}:
             raise ValueError(
                 f"Action '{executor.ACTION_NAME}' uses unsupported input formats: "
                 f"{', '.join(sorted(unsupported))}"
