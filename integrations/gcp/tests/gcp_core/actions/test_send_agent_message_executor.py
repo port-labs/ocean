@@ -1226,3 +1226,35 @@ async def test_an_input_the_method_cannot_take_is_refused_rather_than_dropped(
         await run_executor(module, port_client, run, BARE_ENGINE)
 
     assert f"declares no '{refused}'" in str(error.value)
+
+
+async def test_a_session_read_in_an_unreadable_shape_is_reported_not_raised(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+    )
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, session={"userId": ["not a user"]}
+        )
+
+    assert "cannot read" in str(error.value)
+
+
+async def test_a_task_in_an_unreadable_shape_is_reported_not_raised(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send_body={"task": {"id": "t1", "status": "done"}},
+        )
+
+    assert "cannot read" in str(error.value)

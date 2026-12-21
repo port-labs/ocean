@@ -3,13 +3,14 @@ from typing import Any
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import DEFAULT_EVENT_COUNT, read_session_events
 from gcp_core.actions.exceptions import AgentRuntimeError
-from gcp_core.actions.models import ReadAgentConversationInputs
+from gcp_core.actions.models import ReadAgentConversationInputs, SessionEvent
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 READING_STATUS_LABEL = "Reading conversation"
@@ -23,9 +24,9 @@ def _turn(event: dict[str, Any]) -> dict[str, Any]:
     The schema requires `author` and `timestamp` of every event. The text is optional and arrives
     split across parts; `errorMessage` is where a turn that failed says why.
     """
-    parts = (event.get("content") or {}).get("parts") or []
-    said = " ".join(part["text"] for part in parts if isinstance(part.get("text"), str))
-    error = event.get("errorMessage")
+    turn = SessionEvent.model_validate(event)
+    said = turn.said()
+    error = turn.errorMessage
     if error:
         said = f"{said} [{error}]" if said else f"[{error}]"
     return {
@@ -86,7 +87,13 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
                 f"Could not read session {inputs.sessionId} on agent runtime '{name}': {error}"
             ) from error
 
-        turns = [_turn(event) for event in events]
+        try:
+            turns = [_turn(event) for event in events]
+        except ValidationError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered session {inputs.sessionId} with a turn this "
+                f"action cannot read: {error}"
+            ) from error
         logger.info(
             f"Read {len(turns)} turns from session {inputs.sessionId} on agent runtime {name}"
         )

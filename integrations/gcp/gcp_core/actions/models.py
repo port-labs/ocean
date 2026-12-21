@@ -3,6 +3,7 @@ from typing import Any, Self
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
 from gcp_core.actions.agent_runtime import (
     STREAMING_API_MODES,
     RESOURCE_NAME_PATTERN,
@@ -61,6 +62,86 @@ class AgentRuntimeEngine(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     spec: EngineSpec = Field(default_factory=EngineSpec)
+
+
+class TextPart(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    text: str | None = None
+
+
+class TaskMessage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    content: list[TextPart] = Field(default_factory=list)
+
+
+class TaskStatus(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    state: str | None = None
+    message: TaskMessage | None = None
+
+
+class AgentTask(BaseModel):
+    """A task as the A2A endpoints answer with it, on the send that opens it and on the read that
+    checks it later."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str | None = None
+    contextId: str | None = None
+    status: TaskStatus | None = None
+
+    @property
+    def state(self) -> str | None:
+        return self.status.state if self.status else None
+
+    def said(self) -> str:
+        """Whatever the agent said about the task, where a failure explains itself. Optional."""
+        message = self.status.message if self.status else None
+        joined = " ".join(
+            part.text for part in (message.content if message else []) if part.text
+        )
+        return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
+
+
+class AgentSession(BaseModel):
+    """A session as `sessions.get` and the operation that creates one answer with it. It carries no
+    `id`: the last segment of `name` is the id the caller passed."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str | None = None
+    userId: str | None = None
+
+    @property
+    def session_id(self) -> str:
+        return self.name.rsplit("/", 1)[-1] if self.name else ""
+
+
+class EventContent(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    parts: list[TextPart] = Field(default_factory=list)
+
+
+class SessionEvent(BaseModel):
+    """One turn in a session, as the events listing answers with it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    author: str | None = None
+    timestamp: str | None = None
+    content: EventContent | None = None
+    errorMessage: str | None = None
+
+    def said(self) -> str:
+        return " ".join(
+            part.text
+            for part in (self.content.parts if self.content else [])
+            if part.text
+        )
 
 
 class AbstractAgentRuntimeInput(AbstractActionInput):

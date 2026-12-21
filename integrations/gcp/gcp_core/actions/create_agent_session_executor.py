@@ -2,13 +2,14 @@ import json
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import create_session
 from gcp_core.actions.exceptions import NEVER_SENT, AgentRuntimeError
-from gcp_core.actions.models import CreateAgentSessionInputs
+from gcp_core.actions.models import AgentSession, CreateAgentSessionInputs
 from gcp_core.actions.utils import access_token
 
 OPENING_STATUS_LABEL = "Opening session"
@@ -61,7 +62,13 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
                 f"exists is unknown. Check before retrying with the same id: {error}"
             ) from error
 
-        session_id = str(session.get("name", "")).rsplit("/", 1)[-1]
+        try:
+            session_id = AgentSession.model_validate(session).session_id
+        except ValidationError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' opened a session and described it in a shape this "
+                f"action cannot read: {error}"
+            ) from error
         if not session_id:
             raise AgentRuntimeError(
                 f"Agent runtime '{name}' opened a session but named no id for it"

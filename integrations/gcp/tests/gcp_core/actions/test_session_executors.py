@@ -606,3 +606,20 @@ async def test_every_never_sent_failure_says_nothing_was_created(
         await run_create(create_module, port_client, run, session=failure)
 
     assert "Could not reach" in str(error.value)
+
+
+async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised(
+    create_module: Any, port_client: MagicMock
+) -> None:
+    """The open succeeded, so the failure is about reading the answer, and it reaches Port as a
+    reason rather than as a stack trace."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+    )
+
+    with pytest.raises(create_module.AgentRuntimeError) as error:
+        await run_create(
+            create_module, port_client, run, session={"name": {"nested": "not a name"}}
+        )
+
+    assert "cannot read" in str(error.value)

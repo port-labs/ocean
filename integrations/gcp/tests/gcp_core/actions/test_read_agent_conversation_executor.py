@@ -536,3 +536,15 @@ async def test_a_listing_that_fails_names_the_session_rather_than_the_exception(
 
     assert "sess-1" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_turn_in_an_unreadable_shape_is_reported_not_raised(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, [{"content": "just text"}])
+
+    assert "cannot read" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()

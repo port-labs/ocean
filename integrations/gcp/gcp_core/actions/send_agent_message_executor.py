@@ -30,6 +30,8 @@ from gcp_core.actions.exceptions import (
     error_message,
 )
 from gcp_core.actions.models import (
+    AgentSession,
+    AgentTask,
     AgentRuntimeEngine,
     PublishedMethod,
     SendAgentMessageInputs,
@@ -122,7 +124,13 @@ async def _require_session(
             f"Could not read session {session_id} on agent runtime '{name}': {error}"
         ) from error
 
-    held_by = session.get("userId")
+    try:
+        held_by = AgentSession.model_validate(session).userId
+    except ValidationError as error:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered session {session_id} with a shape this action "
+            f"cannot read: {error}"
+        ) from error
     if held_by != user_id:
         raise SessionNotFoundError(
             f"Session {session_id} on agent runtime '{name}' belongs to user {held_by!r}, not "
@@ -290,11 +298,20 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         logger.info(f"Sent a message to agent runtime {name} via {via}")
 
-        task = (body or {}).get("task") if isinstance(body, dict) else None
-        task_id = task.get("id") if isinstance(task, dict) else None
-        context_id = (
-            task.get("contextId") if isinstance(task, dict) else None
-        ) or inputs.contextId
+        raw_task = (body or {}).get("task") if isinstance(body, dict) else None
+        try:
+            task = (
+                AgentTask.model_validate(raw_task)
+                if isinstance(raw_task, dict)
+                else None
+            )
+        except ValidationError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered the message with a task this action cannot "
+                f"read: {error}"
+            ) from error
+        task_id = task.id if task else None
+        context_id = (task.contextId if task else None) or inputs.contextId
         answer = _answer(body)
 
         # Published so a later step can read the task back or continue the conversation.
@@ -320,7 +337,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         if inputs.sessionId:
             summary = f"{summary}, session {inputs.sessionId}"
         if task_id:
-            state = (task or {}).get("status", {}).get("state")
+            state = task.state if task else None
             summary = f"{summary}, task {task_id}"
             if state:
                 summary = f"{summary} ({state})"
