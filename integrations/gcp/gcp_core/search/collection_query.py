@@ -9,7 +9,7 @@ from port_ocean.utils.async_http import http_async_client
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
-# aiplatform's documented maximum.
+# The documented maximum for sessions, runtime revisions and tasks.
 COLLECTION_PAGE_SIZE = 100
 
 UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
