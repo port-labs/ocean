@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: feature
+changelog: Add an optional GetTableTimeToLiveAction for AWS::DynamoDB::Table so the time-to-live status and attribute name are returned with each table.

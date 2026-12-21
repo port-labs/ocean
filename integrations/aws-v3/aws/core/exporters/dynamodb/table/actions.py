@@ -79,6 +79,28 @@ class GetTableBackupStatusAction(Action[DynamoDBTableActionInput]):
         }
 
 
+class GetTableTimeToLiveAction(Action[DynamoDBTableActionInput]):
+    async def _execute(
+        self, resources: DynamoDBTableActionInput
+    ) -> list[dict[str, Any]]:
+        return await execute_concurrent_aws_operations(
+            input_items=resources.items,
+            operation_func=self._fetch_time_to_live,
+            get_resource_identifier=lambda table: table.table_name,
+            operation_name="table time to live",
+        )
+
+    async def _fetch_time_to_live(self, table: TableIdentifier) -> dict[str, Any]:
+        response = await self.client.describe_time_to_live(TableName=table.table_name)
+        return {
+            "TimeToLiveSpecification": {
+                "Enabled": response["TimeToLiveDescription"]["TimeToLiveStatus"]
+                in ("ENABLED", "ENABLING"),
+                "AttributeName": response["TimeToLiveDescription"].get("AttributeName"),
+            }
+        }
+
+
 class DynamoDBTableActionsMap(ActionMap[DynamoDBTableActionInput]):
     defaults: list[type[Action[DynamoDBTableActionInput]]] = [
         ListTablesAction,
@@ -87,4 +109,5 @@ class DynamoDBTableActionsMap(ActionMap[DynamoDBTableActionInput]):
     options: list[type[Action[DynamoDBTableActionInput]]] = [
         GetTableTagsAction,
         GetTableBackupStatusAction,
+        GetTableTimeToLiveAction,
     ]
