@@ -185,7 +185,7 @@ class GCPAgentRegistrySelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",
-        description='Server-side filter passed to the Agent Registry listing, e.g. displayName!="agentregistry.googleapis.com" to leave out one of Google\'s own entries. Supports equality, negation and the substring operator; an unknown field is rejected with a 400. Unset sends no filter and lists the whole collection.',
+        description='Server-side filter passed to the Agent Registry listing, e.g. NOT agentId:"googleapis.com" for agents or NOT mcpServerId:"googleapis.com" for MCP servers to leave out Google\'s own entries. A term with an unknown field is rejected with a 400, a field without an operator matches nothing, and a bare word is a text search. Unset sends no filter and lists the whole collection.',
     )
     locations: list[str] = Field(
         default=["global"],
@@ -211,7 +211,7 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
     kind: Literal["gcpMcpServer"] = Field(
         title="GCP MCP Server",
-        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, which carry no attribute marking them as such, so a displayName filter is the way to leave them out.",
+        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, whose mcpServerId starts with urn:mcp:googleapis.com:.",
     )
     selector: GCPAgentRegistrySelector = Field(
         title="MCP Server Selector",
@@ -247,7 +247,7 @@ class GCPAgentSkillSelector(Selector):
         default=["global"],
         min_items=1,
         title="Locations",
-        description="Vertex AI locations to read skills from, e.g. us-central1. A skill exists only in the location it was created in, and Vertex AI offers skills in some regions only: naming a region without them fails the kind. Each location adds at least one API call per project.",
+        description="Vertex AI locations to read skills from, e.g. us-central1. A skill exists only in the location it was created in, and Vertex AI offers skills in some regions only: naming a region without them fails the resync, which then deletes no stale entity of any kind. Each location adds at least one API call per project.",
     )
 
 
@@ -313,7 +313,7 @@ class GCPAgentTaskSelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",
-        description="Server-side filter passed to the task listing, e.g. status=WORKING. Supports status, labels, parent_task, root_task_id and agent_type, combined with AND or OR. Unset sends no filter and lists every task.",
+        description="Server-side filter passed to the task listing, e.g. status=WORKING. Supports status, labels, parent_task, root_task_id and agent_type, combined with AND or OR. A misspelt value is rejected with a 400; a misspelt field name is not. Unset sends no filter and lists every task.",
     )
 
 
