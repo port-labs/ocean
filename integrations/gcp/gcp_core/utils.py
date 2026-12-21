@@ -34,6 +34,7 @@ project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProj
 EXTRA_PROJECT_FIELD = "__project"
 EXTRA_USAGE_FIELD = "__usage"
 EXTRA_ENGINE_FIELD = "__engine"
+EXTRA_REVISION_FIELD = "__revision"
 DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )

@@ -314,6 +314,16 @@
           "title": "Updated At",
           "description": "When the deployment was last updated"
         },
+        "version": {
+          "type": "string",
+          "title": "Version",
+          "description": "The newest revision of the runtime"
+        },
+        "versionState": {
+          "type": "string",
+          "title": "Version State",
+          "description": "ACTIVE, or ARCHIVED once the revision is retired"
+        },
         "requestCount": {
           "type": "number",
           "title": "Request Count",

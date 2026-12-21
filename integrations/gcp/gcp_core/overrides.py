@@ -151,6 +151,12 @@ class GCPAgentRuntimeSelector(Selector):
         title="Include Token Usage",
         description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist. Paid on every full resync and on an incremental one for each changed project. Needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
     )
+    include_revisions: bool = Field(
+        default=False,
+        alias="includeRevisions",
+        title="Include Revisions",
+        description="Add the newest revision number and its state (ACTIVE or ARCHIVED). Costs one API call per runtime on every full resync and on an incremental one for each changed project, and needs aiplatform.reasoningEngineRuntimeRevisions.list, which the Vertex AI Viewer role grants. Filled on a resync: a live event carries no revision.",
+    )
     usage_lookback_hours: int = Field(
         default=24,
         alias="usageLookbackHours",

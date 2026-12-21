@@ -1,3 +1,4 @@
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from functools import partial
@@ -5,7 +6,7 @@ from typing import Any
 import typing
 
 from google.api_core.exceptions import NotFound, PermissionDenied
-from httpx import ConnectError, HTTPStatusError, codes
+from httpx import ConnectError, HTTPError, HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.exceptions.core import OceanAbortException
@@ -22,6 +23,7 @@ from gcp_core.errors import (
 from gcp_core.feed_event import FeedEvent
 from gcp_core.utils import (
     EXTRA_ENGINE_FIELD,
+    EXTRA_REVISION_FIELD,
     EXTRA_PROJECT_FIELD,
     get_current_resource_config,
     get_service_account_project_id,
@@ -549,6 +551,59 @@ async def _list_engine_collection(
         if error.response.status_code != codes.NOT_FOUND:
             raise
         logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
+
+
+async def _attach_latest_revision(
+    runtime: dict[str, Any], rate_limiter: FixedWindowLimiter
+) -> None:
+    engine_name = runtime["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
+    try:
+        async with ENGINE_SEMAPHORE:
+            revisions = [
+                revision
+                async for page in paginated_collection_query(
+                    _aiplatform_parent_url(engine_name),
+                    "runtimeRevisions",
+                    rate_limiter,
+                    items_key="reasoningEngineRuntimeRevisions",
+                )
+                for revision in page
+            ]
+    except HTTPError as error:
+        logger.warning(
+            f"Leaving the version of {engine_name} empty: its revisions could not be "
+            f"read, which needs aiplatform.reasoningEngineRuntimeRevisions.list ({error})"
+        )
+        return
+    if not revisions:
+        return
+    latest = max(
+        revisions, key=lambda revision: int(revision["name"].rsplit("/", 1)[-1])
+    )
+    runtime[EXTRA_REVISION_FIELD] = {
+        "id": latest["name"].rsplit("/", 1)[-1],
+        "state": latest["state"],
+    }
+
+
+async def enrich_with_revisions(
+    runtimes: list[dict[str, Any]],
+    rate_limiter: FixedWindowLimiter,
+    *,
+    include_revisions: bool,
+) -> None:
+    """Attach each runtime's newest revision in place, under `__revision`.
+
+    Enrichment, not inventory: a failed read leaves the version null and the runtime is
+    still synced. Only the newest revision is kept, because every revision carries the
+    whole deployment spec. Revisions come back newest first, but the API promises no
+    order, so the newest is the highest number.
+    """
+    if not include_revisions:
+        return
+    await asyncio.gather(
+        *(_attach_latest_revision(runtime, rate_limiter) for runtime in runtimes)
+    )
 
 
 async def _list_per_engine(

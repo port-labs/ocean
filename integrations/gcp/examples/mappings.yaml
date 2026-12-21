@@ -83,6 +83,7 @@ resources:
     selector:
       query: "true"
       includeRequestMetrics: false
+      includeRevisions: false
       includeTokenUsage: false
       usageLookbackHours: 24
     port:
@@ -111,6 +112,8 @@ resources:
             encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .createTime
             updatedAt: .updateTime
+            version: .__revision.id
+            versionState: .__revision.state
             requestCount: .__usage.requestCount
             failedRequestCount: .__usage.failedRequestCount
             requestLatencyMs: .__usage.requestLatencyMs

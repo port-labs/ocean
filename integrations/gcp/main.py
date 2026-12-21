@@ -30,6 +30,7 @@ from gcp_core.probe.probe import GcpPermissionProbe
 from gcp_core.search.agent_usage import enrich_with_usage
 from gcp_core.search.iterators import iterate_per_project
 from gcp_core.search.resource_searches import (
+    enrich_with_revisions,
     list_all_agent_environments_per_project,
     list_all_agent_sessions_per_project,
     list_all_agent_skills_per_project,
@@ -164,6 +165,9 @@ async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         rate_limiter=rate_limiter,
         semaphore=semaphore,
     ):
+        await enrich_with_revisions(
+            batch, rate_limiter, include_revisions=selector.include_revisions
+        )
         await enrich_with_usage(
             batch,
             include_request_metrics=selector.include_request_metrics,

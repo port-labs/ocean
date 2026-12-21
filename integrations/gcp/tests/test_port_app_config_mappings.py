@@ -586,6 +586,14 @@ def test_an_agents_teammates_are_read_only_when_google_returns_them() -> None:
     assert _apply(expression, AGENT) is None
 
 
+def test_a_runtimes_version_is_its_newest_revision_when_one_was_read() -> None:
+    properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
+    runtime = {**RUNTIME_FROM_GIT, "__revision": {"id": "2", "state": "ACTIVE"}}
+    assert _apply(properties["version"], runtime) == "2"
+    assert _apply(properties["versionState"], runtime) == "ACTIVE"
+    assert _apply(properties["version"], RUNTIME_FROM_GIT) is None
+
+
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     assert _apply(properties["repositoryUrl"], RUNTIME_FROM_GIT) == (

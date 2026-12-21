@@ -1221,3 +1221,85 @@ async def test_a_project_logs_once_however_many_engines_it_has(
 
     logger.info.assert_called_once()
     assert "5 agent engines" in logger.info.call_args.args[0]
+
+
+RUNTIME_ASSET = (
+    "//aiplatform.googleapis.com/projects/1/locations/us-east1/reasoningEngines/7"
+)
+
+
+def _revision(number: str, state: str = "ACTIVE") -> dict[str, Any]:
+    return {
+        "name": f"projects/1/locations/us-east1/reasoningEngines/7/runtimeRevisions/{number}",
+        "state": state,
+        "spec": {"large": "deployment spec"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_runtime_keeps_only_its_highest_numbered_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[tuple[str, str | None]] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append((f"{parent_url}/{collection}", kwargs.get("items_key")))
+        yield [_revision("9"), _revision("10", "ARCHIVED")]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions(
+        [runtime], MagicMock(), include_revisions=True
+    )
+
+    assert asked == [
+        (
+            "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/1/locations/us-east1/reasoningEngines/7/runtimeRevisions",
+            "reasoningEngineRuntimeRevisions",
+        )
+    ]
+    assert runtime["__revision"] == {"id": "10", "state": "ARCHIVED"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 404, 500])
+async def test_a_refused_revision_read_leaves_the_runtime_to_sync_without_a_version(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def refused(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        request = httpx.Request("GET", "https://example.com")
+        raise httpx.HTTPStatusError(
+            "refused", request=request, response=httpx.Response(status, request=request)
+        )
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", refused)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions(
+        [runtime], MagicMock(), include_revisions=True
+    )
+
+    assert runtime == {"name": RUNTIME_ASSET}
+
+
+@pytest.mark.asyncio
+async def test_revisions_are_not_read_unless_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    query = MagicMock()
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", query)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions(
+        [runtime], MagicMock(), include_revisions=False
+    )
+
+    query.assert_not_called()
+    assert runtime == {"name": RUNTIME_ASSET}
