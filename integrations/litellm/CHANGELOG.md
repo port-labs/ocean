@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0-beta (2026-12-21)
+
+
+### Features
+
+- Add an agent-usage kind that syncs LiteLLM daily A2A requests, tokens, and spend per agent, related to the agent, for a configurable number of days (lookbackDays, default 30).
+
+
 ## 0.3.0-beta (2026-12-21)
 
 
