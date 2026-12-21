@@ -50,18 +50,12 @@ def _select_method(
     """
     methods = engine.spec.classMethods
     if methods is None:
-        # A source-deployed engine answers :query while carrying no classMethods, so an absent
-        # field cannot refuse a named method: the API resolves that one itself, and says so when
-        # it does not exist. Only choosing a method needs the list.
         if override is None:
             raise AgentNotTriggerableError(
                 f"Agent runtime '{name}' does not carry classMethods on its spec, so no method "
                 "can be chosen for it. Name one with classMethod; naming one the agent does not "
                 "have is answered with the names it does."
             )
-        # Each endpoint serves its own methods and names only those when it refuses one, so a
-        # method sent to the wrong one is reported as not existing. Nothing on a spec-less engine
-        # says which answers in pieces, so apiMode does.
         return PublishedMethod(name=override, api_mode=api_mode or "")
     if api_mode is not None:
         raise AgentNotTriggerableError(
@@ -249,8 +243,6 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 await _require_session(name, inputs.sessionId, user_id, token)
 
             method_input: dict[str, Any] = {"message": inputs.message}
-            # The selection proves only that the method takes a message, so each further parameter
-            # is asked for separately rather than assumed.
             if method.declares("user_id"):
                 method_input["user_id"] = user_id
             if inputs.sessionId:

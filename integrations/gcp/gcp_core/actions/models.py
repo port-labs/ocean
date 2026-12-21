@@ -28,7 +28,6 @@ class PublishedMethod(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str
-    # Absent reads as the unary mode.
     api_mode: str = ""
     parameters: dict[str, Any] | None = None
 
@@ -99,7 +98,6 @@ class AbstractSessionInput(AbstractAgentRuntimeInput):
 class SendAgentMessageInputs(AbstractSessionInput):
     message: str = Field(min_length=1)
     userId: str | None = Field(default=None, min_length=1)
-    # Reaches the request body, not a URL, and the API constrains no character set.
     contextId: str | None = Field(default=None, min_length=1)
     classMethod: str | None = Field(default=None, min_length=1)
     apiMode: str | None = Field(default=None, min_length=1)

@@ -330,7 +330,12 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
     "body",
     [
         pytest.param(
-            {"code": 404, "message": "Publisher model was not found"},
+            {
+                "code": 498,
+                "message": "'float' object has no attribute 'split'",
+                "errorCode": "498",
+                "errorMessage": "'float' object has no attribute 'split'",
+            },
             id="flat, as streamQuery returns it",
         ),
         pytest.param({"error": {"code": 404, "message": "nope"}}, id="wrapped"),
@@ -339,7 +344,9 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
 async def test_an_error_inside_a_successful_send_is_not_a_delivery(
     module: Any, port_client: MagicMock, body: Any
 ) -> None:
-    """raise_for_status never fires on a 2xx, so the body decides whether the agent took it."""
+    """raise_for_status never fires on a 2xx, so the body decides whether the agent took it. The
+    flat body is measured: an agent that raises inside its own method answers :streamQuery with
+    HTTP 200 and this body, where a request the API itself refuses answers 400."""
     run = make_run(agentRuntime=ENGINE, message="hello")
 
     with pytest.raises(module.AgentRuntimeError):
