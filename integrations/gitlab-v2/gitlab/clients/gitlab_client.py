@@ -1178,9 +1178,7 @@ class GitLabClient:
                 return_exceptions=True,
             )
 
-            agent_logins = frozenset(
-                name.lower() for name in selector.coding_agent_usernames
-            )
+            agent_logins = frozenset(selector.coding_agent_usernames)
             for (label, _), result in zip(fetchers, results):
                 if label == "commits":
                     _apply_merge_request_commits_enrichment(
