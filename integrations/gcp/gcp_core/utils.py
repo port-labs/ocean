@@ -40,7 +40,6 @@ DEFAULT_CREDENTIALS_FILE_PATH = (
 )
 
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
-# The one credential for this scope. `_get_oauth_token` below serves the audit-log scope.
 cloud_platform_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
@@ -137,14 +136,10 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
-    # Listed through Cloud Asset like any asset type; here only because its usage and
-    # revision flags need a handler of their own.
     REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
-    # Named like gcpCloudFunction rather than by asset type: searchAllResources rejects
-    # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
+    # Cloud Asset does not support these types.
     REGISTRY_AGENT = "gcpRegistryAgent"
     MCP_SERVER = "gcpMcpServer"
-    # Cloud Asset carries none of these.
     AGENT_SESSION = "gcpAgentSession"
     AGENT_SKILL = "gcpAgentSkill"
     AGENT_ENVIRONMENT = "gcpAgentEnvironment"

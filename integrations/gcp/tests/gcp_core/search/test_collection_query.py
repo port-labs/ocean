@@ -26,8 +26,7 @@ def mock_ocean_context() -> Generator[None, None, None]:
 
 @pytest.fixture
 def collection_query(mock_ocean_context: None) -> Any:
-    """gcp_core modules read ocean.integration_config at import time, so the import has
-    to follow the context fixture, as tests/gcp_core/test_audit_log.py does."""
+    """gcp_core reads the Ocean config at import."""
     import gcp_core.search.collection_query
 
     return gcp_core.search.collection_query
@@ -82,7 +81,6 @@ async def test_it_pages_until_the_token_runs_out(collection_query: Any) -> None:
 async def test_an_empty_collection_yields_nothing_without_failing(
     collection_query: Any,
 ) -> None:
-    """A project with the API enabled and no agents is a normal state, not an error."""
     with (
         patch.object(
             collection_query.cloud_platform_token,
@@ -104,8 +102,6 @@ async def test_an_empty_collection_yields_nothing_without_failing(
 async def test_a_failed_page_raises_rather_than_ending_the_listing(
     collection_query: Any,
 ) -> None:
-    """These kinds are inventory: swallowing the error would make the kind yield what it
-    had read so far and report success, and Port deletes the rest of the project."""
     get = AsyncMock(
         side_effect=[
             page({"agents": [{"name": "a1"}], "nextPageToken": "t1"}),
@@ -161,8 +157,6 @@ async def test_it_reads_the_collection_under_the_given_parent(
 async def test_items_are_read_from_the_key_named_when_it_differs_from_the_path(
     collection_query: Any,
 ) -> None:
-    """Runtime revisions are listed at `runtimeRevisions` but come back under
-    `reasoningEngineRuntimeRevisions`."""
     revisions = [{"name": "r/runtimeRevisions/1"}]
     with (
         patch.object(

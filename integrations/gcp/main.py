@@ -153,11 +153,6 @@ async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_incremental_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Cloud Asset listing plus the opt-in usage and revision lookups.
-
-    The handler exists for the selector; with every flag off the generic path serves this
-    kind unchanged.
-    """
     selector = typing.cast(
         GCPAgentRuntimeSelector, get_current_resource_config().selector
     )
@@ -181,9 +176,6 @@ async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REGISTRY_AGENT)
 async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Full resync only. An agent published into the registry of an otherwise quiet
-    project leaves no Cloud Audit Logs entry for the incremental cursor to select.
-    """
     selector = typing.cast(
         GCPAgentRegistrySelector, get_current_resource_config().selector
     )

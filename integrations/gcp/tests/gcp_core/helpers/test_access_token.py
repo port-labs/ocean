@@ -44,7 +44,6 @@ class FakeCredentials:
 
 @pytest.mark.asyncio
 async def test_credentials_are_built_once_and_then_reused(access_token: Any) -> None:
-    """Building Application Default Credentials is slow enough to do once."""
     build = MagicMock(return_value=(FakeCredentials(), "project"))
     with patch.object(access_token, "google_auth_default", build):
         token = access_token.AccessToken(SCOPE)
@@ -55,7 +54,6 @@ async def test_credentials_are_built_once_and_then_reused(access_token: Any) -> 
 
 @pytest.mark.asyncio
 async def test_concurrent_projects_build_once_between_them(access_token: Any) -> None:
-    """`iterate_per_project` runs ten projects at once."""
     build = MagicMock(return_value=(FakeCredentials(), "project"))
     with patch.object(access_token, "google_auth_default", build):
         token = access_token.AccessToken(SCOPE)
@@ -69,7 +67,6 @@ async def test_concurrent_projects_build_once_between_them(access_token: Any) ->
 async def test_an_expired_credential_is_refreshed_rather_than_rebuilt(
     access_token: Any,
 ) -> None:
-    """The credential tracks its own expiry, so nothing here guesses a lifetime."""
     credentials = FakeCredentials()
     build = MagicMock(return_value=(credentials, "project"))
     with patch.object(access_token, "google_auth_default", build):

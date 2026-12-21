@@ -9,18 +9,14 @@ from port_ocean.utils.async_http import http_async_client
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
-# The cap aiplatform documents. agentregistry documents none, but returns no more than this.
+# aiplatform's documented maximum.
 COLLECTION_PAGE_SIZE = 100
 
-# Reasons an API answers nothing for a project, whoever is asking.
 UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
 
 
 def unavailable_api_reason(error: HTTPStatusError) -> str | None:
-    """A 403 is `PERMISSION_DENIED` whether the API is off, the project is unbilled or the
-    caller lacks the grant, so only the error reason separates a project that cannot hold
-    these resources from one whose listing is being refused.
-    """
+    """Every 403 is PERMISSION_DENIED; only the reason separates a disabled API from a refusal."""
     if error.response.status_code != codes.FORBIDDEN:
         return None
     try:
@@ -43,14 +39,6 @@ async def paginated_collection_query(
     listing_filter: str | None = None,
     items_key: str | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Pages a Google REST collection that Cloud Asset does not serve.
-
-    `collection` is the URL segment, and also the key the items come back under unless
-    `items_key` names another.
-
-    A failed page raises: these kinds are inventory, and an empty yield reads at the
-    consumer as a project that holds nothing.
-    """
     token = await cloud_platform_token.get()
     if not token:
         raise OceanAbortException(

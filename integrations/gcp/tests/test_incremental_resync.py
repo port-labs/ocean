@@ -564,8 +564,6 @@ async def test_iam_policy_continues_when_the_only_changed_project_denies(
 
 
 def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> None:
-    """Publishing an agent into the registry of an otherwise quiet project leaves no
-    Cloud Audit Logs entry for the incremental cursor to select."""
     integration = ocean_module._port_ocean.app.integration
 
     for kind in (
@@ -584,8 +582,6 @@ def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> N
 
 
 def test_the_agent_runtime_kind_keeps_its_incremental_handler(gcp_main: Any) -> None:
-    """It is read from Cloud Asset like any asset type, so a changed project does narrow
-    it. The handler exists only to carry the usage and revision flags."""
     integration = ocean_module._port_ocean.app.integration
 
     assert integration.event_strategy.resync[REASONING_ENGINE]
@@ -596,8 +592,6 @@ def test_the_agent_runtime_kind_keeps_its_incremental_handler(gcp_main: Any) -> 
 async def test_the_agent_registry_kinds_route_to_their_own_listing(
     gcp_main: Any,
 ) -> None:
-    """They are not Cloud Asset asset types, so the generic search would hand their kind
-    name to searchAllResources as an asset type and find nothing."""
     from gcp_core.search.resource_searches import (
         list_all_agent_environments_per_project,
         list_all_agent_policies_per_project,

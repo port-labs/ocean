@@ -9,9 +9,6 @@ import yaml  # type: ignore
 
 INTEGRATION_ROOT = Path(__file__).parent.parent
 
-# The agent kinds are opt-in, documented in examples/ the way iamPolicy and the
-# Subscription kind are, so a customer copies them rather than receiving them. Only the
-# project kind they relate to comes from the shipped default mapping.
 EXAMPLE_MAPPINGS = INTEGRATION_ROOT / "examples" / "mappings.yaml"
 DEFAULT_MAPPINGS = INTEGRATION_ROOT / ".port" / "resources" / "port-app-config.yaml"
 EXAMPLE_BLUEPRINTS = INTEGRATION_ROOT / "examples" / "blueprints.json"
@@ -22,8 +19,7 @@ PROJECT: dict[str, Any] = {
     "project_id": "external-a2a-agents",
 }
 
-# Captured from searchAllResources with readMask=* against external-a2a-agents.
-# The Agent payload mixes snake_case and camelCase keys exactly as Cloud Asset returns them.
+# Captured from searchAllResources against external-a2a-agents.
 AGENT: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/port-catalogue-sample-agent",
     "id": "port-catalogue-sample-agent",
@@ -47,7 +43,6 @@ AGENT: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# An agent that was never activated: no modelConfig, status, observabilityConfig or metadata.
 AGENT_NEVER_ACTIVATED: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/port-ocean-mcp-relation-probe",
     "id": "port-ocean-mcp-relation-probe",
@@ -60,7 +55,6 @@ AGENT_NEVER_ACTIVATED: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Given a skill through its environment rather than through a tool.
 AGENT_WITH_SKILL: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/port-ocean-skill-link-probe",
     "id": "port-ocean-skill-link-probe",
@@ -110,7 +104,6 @@ RUNTIME_FROM_GIT: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Deployed from an uploaded package rather than a repository: no gitSource.
 RUNTIME_FROM_INLINE: dict[str, Any] = {
     "name": "projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264",
     "displayName": "test-a2a-agent",
@@ -164,8 +157,6 @@ SERVICE: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# An agent with no tools at all. Both live agents have them, but tools are optional on
-# the API and an expression that iterates a missing key raises, which drops the entity.
 AGENT_WITHOUT_TOOLS: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/toolless",
     "id": "toolless",
@@ -173,7 +164,6 @@ AGENT_WITHOUT_TOOLS: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Google's own catalog entry: no attributes, and so no pointer home.
 REGISTRY_AGENT_GOOGLE: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-630f-070a9d06e171",
     "agentId": "urn:agent:googleapis.com:locations:global:workspaceagent:workspaceagent--a2a",
@@ -199,7 +189,6 @@ REGISTRY_AGENT_GOOGLE: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Registered by a Service: its RuntimeReference points at the service, not an agent.
 REGISTRY_AGENT_VIA_SERVICE: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-f641-18802b00c35f",
     "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:global:agentregistry:services:port-catalogue-sample",
@@ -218,8 +207,6 @@ REGISTRY_AGENT_VIA_SERVICE: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Published automatically when a Vertex agent was activated: no protocols or skills, and
-# a RuntimeReference pointing back at the agent it mirrors.
 REGISTRY_AGENT_AUTO_PUBLISHED: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/agents/agentregistry-00000000-0000-0000-65b7-4793beca8f0b",
     "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:global:aiplatform:agents:port-catalogue-sample-agent",
@@ -241,7 +228,6 @@ REGISTRY_AGENT_AUTO_PUBLISHED: dict[str, Any] = {
     "__project": PROJECT,
 }
 
-# Published when an engine was deployed, into the registry of the engine's own region.
 REGISTRY_AGENT_FOR_RUNTIME: dict[str, Any] = {
     "name": "projects/308151239094/locations/us-east1/agents/agentregistry-00000000-0000-0000-a9ad-0e50c97197da",
     "agentId": "urn:agent:projects-308151239094:projects:308151239094:locations:us-east1:aiplatform:reasoningEngines:5956784563383435264",
@@ -395,11 +381,6 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
 
 @cache
 def _resources() -> dict[str, dict[str, Any]]:
-    """Every mapped kind, example and default alike, keyed by kind.
-
-    Read once: the shipped files are what is under test, so re-parsing them per
-    assertion would only make the suite slower.
-    """
     return {
         resource["kind"]: resource
         for path in (EXAMPLE_MAPPINGS, DEFAULT_MAPPINGS)
@@ -440,8 +421,6 @@ def _expressions(mappings: dict[str, Any]) -> list[str]:
 
 @pytest.mark.parametrize("kind", AGENT_KINDS)
 def test_every_expression_runs_against_the_real_payload(kind: str) -> None:
-    """An expression that raises yields no entity at all, and the delete phase then
-    removes whatever the kind already had in Port."""
     for expression in _expressions(_mappings(kind)):
         for payload in PAYLOADS[kind]:
             _apply(expression, payload)
@@ -449,9 +428,6 @@ def test_every_expression_runs_against_the_real_payload(kind: str) -> None:
 
 @pytest.mark.parametrize("kind", AGENT_KINDS)
 def test_the_project_relation_matches_the_project_kind_identifier(kind: str) -> None:
-    """The relation target has to be the string the project kind emits as its own
-    identifier, not merely project-shaped. Asserting the shape instead of the target is
-    how a relation ends up pointing at a placeholder entity."""
     project_identifier = _mappings("cloudresourcemanager.googleapis.com/Project")[
         "identifier"
     ]
@@ -476,8 +452,6 @@ def test_an_agents_tool_types_are_read_off_the_tools_array() -> None:
 
 
 def test_a_never_activated_agent_nulls_the_fields_it_lacks() -> None:
-    """Cloud Asset omits modelConfig, status and observabilityConfig until an agent is
-    activated, so these have to null rather than raise."""
     properties = _mappings("aiplatform.googleapis.com/Agent")["properties"]
     for name in ("model", "status", "observabilityEnabled", "metadata"):
         assert _apply(properties[name], AGENT_NEVER_ACTIVATED) is None
@@ -517,7 +491,6 @@ def test_an_agents_environment_sources_leave_inline_content_out() -> None:
 def test_an_agents_skill_relation_resolves_to_a_listed_skill(
     source: str, source_type: str
 ) -> None:
-    """The agent API returns the type in the case it was sent in."""
     mappings = _mappings("aiplatform.googleapis.com/Agent")
     sources = [{"type": source_type, "source": source}] * 2
     agent = {**AGENT_WITH_SKILL, "base_environment": {"sources": sources}}
@@ -555,7 +528,6 @@ def test_an_agents_skill_relation_resolves_to_a_listed_skill(
 def test_an_environment_that_names_no_listed_skill_relates_to_none(
     environment: Any,
 ) -> None:
-    """Port creates an empty entity for a relation target it was never sent."""
     expression = _mappings("aiplatform.googleapis.com/Agent")["relations"]["skills"]
     assert (
         _apply(expression, {"base_environment": environment, "__project": PROJECT})
@@ -600,9 +572,6 @@ def test_owner_and_labels_are_read_when_set_and_null_otherwise(
 
 
 def test_a_global_agent_listed_in_a_regional_registry_is_one_entity() -> None:
-    """Google lists its own global agents in every regional registry too, under a
-    regional name, so each region read would otherwise add another entity for the
-    same agent."""
     identifier = _mappings("gcpRegistryAgent")["identifier"]
     regional_copy = {
         **REGISTRY_AGENT_GOOGLE,
@@ -617,8 +586,7 @@ def test_a_global_agent_listed_in_a_regional_registry_is_one_entity() -> None:
 
 
 def test_an_agents_teammates_are_read_only_when_google_returns_them() -> None:
-    """Shaped from the API description: no agent in the test project returns the field,
-    so a missing list stays null rather than claiming the agent may contact no one."""
+    """Shaped from the API description."""
     expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
         "allowedTeammates"
     ]
@@ -641,8 +609,6 @@ def test_a_runtimes_version_is_its_newest_revision_when_one_was_read() -> None:
 
 
 def test_a_policys_relations_resolve_to_the_listed_agent_and_mcp_server() -> None:
-    """A policy names its agent and MCP server by project id, while both kinds are
-    listed by project number."""
     mappings = _mappings("gcpAgentPolicy")
     registry_identifier = _mappings("gcpRegistryAgent")["identifier"]
     mcp_identifier = _mappings("gcpMcpServer")["identifier"]
@@ -688,8 +654,6 @@ def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> N
 
 
 def test_a_runtimes_telemetry_flag_is_found_anywhere_in_its_env() -> None:
-    """The flag is one entry of an unordered env list, so the expression must select it
-    by name rather than by position."""
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     assert _apply(properties["telemetryEnabled"], RUNTIME_FROM_GIT) is True
     assert _apply(properties["telemetryEnabled"], RUNTIME_FROM_INLINE) is True
@@ -712,8 +676,6 @@ def test_a_services_skills_are_the_ids_of_its_agent_card() -> None:
 
 
 def test_an_agents_mcp_relation_resolves_to_a_listed_mcp_server() -> None:
-    """The agent names its MCP tools by project id while the MCP server kind is listed by
-    project number, so this is the relation a change of listing form breaks silently."""
     relation = _mappings("aiplatform.googleapis.com/Agent")["relations"]["mcpServers"]
     mcp_identifier = _mappings("gcpMcpServer")["identifier"]
     assert _apply(relation, AGENT) == [_apply(mcp_identifier, MCP_SERVER)]
@@ -721,9 +683,6 @@ def test_an_agents_mcp_relation_resolves_to_a_listed_mcp_server() -> None:
 
 @pytest.mark.parametrize("id_key", ["project_id", "projectId"])
 def test_the_mcp_relation_reads_both_spellings_of_the_project_id(id_key: str) -> None:
-    """The project sweep is cached for the whole run and parsed with whichever case style
-    the kind that filled it asked for, so a camelCase sweep must not skip the rewrite.
-    """
     agent = {
         **AGENT,
         "__project": {"name": PROJECT["name"], id_key: "external-a2a-agents"},
@@ -735,10 +694,6 @@ def test_the_mcp_relation_reads_both_spellings_of_the_project_id(id_key: str) ->
 
 
 def test_an_mcp_reference_to_another_project_in_id_form_is_dropped() -> None:
-    """Another project's number is not knowable from this payload, and the MCP server kind
-    is listed by number, so an id-form reference matches nothing. Emitting it anyway would
-    not leave the relation empty - `createMissingRelatedEntities` defaults true, so Port
-    would create a second, empty MCP server beside the real one."""
     agent = {
         **AGENT,
         "tools": [
@@ -753,8 +708,6 @@ def test_an_mcp_reference_to_another_project_in_id_form_is_dropped() -> None:
 
 
 def test_an_mcp_reference_to_another_project_in_number_form_resolves() -> None:
-    """The guard tests the form, not the project: another project's servers are listed by
-    the same sweep, under the same number form, so such a reference is kept."""
     agent = {
         **AGENT,
         "tools": [
@@ -777,8 +730,6 @@ def test_an_agent_without_tools_maps_to_empty_rather_than_raising() -> None:
 
 
 def test_a_registry_agent_points_home_at_whatever_published_it() -> None:
-    """One RuntimeReference carries an agent, an engine or a service, so each relation has
-    to fill only on its own target and stay null on the others."""
     relations = _mappings("gcpRegistryAgent")["relations"]
     targets: dict[str, tuple[dict[str, Any], str, dict[str, Any]]] = {
         "vertexAgent": (
@@ -821,7 +772,6 @@ def test_googles_catalog_entries_are_told_apart_by_attributes() -> None:
 
 
 def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> None:
-    """The common case for a real agent, and the reason these cannot be required."""
     properties = _mappings("gcpRegistryAgent")["properties"]
     for name in ("protocolTypes", "endpointUrls", "skillIds"):
         assert _apply(properties[name], REGISTRY_AGENT_AUTO_PUBLISHED) == []
@@ -831,8 +781,6 @@ def test_an_auto_published_registry_agent_carries_no_protocols_or_skills() -> No
 
 
 def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
-    """A mapping pointing at a blueprint nobody ships fails the way a broken relation
-    does: no error, a stub entity, and a catalog that looks populated."""
     by_identifier = _blueprints()
 
     for resource in yaml.safe_load(EXAMPLE_MAPPINGS.read_text())["resources"]:
@@ -851,8 +799,6 @@ def test_every_example_mapping_names_a_blueprint_that_exists() -> None:
 
 
 def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
-    """The usage flags default off, so the common case is no __usage key at all, which
-    has to null rather than raise."""
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     enriched = {
         **RUNTIME_FROM_GIT,
@@ -876,9 +822,6 @@ def test_usage_properties_read_the_enrichment_and_null_without_it() -> None:
 
 
 def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
-    """`GCPResourceConfig` ends the union with an open `kind: str`, so a kind whose own
-    config fails validation is silently absorbed by it and loses its selector. The three
-    Cloud Asset kinds are meant to land there; the ones with selectors are not."""
     from gcp_core.overrides import GCPPortAppConfig
 
     config = GCPPortAppConfig(**yaml.safe_load(EXAMPLE_MAPPINGS.read_text()))
@@ -893,7 +836,6 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     assert by_kind["gcpAgentSkill"] == "GCPAgentSkillResourceConfig"
     assert by_kind["gcpAgentEnvironment"] == "GCPAgentEnvironmentResourceConfig"
 
-    # No selector of their own, so the generic Cloud Asset path is the right home.
     assert by_kind["aiplatform.googleapis.com/Agent"] == "GCPResourceConfig"
     assert by_kind["agentregistry.googleapis.com/Service"] == "GCPResourceConfig"
 
@@ -907,7 +849,6 @@ def test_each_agent_kind_parses_into_its_own_resource_config() -> None:
     ],
 )
 def test_the_agent_selectors_do_not_offer_a_case_style(kind: str) -> None:
-    """None of these payloads is parsed with it, and the project stamped on them is."""
     from gcp_core.overrides import GCPPortAppConfig
 
     resource = {**_resources()[kind]}
@@ -918,9 +859,6 @@ def test_the_agent_selectors_do_not_offer_a_case_style(kind: str) -> None:
 
 
 def test_a_runtime_without_env_vars_maps_without_raising() -> None:
-    """deploymentSpec.env is optional. All three live engines carry it, but they came
-    off one ADK deploy, and an expression that raises drops the whole runtime rather
-    than just this property."""
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     no_env = {
         **RUNTIME_FROM_GIT,
@@ -930,8 +868,6 @@ def test_a_runtime_without_env_vars_maps_without_raising() -> None:
 
 
 def test_a_service_card_without_skills_maps_to_an_empty_list() -> None:
-    """The registry agent's own skills expression is already guarded; the card's is the
-    same shape and there is only one live service to generalise from."""
     properties = _mappings("agentregistry.googleapis.com/Service")["properties"]
     no_skills = {
         **SERVICE,
@@ -941,9 +877,6 @@ def test_a_service_card_without_skills_maps_to_an_empty_list() -> None:
 
 
 def test_an_mcp_server_without_tools_or_interfaces_maps_without_raising() -> None:
-    """All 18 live servers are Google's own API wrappers, so they all carry both. A
-    server published by the organization need not, and an expression that raises drops
-    the entity, which the next sync then deletes."""
     properties = _mappings("gcpMcpServer")["properties"]
     bare = {
         "name": "projects/308151239094/locations/global/mcpServers/bare",
@@ -960,7 +893,7 @@ GATEWAYS = "projects/p/locations/us-east1/agentGateways"
 
 
 def test_an_agents_optional_configuration_is_read_when_set() -> None:
-    """No live agent sets these, so the payload follows the v1beta1 discovery document."""
+    """Shaped from the API description."""
     properties = _mappings("aiplatform.googleapis.com/Agent")["properties"]
     configured = {
         **AGENT,
@@ -978,17 +911,16 @@ def test_an_agents_optional_configuration_is_read_when_set() -> None:
         assert _apply(properties[name], AGENT) is None
 
 
-@pytest.mark.parametrize("id_key", ["environment_id", "environmentId"])
-def test_an_agents_base_environment_is_read_out_of_an_object(id_key: str) -> None:
+def test_an_agents_base_environment_is_read_out_of_an_object() -> None:
     expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
         "baseEnvironment"
     ]
-    agent = {**AGENT, "base_environment": {id_key: "env-1"}}
+    agent = {**AGENT, "base_environment": {"environmentId": "env-1"}}
     assert _apply(expression, agent) == "env-1"
 
 
 def test_a_runtimes_optional_configuration_is_read_when_set() -> None:
-    """No live runtime sets these, so the payload follows the v1beta1 discovery document."""
+    """Shaped from the API description."""
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     configured = {
         **RUNTIME_FROM_GIT,

@@ -612,8 +612,6 @@ async def test_search_all_iam_policies_per_project_propagates_permission_denied(
 async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every relation the agent kinds declare resolves through `__project`, so an item
-    that reaches the mapping without it loses its project relation silently."""
     from gcp_core.search import resource_searches
 
     async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -639,8 +637,6 @@ async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
 async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The API echoes whichever project form it is asked with into every resource name,
-    so this call sets the identifiers the kind emits."""
     from gcp_core.search import resource_searches
 
     asked: dict[str, Any] = {}
@@ -677,8 +673,6 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
 async def test_the_agent_registry_listing_lets_a_failure_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """These kinds are inventory. Swallowing the error here would hand Ocean a project
-    that looks empty, and the delete phase would reconcile its agents away."""
     from gcp_core.search import resource_searches
 
     async def failing_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -737,7 +731,6 @@ async def test_each_registry_location_is_read_from_the_host_that_serves_it(
 async def test_a_location_that_would_change_the_host_is_never_requested(
     monkeypatch: pytest.MonkeyPatch, location: str
 ) -> None:
-    """The host receives the access token."""
     from gcp_core.search import resource_searches
     from port_ocean.exceptions.core import OceanAbortException
 
@@ -753,7 +746,6 @@ async def test_a_location_that_would_change_the_host_is_never_requested(
 
 
 def _forbidden(reason: str) -> Any:
-    """The live shape of an agentregistry 403, which is PERMISSION_DENIED either way."""
     body = {
         "error": {
             "code": 403,
@@ -778,9 +770,6 @@ def _forbidden(reason: str) -> Any:
 async def test_a_project_without_the_registry_api_is_skipped_not_failed(
     monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
-    """Most projects in an org-wide install never enable the Agent Registry, and they
-    answer 403 with one of these reasons. Raising there would fail the kind on every resync.
-    """
     from gcp_core.search import resource_searches
 
     async def disabled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -804,8 +793,6 @@ async def test_a_project_without_the_registry_api_is_skipped_not_failed(
 async def test_a_project_refusing_the_listing_still_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The same status code covers a missing grant, which must not read as an empty
-    project: that is how a kind silently deletes everything it synced before."""
     from gcp_core.errors import MissingPermissionError
     from gcp_core.overrides import GCPRegistryAgentResourceConfig
     from gcp_core.search import resource_searches
@@ -865,7 +852,6 @@ def _engines(*names: str) -> AsyncMock:
 async def test_sessions_are_read_from_the_host_of_their_engines_location(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A host refuses any location but its own, and global has no prefixed host."""
     regional = f"{ENGINES}/us-east1/reasoningEngines/1"
     worldwide = f"{ENGINES}/global/reasoningEngines/2"
     asked: list[str] = []
@@ -893,7 +879,6 @@ async def test_sessions_are_read_from_the_host_of_their_engines_location(
 async def test_a_refused_engine_listing_raises_rather_than_reading_as_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An empty engine list would have Port delete every session of the project."""
     from google.api_core.exceptions import PermissionDenied
 
     with pytest.raises(PermissionDenied):
@@ -1076,7 +1061,6 @@ async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
 async def test_environments_name_their_engine_and_leave_connection_info_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Connection info is the way into a running sandbox."""
     from gcp_core.search import resource_searches
 
     engine = f"{ENGINES}/us-east1/reasoningEngines/1"

@@ -250,11 +250,7 @@ async def list_asset_names_in_project(
     project_name: str,
     asset_type: str,
 ) -> list[dict[str, Any]]:
-    """Every asset of one type in a project, however many that is.
-
-    The whole listing is held in memory, so only for types a project holds few of: exactly one
-    project, or its agent engines.
-    """
+    """Holds the whole listing in memory."""
     return await _asset_names_in_project(project_name, asset_type, {})
 
 
@@ -390,13 +386,7 @@ async def _list_collection(
     collection: str,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Stamps the project onto every item.
-
-    A project with the API disabled or without billing is skipped rather than failed. Every
-    other error is deferred by `iterate_per_project`: these kinds are inventory, and a
-    listing that failed for any other reason reads at the consumer as a project that holds
-    nothing.
-    """
+    """Inventory: only a disabled or unbilled API is skipped; any other error raises."""
     try:
         async for items in paginated_collection_query(
             parent_url, collection, listing_filter
@@ -444,14 +434,12 @@ async def _list_per_location(
 
 
 def _require_location(location: str) -> None:
-    """A location becomes part of the host the access token is sent to."""
+    """The location becomes part of the host the token is sent to."""
     if not LOCATION_PATTERN.fullmatch(location):
         raise OceanAbortException(f"{location!r} is not a Google Cloud location")
 
 
 def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
-    """`project["name"]` is the project-number form, and the API names every resource it
-    returns the same way."""
     _require_location(location)
     host = AGENT_REGISTRY_HOST
     if location != "global":
@@ -460,7 +448,6 @@ def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
 
 
 def _aiplatform_parent_url(resource_name: str) -> str:
-    """Each aiplatform host serves one location and refuses a resource in any other."""
     location = resource_name.split("/")[3]
     _require_location(location)
     host = "aiplatform.googleapis.com"
@@ -509,9 +496,6 @@ async def list_all_mcp_servers_per_project(
 
 @cache_iterator_result()
 async def _agent_engine_names(project_name: str) -> AsyncIterator[list[str]]:
-    """The engines come from `list_asset_names_in_project` because it raises on a missing
-    permission: an empty engine list would read as a project with nothing in it.
-    """
     engines = await list_asset_names_in_project(
         project_name, AssetTypesWithSpecialHandling.REASONING_ENGINE
     )
@@ -525,7 +509,6 @@ async def _list_engine_collection(
     collection: str,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Lists a collection that hangs off an engine, stamping each item with its engine."""
     try:
         async for items in _list_collection(
             project,
@@ -579,13 +562,7 @@ async def enrich_with_revisions(
     *,
     include_revisions: bool,
 ) -> None:
-    """Attach each runtime's newest revision in place, under `__revision`.
-
-    Enrichment, not inventory: a failed read leaves the version null and the runtime is
-    still synced. Only the newest revision is kept, because every revision carries the
-    whole deployment spec. Revisions come back newest first, but the API promises no
-    order, so the newest is the highest number.
-    """
+    """Enrichment: a failed read leaves the version null. The API promises no order."""
     if not include_revisions:
         return
     await asyncio.gather(*(_attach_latest_revision(runtime) for runtime in runtimes))
@@ -653,7 +630,7 @@ async def list_all_agent_environments_per_project(
         listing_filter,
     ):
         for environment in environments:
-            # How to connect to the running sandbox. Nothing in a catalog needs it.
+            # Carries a routing token.
             environment.pop("connectionInfo", None)
         yield environments
 
@@ -699,7 +676,7 @@ async def list_all_agent_tasks_per_project(
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Vertex AI agents live in `global` only, and so do their tasks."""
+    """Tasks are served in `global` only."""
     async for tasks in _list_collection(
         project,
         AssetTypesWithSpecialHandling.AGENT_TASK,

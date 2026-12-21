@@ -45,8 +45,6 @@ def runtime(engine_id: str) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 async def test_both_flags_off_makes_no_calls(usage: Any) -> None:
-    """The whole tier is opt-in because each half needs a permission the documented
-    runtime roles do not grant."""
     get = AsyncMock()
     with patch.object(usage.http_async_client, "get", get):
         async with event_context(EventType.RESYNC):
@@ -64,8 +62,6 @@ async def test_both_flags_off_makes_no_calls(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
-    """Usage is enrichment. An escaping error fails this kind and stalls every other
-    kind's reconciliation behind it, over a property that defaults to off."""
     failing = MagicMock(spec=httpx.Response)
     failing.raise_for_status.side_effect = httpx.HTTPStatusError(
         "403", request=MagicMock(), response=MagicMock()
@@ -135,8 +131,6 @@ async def test_request_metrics_are_read_per_engine(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_the_latency_metric_is_aligned_as_a_distribution(usage: Any) -> None:
-    """request_latencies is a DISTRIBUTION and ALIGN_MEAN is rejected on it with a 400,
-    so the aligner has to differ from the one the counter uses."""
     empty = response({"timeSeries": []})
     get = AsyncMock(side_effect=[empty, empty])
     with (
@@ -160,8 +154,6 @@ async def test_the_latency_metric_is_aligned_as_a_distribution(usage: Any) -> No
 
 @pytest.mark.asyncio
 async def test_tokens_are_attributed_by_the_engine_id_in_the_trace(usage: Any) -> None:
-    """The trace names the engine by project id while the kind is listed by project
-    number, so only the engine id itself is shared between them."""
     trace_page = response(
         {
             "traces": [
@@ -203,9 +195,6 @@ async def test_tokens_are_attributed_by_the_engine_id_in_the_trace(usage: Any) -
 
 @pytest.mark.asyncio
 async def test_trace_paging_stops_at_the_cap(usage: Any) -> None:
-    """Trace volume follows how often the agents were called, which is unbounded, so the
-    read is capped rather than followed to the end, and a capped read reports nothing: a
-    partial sum would be synced as if it covered the whole lookback window."""
     endless = response(
         {
             "traces": [
@@ -251,8 +240,6 @@ def test_the_engine_id_is_taken_from_a_trace_resource_id(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_an_unparsable_token_label_leaves_the_runtime_synced(usage: Any) -> None:
-    """The labels are strings an OTel exporter wrote. One that is not an integer must
-    not take the inventory down with the enrichment."""
     trace_page = response(
         {
             "traces": [
@@ -293,8 +280,6 @@ async def test_an_unparsable_token_label_leaves_the_runtime_synced(usage: Any) -
 
 @pytest.mark.asyncio
 async def test_a_malformed_metric_point_leaves_the_runtime_synced(usage: Any) -> None:
-    """Same contract on the Monitoring side: a series without the shape the parse
-    expects nulls the properties rather than failing the kind."""
     malformed = response({"timeSeries": [{"points": [{"novalue": 1}]}]})
     with (
         patch.object(
@@ -316,9 +301,6 @@ async def test_a_malformed_metric_point_leaves_the_runtime_synced(usage: Any) ->
 
 @pytest.mark.asyncio
 async def test_one_failed_lookup_keeps_the_other_one(usage: Any) -> None:
-    """The two need permissions from different roles, so holding one and not the other
-    is ordinary. Losing the metrics because the trace read failed would make the common
-    case look like a total failure."""
     counts = response(
         {
             "timeSeries": [
@@ -360,8 +342,6 @@ async def test_one_failed_lookup_keeps_the_other_one(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_the_trace_read_asks_only_for_agent_traces(usage: Any) -> None:
-    """Without the filter this reads the project's whole trace stream to find the few
-    that carry an engine id, and the page cap then truncates the token totals."""
     get = AsyncMock(return_value=response({"traces": []}))
     with (
         patch.object(
@@ -379,8 +359,6 @@ async def test_the_trace_read_asks_only_for_agent_traces(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_metrics_follow_every_page_of_series(usage: Any) -> None:
-    """One series per engine, so a project with enough agents spills a page. Stopping at
-    the first one syncs the rest with empty counts while the flag says it is on."""
     first = response(
         {
             "timeSeries": [
@@ -432,7 +410,6 @@ def count_series(response_class: str, count: int) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 async def test_failures_are_every_response_class_but_2xx(usage: Any) -> None:
-    """The classes arrive as separate series for one engine, across pages."""
     first = response(
         {
             "timeSeries": [count_series("2xx", 41), count_series("4xx", 18)],
@@ -460,7 +437,6 @@ async def test_failures_are_every_response_class_but_2xx(usage: Any) -> None:
 
 @pytest.mark.asyncio
 async def test_latency_is_not_split_by_response_class(usage: Any) -> None:
-    """A mean per class cannot be recombined into the engine's mean."""
     get = AsyncMock(return_value=response({"timeSeries": []}))
     with (
         patch.object(
@@ -487,7 +463,6 @@ async def test_latency_is_not_split_by_response_class(usage: Any) -> None:
 async def test_one_failed_metric_keeps_the_other_and_invents_no_zero(
     usage: Any, failing: str
 ) -> None:
-    """A property that was not read stays empty: a zero would read as no traffic."""
     latency = {
         "metric": {},
         "resource": {"labels": {"reasoning_engine_id": ENGINE}},
