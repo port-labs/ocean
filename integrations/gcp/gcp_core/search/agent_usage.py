@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple, TypedDict, TypeVar
 
 import httpx
+from google.auth.exceptions import GoogleAuthError
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
@@ -20,38 +21,45 @@ TRACE_BASE_URL = "https://cloudtrace.googleapis.com/v1"
 
 _Usage = TypeVar("_Usage")
 
-# No limiter: the only one available paces Cloud Asset, and these read Monitoring and Trace.
+
+ENGINE_LABEL = "resource.labels.reasoning_engine_id"
+RESPONSE_CLASS_LABEL = "metric.labels.response_code_class"
+SUCCESS_RESPONSE_CLASS = "2xx"
 
 
 class _Metric(NamedTuple):
-    """One Cloud Monitoring read. A DISTRIBUTION metric rejects ALIGN_MEAN with a 400."""
+    """A DISTRIBUTION metric rejects ALIGN_MEAN."""
 
     type: str
     aligner: str
     reducer: str
+    group_by: tuple[str, ...]
 
 
-# One request per metric: a filter matching more than one is rejected.
+# A filter matching more than one metric is rejected.
 REQUEST_COUNT = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_count",
     "ALIGN_SUM",
     "REDUCE_SUM",
+    (ENGINE_LABEL, RESPONSE_CLASS_LABEL),
 )
 REQUEST_LATENCY = _Metric(
     "aiplatform.googleapis.com/reasoning_engine/request_latencies",
     "ALIGN_DELTA",
     "REDUCE_MEAN",
+    (ENGINE_LABEL,),
 )
 
-# Trace volume follows how often the agents were called, so the read is capped.
+# Chosen: Cloud Trace publishes no page limit.
 TRACE_PAGE_SIZE = 1000
 MAX_TRACE_PAGES = 20
 
 AGENT_TRACE_FILTER = "label:cloud.resource_id"
 
 
-class RequestMetrics(TypedDict):
+class RequestMetrics(TypedDict, total=False):
     requestCount: int
+    failedRequestCount: int
     requestLatencyMs: float
 
 
@@ -69,14 +77,11 @@ def _interval(lookback_hours: int) -> tuple[str, str]:
 
 
 def _engine_id(resource_id: str) -> str | None:
-    """The engine id out of a trace label, the only part it shares with the kind."""
     _, _, tail = resource_id.partition("/reasoningEngines/")
     return tail.split("/")[0] or None
 
 
 def _point_value(point: dict[str, Any]) -> float:
-    """Monitoring computes and types these, so a shape that is not one of the two the
-    aligners produce is read as a failed lookup rather than defaulted to zero."""
     value = point["value"]
     if "int64Value" in value:
         return float(value["int64Value"])
@@ -85,19 +90,18 @@ def _point_value(point: dict[str, Any]) -> float:
 
 async def _aggregated_metric(
     project_id: str, metric: _Metric, lookback_hours: int, token: str
-) -> dict[str, float]:
-    """One metric, summed or averaged per engine over the whole lookback window."""
+) -> dict[str, dict[str | None, float]]:
     start, end = _interval(lookback_hours)
-    params = {
+    params: dict[str, Any] = {
         "filter": f'metric.type="{metric.type}"',
         "interval.startTime": start,
         "interval.endTime": end,
         "aggregation.alignmentPeriod": f"{lookback_hours * 3600}s",
         "aggregation.perSeriesAligner": metric.aligner,
         "aggregation.crossSeriesReducer": metric.reducer,
-        "aggregation.groupByFields": "resource.labels.reasoning_engine_id",
+        "aggregation.groupByFields": list(metric.group_by),
     }
-    totals: dict[str, float] = {}
+    totals: dict[str, dict[str | None, float]] = defaultdict(dict)
     page_token: str | None = None
 
     while True:
@@ -116,7 +120,10 @@ async def _aggregated_metric(
             engine = series["resource"]["labels"].get("reasoning_engine_id")
             points = series.get("points", [])
             if engine and points:
-                totals[engine] = _point_value(points[0])
+                response_class = (
+                    series["metric"].get("labels", {}).get("response_code_class")
+                )
+                totals[engine][response_class] = _point_value(points[0])
             else:
                 logger.debug(
                     f"Skipping a {metric.type} series with no engine or points"
@@ -131,24 +138,28 @@ async def _aggregated_metric(
 async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
-    """Request counts and mean latency per engine, from Cloud Monitoring."""
-    token = await cloud_platform_token.get()
+    token = await _access_token("Cloud Monitoring")
     if not token:
-        logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
 
-    counts = await _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token)
-    latencies = await _aggregated_metric(
-        project_id, REQUEST_LATENCY, lookback_hours, token
+    counts = await _read(
+        _aggregated_metric(project_id, REQUEST_COUNT, lookback_hours, token),
+        f"request counts for project {project_id}",
+    )
+    latencies = await _read(
+        _aggregated_metric(project_id, REQUEST_LATENCY, lookback_hours, token),
+        f"request latencies for project {project_id}",
     )
 
-    usage: dict[str, RequestMetrics] = {
-        engine: {
-            "requestCount": int(counts.get(engine, 0)),
-            "requestLatencyMs": round(latencies.get(engine, 0), 2),
+    usage: dict[str, RequestMetrics] = {}
+    for engine, by_class in counts.items():
+        total = sum(by_class.values())
+        usage[engine] = {
+            "requestCount": int(total),
+            "failedRequestCount": int(total - by_class.get(SUCCESS_RESPONSE_CLASS, 0)),
         }
-        for engine in set(counts) | set(latencies)
-    }
+    for engine, by_class in latencies.items():
+        usage.setdefault(engine, {})["requestLatencyMs"] = round(by_class[None], 2)
     logger.info(f"Read Cloud Monitoring usage for {len(usage)} agent runtimes")
     return usage
 
@@ -157,12 +168,19 @@ async def fetch_request_metrics(
 async def fetch_token_usage(
     project_id: str, lookback_hours: int
 ) -> dict[str, TokenUsage]:
-    """Token counts and models per engine. Cloud Trace is the only place GCP records them."""
-    token = await cloud_platform_token.get()
+    token = await _access_token("Cloud Trace")
     if not token:
-        logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}
 
+    return await _read(
+        _token_usage(project_id, lookback_hours, token),
+        f"Cloud Trace token usage for project {project_id}",
+    )
+
+
+async def _token_usage(
+    project_id: str, lookback_hours: int, token: str
+) -> dict[str, TokenUsage]:
     start, end = _interval(lookback_hours)
     usage: dict[str, TokenUsage] = {}
     page_token: str | None = None
@@ -215,7 +233,6 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
     entry = usage.setdefault(
         engine, {"inputTokens": 0, "outputTokens": 0, "models": []}
     )
-    # Most spans carry no token labels at all; every one that does is an integer.
     entry["inputTokens"] += int(labels.get("gen_ai.usage.input_tokens", 0))
     entry["outputTokens"] += int(labels.get("gen_ai.usage.output_tokens", 0))
     model = labels.get("gen_ai.request.model")
@@ -223,8 +240,18 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
         entry["models"].append(model)
 
 
+async def _access_token(service: str) -> str | None:
+    try:
+        token = await cloud_platform_token.get()
+    except GoogleAuthError as error:
+        logger.warning(f"No access token for {service}, usage left empty: {error}")
+        return None
+    if not token:
+        logger.warning(f"No access token for {service}, usage left empty")
+    return token
+
+
 async def _read(lookup: Awaitable[dict[str, _Usage]], what: str) -> dict[str, _Usage]:
-    """Run one usage lookup, or give up on it alone: each needs its own permission."""
     try:
         return await lookup
     except (httpx.HTTPError, KeyError, ValueError) as error:
@@ -239,14 +266,7 @@ async def enrich_with_usage(
     include_token_usage: bool,
     lookback_hours: int,
 ) -> None:
-    """Attach usage to each runtime in place, under `__usage`.
-
-    Enrichment, not inventory: a failed lookup leaves the properties null and the entity is
-    still synced, rather than failing this kind's resync over an opt-in property.
-
-    Both APIs take the project number, which is what `__project.name` holds, and one call
-    covers every runtime in the project.
-    """
+    """Enrichment: a failed lookup leaves the properties null."""
     if not (include_request_metrics or include_token_usage):
         return
 
@@ -259,15 +279,9 @@ async def enrich_with_usage(
         metrics: dict[str, RequestMetrics] = {}
         tokens: dict[str, TokenUsage] = {}
         if include_request_metrics:
-            metrics = await _read(
-                fetch_request_metrics(project_id, lookback_hours),
-                f"Cloud Monitoring metrics for project {project_id}",
-            )
+            metrics = await fetch_request_metrics(project_id, lookback_hours)
         if include_token_usage:
-            tokens = await _read(
-                fetch_token_usage(project_id, lookback_hours),
-                f"Cloud Trace token usage for project {project_id}",
-            )
+            tokens = await fetch_token_usage(project_id, lookback_hours)
 
         for runtime in runtimes:
             engine_id = runtime["name"].rsplit("/", 1)[-1]

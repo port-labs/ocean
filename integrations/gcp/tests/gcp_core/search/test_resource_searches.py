@@ -1,3 +1,4 @@
+import asyncio
 from asyncio import BoundedSemaphore
 from typing import Any
 from collections.abc import Generator
@@ -611,20 +612,20 @@ async def test_search_all_iam_policies_per_project_propagates_permission_denied(
 async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every relation the agent kinds declare resolves through `__project`, so an item
-    that reaches the mapping without it loses its project relation silently."""
     from gcp_core.search import resource_searches
 
     async def fake_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield [{"name": "agents/one"}, {"name": "agents/two"}]
         yield [{"name": "agents/three"}]
 
-    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", fake_pages)
 
     project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
     items: list[Any] = []
     async for batch in resource_searches.list_all_registry_agents_per_project(
-        project, rate_limiter=MagicMock(), asset_type="gcpRegistryAgent"
+        project,
+        locations=["global"],
+        asset_type="gcpRegistryAgent",
     ):
         items.extend(batch)
 
@@ -636,39 +637,35 @@ async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
 async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The API echoes whichever project form it is asked with into every resource name,
-    so this call sets the identifiers the kind emits."""
     from gcp_core.search import resource_searches
 
     asked: dict[str, Any] = {}
 
     async def fake_pages(
-        project_name: str,
+        parent_url: str,
         collection: str,
-        rate_limiter: Any,
         listing_filter: str | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        asked["project_name"] = project_name
+        asked["parent_url"] = parent_url
         asked["collection"] = collection
-        asked["rate_limiter"] = rate_limiter
         asked["filter"] = listing_filter
         yield []
 
-    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", fake_pages)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", fake_pages)
 
-    limiter = MagicMock()
     project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
     async for _ in resource_searches.list_all_mcp_servers_per_project(
         project,
-        rate_limiter=limiter,
+        locations=["global"],
         listing_filter='displayName!="x"',
         asset_type="gcpMcpServer",
     ):
         pass
 
-    assert asked["project_name"] == "projects/308151239094"
+    assert asked["parent_url"] == (
+        "https://agentregistry.googleapis.com/v1/projects/308151239094/locations/global"
+    )
     assert asked["collection"] == "mcpServers"
-    assert asked["rate_limiter"] is limiter
     assert asked["filter"] == 'displayName!="x"'
 
 
@@ -676,27 +673,79 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
 async def test_the_agent_registry_listing_lets_a_failure_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """These kinds are inventory. Swallowing the error here would hand Ocean a project
-    that looks empty, and the delete phase would reconcile its agents away."""
     from gcp_core.search import resource_searches
 
     async def failing_pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield [{"name": "agents/one"}]
         raise PermissionError("caller lacks agentregistry.agents.list")
 
-    monkeypatch.setattr(
-        resource_searches, "paginated_agent_registry_query", failing_pages
-    )
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", failing_pages)
 
     with pytest.raises(PermissionError):
         async for _ in resource_searches.list_all_registry_agents_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="x"
+            {"name": "projects/1"},
+            locations=["global"],
+            asset_type="x",
         ):
             pass
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "lister",
+    ["list_all_registry_agents_per_project", "list_all_mcp_servers_per_project"],
+)
+async def test_each_registry_location_is_read_from_the_host_that_serves_it(
+    monkeypatch: pytest.MonkeyPatch, lister: str
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(parent_url)
+        yield [{"name": parent_url}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    listed = [
+        item
+        async for batch in getattr(resource_searches, lister)(
+            {"name": "projects/1"},
+            locations=["global", "us", "us-east1"],
+        )
+        for item in batch
+    ]
+
+    assert asked == [
+        "https://agentregistry.googleapis.com/v1/projects/1/locations/global",
+        "https://agentregistry.us.rep.googleapis.com/v1/projects/1/locations/us",
+        "https://agentregistry.us-east1.rep.googleapis.com/v1/projects/1/locations/us-east1",
+    ]
+    assert len(listed) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "location", ["evil.example.com/", "a.evil.example.com?x=", "us-east1\n", ""]
+)
+async def test_a_location_that_would_change_the_host_is_never_requested(
+    monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    from gcp_core.search import resource_searches
+    from port_ocean.exceptions.core import OceanAbortException
+
+    query = MagicMock()
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", query)
+
+    with pytest.raises(OceanAbortException, match="not a Google Cloud location"):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"}, locations=[location]
+        ):
+            pass
+    query.assert_not_called()
+
+
 def _forbidden(reason: str) -> Any:
-    """The live shape of an agentregistry 403, which is PERMISSION_DENIED either way."""
     body = {
         "error": {
             "code": 403,
@@ -720,43 +769,671 @@ def _forbidden(reason: str) -> Any:
 async def test_a_project_without_the_registry_api_is_skipped_not_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Most projects in an org-wide install never enable the Agent Registry, and they
-    return SERVICE_DISABLED. Raising there would fail the kind on every resync."""
     from gcp_core.search import resource_searches
 
     async def disabled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
         raise _forbidden("SERVICE_DISABLED")
         yield []
 
-    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", disabled)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", disabled)
 
     batches = [
         batch
         async for batch in resource_searches.list_all_mcp_servers_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), asset_type="gcpMcpServer"
+            {"name": "projects/1"},
+            locations=["global"],
+            asset_type="gcpMcpServer",
         )
     ]
     assert batches == []
 
 
 @pytest.mark.asyncio
+async def test_a_project_with_billing_disabled_raises_rather_than_reading_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def unbilled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("BILLING_DISABLED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", unbilled)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_mcp_servers_per_project(
+            {"name": "projects/1"},
+            locations=["global"],
+            asset_type="gcpMcpServer",
+        ):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_location_is_reported_as_a_location_not_a_permission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import UnreachableLocationError
+    from gcp_core.search import resource_searches
+
+    async def blocked(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("LOCATION_POLICY_VIOLATED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", blocked)
+
+    with pytest.raises(UnreachableLocationError, match="me-central2"):
+        async for _ in resource_searches.list_all_agent_skills_per_project(
+            {"name": "projects/1"}, locations=["me-central2"]
+        ):
+            pass
+
+
+@pytest.mark.asyncio
 async def test_a_project_refusing_the_listing_still_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The same status code covers a missing grant, which must not read as an empty
-    project: that is how a kind silently deletes everything it synced before."""
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPRegistryAgentResourceConfig
     from gcp_core.search import resource_searches
 
     async def denied(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
         raise _forbidden("IAM_PERMISSION_DENIED")
         yield []
 
-    monkeypatch.setattr(resource_searches, "paginated_agent_registry_query", denied)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", denied)
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPRegistryAgentResourceConfig,
+    )
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(
+        MissingPermissionError, match="agentregistry.agents.list on project projects/1"
+    ):
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"},
-            rate_limiter=MagicMock(),
+            locations=["global"],
             asset_type="gcpRegistryAgent",
         ):
             pass
+
+
+SESSION_PROJECT = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
+ENGINES = "projects/308151239094/locations"
+
+
+async def _sessions(
+    monkeypatch: pytest.MonkeyPatch, engines: Any, pages: Any
+) -> list[Any]:
+    from gcp_core.search import resource_searches
+
+    monkeypatch.setattr(resource_searches, "list_asset_names_in_project", engines)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    return [
+        session
+        async for batch in resource_searches.list_all_agent_sessions_per_project(
+            SESSION_PROJECT, asset_type="gcpAgentSession"
+        )
+        for session in batch
+    ]
+
+
+def _engines(*names: str) -> AsyncMock:
+    return AsyncMock(
+        return_value=[
+            {"name": f"//aiplatform.googleapis.com/{name}", "aliases": []}
+            for name in names
+        ]
+    )
+
+
+@pytest.mark.asyncio
+async def test_sessions_are_read_from_the_host_of_their_engines_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    regional = f"{ENGINES}/us-east1/reasoningEngines/1"
+    worldwide = f"{ENGINES}/global/reasoningEngines/2"
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [{"name": "s"}]
+
+    sessions = await _sessions(monkeypatch, _engines(regional, worldwide), pages)
+
+    assert asked == [
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{regional}/sessions",
+        f"https://aiplatform.googleapis.com/v1beta1/{worldwide}/sessions",
+    ]
+    assert [session["__engine"]["name"] for session in sessions] == [
+        regional,
+        worldwide,
+    ]
+    assert all(session["__project"] is SESSION_PROJECT for session in sessions)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_engine_listing_raises_rather_than_reading_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from google.api_core.exceptions import PermissionDenied
+
+    with pytest.raises(PermissionDenied):
+        await _sessions(
+            monkeypatch, AsyncMock(side_effect=PermissionDenied("no")), MagicMock()
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_project_holds_no_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from google.api_core.exceptions import NotFound
+
+    sessions = await _sessions(
+        monkeypatch, AsyncMock(side_effect=NotFound("gone")), MagicMock()
+    )
+    assert sessions == []
+
+
+@pytest.mark.asyncio
+async def test_a_refused_session_listing_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentSessionResourceConfig
+    from gcp_core.search import resource_searches
+
+    async def denied(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("IAM_PERMISSION_DENIED")
+        yield []
+
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentSessionResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError, match="aiplatform.sessions.list"):
+        await _sessions(
+            monkeypatch, _engines(f"{ENGINES}/us-east1/reasoningEngines/1"), denied
+        )
+
+
+@pytest.mark.asyncio
+async def test_an_engine_deleted_mid_resync_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        if parent_url.endswith("/gone"):
+            request = httpx.Request("GET", parent_url)
+            raise httpx.HTTPStatusError(
+                "404", request=request, response=httpx.Response(404, request=request)
+            )
+        yield [{"name": "s"}]
+
+    sessions = await _sessions(
+        monkeypatch,
+        _engines(
+            f"{ENGINES}/us-east1/reasoningEngines/gone",
+            f"{ENGINES}/us-east1/reasoningEngines/1",
+        ),
+        pages,
+    )
+    assert [session["name"] for session in sessions] == ["s"]
+
+
+@pytest.mark.asyncio
+async def test_skills_are_read_from_every_named_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    skills = [
+        skill
+        async for batch in resource_searches.list_all_agent_skills_per_project(
+            SESSION_PROJECT,
+            locations=["global", "us-central1"],
+        )
+        for skill in batch
+    ]
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/skills",
+        f"https://us-central1-aiplatform.googleapis.com/v1beta1/{ENGINES}/us-central1/skills",
+    ]
+    assert [skill["__project"] for skill in skills] == [SESSION_PROJECT] * 2
+
+
+@pytest.mark.asyncio
+async def test_policies_are_read_from_every_named_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}")
+        yield [{"name": "p"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    policies = [
+        policy
+        async for batch in resource_searches.list_all_agent_policies_per_project(
+            SESSION_PROJECT,
+            locations=["global", "us-east1"],
+        )
+        for policy in batch
+    ]
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/semanticGovernancePolicies",
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{ENGINES}/us-east1/semanticGovernancePolicies",
+    ]
+    assert [policy["__project"] for policy in policies] == [SESSION_PROJECT] * 2
+
+
+async def _tasks(monkeypatch: pytest.MonkeyPatch, pages: Any) -> list[Any]:
+    from gcp_core.search import resource_searches
+
+    monkeypatch.setattr(
+        resource_searches,
+        "list_asset_names_in_project",
+        _engines(f"{ENGINES}/global/agents/a1", f"{ENGINES}/global/agents/a2"),
+    )
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    return [
+        task
+        async for batch in resource_searches.list_all_agent_tasks_per_project(
+            SESSION_PROJECT, listing_filter="status=WORKING"
+        )
+        for task in batch
+    ]
+
+
+@pytest.mark.asyncio
+async def test_tasks_are_read_under_each_vertex_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, listing_filter: str | None
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}?{listing_filter}")
+        yield [{"name": "t"}]
+
+    tasks = await _tasks(monkeypatch, pages)
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/agents/a1/tasks?status=WORKING",
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/agents/a2/tasks?status=WORKING",
+    ]
+    assert [task["__project"] for task in tasks] == [SESSION_PROJECT] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_refused_task_listing_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentTaskResourceConfig
+    from gcp_core.search import resource_searches
+
+    async def denied(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("IAM_PERMISSION_DENIED")
+        yield []
+
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentTaskResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError, match="aiplatform.tasks.list"):
+        await _tasks(monkeypatch, denied)
+
+
+@pytest.mark.asyncio
+async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def unavailable(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        request = httpx.Request("GET", "https://us-east1-aiplatform.googleapis.com")
+        raise httpx.HTTPStatusError(
+            "503", request=request, response=httpx.Response(503, request=request)
+        )
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", unavailable)
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_agent_skills_per_project(
+            SESSION_PROJECT, locations=["us-east1"]
+        ):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_environments_name_their_engine_and_leave_connection_info_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    engine = f"{ENGINES}/us-east1/reasoningEngines/1"
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, listing_filter: str | None
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}?{listing_filter}")
+        yield [
+            {"name": "shell", "connectionInfo": {"routingToken": "secret"}},
+            {"name": "code"},
+        ]
+
+    monkeypatch.setattr(
+        resource_searches, "list_asset_names_in_project", _engines(engine)
+    )
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    environments = [
+        environment
+        async for batch in resource_searches.list_all_agent_environments_per_project(
+            SESSION_PROJECT, listing_filter="state=x"
+        )
+        for environment in batch
+    ]
+
+    assert asked == [
+        f"https://us-east1-aiplatform.googleapis.com/v1beta1/{engine}/sandboxEnvironments?state=x"
+    ]
+    stamps = {"__project": SESSION_PROJECT, "__engine": {"name": engine}}
+    assert environments == [{"name": "shell", **stamps}, {"name": "code", **stamps}]
+
+
+@pytest.mark.asyncio
+async def test_engines_are_read_side_by_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    both_started = asyncio.Barrier(2)
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        await asyncio.wait_for(both_started.wait(), timeout=1)
+        yield [{"name": "s"}]
+
+    sessions = await _sessions(
+        monkeypatch,
+        _engines(
+            f"{ENGINES}/us-east1/reasoningEngines/1",
+            f"{ENGINES}/us-east1/reasoningEngines/2",
+        ),
+        pages,
+    )
+    assert len(sessions) == 2
+
+
+@pytest.mark.asyncio
+async def test_one_refused_engine_among_several_still_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentSessionResourceConfig
+    from gcp_core.search import resource_searches
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        if parent_url.endswith("/2"):
+            raise _forbidden("IAM_PERMISSION_DENIED")
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentSessionResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError):
+        await _sessions(
+            monkeypatch,
+            _engines(
+                *(f"{ENGINES}/us-east1/reasoningEngines/{number}" for number in "123")
+            ),
+            pages,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("names", [(f"{ENGINES}/us-east1/reasoningEngines/1",), ()])
+async def test_the_engine_listing_is_shared_by_the_kinds_that_need_it(
+    monkeypatch: pytest.MonkeyPatch, names: tuple[str, ...]
+) -> None:
+    from gcp_core.search import resource_searches
+
+    stored: dict[str, Any] = {}
+    cache = ocean_module.ocean.app.cache_provider
+    monkeypatch.setattr(cache, "get", AsyncMock(side_effect=stored.get))
+    monkeypatch.setattr(cache, "set", AsyncMock(side_effect=stored.__setitem__))
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [{"name": "item"}]
+
+    engines = _engines(*names)
+    monkeypatch.setattr(resource_searches, "list_asset_names_in_project", engines)
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    for lister in (
+        resource_searches.list_all_agent_sessions_per_project,
+        resource_searches.list_all_agent_environments_per_project,
+    ):
+        listed = [item async for batch in lister(SESSION_PROJECT) for item in batch]
+        assert len(listed) == len(names)
+
+    assert engines.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_the_engine_limit_is_shared_across_projects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    running = peak = 0
+
+    async def pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        yield [{"name": "s"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    monkeypatch.setattr(
+        resource_searches,
+        "list_asset_names_in_project",
+        _engines(*(f"{ENGINES}/us-east1/reasoningEngines/{n}" for n in range(12))),
+    )
+
+    async def read(project: str) -> int:
+        return len(
+            [
+                batch
+                async for batch in resource_searches.list_all_agent_sessions_per_project(
+                    {"name": project}
+                )
+            ]
+        )
+
+    read_counts = await asyncio.gather(*(read(f"projects/{n}") for n in range(3)))
+
+    assert read_counts == [12, 12, 12]
+    from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
+
+    assert peak == MAXIMUM_CONCURRENT_REQUESTS
+
+
+@pytest.mark.asyncio
+async def test_a_location_google_does_not_serve_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import UnreachableLocationError
+    from gcp_core.search import resource_searches
+
+    async def pages(parent_url: str, *args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise httpx.ConnectError("no name", request=httpx.Request("GET", parent_url))
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+
+    with pytest.raises(
+        UnreachableLocationError, match="rep.googleapis.com .*'us-east9'"
+    ):
+        async for _ in resource_searches.list_all_registry_agents_per_project(
+            {"name": "projects/1"}, locations=["us-east9"]
+        ):
+            pass
+
+
+@pytest.mark.asyncio
+async def test_a_project_logs_once_however_many_engines_it_has(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def no_pages(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        return
+        yield []
+
+    logger = MagicMock()
+    monkeypatch.setattr(resource_searches, "logger", logger)
+    await _sessions(
+        monkeypatch,
+        _engines(*(f"{ENGINES}/us-east1/reasoningEngines/{n}" for n in range(5))),
+        no_pages,
+    )
+
+    logger.info.assert_called_once()
+    assert "5 agent engines" in logger.info.call_args.args[0]
+
+
+RUNTIME_ASSET = (
+    "//aiplatform.googleapis.com/projects/1/locations/us-east1/reasoningEngines/7"
+)
+
+
+def _revision(number: str, state: str = "ACTIVE") -> dict[str, Any]:
+    return {
+        "name": f"projects/1/locations/us-east1/reasoningEngines/7/runtimeRevisions/{number}",
+        "state": state,
+        "spec": {"large": "deployment spec"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_runtime_keeps_only_its_highest_numbered_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[tuple[str, str | None]] = []
+
+    async def pages(
+        parent_url: str, collection: str, *args: Any, **kwargs: Any
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append((f"{parent_url}/{collection}", kwargs.get("items_key")))
+        yield [_revision("9"), _revision("10", "ARCHIVED")]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert asked == [
+        (
+            "https://us-east1-aiplatform.googleapis.com/v1beta1/projects/1/locations/us-east1/reasoningEngines/7/runtimeRevisions",
+            "reasoningEngineRuntimeRevisions",
+        )
+    ]
+    assert runtime["__revision"] == {"id": "10", "state": "ARCHIVED"}
+
+
+@pytest.mark.asyncio
+async def test_a_revision_without_a_state_or_a_numeric_id_does_not_fail_the_runtimes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    stateless = _revision("12")
+    del stateless["state"]
+
+    async def pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [_revision("9"), stateless, _revision("draft")]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert runtime["__revision"] == {"id": "12", "state": None}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 404, 500])
+async def test_a_refused_revision_read_leaves_the_runtime_to_sync_without_a_version(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def refused(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        request = httpx.Request("GET", "https://example.com")
+        raise httpx.HTTPStatusError(
+            "refused", request=request, response=httpx.Response(status, request=request)
+        )
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", refused)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert runtime == {"name": RUNTIME_ASSET}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_token_refresh_leaves_the_runtime_to_sync_without_a_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from google.auth.exceptions import RefreshError
+
+    from gcp_core.search import resource_searches
+
+    async def no_token(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise RefreshError("invalid_grant")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", no_token)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert runtime == {"name": RUNTIME_ASSET}
+
+
+@pytest.mark.asyncio
+async def test_revisions_are_not_read_unless_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    query = MagicMock()
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", query)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=False)
+
+    query.assert_not_called()
+    assert runtime == {"name": RUNTIME_ASSET}

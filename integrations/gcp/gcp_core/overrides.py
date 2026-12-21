@@ -138,18 +138,24 @@ class GCPFolderResourceConfig(ResourceConfig):
     )
 
 
-class GCPAgentRuntimeSelector(GCPResourceSelector):
+class GCPAgentRuntimeSelector(Selector):
     include_request_metrics: bool = Field(
         default=False,
         alias="includeRequestMetrics",
         title="Include Request Metrics",
-        description="Add request counts and mean latency from Cloud Monitoring. Costs two API calls per project per resync regardless of how many agents there are, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+        description="Add request counts, failed request counts and mean latency from Cloud Monitoring. Costs two API calls per project regardless of how many agents there are, on every full resync and on an incremental one for each changed project, and needs monitoring.timeSeries.list, which the documented runtime roles do not grant. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
     )
     include_token_usage: bool = Field(
         default=False,
         alias="includeTokenUsage",
         title="Include Token Usage",
-        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist, and needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+        description="Add input and output token counts and the models used, from Cloud Trace, which is the only place GCP records them. Reads every trace in the lookback window, so the cost follows how often the agents were called rather than how many exist. Paid on every full resync and on an incremental one for each changed project. Needs cloudtrace.traces.list. Filled on a resync: a live event carries no usage, and enriching inside the 90s webhook budget risks dropping the update itself.",
+    )
+    include_revisions: bool = Field(
+        default=False,
+        alias="includeRevisions",
+        title="Include Revisions",
+        description="Add the newest revision number and its state (ACTIVE or ARCHIVED). Costs one API call per runtime on every full resync and on an incremental one for each changed project, and needs aiplatform.reasoningEngineRuntimeRevisions.list, which the Vertex AI Viewer role grants. Filled on a resync: a live event carries no revision.",
     )
     usage_lookback_hours: int = Field(
         default=24,
@@ -175,11 +181,17 @@ class GCPAgentRuntimeResourceConfig(ResourceConfig):
     )
 
 
-class GCPAgentRegistrySelector(GCPResourceSelector):
+class GCPAgentRegistrySelector(Selector):
     filter: str | None = Field(
         default=None,
         title="Filter",
-        description='Server-side filter passed to the Agent Registry listing, e.g. displayName!="agentregistry.googleapis.com" to leave out one of Google\'s own entries. Supports equality, negation and the substring operator; an unknown field is rejected with a 400. Unset sends no filter and lists the whole collection.',
+        description='Server-side filter passed to the Agent Registry listing, e.g. NOT agentId:"googleapis.com" for agents or NOT mcpServerId:"googleapis.com" for MCP servers to leave out Google\'s own entries. A term with an unknown field is rejected with a 400, a field without an operator matches nothing, and a bare word is a text search. Unset sends no filter and lists the whole collection.',
+    )
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Agent Registry locations to read, e.g. us-east1. An agent deployed to a region is registered in that region and is absent from global, so name every region agents run in. Each location adds at least one API call per project.",
     )
 
 
@@ -199,11 +211,124 @@ class GCPMcpServerResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("agentregistry.mcpServers.list",)
     kind: Literal["gcpMcpServer"] = Field(
         title="GCP MCP Server",
-        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, which carry no attribute marking them as such, so a displayName filter is the way to leave them out.",
+        description="MCP server published to the GCP Agent Registry. The collection is mostly Google's own servers, whose mcpServerId starts with urn:mcp:googleapis.com:.",
     )
     selector: GCPAgentRegistrySelector = Field(
         title="MCP Server Selector",
         description="Selector for the GCP Agent Registry MCP server resource.",
+    )
+
+
+class GCPAgentSessionSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the session listing, e.g. user_id="123". Supports display_name, user_id and labels; sessions cannot be filtered by date. Unset sends no filter and lists every session that has not expired.',
+    )
+
+
+class GCPAgentSessionResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+        "aiplatform.sessions.list",
+    )
+    kind: Literal["gcpAgentSession"] = Field(
+        title="GCP Agent Session",
+        description="Session of an agent deployed to Vertex AI Agent Runtime. Costs at least one API call per agent runtime on every resync.",
+    )
+    selector: GCPAgentSessionSelector = Field(
+        title="Agent Session Selector",
+        description="Selector for the GCP Agent Session resource.",
+    )
+
+
+class GCPAgentSkillSelector(Selector):
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Vertex AI locations to read skills from, e.g. us-central1. A skill exists only in the location it was created in, and Vertex AI offers skills in some regions only: naming a region without them fails the resync, which then deletes no stale entity of any kind. Each location adds at least one API call per project.",
+    )
+
+
+class GCPAgentSkillResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("aiplatform.skills.list",)
+    kind: Literal["gcpAgentSkill"] = Field(
+        title="GCP Agent Skill",
+        description="Vertex AI skill, the kind an agent mounts into its environment. The Agent Registry keeps a separate list of skills, which agents cannot mount and this kind does not read.",
+    )
+    selector: GCPAgentSkillSelector = Field(
+        title="Agent Skill Selector",
+        description="Selector for the GCP Agent Skill resource.",
+    )
+
+
+class GCPAgentEnvironmentSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description='Server-side filter passed to the environment listing, e.g. state="STATE_RUNNING". Supports display_name, labels, create_time, update_time and state; any other field is rejected with a 400. Unset sends no filter and lists every environment.',
+    )
+
+
+class GCPAgentEnvironmentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+        "aiplatform.sandboxEnvironments.list",
+    )
+    kind: Literal["gcpAgentEnvironment"] = Field(
+        title="GCP Agent Environment",
+        description="Sandbox an agent deployed to Vertex AI Agent Runtime runs code in. Short-lived, so a resync shows the ones that exist while it runs. Costs at least one API call per agent runtime on every resync.",
+    )
+    selector: GCPAgentEnvironmentSelector = Field(
+        title="Agent Environment Selector",
+        description="Selector for the GCP Agent Environment resource.",
+    )
+
+
+class GCPAgentPolicySelector(Selector):
+    locations: list[str] = Field(
+        default=["global"],
+        min_items=1,
+        title="Locations",
+        description="Vertex AI locations to read guardrail policies from, e.g. us-central1. A policy exists only in the location it was created in. Each location adds at least one API call per project.",
+    )
+
+
+class GCPAgentPolicyResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "aiplatform.semanticGovernancePolicies.list",
+    )
+    kind: Literal["gcpAgentPolicy"] = Field(
+        title="GCP Agent Policy",
+        description="Vertex AI guardrail policy on an Agent Registry agent: a CEL rule that allows or blocks calls to one MCP tool, or a natural language constraint.",
+    )
+    selector: GCPAgentPolicySelector = Field(
+        title="Agent Policy Selector",
+        description="Selector for the GCP Agent Policy resource.",
+    )
+
+
+class GCPAgentTaskSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description="Server-side filter passed to the task listing, e.g. status=WORKING. Supports status, labels, parent_task, root_task_id and agent_type, combined with AND or OR. A misspelt value is rejected with a 400; a misspelt field name is not. Unset sends no filter and lists every task.",
+    )
+
+
+class GCPAgentTaskResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (
+        "cloudasset.assets.searchAllResources",
+        "aiplatform.tasks.list",
+    )
+    kind: Literal["gcpAgentTask"] = Field(
+        title="GCP Agent Task",
+        description="A piece of work a Vertex AI agent runs, given to it by its owner (for example in Gemini Enterprise), by a schedule, or by the agent itself as a subtask. Needs aiplatform.tasks.list, which the Security Reviewer role grants and the Viewer role does not.",
+    )
+    selector: GCPAgentTaskSelector = Field(
+        title="Agent Task Selector",
+        description="Selector for the GCP Agent Task resource.",
     )
 
 
@@ -259,6 +384,11 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPAgentRuntimeResourceConfig
         | GCPRegistryAgentResourceConfig
         | GCPMcpServerResourceConfig
+        | GCPAgentSessionResourceConfig
+        | GCPAgentSkillResourceConfig
+        | GCPAgentEnvironmentResourceConfig
+        | GCPAgentPolicyResourceConfig
+        | GCPAgentTaskResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",

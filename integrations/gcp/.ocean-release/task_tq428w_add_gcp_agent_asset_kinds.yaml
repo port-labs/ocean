@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Added the gcpRegistryAgent and gcpMcpServer kinds, which read Agent Registry agents and MCP servers, and example blueprints and mappings for Vertex agents, Agent Runtime engines and A2A registry services. Agent Runtime entities can carry request counts, latency and token usage behind selector flags that default off. All five kinds are opt-in through examples/.
+changelog: Added opt-in kinds for GCP agents and their sessions, environments, skills, MCP servers, guardrail policies and tasks, for Agent Registry agents and services, and opt-in version and usage fields for agent runtimes, with example blueprints and mappings; existing installations are unchanged
