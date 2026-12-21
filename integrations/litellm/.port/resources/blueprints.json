@@ -256,5 +256,75 @@
       "required": []
     },
     "relations": {}
+  },
+  {
+    "identifier": "litellmAgentUsage",
+    "title": "LiteLLM Agent Usage",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "date": {
+          "type": "string",
+          "title": "Date",
+          "format": "date-time",
+          "description": "The UTC day the A2A calls were made."
+        },
+        "agentId": {
+          "type": "string",
+          "title": "Agent ID",
+          "description": "The agent id callers used. It can name an agent that no longer exists."
+        },
+        "agentName": {
+          "type": "string",
+          "title": "Agent Name"
+        },
+        "spend": {
+          "type": "number",
+          "title": "Spend (USD)",
+          "description": "Spend LiteLLM recorded for the agent's A2A calls that day. It is 0 unless the agent has pricing in its litellm_params."
+        },
+        "promptTokens": {
+          "type": "number",
+          "title": "Prompt Tokens"
+        },
+        "completionTokens": {
+          "type": "number",
+          "title": "Completion Tokens"
+        },
+        "totalTokens": {
+          "type": "number",
+          "title": "Total Tokens"
+        },
+        "cacheReadInputTokens": {
+          "type": "number",
+          "title": "Cache Read Input Tokens"
+        },
+        "cacheCreationInputTokens": {
+          "type": "number",
+          "title": "Cache Creation Input Tokens"
+        },
+        "apiRequests": {
+          "type": "number",
+          "title": "Requests"
+        },
+        "successfulRequests": {
+          "type": "number",
+          "title": "Successful Requests"
+        },
+        "failedRequests": {
+          "type": "number",
+          "title": "Failed Requests"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "agent": {
+        "title": "Agent",
+        "target": "litellmAgent",
+        "required": false,
+        "many": false
+      }
+    }
   }
 ]
