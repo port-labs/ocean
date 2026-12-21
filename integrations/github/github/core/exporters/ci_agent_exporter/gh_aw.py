@@ -5,6 +5,11 @@ the config, the body is the prompt) and compiled to ``NAME.lock.yml``, which
 is the file GitHub Actions runs. One agent is emitted per lock file, so the
 agent shares its identifier with the workflow and its runs; the Markdown
 source, when present, adds the prompt, engine, model, tools and outputs.
+
+Detection starts from the lock file only. A ``.md`` source whose lock file is
+not committed is not an agent: nothing runs until ``gh aw compile`` output is
+committed, and the ``.md`` is read only to enrich an agent found from its lock
+file.
 """
 
 from typing import Any

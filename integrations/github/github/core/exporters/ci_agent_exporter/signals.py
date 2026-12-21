@@ -62,7 +62,7 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     steps_of,
     truncate,
 )
-from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+from github.core.exporters.ci_agent_exporter.agent_sdks import (
     detect_agent_sdk,
     script_model,
 )

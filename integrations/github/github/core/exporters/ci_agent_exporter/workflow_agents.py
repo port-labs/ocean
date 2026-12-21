@@ -12,7 +12,14 @@ order; the first step with a signal makes the job an agent:
 5. Only when no step matched: a step assigning the Copilot coding agent
    (``copilot-swe-agent[bot]``) - a trigger for a GitHub-hosted agent.
 
-A compiled GitHub Agentic Workflow (gh-aw) is one agent for the whole file.
+A compiled GitHub Agentic Workflow (gh-aw) is one agent for the whole file;
+its ``.md`` source alone, without the compiled ``.lock.yml``, is not an agent
+(see ``gh_aw``).
+
+A reusable workflow in the same repository (``jobs.<id>.uses:
+./.github/workflows/x.yml``) is not followed from the caller. GitHub requires
+it to live in ``.github/workflows/``, which this kind reads, so it is detected
+as an agent of its own; following it too would record the same agent twice.
 
 Signals 3 and 4 need a second file. ``related_file_requests`` lists them so
 the caller can fetch them; ``detect_workflow_agents`` then receives their
@@ -32,7 +39,7 @@ from github.core.exporters.ci_agent_exporter.constants import (
     ANTHROPIC_MODEL_ENV,
     GH_AW_PROVIDER,
     MODEL_CREDENTIAL_ACTIONS,
-    MODEL_CREDENTIAL_HINT,
+    MODEL_CREDENTIAL_NAME_PATTERN,
     AgentRole,
 )
 from github.core.exporters.ci_agent_exporter.gh_aw import (
@@ -79,7 +86,7 @@ _CLOUD_PROVIDER_FLAGS = {
 }
 _CLOUD_PROVIDER_ENV_PREFIX = "CLAUDE_CODE_"
 _TRUTHY_STRINGS = {"true", "1", "yes"}
-_MODEL_CREDENTIAL = re.compile(MODEL_CREDENTIAL_HINT, re.IGNORECASE)
+_MODEL_CREDENTIAL = re.compile(MODEL_CREDENTIAL_NAME_PATTERN, re.IGNORECASE)
 _WORKFLOWS_DIR = ".github/workflows"
 
 
@@ -372,7 +379,8 @@ def detect_workflow_agents(
     """Detect the AI agents defined by one workflow file.
 
     One agent per file; when several jobs run an agent, one per job
-    (``repo/path#job``). A compiled gh-aw workflow is always one agent. A file
+    (``repo/path#job``). A compiled gh-aw workflow is always one agent, found
+    from its ``.lock.yml`` (a ``.md`` source alone is not an agent). A file
     that cannot be parsed but visibly references an agent action is returned
     as ``unconfirmed`` with its path only.
 

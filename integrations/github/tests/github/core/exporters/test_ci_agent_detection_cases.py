@@ -10,7 +10,11 @@ import pytest
 
 from github.core.exporters.ci_agent_exporter.gh_aw import gh_aw_details
 from github.core.exporters.ci_agent_exporter.models import CiAgent
-from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+from github.core.exporters.ci_agent_exporter.paths import (
+    is_copilot_profile_path,
+    is_workflow_path,
+)
+from github.core.exporters.ci_agent_exporter.agent_sdks import (
     detect_agent_sdk,
     script_model,
 )
@@ -346,6 +350,12 @@ GH_AW_SOURCE_PATH = ".github/workflows/weekly.md"
 
 
 class TestGhAw:
+    def test_markdown_source_alone_is_not_an_agent(self) -> None:
+        # Only the compiled lock file runs, so detection starts from it; the
+        # ``.md`` is never read on its own, only to enrich its lock file.
+        assert not is_workflow_path(GH_AW_SOURCE_PATH)
+        assert not is_copilot_profile_path(GH_AW_SOURCE_PATH)
+
     def test_lock_file_with_source(self) -> None:
         source = """---
 on: weekly
@@ -1023,3 +1033,37 @@ class TestScriptLocations:
 )
 def test_commented_sdk_imports_are_not_agents(content: str) -> None:
     assert detect_agent_sdk(content) is None
+
+
+class TestReusableWorkflows:
+    CALLER = """
+on: issues
+jobs:
+  triage:
+    uses: ./.github/workflows/agent.yml
+    secrets: inherit
+"""
+    CALLEE = """
+on:
+  workflow_call:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: triage
+"""
+
+    def test_caller_is_not_an_agent_and_fetches_nothing(self) -> None:
+        caller_path = ".github/workflows/on-issue.yml"
+        assert _detect(self.CALLER, path=caller_path) == []
+        assert _requests(self.CALLER, caller_path) == []
+
+    def test_callee_is_detected_from_its_own_file(self) -> None:
+        [agent] = _detect(self.CALLEE, path=".github/workflows/agent.yml")
+        assert agent.identifier == "acme/repo1/.github/workflows/agent.yml"
+        assert agent.provider == "claude-code-action"
+        assert agent.triggers == ["workflow_call"]
+        assert agent.secret_names == ["ANTHROPIC_API_KEY"]
