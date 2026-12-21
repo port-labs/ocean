@@ -262,7 +262,6 @@ async def test_an_invalid_create_fails_before_any_call(
     "properties",
     [
         pytest.param({"agentRuntime": ENGINE, "userId": USER}, id="no sessionId"),
-        pytest.param({"agentRuntime": ENGINE, "sessionId": SESSION}, id="no userId"),
         pytest.param(
             {"agentRuntime": ENGINE, "sessionId": "../sessions/x", "userId": USER},
             id="a session id with a path",

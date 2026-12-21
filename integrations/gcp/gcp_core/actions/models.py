@@ -1,11 +1,19 @@
 from typing import Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
 from gcp_core.actions.agent_runtime import (
     STREAMING_API_MODES,
+    NEW_SESSION_ID_PATTERN,
     RESOURCE_NAME_PATTERN,
     SESSION_ID_PATTERN,
     TASK_ID_PATTERN,
@@ -39,12 +47,15 @@ class PublishedMethod(BaseModel):
 
     def declares(self, parameter: str) -> bool:
         """A method that publishes its parameters is taken at its word, since the API answers a
-        keyword it does not declare with a 400 naming it. One that publishes none cannot refuse
-        anything here, and a source-deployed engine takes `user_id` while publishing no list.
+        keyword it does not declare with a 400 naming it. A schema may carry its names under
+        `required` alone, with `properties` empty, so both are read. An engine that publishes no
+        method list at all says nothing either way, and is not held to a parameter it never named.
         """
         if self.parameters is None:
             return parameter != "message"
-        return parameter in (self.parameters.get("properties") or {})
+        properties = self.parameters.get("properties") or {}
+        required = self.parameters.get("required") or []
+        return parameter in properties or parameter in required
 
 
 class EngineSpec(BaseModel):
@@ -71,9 +82,13 @@ class TextPart(BaseModel):
 
 
 class TaskMessage(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    """`parts` is the published spelling; `content` is what the send takes, so both are read."""
 
-    content: list[TextPart] = Field(default_factory=list)
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    content: list[TextPart] = Field(
+        default_factory=list, validation_alias=AliasChoices("parts", "content")
+    )
 
 
 class TaskStatus(BaseModel):
@@ -131,8 +146,8 @@ class SessionEvent(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    author: str | None = None
-    timestamp: str | None = None
+    author: str
+    timestamp: str
     content: EventContent | None = None
     errorMessage: str | None = None
 
@@ -221,6 +236,19 @@ class GetAgentTaskInputs(AbstractAgentRuntimeInput):
 
 class CreateAgentSessionInputs(AbstractSessionInput):
     userId: str = Field(min_length=1)
+
+    @field_validator("sessionId")
+    @classmethod
+    def validate_new_session_id(cls, value: str | None) -> str | None:
+        """Only the create names a session the API has not seen; the other actions are given one
+        back and are held to the wider pattern the inherited validator applies."""
+        if value is not None and not NEW_SESSION_ID_PATTERN.match(value):
+            raise ValueError(
+                "sessionId must be up to 63 characters of lowercase letters, digits and hyphens, "
+                "starting and ending with a letter or digit"
+            )
+        return value
+
     state: dict[str, Any] | None = None
     displayName: str | None = Field(default=None, min_length=1)
     labels: dict[str, str] | None = None
@@ -244,7 +272,6 @@ class CreateAgentSessionInputs(AbstractSessionInput):
 
 class DeleteAgentSessionInputs(AbstractSessionInput):
     sessionId: str = Field(min_length=1)
-    userId: str = Field(min_length=1)
 
 
 class ReadAgentConversationInputs(AbstractSessionInput):

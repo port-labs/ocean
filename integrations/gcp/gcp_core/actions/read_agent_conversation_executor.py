@@ -30,9 +30,8 @@ def _turn(event: dict[str, Any]) -> dict[str, Any]:
     if error:
         said = f"{said} [{error}]" if said else f"[{error}]"
     return {
-        "author": event["author"],
-        "timestamp": event["timestamp"],
-        # A turn reaches Port inside the run's output too, untruncated.
+        "author": turn.author,
+        "timestamp": turn.timestamp,
         "text": said[:MAX_AGENT_TEXT_CHARS],
     }
 

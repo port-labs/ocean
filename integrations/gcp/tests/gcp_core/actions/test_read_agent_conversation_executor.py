@@ -548,3 +548,23 @@ async def test_a_turn_in_an_unreadable_shape_is_reported_not_raised(
 
     assert "cannot read" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_turn_missing_a_field_the_schema_requires_is_reported(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`author` and `timestamp` are required of every event, and the turn is built from them, so
+    an event without one must reach Port as a reason rather than a KeyError."""
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, [{"timestamp": "2026-01-01T00:00:00Z"}]
+        )
+
+    assert "cannot read" in str(error.value)
+
+
+async def test_the_default_turn_count_is_the_endpoint_s_own(module: Any) -> None:
+    """Pinned to the literal the API documents, so raising the constant cannot pass unnoticed."""
+    assert module.DEFAULT_EVENT_COUNT == 100

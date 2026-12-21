@@ -11,6 +11,8 @@ from pydantic import ValidationError
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import (
     A2A_API_MODE,
+    KNOWN_API_MODES,
+    UNARY_API_MODE,
     STREAMING_API_MODES,
     A2A_MESSAGE_SEND_ENDPOINT,
     AGENT_TURN_TIMEOUT,
@@ -100,12 +102,18 @@ def _select_method(
     )
 
 
-def _endpoint_for(method: PublishedMethod) -> str:
+def _endpoint_for(method: PublishedMethod, name: str) -> str:
     if method.api_mode == A2A_API_MODE:
         return A2A_MESSAGE_SEND_ENDPOINT
     if method.api_mode in STREAMING_API_MODES:
         return STREAM_QUERY_ENDPOINT
-    return QUERY_ENDPOINT
+    if method.api_mode == UNARY_API_MODE:
+        return QUERY_ENDPOINT
+    raise AgentNotTriggerableError(
+        f"Method '{method.name}' on agent runtime '{name}' publishes api_mode "
+        f"'{method.api_mode}', which this action does not know how to reach. Name a method whose "
+        f"mode is one of: {', '.join(sorted(KNOWN_API_MODES))}."
+    )
 
 
 async def _require_session(
@@ -200,7 +208,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             ) from error
 
         method = _select_method(engine, name, inputs.classMethod, inputs.apiMode)
-        endpoint = _endpoint_for(method)
+        endpoint = _endpoint_for(method, name)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
         user_id: str | None = None
@@ -275,15 +283,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 f"The send to agent runtime '{name}' via {via} outlasted its bound, so whether "
                 "the message arrived is unknown. Check the agent before resending."
             ) from error
-        except (httpx.ReadTimeout, httpx.ReadError) as error:
-            # Written in full, and the request is the invocation, so the agent has the message.
-            logger.warning(
-                f"The response from agent runtime {name} via {via} was not read, so only the send "
-                f"itself is reported: {error}"
-            )
-            body = None
         except httpx.HTTPError as error:
-            # Written in part, or lost before that, so whether the agent has the message is open.
+            # Written in part, read back in part, or lost before either: all open the same way.
             raise SendAgentMessageIndeterminateError(
                 f"The send to agent runtime '{name}' via {via} was cut off before it answered, so "
                 "whether the message arrived is unknown. Check the agent before resending."

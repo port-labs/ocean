@@ -119,13 +119,14 @@
           "name": "apiMode",
           "title": "Api mode",
           "type": "string",
-          "description": "Says that the method named in classMethod answers in pieces rather than in one go, which decides the endpoint it is sent to. Use stream or async_stream. Needed only for an agent that publishes no method list, because an agent that publishes one already says this for each method, and setting it then is refused. Each endpoint serves only its own methods and names only those when it refuses one, so a method sent to the wrong endpoint is reported as not existing."
+          "description": "Says that the method named in classMethod answers in pieces rather than in one go, which decides the endpoint it is sent to. Use stream or async_stream. Needed only for an agent that publishes no method list, because an agent that publishes one already says this for each method, and setting it then is refused. Each endpoint serves only its own methods and names only those when it refuses one, so a method sent to the wrong endpoint is reported as not existing.",
+          "required": false
         },
         {
           "name": "timeoutSeconds",
           "title": "Timeout seconds",
           "type": "number",
-          "description": "How long to wait for the agent before giving up. A send to an agent that streams its answer holds the connection for the whole turn, so this is how long a slow agent is allowed to think, and the run occupies one of the integration's action workers for that time. Unset uses the action's own default.",
+          "description": "How long to wait for the agent before giving up. A send to an agent that streams its answer holds the connection for the whole turn, so this is how long a slow agent is allowed to think, and the run occupies one of the integration's action workers for that time. Unset uses the action's own default. Up to 3600.",
           "required": false
         }
       ]
@@ -174,7 +175,7 @@
           "name": "sessionId",
           "title": "Session ID",
           "type": "string",
-          "description": "Names the session instead of letting the agent name it, so a workflow can hold two conversations at once or retry a create without opening a second session. Reusing the id of a session that already exists fails, and ids are unique across the whole agent rather than per user, so a second user cannot reuse one. Runs of this action naming one session are executed in order, though an action of another name on the same session is not held back.",
+          "description": "Identifier for the new session, up to 63 characters of lowercase letters, digits and hyphens, starting and ending with a letter or digit. Prefer one containing a letter: an id of digits alone cannot be reused until the original session is permanently deleted, which happens some time after it is closed, so a create-close-create cycle on a numeric id fails its second create. Left out, the API names the session itself.",
           "required": false
         },
         {
@@ -224,13 +225,6 @@
           "title": "Session ID",
           "type": "string",
           "description": "The session to close, as create_agent_session publishes it in sessionId",
-          "required": true
-        },
-        {
-          "name": "userId",
-          "title": "User ID",
-          "type": "string",
-          "description": "Who the conversation belongs to, as create_agent_session publishes it in userId. The agent's delete method takes this but does not scope the deletion by it: naming a different user still closes the session. It is not a safeguard against closing someone else's conversation.",
           "required": true
         }
       ]

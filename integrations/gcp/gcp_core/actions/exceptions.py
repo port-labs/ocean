@@ -36,10 +36,10 @@ def error_message(body: Any) -> str | None:
     error = body.get("error")
     if isinstance(error, dict):
         message = error.get("message")
-        return str(message) if message else "an unspecified error"
+        return str(message)[:MAX_DETAIL_CHARS] if message else "an unspecified error"
 
     if body.get("code") is not None and body.get("message") is not None:
-        return str(body["message"])
+        return str(body["message"])[:MAX_DETAIL_CHARS]
     return None
 
 

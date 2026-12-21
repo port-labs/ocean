@@ -9,7 +9,13 @@ import port_ocean.context.ocean as ocean_module
 import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
-from gcp_core.actions.agent_runtime import _base_url, read_engine, send_message
+from gcp_core.actions.agent_runtime import (
+    _base_url,
+    delete_session,
+    read_engine,
+    read_session_events,
+    send_message,
+)
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.actions.exceptions import (
     MAX_DETAIL_CHARS,
@@ -637,3 +643,55 @@ async def test_a_create_answered_without_an_operation_is_not_reported_as_opened(
             await create_session(ENGINE, "sess-1", {"userId": "jason"}, "tok")
 
     assert "no operation to wait on" in str(error.value)
+
+
+async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> None:
+    """The cap is how much was asked for, not how much there is, and a token still offered means
+    the listing holds more."""
+    page = ok(
+        {
+            "sessionEvents": [{"author": "user"}, {"author": "agent"}],
+            "nextPageToken": "more",
+        }
+    )
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.get",
+        AsyncMock(return_value=page),
+    ):
+        events, complete = await read_session_events(
+            ENGINE, "s-1", 2, None, None, "tok"
+        )
+
+    assert len(events) == 2
+    assert complete is False
+
+
+async def test_a_close_the_operation_refuses_says_so_as_a_close() -> None:
+    """The poll is shared with the create, so its reason has to name the call it is serving."""
+    refused = ok(
+        {
+            "name": "operations/op-1",
+            "done": True,
+            "error": {"code": 7, "message": "Permission denied"},
+        }
+    )
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.delete",
+        AsyncMock(return_value=refused),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await delete_session(ENGINE, "s-1", "tok")
+
+    assert "close the session" in str(error.value)
+    assert "open the session" not in str(error.value)
+
+
+def test_a_failure_inside_a_success_is_cut_to_the_same_length_as_a_refusal() -> None:
+    """The same upstream string reaches a Port run message either way, so one cap governs both."""
+    long_message = "x" * (MAX_DETAIL_CHARS + 500)
+
+    wrapped = error_message({"error": {"message": long_message}})
+    flat = error_message({"code": 498, "message": long_message})
+
+    assert wrapped is not None and len(wrapped) == MAX_DETAIL_CHARS
+    assert flat is not None and len(flat) == MAX_DETAIL_CHARS

@@ -284,3 +284,36 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
         await run_executor(module, port_client, run, httpx.ConnectError("no route"))
 
     assert error.value.status_label == "Request failed"
+
+
+async def test_a_task_without_a_state_is_not_reported_as_unfinished(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Silence about the state is not a state: reporting it as still running would be a definite
+    claim about a field the API did not answer."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, {"id": TASK})
+
+    assert "without a state" in str(error.value)
+
+
+async def test_the_agent_s_words_are_read_under_the_published_spelling(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`parts` is what the API publishes for a task message; `content` is what the send takes."""
+    task = {
+        "id": TASK,
+        "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {"parts": [{"text": "all done"}]},
+        },
+    }
+
+    await run_executor(
+        module, port_client, run=make_run(agentRuntime=ENGINE, taskId=TASK), task=task
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert "all done" in completed["message"]

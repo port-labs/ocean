@@ -33,19 +33,36 @@ def method(name: str, api_mode: str, *properties: str) -> dict[str, Any]:
     }
 
 
-# Taken from the three engines that were in external-a2a-agents; they no longer exist, so the
-# parameter lists follow ADK's own published signatures rather than a GET that can be repeated.
+# Read from the engine ENGINE names, which is live: a GET on it reproduces this exactly.
+# `stream_query` is published before `stream_query`, so it is the one chosen by order.
 ADK_ENGINE = {
     "spec": {
         "agentFramework": "google-adk",
         "classMethods": [
-            method("get_session", "", "user_id", "session_id"),
-            method("create_session", "", "user_id", "session_id", "state"),
-            method("delete_session", "", "user_id", "session_id"),
+            method("get_session", "", "session_id", "user_id"),
+            method("list_sessions", "", "user_id"),
+            method("create_session", "", "session_id", "state", "user_id"),
+            method("delete_session", "", "session_id", "user_id"),
+            method("register_feedback", "", "feedback"),
+            method("async_get_session", "async", "session_id", "user_id"),
+            method("async_search_memory", "async", "query", "user_id"),
             method(
-                "async_stream_query", "async_stream", "message", "user_id", "session_id"
+                "stream_query",
+                "stream",
+                "message",
+                "run_config",
+                "session_id",
+                "user_id",
             ),
-            method("stream_query", "stream", "message", "user_id", "session_id"),
+            method(
+                "async_stream_query",
+                "async_stream",
+                "message",
+                "run_config",
+                "session_events",
+                "session_id",
+                "user_id",
+            ),
             method("streaming_agent_run_with_events", "async_stream", "request_json"),
         ],
     }
@@ -168,10 +185,10 @@ async def test_an_agent_that_streams_is_reached_through_stream_query(
     name, endpoint, payload, token, _ = send.await_args.args
     assert name == ENGINE
     assert endpoint == ":streamQuery"
-    # The engine publishes async_stream_query first and both are served by :streamQuery, so the
+    # The engine publishes stream_query first and both are served by :streamQuery, so the
     # engine's own ordering decides rather than a list of framework names kept here.
     assert payload == {
-        "classMethod": "async_stream_query",
+        "classMethod": "stream_query",
         "input": {"message": "hello", "user_id": "run-123"},
     }
     assert token == "tok"
@@ -374,25 +391,17 @@ async def test_a_send_that_never_left_is_a_failure_not_an_unknown_outcome(
     assert not isinstance(error.value, module.SendAgentMessageIndeterminateError)
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ReadTimeout("no bytes"), id="read timeout"),
-        pytest.param(httpx.ReadError("dropped"), id="read error"),
-    ],
-)
-async def test_a_response_that_was_not_read_still_reports_the_send(
-    module: Any, port_client: MagicMock, failure: Exception
+async def test_a_read_that_was_cut_off_does_not_claim_the_message_arrived(
+    module: Any, port_client: MagicMock
 ) -> None:
-    """The request was written in full and the invocation is the request, so telling the caller
-    to check before resending would invite a second invocation."""
+    """A reset partway through the response proves the request was written, not that the agent
+    acted on it, so it is reported the same way as every other cut-off send."""
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
-
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["success"] is True
-    assert completed["message"] == f"Message sent to {ENGINE} via async_stream_query"
+    with pytest.raises(module.SendAgentMessageIndeterminateError):
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, send=httpx.ReadError("dropped")
+        )
 
 
 @pytest.mark.parametrize(
@@ -428,7 +437,7 @@ async def test_a_body_with_no_documented_answer_reports_the_send(
     )
 
     completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["message"] == f"Message sent to {ENGINE} via async_stream_query"
+    assert completed["message"] == f"Message sent to {ENGINE} via stream_query"
     assert completed["status_label"] == "Message sent"
 
 
@@ -1131,7 +1140,7 @@ async def test_a_named_method_the_engine_publishes_overrides_the_engine_ordering
     module: Any, port_client: MagicMock
 ) -> None:
     """Three refusals are pinned above; this is the case classMethod exists for. The engine lists
-    async_stream_query first, so naming stream_query proves the name is honoured rather than the
+    stream_query first, so naming stream_query proves the name is honoured rather than the
     ordering happening to agree."""
     run = make_run(agentRuntime=ENGINE, message="hello", classMethod="stream_query")
 
@@ -1258,3 +1267,30 @@ async def test_a_task_in_an_unreadable_shape_is_reported_not_raised(
         )
 
     assert "cannot read" in str(error.value)
+
+
+def test_a_schema_naming_its_parameters_only_in_required_is_read(module: Any) -> None:
+    """Measured on the live A2A engine: `properties` is empty and the names sit in `required`."""
+    published = module.PublishedMethod(
+        name="on_message_send",
+        api_mode="a2a_extension",
+        parameters={"properties": {}, "required": ["message", "user_id"]},
+    )
+
+    assert published.declares("message") is True
+    assert published.declares("user_id") is True
+    assert published.declares("session_id") is False
+
+
+async def test_a_method_whose_mode_this_action_cannot_reach_is_named(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`async` is published by live engines and no endpoint here serves it, so it must be refused
+    rather than quietly sent to the unary endpoint."""
+    engine = {"spec": {"classMethods": [method("async_query", "async", "message")]}}
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, engine)
+
+    assert "async" in str(error.value)

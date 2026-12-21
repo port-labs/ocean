@@ -25,7 +25,10 @@ A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 # How an engine says a method answers. Taken from live engines; the discovery document types
 # classMethods as a free-form array and names none of these.
 A2A_API_MODE = "a2a_extension"
+UNARY_API_MODE = ""
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
+# `async` is published by live engines but no endpoint here serves it, so it is not listed.
+KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
 
 # The location segment is interpolated into the request host, and the ids into the request path.
 RESOURCE_NAME_PATTERN = re.compile(
@@ -33,6 +36,8 @@ RESOURCE_NAME_PATTERN = re.compile(
 )
 TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+# What `sessions.create` documents for an id it has not issued, which is narrower than the above.
+NEW_SESSION_ID_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def _api_url(name: str, path: str) -> str:
@@ -113,11 +118,13 @@ async def create_session(
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
-    return await _await_operation(name, dict(response.json()), token)
+    return await _await_operation(
+        name, dict(response.json()), token, "open the session"
+    )
 
 
 async def _await_operation(
-    name: str, operation: dict[str, Any], token: str
+    name: str, operation: dict[str, Any], token: str, doing: str
 ) -> dict[str, Any]:
     """Wait for a long-running operation and return what it produced.
 
@@ -127,7 +134,8 @@ async def _await_operation(
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' answered a create with no operation to wait on"
+            f"Agent runtime '{name}' answered the call to {doing} with no operation to "
+            f"wait on"
         )
 
     # The operation names itself by project number where the engine was named by project id.
@@ -143,6 +151,11 @@ async def _await_operation(
                 )
                 response.raise_for_status()
                 operation = dict(response.json())
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Agent runtime '{name}' accepted the request but whether it finished is unknown",
+        ) from error
     except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
         raise AgentRuntimeError(
             f"Agent runtime '{name}' accepted the request but whether it finished is unknown: "
@@ -151,9 +164,7 @@ async def _await_operation(
 
     reported = error_message(operation)
     if reported:
-        raise AgentRuntimeError(
-            f"Agent runtime '{name}' could not open the session: {reported}"
-        )
+        raise AgentRuntimeError(f"Agent runtime '{name}' could not {doing}: {reported}")
     result = operation.get("response")
     return dict(result) if isinstance(result, dict) else {}
 
@@ -167,7 +178,7 @@ async def delete_session(name: str, session_id: str, token: str) -> None:
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
     response.raise_for_status()
-    await _await_operation(name, response.json(), token)
+    await _await_operation(name, dict(response.json()), token, "close the session")
 
 
 async def read_session_events(
@@ -227,7 +238,7 @@ async def read_session_events(
             logger.debug(
                 f"Read {len(events)} events from session {session_id} over {page} page(s)"
             )
-            return events[:wanted], True
+            return events[:wanted], not page_token
 
 
 async def send_message(
