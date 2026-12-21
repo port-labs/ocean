@@ -1,17 +1,10 @@
 from __future__ import annotations
 
-from typing import Annotated, Any, Self
+from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from port_ocean.config.base import sensitive_field as sensitive_field
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
-
-JQ_OBJECT_FORMAT = "jqObject"
-
-JqObject = Annotated[
-    dict[str, Any], WithJsonSchema({"type": "object", "format": JQ_OBJECT_FORMAT})
-]
 
 
 class AbstractActionInput(BaseModel):

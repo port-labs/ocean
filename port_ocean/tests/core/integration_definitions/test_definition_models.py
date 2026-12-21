@@ -1,11 +1,12 @@
 import pytest
 from pydantic.v1 import ValidationError
 
-from port_ocean.core.handlers.actions.action_input import (
-    AbstractActionInput,
-    JqObject,
+from port_ocean.config.base import (
+    SchemaFormat,
+    formatted_field,
     sensitive_field,
 )
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 
 
@@ -66,10 +67,13 @@ def test_factory_executor_schema_titles_come_from_field_names() -> None:
     assert properties["endedWithoutReport"]["title"] == "Ended without report"
 
 
-def test_jq_object_renders_as_jq_object_format() -> None:
+def test_formatted_field_sets_schema_format() -> None:
     # Arrange
     class Inputs(AbstractActionInput):
-        payload: JqObject
+        payload: dict[str, object] = formatted_field(SchemaFormat.JQ_OBJECT)
+        config: dict[str, object] | None = formatted_field(
+            SchemaFormat.JQ_OBJECT, default=None
+        )
 
     # Act
     schema = Inputs.model_json_schema()
@@ -77,6 +81,7 @@ def test_jq_object_renders_as_jq_object_format() -> None:
     # Assert
     assert schema["properties"]["payload"]["type"] == "object"
     assert schema["properties"]["payload"]["format"] == "jqObject"
+    assert schema["properties"]["config"]["format"] == "jqObject"
     assert schema["required"] == ["payload"]
     assert Inputs.model_validate({"payload": {"a": 1}}).payload == {"a": 1}
 

@@ -30,10 +30,12 @@ class AbstractExecutor(ABC):
 
     Implementation Requirements:
         1. Set ACTION_NAME to match the action name in the integration's `.port/spec.json`.
-        2. Implement rate limit checking methods to prevent API quota exhaustion.
-        3. Implement the execute method to perform the actual action logic.
-        4. Optionally set PARTITION_KEY to control concurrent execution.
-        5. Optionally provide WEBHOOK_PROCESSOR_CLASS and WEBHOOK_PATH for async updates.
+        2. Set ACTION_INPUTS (with optional ACTION_ICON and ACTION_DESCRIPTION) and list
+           this executor in the integration's `action_executors`.
+        3. Implement rate limit checking methods to prevent API quota exhaustion.
+        4. Implement the execute method to perform the actual action logic.
+        5. Optionally set PARTITION_KEY to control concurrent execution.
+        6. Optionally provide WEBHOOK_PROCESSOR_CLASS and WEBHOOK_PATH for async updates.
 
     Example:
         ```python
@@ -58,11 +60,12 @@ class AbstractExecutor(ABC):
     """
 
     ACTION_NAME: str
-    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None
-    WEBHOOK_PATH: str
-    ACTION_INPUTS: ClassVar[type[AbstractActionInput] | None] = None
     ACTION_ICON: ClassVar[str | None] = None
     ACTION_DESCRIPTION: ClassVar[str | None] = None
+    ACTION_INPUTS: ClassVar[type[AbstractActionInput] | None] = None
+
+    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None
+    WEBHOOK_PATH: str
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         """
