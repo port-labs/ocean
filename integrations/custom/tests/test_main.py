@@ -347,7 +347,7 @@ class TestFetchErrorHandling:
             yield [{"id": endpoint}]
 
         collected: list[list[dict[str, Any]]] = []
-        with pytest.raises(OceanAbortException, match="1 endpoint"):
+        with pytest.raises(OceanAbortException, match="1 endpoint") as exc_info:
             await self._run_resync(
                 monkeypatch,
                 "/api/teams/{team_id}/members",
@@ -359,11 +359,41 @@ class TestFetchErrorHandling:
                 fetch,
                 collected,
             )
+        assert "/api/teams/t2/members: 403 Forbidden" in str(exc_info.value)
 
         assert collected == [
             [{"id": "/api/teams/t1/members"}],
             [{"id": "/api/teams/t3/members"}],
         ]
+
+    @pytest.mark.asyncio
+    async def test_abort_message_truncates_many_failed_endpoints(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        failing = [f"/api/teams/t{i}/members" for i in range(1, 8)]
+
+        async def fetch(
+            endpoint: str, **kwargs: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            if endpoint in failing:
+                raise _http_status_error(403, f"https://example.com{endpoint}")
+            yield [{"id": endpoint}]
+
+        endpoints = [(ep, {"team_id": ep.split("/")[3]}) for ep in failing]
+        collected: list[list[dict[str, Any]]] = []
+        with pytest.raises(OceanAbortException) as exc_info:
+            await self._run_resync(
+                monkeypatch,
+                "/api/teams/{team_id}/members",
+                endpoints,
+                fetch,
+                collected,
+            )
+
+        message = str(exc_info.value)
+        assert "7 endpoint(s)" in message
+        assert "and 2 more" in message
+        assert message.count("403") == 5
 
     @pytest.mark.asyncio
     async def test_path_param_endpoint_404_is_skipped(
@@ -410,7 +440,9 @@ class TestFetchErrorHandling:
             completed.append(endpoint)
 
         collected: list[list[dict[str, Any]]] = []
-        with pytest.raises(OceanAbortException, match="1 endpoint"):
+        with pytest.raises(
+            OceanAbortException, match=r"/api/teams/t2/members: 403 Forbidden"
+        ):
             await self._run_resync(
                 monkeypatch,
                 "/api/teams/{team_id}/members",

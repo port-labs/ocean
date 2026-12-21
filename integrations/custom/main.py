@@ -32,6 +32,30 @@ from http_server.helpers.utils import (
     DEFAULT_CONCURRENCY_LIMIT,
 )
 
+MAX_FAILURES_IN_ABORT_MESSAGE = 5
+FailedEndpoint = tuple[str, str]
+
+
+def _format_fetch_error(error: Exception) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"{error.response.status_code} {error.response.reason_phrase}"
+    return str(error)
+
+
+def _failed_endpoints_abort_message(
+    failed_endpoints: list[FailedEndpoint], kind: str
+) -> str:
+    total = len(failed_endpoints)
+    shown_entries = failed_endpoints[:MAX_FAILURES_IN_ABORT_MESSAGE]
+    details = "; ".join(f"{endpoint}: {err}" for endpoint, err in shown_entries)
+    remaining = total - len(shown_entries)
+    if remaining > 0:
+        details = f"{details}; and {remaining} more"
+    return (
+        f"Failed to fetch {total} endpoint(s) for kind {kind}, "
+        f"skipping deletion to preserve existing entities: {details}"
+    )
+
 
 @ocean.on_resync_start()
 async def on_resync_start() -> None:
@@ -74,7 +98,7 @@ async def fetch_endpoint_data(
     headers: dict[str, str],
     body: dict[str, Any] | None,
     data_path: str,
-    failed_endpoints: list[str] | None = None,
+    failed_endpoints: list[FailedEndpoint] | None = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     """Fetch and process data from a single endpoint
 
@@ -87,9 +111,9 @@ async def fetch_endpoint_data(
         headers: HTTP headers for the request
         body: Optional request body
         data_path: JQ path to extract data from response
-        failed_endpoints: Collects resolved path-parameter endpoints that failed,
-            so the caller can fail the kind after the remaining endpoints finish.
-            When not provided, every error is re-raised.
+        failed_endpoints: Collects ``(endpoint, error)`` pairs for path-parameter
+            endpoints that failed, so the caller can fail the kind after the
+            remaining endpoints finish. When not provided, every error is re-raised.
 
     Yields:
         Batches of processed data from the endpoint
@@ -161,7 +185,7 @@ async def fetch_endpoint_data(
             f"Error fetching data from {endpoint}, skipping it and failing the kind "
             f"after the remaining endpoints finish: {str(e)}"
         )
-        failed_endpoints.append(endpoint)
+        failed_endpoints.append((endpoint, _format_fetch_error(e)))
 
 
 @ocean.on_resync()
@@ -179,7 +203,7 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     body = getattr(selector, "body", None)
     data_path = getattr(selector, "data_path", None) or "."
 
-    failed_endpoints: list[str] = []
+    failed_endpoints: list[FailedEndpoint] = []
     fetch_fn = functools.partial(
         fetch_endpoint_data,
         http_client=http_client,
@@ -200,7 +224,4 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             yield batch
 
     if failed_endpoints:
-        raise OceanAbortException(
-            f"Failed to fetch {len(failed_endpoints)} endpoint(s) for kind {kind}, "
-            f"skipping deletion to preserve existing entities: {failed_endpoints}"
-        )
+        raise OceanAbortException(_failed_endpoints_abort_message(failed_endpoints, kind))
