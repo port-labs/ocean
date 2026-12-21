@@ -6,3 +6,4 @@ class ObjectKind(StrEnum):
     MCP_SERVER = "mcp-server"
     SKILL = "skill"
     MEMORY = "memory"
+    MODEL_COST = "model-cost"

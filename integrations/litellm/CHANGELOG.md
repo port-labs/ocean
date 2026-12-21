@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.0-beta (2026-12-21)
+
+
+### Features
+
+- Add a model-cost kind that syncs LiteLLM daily spend, tokens, and request counts per model group, for a configurable number of days (lookbackDays, default 30).
+
+
+## 0.2.0-beta (2026-12-21)
+
+
+### Features
+
+- Add create_agent, update_agent, trigger_agent, and get_task actions. create_agent creates a LiteLLM agent, update_agent changes its name, URL, description, MCP servers, or other settings, trigger_agent sends a message over A2A and, when reportCompletion is true, waits for the agent's reply, and get_task checks a task the agent is working on.
+
+
+## 0.1.4-beta (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.1.3-beta (2026-12-20)
+
+
+### Improvements
+
+- Show LiteLLM in the AI Agents section of the Port connectors page and use the LiteLLM icon for the integration and its blueprints.
+
+
 ## 0.1.2-beta (2026-12-17)
 
 

@@ -4,6 +4,7 @@ from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
+from litellm.actions.registry import register_action_executors
 from litellm.clients.client_factory import create_litellm_client
 from litellm.core.resync import resync_kind
 
@@ -22,3 +23,6 @@ async def resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         return
     async for batch in resync_kind(kind, event.resource_config):
         yield batch
+
+
+register_action_executors()
