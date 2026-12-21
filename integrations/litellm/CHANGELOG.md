@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.0-beta (2026-12-21)
+
+
+### Features
+
+- Add a model-cost kind that syncs LiteLLM daily spend, tokens, and request counts per model group, for a configurable number of days (lookbackDays, default 30).
+
+
 ## 0.2.0-beta (2026-12-21)
 
 
