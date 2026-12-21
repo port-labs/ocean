@@ -6,6 +6,7 @@ from typing import Any
 import typing
 
 from google.api_core.exceptions import NotFound, PermissionDenied
+from google.auth.exceptions import GoogleAuthError
 from httpx import ConnectError, HTTPError, HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
@@ -542,7 +543,7 @@ async def _attach_latest_revision(runtime: dict[str, Any]) -> None:
                 )
                 for revision in page
             ]
-    except HTTPError as error:
+    except (HTTPError, GoogleAuthError) as error:
         logger.warning(
             f"Leaving the version of {engine_name} empty: its revisions could not be "
             f"read, which needs aiplatform.reasoningEngineRuntimeRevisions.list ({error})"

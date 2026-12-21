@@ -61,6 +61,32 @@ async def test_both_flags_off_makes_no_calls(usage: Any) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_failed_token_refresh_leaves_the_runtime_synced(usage: Any) -> None:
+    from google.auth.exceptions import RefreshError
+
+    get = AsyncMock()
+    with (
+        patch.object(
+            usage.cloud_platform_token,
+            "get",
+            AsyncMock(side_effect=RefreshError("invalid_grant")),
+        ),
+        patch.object(usage.http_async_client, "get", get),
+    ):
+        async with event_context(EventType.RESYNC):
+            runtimes = [runtime(ENGINE)]
+            await usage.enrich_with_usage(
+                runtimes,
+                include_request_metrics=True,
+                include_token_usage=True,
+                lookback_hours=24,
+            )
+
+    assert get.await_count == 0
+    assert usage.EXTRA_USAGE_FIELD not in runtimes[0]
+
+
+@pytest.mark.asyncio
 async def test_a_failed_lookup_leaves_the_runtime_synced(usage: Any) -> None:
     failing = MagicMock(spec=httpx.Response)
     failing.raise_for_status.side_effect = httpx.HTTPStatusError(

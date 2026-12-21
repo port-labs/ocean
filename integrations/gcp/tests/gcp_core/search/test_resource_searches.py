@@ -1347,6 +1347,25 @@ async def test_a_refused_revision_read_leaves_the_runtime_to_sync_without_a_vers
 
 
 @pytest.mark.asyncio
+async def test_a_failed_token_refresh_leaves_the_runtime_to_sync_without_a_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from google.auth.exceptions import RefreshError
+
+    from gcp_core.search import resource_searches
+
+    async def no_token(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise RefreshError("invalid_grant")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", no_token)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert runtime == {"name": RUNTIME_ASSET}
+
+
+@pytest.mark.asyncio
 async def test_revisions_are_not_read_unless_asked_for(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

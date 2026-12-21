@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple, TypedDict, TypeVar
 
 import httpx
+from google.auth.exceptions import GoogleAuthError
 from loguru import logger
 from port_ocean.utils.async_http import http_async_client
 
@@ -137,9 +138,8 @@ async def _aggregated_metric(
 async def fetch_request_metrics(
     project_id: str, lookback_hours: int
 ) -> dict[str, RequestMetrics]:
-    token = await cloud_platform_token.get()
+    token = await _access_token("Cloud Monitoring")
     if not token:
-        logger.warning("No access token for Cloud Monitoring; skipping agent usage")
         return {}
 
     counts = await _read(
@@ -168,9 +168,8 @@ async def fetch_request_metrics(
 async def fetch_token_usage(
     project_id: str, lookback_hours: int
 ) -> dict[str, TokenUsage]:
-    token = await cloud_platform_token.get()
+    token = await _access_token("Cloud Trace")
     if not token:
-        logger.warning("No access token for Cloud Trace; skipping token usage")
         return {}
 
     return await _read(
@@ -239,6 +238,17 @@ def _record_span(usage: dict[str, TokenUsage], labels: dict[str, str]) -> None:
     model = labels.get("gen_ai.request.model")
     if model and model not in entry["models"]:
         entry["models"].append(model)
+
+
+async def _access_token(service: str) -> str | None:
+    try:
+        token = await cloud_platform_token.get()
+    except GoogleAuthError as error:
+        logger.warning(f"No access token for {service}, usage left empty: {error}")
+        return None
+    if not token:
+        logger.warning(f"No access token for {service}, usage left empty")
+    return token
 
 
 async def _read(lookup: Awaitable[dict[str, _Usage]], what: str) -> dict[str, _Usage]:
