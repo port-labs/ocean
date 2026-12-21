@@ -16,6 +16,7 @@
 # Shared ownership
 /port_ocean/core/integrations/mixins/sync_raw.py @port-labs/connect-team @port-labs/lighthouse-team
 /port_ocean/tests/core/handlers/mixins/test_sync_raw.py @port-labs/connect-team @port-labs/lighthouse-team
+/port_ocean/tests/core/handlers/mixins/test_sync_raw_complete_hooks.py @port-labs/connect-team @port-labs/lighthouse-team
 /port_ocean/core/integrations/mixins/live_events.py @port-labs/connect-team @port-labs/lighthouse-team
 /port_ocean/tests/core/handlers/mixins/test_live_events.py @port-labs/connect-team @port-labs/lighthouse-team
 
