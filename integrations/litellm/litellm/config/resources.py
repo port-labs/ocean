@@ -73,11 +73,6 @@ class LitellmModelCostResourceConfig(ResourceConfig):
     selector: LitellmModelCostSelector = Field(
         title="Selector", description="Which days of LiteLLM model spend to sync"
     )
-    probe_description: ClassVar[str | None] = (
-        "Needs the proxy master key or a proxy admin key, which see every "
-        "user's spend. Any other key syncs only its own user's spend, without "
-        "an error."
-    )
 
 
 class LitellmAgentUsageResourceConfig(ResourceConfig):
@@ -87,8 +82,4 @@ class LitellmAgentUsageResourceConfig(ResourceConfig):
     )
     selector: LitellmAgentUsageSelector = Field(
         title="Selector", description="Which days of LiteLLM agent usage to sync"
-    )
-    probe_description: ClassVar[str | None] = (
-        "Needs the proxy master key, which sees every agent's usage, and the "
-        "right to read agents so usage can link to them."
     )

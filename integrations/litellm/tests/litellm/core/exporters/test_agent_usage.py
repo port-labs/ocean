@@ -104,8 +104,8 @@ async def test_rows_relate_only_to_agents_on_the_proxy() -> None:
     assert proxy.calls == [AGENT_ACTIVITY_ENDPOINT, AGENTS_ENDPOINT]
     start, end = date_range(30)
     assert proxy.params == {
-        "start_date": start,
-        "end_date": end,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
         "include_entity_breakdown": True,
         "api_key_limit": 1,
     }
@@ -196,8 +196,19 @@ async def test_other_agent_listing_failures_stop_the_sync() -> None:
         {"results": [{"breakdown": {"entities": {}}}]},
         {"results": [{"date": "2026-12-21", "breakdown": {"entities": []}}]},
         {"results": [], "metadata": {"has_more": True}},
-        # Requests but no agents: yielding nothing would delete them all.
-        {"results": [{"date": "2026-12-21"}], "metadata": {"total_api_requests": 1}},
+        # Requests but no agents: yielding nothing would delete the day.
+        {"results": [{"date": "2026-12-21", "metrics": {"api_requests": 1}}]},
+        # Another day with agents must not hide a day without them.
+        {
+            "results": [
+                {
+                    "date": "2026-12-21",
+                    "breakdown": {"entities": {"a": {"metrics": {"spend": 1}}}},
+                },
+                {"date": "2026-12-20", "metrics": {"api_requests": 2}},
+            ]
+        },
+        {"results": [{"date": "2026-13-45"}]},
     ],
 )
 async def test_unexpected_response_stops_the_sync(payload: Any) -> None:

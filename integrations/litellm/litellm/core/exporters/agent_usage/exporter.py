@@ -45,8 +45,8 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
             AGENT_ACTIVITY_ENDPOINT,
             # Same query as model cost, but the per-agent breakdown is what is
             # read here, so the proxy must build it.
-            params=DailyActivityParams.model_validate(
-                {"start_date": start, "end_date": end, "include_entity_breakdown": True}
+            params=DailyActivityParams(
+                start_date=start, end_date=end, include_entity_breakdown=True
             ).model_dump(mode="json"),
         )
         try:
@@ -64,24 +64,26 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                 f"LiteLLM returned only part of {AGENT_ACTIVITY_ENDPOINT}. "
                 "Check the proxy version."
             )
-        if not any(day.breakdown.entities for day in activity.results):
-            if activity.metadata.total_api_requests:
-                # Yielding nothing would delete every agent usage entity in Port.
+        for day in activity.results:
+            if day.metrics.api_requests and not day.breakdown.entities:
+                # Yielding nothing for the day would delete its entities in Port.
                 raise LitellmResponseError(
-                    f"LiteLLM reported requests from {AGENT_ACTIVITY_ENDPOINT} but "
-                    "no per-agent breakdown. Check the proxy version."
+                    f"LiteLLM reported requests on {day.date} from "
+                    f"{AGENT_ACTIVITY_ENDPOINT} but no per-agent breakdown. "
+                    "Check the proxy version."
                 )
+        if not any(day.breakdown.entities for day in activity.results):
             return
         agents = await self._agents()
-        records = []
         for day in activity.results:
+            records = []
             for agent_id, entry in day.breakdown.entities.items():
                 if not agent_id:
                     continue
                 listed = agents.get(agent_id)
                 records.append(
                     {
-                        "date": day.date,
+                        "date": day.date.isoformat(),
                         "agent_id": agent_id,
                         # The proxy's name comes from its database only, so
                         # agents defined in its config fall back to the list.
@@ -91,8 +93,8 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
                         **entry.metrics.model_dump(),
                     }
                 )
-        if records:
-            yield records
+            if records:
+                yield records
 
     async def _agents(self) -> dict[str, ListedAgent]:
         """The proxy's agents by id, or none when the key cannot list them."""

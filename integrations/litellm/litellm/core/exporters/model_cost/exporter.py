@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from pydantic import ValidationError
 
@@ -36,7 +36,7 @@ def is_model_group(name: str) -> bool:
     )
 
 
-def date_range(lookback_days: int, today: datetime | None = None) -> tuple[str, str]:
+def date_range(lookback_days: int, today: datetime | None = None) -> tuple[date, date]:
     """Return the first and last UTC day to read, both included.
 
     The proxy buckets spend by UTC day, and today's bucket keeps growing, so
@@ -44,7 +44,7 @@ def date_range(lookback_days: int, today: datetime | None = None) -> tuple[str, 
     """
     end = (today or datetime.now(UTC)).date()
     start = end - timedelta(days=lookback_days - 1)
-    return start.isoformat(), end.isoformat()
+    return start, end
 
 
 class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
@@ -61,9 +61,9 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
         start, end = date_range(options.lookback_days)
         payload = await self.client.send_api_request(
             DAILY_ACTIVITY_ENDPOINT,
-            params=DailyActivityParams.model_validate(
-                {"start_date": start, "end_date": end}
-            ).model_dump(mode="json"),
+            params=DailyActivityParams(start_date=start, end_date=end).model_dump(
+                mode="json"
+            ),
         )
         try:
             activity = DailyActivityResponse.model_validate(payload)
@@ -80,23 +80,23 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
                 f"LiteLLM returned only part of {DAILY_ACTIVITY_ENDPOINT}. "
                 "Check the proxy version."
             )
-        if activity.metadata.total_api_requests and not any(
-            day.breakdown.model_groups for day in activity.results
-        ):
-            # Yielding nothing would delete every model cost entity in Port.
-            raise LitellmResponseError(
-                f"LiteLLM reported requests from {DAILY_ACTIVITY_ENDPOINT} but no "
-                "model group breakdown. Check the proxy version."
-            )
-        records = [
-            {
-                "date": day.date,
-                "model_group": model_group,
-                **entry.metrics.model_dump(),
-            }
-            for day in activity.results
-            for model_group, entry in day.breakdown.model_groups.items()
-            if is_model_group(model_group)
-        ]
-        if records:
-            yield records
+        for day in activity.results:
+            if day.metrics.api_requests and not day.breakdown.model_groups:
+                # Yielding nothing for the day would delete its entities in Port.
+                raise LitellmResponseError(
+                    f"LiteLLM reported requests on {day.date} from "
+                    f"{DAILY_ACTIVITY_ENDPOINT} but no model group breakdown. "
+                    "Check the proxy version."
+                )
+        for day in activity.results:
+            records = [
+                {
+                    "date": day.date.isoformat(),
+                    "model_group": model_group,
+                    **entry.metrics.model_dump(),
+                }
+                for model_group, entry in day.breakdown.model_groups.items()
+                if is_model_group(model_group)
+            ]
+            if records:
+                yield records

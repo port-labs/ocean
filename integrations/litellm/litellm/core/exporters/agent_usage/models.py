@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from litellm.core.exporters.model_cost.models import DailySpendMetadata, SpendMetrics
@@ -27,7 +29,9 @@ class AgentBreakdown(BaseModel):
 class AgentDay(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    date: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    date: date
+    # The day's A2A totals, across agents.
+    metrics: SpendMetrics = Field(default_factory=SpendMetrics)
     breakdown: AgentBreakdown = Field(default_factory=AgentBreakdown)
 
 
