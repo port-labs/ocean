@@ -1,26 +1,42 @@
-"""Detection cases beyond agent actions: CLIs, GitHub Agentic Workflows and
-Copilot assignment.
+"""Detection cases beyond agent actions: CLIs, SDK scripts, local actions,
+GitHub Agentic Workflows and Copilot assignment.
 
 Shapes follow the ``port-gh-app-dev/ci-agents`` mock repository.
 """
 
+from typing import Any
+
 import pytest
 
+from github.core.exporters.ci_agent_exporter.gh_aw import gh_aw_details
 from github.core.exporters.ci_agent_exporter.models import CiAgent
+from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+    detect_agent_sdk,
+    script_model,
+)
+from github.core.exporters.ci_agent_exporter.step_scripts import script_argument
 from github.core.exporters.ci_agent_exporter.workflow_agents import (
     detect_workflow_agents,
+    related_file_requests,
 )
 from github.core.exporters.file_exporter.utils import parse_content
 
 PATH = ".github/workflows/agent.yml"
 
 
-def _detect(yaml_text: str, path: str = PATH) -> list[CiAgent]:
+def _detect(
+    yaml_text: str, related: dict[str, str] | None = None, path: str = PATH
+) -> list[CiAgent]:
     return detect_workflow_agents(
         path=path,
         content=parse_content(yaml_text, path),
         repo_full_name="acme/repo1",
+        related_files=related,
     )
+
+
+def _requests(yaml_text: str, path: str = PATH) -> list[tuple[str, ...]]:
+    return related_file_requests(path=path, content=parse_content(yaml_text, path))
 
 
 def _run_workflow(run: str, env: str = "ANTHROPIC_API_KEY") -> str:
@@ -118,6 +134,183 @@ class TestAgentCli:
         assert _detect(_run_workflow(run, env="SOME_TOKEN")) == []
 
 
+class TestSdkScript:
+    CLAUDE_SDK = 'import { query } from "@anthropic-ai/claude-agent-sdk";\n'
+    WORKFLOW = _run_workflow("npm install\nnode scripts/claude-agent.mjs")
+
+    def test_script_importing_sdk_is_an_agent(self) -> None:
+        assert _requests(self.WORKFLOW) == [("scripts/claude-agent.mjs",)]
+        [agent] = _detect(
+            self.WORKFLOW,
+            {
+                "scripts/claude-agent.mjs": self.CLAUDE_SDK
+                + 'query({options: {model: "claude-opus-5-5"}})'
+            },
+        )
+        assert agent.provider == "claude-agent-sdk"
+        assert agent.mode == "script"
+        assert agent.entrypoint == "scripts/claude-agent.mjs"
+        assert agent.model == "claude-opus-5-5"
+        assert agent.secret_names == ["ANTHROPIC_API_KEY"]
+
+    @pytest.mark.parametrize(
+        "script, content, provider",
+        [
+            (
+                "scripts/vercel-agent.mjs",
+                'import { ToolLoopAgent } from "ai";\nnew ToolLoopAgent({model: "openai/gpt-4.1"})',
+                "vercel-ai-sdk",
+            ),
+            (
+                "scripts/agent.py",
+                'from pydantic_ai import Agent\nAgent("openai:gpt-4o")',
+                "pydantic-ai",
+            ),
+            (
+                "scripts/agent.py",
+                "from claude_agent_sdk import query\n",
+                "claude-agent-sdk",
+            ),
+        ],
+    )
+    def test_supported_sdks(self, script: str, content: str, provider: str) -> None:
+        runner = "python" if script.endswith(".py") else "node"
+        [agent] = _detect(
+            _run_workflow(f"{runner} {script}", "OPENAI_API_KEY"), {script: content}
+        )
+        assert agent.provider == provider
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            # one-shot model call, not an agent loop
+            'import { generateText } from "ai";',
+            "import anthropic\nanthropic.Anthropic().messages.create()",
+            "console.log('build')",
+        ],
+    )
+    def test_script_without_agent_sdk_is_ignored(self, content: str) -> None:
+        assert _detect(self.WORKFLOW, {"scripts/claude-agent.mjs": content}) == []
+
+    def test_missing_script_is_ignored(self) -> None:
+        assert _detect(self.WORKFLOW, {}) == []
+
+    def test_job_without_model_credentials_requests_nothing(self) -> None:
+        assert _requests(_run_workflow("node scripts/build.js", "NPM_TOKEN")) == []
+
+    def test_cloud_login_counts_as_model_credentials(self) -> None:
+        workflow = """
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+      - run: python agent.py
+"""
+        assert _requests(workflow) == [("agent.py",)]
+
+    @pytest.mark.parametrize(
+        "run, expected",
+        [
+            ("python -m pytest", []),
+            ('python -c "print(1)"', []),
+            ("node $SCRIPT", []),
+            ("uv run python tools/agent.py --fast", [("app/tools/agent.py",)]),
+            ("npx tsx ./src/agent.ts", [("app/src/agent.ts",)]),
+            ("node ../outside.js", [("outside.js",)]),
+            ("node ../../escape.js", []),
+        ],
+    )
+    def test_script_paths_follow_working_directory(
+        self, run: str, expected: list[tuple[str, ...]]
+    ) -> None:
+        workflow = f"""
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      OPENAI_API_KEY: ${{{{ secrets.OPENAI_API_KEY }}}}
+    steps:
+      - run: {run}
+"""
+        assert _requests(workflow) == expected
+
+    def test_jobs_with_action_or_cli_request_nothing(self) -> None:
+        workflow = _run_workflow('claude -p "x"\nnode scripts/a.mjs')
+        assert _requests(workflow) == []
+
+
+class TestLocalCompositeAction:
+    WORKFLOW = """
+on: issue_comment
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/run-agent
+        with:
+          api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          task: "/fix-tests"
+"""
+    ACTION = """
+name: run-agent
+inputs:
+  api-key: {required: true}
+  task: {default: "/review"}
+  model: {default: claude-opus-5-5}
+runs:
+  using: composite
+  steps:
+    - uses: anthropics/claude-code-action@v1
+      with:
+        anthropic_api_key: ${{ inputs.api-key }}
+        prompt: ${{ inputs.task }}
+        claude_args: --model claude-sonnet-5-5
+"""
+
+    def test_composite_wrapping_agent_action(self) -> None:
+        assert _requests(self.WORKFLOW) == [
+            (
+                ".github/actions/run-agent/action.yml",
+                ".github/actions/run-agent/action.yaml",
+            )
+        ]
+        [agent] = _detect(
+            self.WORKFLOW, {".github/actions/run-agent/action.yaml": self.ACTION}
+        )
+        assert agent.provider == "claude-code-action"
+        assert agent.action == "anthropics/claude-code-action"
+        assert agent.source_path == ".github/actions/run-agent/action.yaml"
+        assert agent.mode == "automation"
+        assert agent.prompt == "/fix-tests"
+        assert agent.declared_skills == ["fix-tests"]
+        assert agent.model == "claude-sonnet-5-5"
+        assert agent.secret_names == ["ANTHROPIC_API_KEY"]
+
+    def test_composite_running_cli(self) -> None:
+        action = 'runs:\n  using: composite\n  steps:\n    - run: claude -p "go"\n      shell: bash\n'
+        [agent] = _detect(
+            self.WORKFLOW, {".github/actions/run-agent/action.yml": action}
+        )
+        assert agent.provider == "claude-cli"
+        assert agent.action == "./.github/actions/run-agent"
+
+    @pytest.mark.parametrize(
+        "action",
+        ["runs:\n  using: composite\n  steps:\n    - run: npm ci\n", "{{{ broken", ""],
+    )
+    def test_composite_without_agent_is_ignored(self, action: str) -> None:
+        assert (
+            _detect(self.WORKFLOW, {".github/actions/run-agent/action.yml": action})
+            == []
+        )
+
+
 GH_AW_LOCK = """
 name: "Weekly issue activity report"
 on:
@@ -149,28 +342,75 @@ jobs:
         run: echo publish
 """
 GH_AW_LOCK_PATH = ".github/workflows/weekly.lock.yml"
+GH_AW_SOURCE_PATH = ".github/workflows/weekly.md"
 
 
 class TestGhAw:
-    def test_lock_file_is_one_agent(self) -> None:
-        [agent] = _detect(GH_AW_LOCK, GH_AW_LOCK_PATH)
+    def test_lock_file_with_source(self) -> None:
+        source = """---
+on: weekly
+engine:
+  id: claude
+  model: claude-sonnet-5-5
+tools:
+  github:
+    toolsets: [issues]
+mcp-servers:
+  notion: {url: https://mcp.notion.com}
+safe-outputs:
+  create-issue:
+  add-comment:
+---
+# Weekly report
+Summarise /triage results.
+"""
+        assert _requests(GH_AW_LOCK, GH_AW_LOCK_PATH) == [(GH_AW_SOURCE_PATH,)]
+        [agent] = _detect(GH_AW_LOCK, {GH_AW_SOURCE_PATH: source}, GH_AW_LOCK_PATH)
         assert agent.identifier == f"acme/repo1/{GH_AW_LOCK_PATH}"
         assert agent.job is None
         assert agent.provider == "gh-aw"
+        # the compiled lock file wins over the source for the engine
         assert agent.engine == "copilot"
         assert agent.vendor == "github"
+        assert agent.model == "claude-sonnet-5-5"
+        assert agent.source_path == GH_AW_SOURCE_PATH
+        assert agent.prompt and agent.prompt.startswith("# Weekly report")
+        assert agent.allowed_tools == ["github"]
+        assert agent.declared_mcp_servers == ["notion"]
+        assert agent.safe_outputs == ["create-issue", "add-comment"]
         assert agent.permissions == {"contents": "read", "copilot-requests": "write"}
         assert agent.triggers == ["schedule", "workflow_dispatch"]
         assert agent.secret_names == ["COPILOT_GITHUB_TOKEN", "GH_AW_TOKEN"]
 
-    def test_lock_file_without_engine_env(self) -> None:
+    def test_lock_file_without_source(self) -> None:
+        [agent] = _detect(GH_AW_LOCK, {}, GH_AW_LOCK_PATH)
+        assert agent.engine == "copilot"
+        assert agent.source_path is None
+        assert agent.prompt is None
+
+    def test_engine_from_source_when_lock_has_none(self) -> None:
         lock = "on: push\njobs:\n  agent:\n    steps:\n      - uses: github/gh-aw-actions/setup@v0\n"
-        [agent] = _detect(lock, GH_AW_LOCK_PATH)
-        assert (agent.engine, agent.vendor) == (None, "unknown")
+        [agent] = _detect(
+            lock,
+            {GH_AW_SOURCE_PATH: "---\non: push\nengine: codex\n---\nGo"},
+            GH_AW_LOCK_PATH,
+        )
+        assert agent.engine == "codex"
+        assert agent.vendor == "openai"
+
+    def test_broken_source_keeps_lock_data(self) -> None:
+        [agent] = _detect(
+            GH_AW_LOCK,
+            {GH_AW_SOURCE_PATH: "---\non: [broken\n---\nbody"},
+            GH_AW_LOCK_PATH,
+        )
+        assert agent.engine == "copilot"
+        assert agent.source_path is None
 
     def test_unparseable_lock_file_is_unconfirmed(self) -> None:
         [agent] = _detect(
             "jobs: [broken\n  - uses: github/gh-aw-actions/setup@v0",
+            {},
             GH_AW_LOCK_PATH,
         )
         assert agent.provider == "gh-aw"
@@ -237,6 +477,21 @@ jobs:
     assert agents == {"cli": "claude-cli", "action": "codex-action"}
 
 
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        (["node", "--require", "dotenv/config", "a.mjs"], "a.mjs"),
+        (["bun", "run", "a.ts"], "a.ts"),
+        (["deno", "run", "-A", "a.ts"], "a.ts"),
+        (["./scripts/agent.py"], "./scripts/agent.py"),
+        (["node", "-e", "x.js"], None),
+        (["make", "a.py"], None),
+    ],
+)
+def test_script_argument(command: list[str], expected: Any) -> None:
+    assert script_argument(command) == expected
+
+
 class TestShellEdgeCases:
     def test_heredoc_body_is_data_not_commands(self) -> None:
         run = 'cat <<EOF >> "$GITHUB_STEP_SUMMARY"\nclaude -p "to reproduce"\nEOF\nnpm test'
@@ -273,8 +528,46 @@ class TestShellEdgeCases:
         [agent] = _detect(_run_workflow(run))
         assert agent.provider == "claude-cli"
 
+    @pytest.mark.parametrize(
+        "run",
+        [
+            "node $GITHUB_WORKSPACE/scripts/a.mjs",
+            "node ${GITHUB_WORKSPACE}/scripts/a.mjs",
+            "node ${{ github.workspace }}/scripts/a.mjs",
+        ],
+    )
+    def test_workspace_prefixed_scripts(self, run: str) -> None:
+        assert _requests(_run_workflow(run)) == [("scripts/a.mjs",)]
+
+    def test_other_expression_paths_are_not_fetched(self) -> None:
+        assert _requests(_run_workflow("node ${{ inputs.dir }}/a.mjs")) == []
+
 
 class TestSignalPrecision:
+    @pytest.mark.parametrize(
+        "content",
+        [
+            'const deps = ["@anthropic-ai/claude-agent-sdk", "ai"];',
+            "// we used to import @anthropic-ai/claude-agent-sdk here",
+        ],
+    )
+    def test_sdk_name_without_import_is_not_an_agent(self, content: str) -> None:
+        workflow = _run_workflow("node scripts/claude-agent.mjs")
+        assert _detect(workflow, {"scripts/claude-agent.mjs": content}) == []
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            'const { query } = require("@anthropic-ai/claude-agent-sdk");',
+            'const sdk = await import("@anthropic-ai/claude-agent-sdk");',
+            "import { tool } from '@anthropic-ai/claude-agent-sdk/tools';",
+        ],
+    )
+    def test_sdk_import_forms(self, content: str) -> None:
+        workflow = _run_workflow("node scripts/claude-agent.mjs")
+        [agent] = _detect(workflow, {"scripts/claude-agent.mjs": content})
+        assert agent.provider == "claude-agent-sdk"
+
     def test_checking_copilot_as_author_is_not_an_assignment(self) -> None:
         workflow = """
 on: pull_request
@@ -537,3 +830,196 @@ jobs:
           gh api graphql -f query='mutation { replaceActorsForAssignable(input: {assignableId: "${{ steps.lookup.outputs.id }}", actorIds: ["U1"]}) { clientMutationId } }'
 """
         assert _detect(workflow) == []
+
+    @pytest.mark.parametrize(
+        ("run", "expected"),
+        [
+            ("cd agent && node run.mjs", [("agent/run.mjs",)]),
+            ("cd agent\nnode ./run.mjs", [("agent/run.mjs",)]),
+            ("cd $GITHUB_WORKSPACE/tools && node run.mjs", [("tools/run.mjs",)]),
+            ('cd "$DIR" && node run.mjs', []),
+            ("python3.12 scripts/agent.py", [("scripts/agent.py",)]),
+            ("OUT=$(node scripts/agent.mjs)", [("scripts/agent.mjs",)]),
+        ],
+    )
+    def test_script_paths(self, run: str, expected: list[tuple[str, ...]]) -> None:
+        assert _requests(_run_workflow(run)) == expected
+
+
+class TestModelsAndOutputs:
+    @pytest.mark.parametrize(
+        ("content", "expected"),
+        [
+            (
+                'new ToolLoopAgent({ model: anthropic("claude-sonnet-4-5") })',
+                "anthropic/claude-sonnet-4-5",
+            ),
+            ('options = {"model": "claude-opus-4"}', "claude-opus-4"),
+            ('Agent(model=OpenAIModel("gpt-4o"))', None),
+        ],
+    )
+    def test_script_model(self, content: str, expected: str | None) -> None:
+        assert script_model(content) == expected
+
+    def test_safe_output_settings_are_not_outputs(self) -> None:
+        source = (
+            "---\nengine: claude\nsafe-outputs:\n  create-issue:\n  staged: true\n"
+            "  github-token: ${{ secrets.T }}\n  threat-detection: false\n"
+            "  jobs:\n    notify-slack: {}\n---\nDo it\n"
+        )
+        details = gh_aw_details(workflow={}, source_path="x.md", source=source)
+        assert details.safe_outputs == ["create-issue", "notify-slack"]
+
+
+class TestRelatedFileRequests:
+    def test_steps_after_the_first_signal_are_not_read(self) -> None:
+        workflow = """
+on: push
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: ./.github/actions/agent
+      - run: node scripts/agent.mjs
+      - run: claude -p "summarise"
+      - run: node scripts/after.mjs
+"""
+        assert _requests(workflow) == [
+            (".github/actions/agent/action.yml", ".github/actions/agent/action.yaml"),
+            ("scripts/agent.mjs",),
+        ]
+
+    def test_earlier_composite_action_wins_over_later_cli(self) -> None:
+        workflow = """
+on: push
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/agent
+        with:
+          token: ${{ secrets.BOT_TOKEN }}
+      - run: claude -p "summarise"
+"""
+        action = (
+            "runs:\n  using: composite\n  steps:\n    - uses: openai/codex-action@v1\n"
+        )
+        [agent] = _detect(workflow, {".github/actions/agent/action.yml": action})
+        assert agent.provider == "codex-action"
+        assert agent.secret_names == ["BOT_TOKEN"]
+
+    def test_local_action_is_read_without_a_model_credential(self) -> None:
+        workflow = """
+on: push
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/agent
+      - run: node scripts/build.mjs
+"""
+        assert _requests(workflow) == [
+            (".github/actions/agent/action.yml", ".github/actions/agent/action.yaml")
+        ]
+
+    @pytest.mark.parametrize(
+        "working_directory",
+        [
+            "${{ github.workspace }}/app",
+            "$GITHUB_WORKSPACE/app",
+            "${GITHUB_WORKSPACE}/app",
+        ],
+    )
+    def test_workspace_working_directory(self, working_directory: str) -> None:
+        workflow = _run_workflow("node agent.mjs").replace(
+            "        run: |",
+            f"        working-directory: {working_directory}\n        run: |",
+        )
+        assert _requests(workflow) == [("app/agent.mjs",)]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (["node", "--require", "./setup.js", "app.js"], "app.js"),
+        (["node", "--import", "./register.mjs", "app.mjs"], "app.mjs"),
+        (["node", "-r", "dotenv/config.js", "agent.mjs"], "agent.mjs"),
+        (["bun", "--preload", "./p.ts", "run", "agent.ts"], "agent.ts"),
+        (["deno", "run", "-c", "deno.ts", "agent.ts"], "agent.ts"),
+    ],
+)
+def test_runner_flag_values_are_not_the_script(
+    command: list[str], expected: str
+) -> None:
+    assert script_argument(command) == expected
+
+
+@pytest.mark.parametrize(
+    ("content", "provider"),
+    [
+        ("from pydantic_ai import Agent", "pydantic-ai"),
+        ("from pydantic_ai import (\n    RunContext,\n    Agent,\n)", "pydantic-ai"),
+        (
+            "import pydantic_ai\nagent = pydantic_ai.Agent('openai:gpt-4o')",
+            "pydantic-ai",
+        ),
+        ("from pydantic_ai.models.openai import OpenAIModel", None),
+        ("from pydantic_ai import AgentRunResult", None),
+    ],
+)
+def test_pydantic_ai_needs_the_agent_class(content: str, provider: str | None) -> None:
+    signature = detect_agent_sdk(content)
+    assert (signature.provider if signature else None) == provider
+
+
+class TestScriptLocations:
+    @pytest.mark.parametrize(
+        ("run", "expected"),
+        [
+            # A path from the checkout root ignores the working directory.
+            ("cd tools && node $GITHUB_WORKSPACE/scripts/a.mjs", [("scripts/a.mjs",)]),
+            (
+                "cd tools && node ${{ github.workspace }}/scripts/a.mjs",
+                [("scripts/a.mjs",)],
+            ),
+            ("uv run --directory scripts python agent.py", [("scripts/agent.py",)]),
+            ("uv run --directory=scripts python agent.py", [("scripts/agent.py",)]),
+            ("env -C tools node agent.mjs", [("tools/agent.mjs",)]),
+            # A ``cd`` in a subshell ends with it.
+            (
+                "(cd scripts && node a.mjs)\nnode b.mjs",
+                [("scripts/a.mjs",), ("b.mjs",)],
+            ),
+            (
+                'OUT="$(cd scripts && node a.mjs)"\nnode b.mjs',
+                [("scripts/a.mjs",), ("b.mjs",)],
+            ),
+        ],
+    )
+    def test_script_paths(self, run: str, expected: list[tuple[str, ...]]) -> None:
+        assert _requests(_run_workflow(run)) == expected
+
+    def test_working_directory_and_rooted_script(self) -> None:
+        workflow = _run_workflow("node $GITHUB_WORKSPACE/scripts/a.mjs").replace(
+            "        run: |", "        working-directory: app\n        run: |"
+        )
+        assert _requests(workflow) == [("scripts/a.mjs",)]
+
+    def test_google_api_key_counts_as_a_model_credential(self) -> None:
+        workflow = _run_workflow("python agent.py", env="GOOGLE_API_KEY")
+        assert _requests(workflow) == [("agent.py",)]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '// import { query } from "@anthropic-ai/claude-agent-sdk";',
+        '/* import { ToolLoopAgent } from "ai"; */',
+        "# from claude_agent_sdk import query",
+        "from pydantic_ai import RunContext  # Agent",
+    ],
+)
+def test_commented_sdk_imports_are_not_agents(content: str) -> None:
+    assert detect_agent_sdk(content) is None

@@ -75,6 +75,8 @@ GH_AW_PROVIDER = "gh-aw"
 GH_AW_ACTION_PREFIXES = ("github/gh-aw-actions/", "github/gh-aw/", "githubnext/gh-aw/")
 GH_AW_ENGINE_ENV = "GH_AW_INFO_ENGINE_ID"
 GH_AW_AGENT_JOB = "agent"
+GH_AW_LOCK_SUFFIX = ".lock.yml"
+GH_AW_DEFAULT_ENGINE = "copilot"
 GH_AW_ENGINE_VENDORS: dict[str, str] = {
     "copilot": "github",
     "claude": "anthropic",
@@ -106,4 +108,18 @@ API_CLIENT_COMMANDS = frozenset({"gh", "curl"})
 COPILOT_BOT_LOGIN = "copilot-swe-agent"
 COPILOT_GRAPHQL_ASSIGN_PATTERN = (
     r"\b(?:replaceActorsForAssignable|addAssigneesToAssignable)\b"
+)
+
+# A job must reach a model before the scripts or local actions it runs are
+# opened (one API call each). Matched against env keys and secret names.
+MODEL_CREDENTIAL_HINT = (
+    r"ANTHROPIC|CLAUDE|OPENAI|CODEX|GEMINI|GOOGLE_GENERATIVE_AI|GOOGLE_API_KEY"
+    r"|VERTEX|BEDROCK"
+    r"|AZURE_AI|MISTRAL|GROQ|OPENROUTER|AI_GATEWAY|COHERE|DEEPSEEK|XAI_API"
+    r"|LLM|CURSOR_API_KEY|COPILOT_GITHUB_TOKEN"
+)
+# Cloud logins that give a job model access without an API key (Bedrock, Vertex).
+MODEL_CREDENTIAL_ACTIONS = (
+    "aws-actions/configure-aws-credentials",
+    "google-github-actions/auth",
 )

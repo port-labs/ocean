@@ -6,12 +6,20 @@ order; the first step with a signal makes the job an agent:
 1. ``uses:`` of a known agent action (``anthropics/claude-code-action``...).
 2. A ``run:`` line that starts an agent CLI headless (``claude -p``,
    ``codex exec``, ``gemini -p``, ``copilot -p``, Cursor ``agent -p``).
-3. Only when no step matched: a step assigning the Copilot coding agent
+3. ``uses: ./path`` of a local composite action whose own steps match 1 or 2.
+4. A ``run:`` line that executes a repository script importing an agent SDK
+   (Claude Agent SDK, Vercel AI SDK agents, Pydantic AI).
+5. Only when no step matched: a step assigning the Copilot coding agent
    (``copilot-swe-agent[bot]``) - a trigger for a GitHub-hosted agent.
 
 A compiled GitHub Agentic Workflow (gh-aw) is one agent for the whole file.
+
+Signals 3 and 4 need a second file. ``related_file_requests`` lists them so
+the caller can fetch them; ``detect_workflow_agents`` then receives their
+contents in ``related_files``. A file that was not fetched is not a signal.
 """
 
+import posixpath
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -23,12 +31,15 @@ from loguru import logger
 from github.core.exporters.ci_agent_exporter.constants import (
     ANTHROPIC_MODEL_ENV,
     GH_AW_PROVIDER,
+    MODEL_CREDENTIAL_ACTIONS,
+    MODEL_CREDENTIAL_HINT,
     AgentRole,
 )
 from github.core.exporters.ci_agent_exporter.gh_aw import (
     UNKNOWN_VENDOR,
     gh_aw_agent_job,
     gh_aw_details,
+    gh_aw_source_path,
     gh_aw_vendor,
     is_gh_aw_uses,
     is_gh_aw_workflow,
@@ -41,11 +52,21 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     steps_of,
 )
 from github.core.exporters.ci_agent_exporter.signals import (
+    LOCAL_ACTION_FILES,
     AgentSignal,
+    RelatedFiles,
     action_signal,
     cli_signal,
+    composite_action_signal,
     copilot_assignment_signal,
+    local_action_dir,
+    local_action_paths,
     match_action_signature,
+    sdk_script_signal,
+)
+from github.core.exporters.ci_agent_exporter.step_scripts import (
+    SCRIPT_EXTENSIONS,
+    step_scripts,
 )
 
 _SECRET_REFERENCE = re.compile(r"secrets\.([A-Za-z0-9_]+)")
@@ -58,6 +79,8 @@ _CLOUD_PROVIDER_FLAGS = {
 }
 _CLOUD_PROVIDER_ENV_PREFIX = "CLAUDE_CODE_"
 _TRUTHY_STRINGS = {"true", "1", "yes"}
+_MODEL_CREDENTIAL = re.compile(MODEL_CREDENTIAL_HINT, re.IGNORECASE)
+_WORKFLOWS_DIR = ".github/workflows"
 
 
 @dataclass(frozen=True)
@@ -117,11 +140,17 @@ def _job_signal(
     workflow: dict[str, Any],
     job_name: str,
     job: dict[str, Any],
+    related_files: RelatedFiles,
 ) -> _JobSignal | None:
     """The first signal in the job, in the order the module docstring gives."""
     job_text = serialize(workflow.get("env"), job)
     for step in steps_of(job):
-        signal = action_signal(step) or cli_signal(step, job_text)
+        signal = (
+            action_signal(step)
+            or cli_signal(step, job_text)
+            or composite_action_signal(step, related_files, job_text)
+            or sdk_script_signal(workflow, job, step, related_files)
+        )
         if signal:
             return _JobSignal(job_name, job, signal)
     signal = copilot_assignment_signal(job)
@@ -212,14 +241,20 @@ def _build_gh_aw_agent(
     path: str,
     identifier: str,
     blob_sha: str | None,
+    related_files: RelatedFiles,
 ) -> CiAgent:
     agent_job = gh_aw_agent_job(workflow)
+    source_path = gh_aw_source_path(path)
     env = _merged_env(
         workflow.get("env"),
         agent_job.get("env"),
         *(step.get("env") for step in steps_of(agent_job)),
     )
-    details = gh_aw_details(workflow=workflow)
+    details = gh_aw_details(
+        workflow=workflow,
+        source_path=source_path,
+        source=related_files.get(source_path) if source_path else None,
+    )
     return CiAgent(
         **_workflow_details(workflow, path).model_dump(),
         identifier=identifier,
@@ -234,6 +269,82 @@ def _build_gh_aw_agent(
         blob_sha=blob_sha,
         **details.model_dump(exclude_unset=True),
     )
+
+
+# --- related files -----------------------------------------------------------
+
+
+def related_file_requests(*, path: str, content: Any) -> list[tuple[str, ...]]:
+    """Other repository files the detection of this workflow needs.
+
+    Each request is a tuple of alternative paths: the caller fetches the first
+    one that exists. Returns gh-aw Markdown sources, the ``action.yml`` of
+    local actions, and the scripts of jobs that use model credentials.
+
+    Only steps before a job's first agent action or CLI matter, because the
+    first step with a signal describes the job. Local actions are always
+    read: a composite action wrapping an agent action needs no credential
+    name in the caller. Scripts are read only for jobs that can reach a
+    model, or every ``node build.js`` would cost an API call.
+    """
+    workflow = _workflow_document(content)
+    if workflow is None:
+        return []
+    if is_gh_aw_workflow(workflow):
+        source = gh_aw_source_path(path)
+        return [(source,)] if source else []
+
+    requests: list[tuple[str, ...]] = []
+    for _job_name, job in _jobs(workflow):
+        requests.extend(_job_file_requests(workflow, job))
+    return list(dict.fromkeys(requests))
+
+
+def _job_file_requests(
+    workflow: dict[str, Any], job: dict[str, Any]
+) -> list[tuple[str, ...]]:
+    reads_scripts = _uses_model_credentials(workflow, job)
+    job_text = serialize(workflow.get("env"), job)
+    requests: list[tuple[str, ...]] = []
+    for step in steps_of(job):
+        if action_signal(step) or cli_signal(step, job_text):
+            break
+        directory = local_action_dir(step.get("uses"))
+        if directory is not None:
+            requests.append(local_action_paths(directory))
+        if reads_scripts:
+            requests.extend((script,) for script in step_scripts(workflow, job, step))
+    return requests
+
+
+def _uses_model_credentials(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
+    """Whether a job can reach a model: it names a model API credential or
+    configures cloud credentials (Bedrock, Vertex).
+
+    Used only to decide whether to open the scripts a job runs; an agent
+    needs a model, and without this check every ``node build.js`` in every
+    workflow would cost an API call.
+    """
+    if _MODEL_CREDENTIAL.search(serialize(workflow.get("env"), job)):
+        return True
+    return any(
+        str(step.get("uses", "")).lower().startswith(MODEL_CREDENTIAL_ACTIONS)
+        for step in steps_of(job)
+    )
+
+
+def may_be_related_file(path: str) -> bool:
+    """Whether a changed file could be one ``related_file_requests`` asks for."""
+    name = posixpath.basename(path)
+    return (
+        name in LOCAL_ACTION_FILES
+        or path.endswith(SCRIPT_EXTENSIONS)
+        # gh-aw sources sit next to their lock files.
+        or (path.endswith(".md") and posixpath.dirname(path) == _WORKFLOWS_DIR)
+    )
+
+
+# --- detection ---------------------------------------------------------------
 
 
 def _raw_text_signature(content: Any) -> tuple[str, str, AgentRole] | None:
@@ -256,6 +367,7 @@ def detect_workflow_agents(
     content: Any,
     repo_full_name: str,
     blob_sha: str | None = None,
+    related_files: RelatedFiles | None = None,
 ) -> list[CiAgent]:
     """Detect the AI agents defined by one workflow file.
 
@@ -264,9 +376,13 @@ def detect_workflow_agents(
     that cannot be parsed but visibly references an agent action is returned
     as ``unconfirmed`` with its path only.
 
+    ``related_files`` holds the contents of the files listed by
+    ``related_file_requests`` that exist, keyed by path.
+
     Secret *names* are recorded (never values), and only from the env/inputs
     of the agent step, its job and the workflow, not from unrelated steps.
     """
+    related_files = related_files or {}
     base_identifier = f"{repo_full_name}/{path}"
     workflow = _workflow_document(content)
 
@@ -301,13 +417,14 @@ def detect_workflow_agents(
                 path=path,
                 identifier=base_identifier,
                 blob_sha=blob_sha,
+                related_files=related_files,
             )
         ]
 
     job_signals = [
         job_signal
         for job_name, job in _jobs(workflow)
-        if (job_signal := _job_signal(workflow, job_name, job))
+        if (job_signal := _job_signal(workflow, job_name, job, related_files))
     ]
     multiple = len(job_signals) > 1
     return [

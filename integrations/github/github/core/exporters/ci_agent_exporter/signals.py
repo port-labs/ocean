@@ -8,17 +8,30 @@ returns an ``AgentSignal`` describing the agent, or None:
 2. ``cli_signal``: a ``run:`` command that starts an agent CLI headless
    (``claude -p``, ``codex exec``, ``gemini -p``, ``copilot -p``, Cursor
    ``agent -p``).
-3. ``copilot_assignment_signal``: a step assigning an issue or PR to the
+3. ``composite_action_signal``: ``uses: ./path`` of a local composite action
+   whose own steps match 1 or 2.
+4. ``sdk_script_signal``: a ``run:`` command that executes a repository
+   script importing an agent SDK (Claude Agent SDK, Vercel AI SDK agents,
+   Pydantic AI).
+5. ``copilot_assignment_signal``: a step assigning an issue or PR to the
    Copilot coding agent (``copilot-swe-agent``), a trigger for an agent that
    GitHub hosts.
 
+Signals 3 and 4 read a second file (the ``action.yml`` or the script), passed
+in ``related_files``; a file that was not fetched is not a signal.
 ``workflow_agents`` decides the order they are checked in and builds the
 agents from them.
 """
 
+import posixpath
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+from loguru import logger
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from github.core.exporters.ci_agent_exporter.agent_clis import (
     cli_prompt,
@@ -49,14 +62,24 @@ from github.core.exporters.ci_agent_exporter.parsing import (
     steps_of,
     truncate,
 )
+from github.core.exporters.ci_agent_exporter.sdk_scripts import (
+    detect_agent_sdk,
+    script_model,
+)
 from github.core.exporters.ci_agent_exporter.shell import (
     command_name,
     parse_commands,
 )
+from github.core.exporters.ci_agent_exporter.step_scripts import step_scripts
+
+# Contents of the other repository files a workflow refers to, by path.
+RelatedFiles = Mapping[str, str]
+LOCAL_ACTION_FILES = ("action.yml", "action.yaml")
 
 _SKILL_REFERENCE = re.compile(r"(?<!\S)/([A-Za-z0-9][A-Za-z0-9_:.-]*)(?=\s|$)")
 _COPILOT_ASSIGNEE = re.compile(COPILOT_ASSIGNEE_PATTERN, re.IGNORECASE)
 _COPILOT_GRAPHQL_ASSIGN = re.compile(COPILOT_GRAPHQL_ASSIGN_PATTERN)
+_INPUT_EXPRESSION = re.compile(r"^\$\{\{\s*inputs\.([A-Za-z0-9_-]+)\s*\}\}$")
 
 
 @dataclass
@@ -98,13 +121,20 @@ def match_action_signature(
     return None
 
 
-def action_signal(step: dict[str, Any]) -> AgentSignal | None:
-    """A step that uses a known agent action."""
+def action_signal(
+    step: dict[str, Any], with_inputs: dict[str, Any] | None = None
+) -> AgentSignal | None:
+    """A step that uses a known agent action.
+
+    ``with_inputs`` replaces the step's own ``with`` (a composite action's
+    step, with the caller's inputs filled in).
+    """
     matched = match_action_signature(step.get("uses"))
     if not matched:
         return None
     signature, action, version = matched
-    with_inputs = as_dict(step.get("with"))
+    if with_inputs is None:
+        with_inputs = as_dict(step.get("with"))
     claude_args = parse_claude_args(with_inputs.get("claude_args"))
     prompt = non_empty_str(with_inputs.get("prompt"))
     model = claude_args["model"] or with_inputs.get("model")
@@ -184,7 +214,125 @@ def _quote(token: str) -> str:
     return "'" + token.replace("'", "'\"'\"'") + "'"
 
 
-# --- signal 3: Copilot coding agent assignment -------------------------------
+# --- signal 3: local composite actions ---------------------------------------
+
+
+def local_action_dir(uses: Any) -> str | None:
+    """The repository directory of a ``uses: ./path`` local action."""
+    if not isinstance(uses, str) or not uses.startswith("./"):
+        return None
+    directory = posixpath.normpath(uses.split("@")[0])
+    if directory.startswith("..") or "${{" in directory:
+        return None
+    return "" if directory == "." else directory
+
+
+def local_action_paths(directory: str) -> tuple[str, ...]:
+    """The files a local action in ``directory`` may be defined in."""
+    return tuple(posixpath.join(directory, name) for name in LOCAL_ACTION_FILES)
+
+
+def composite_action_signal(
+    step: dict[str, Any], related_files: RelatedFiles, job_text: str
+) -> AgentSignal | None:
+    """A step using a local composite action whose own steps run an agent."""
+    directory = local_action_dir(step.get("uses"))
+    if directory is None:
+        return None
+    action_path = next(
+        (p for p in local_action_paths(directory) if p in related_files), None
+    )
+    if action_path is None:
+        return None
+    action = _load_action(action_path, related_files[action_path])
+    runs = as_dict(action.get("runs"))
+    caller_with = as_dict(step.get("with"))
+    defaults = as_dict(action.get("inputs"))
+    inner_job_text = job_text + serialize(runs)
+    for inner_step in steps_of(runs):
+        inner_with = _resolve_inputs(
+            as_dict(inner_step.get("with")), caller_with, defaults
+        )
+        signal = action_signal(inner_step, inner_with) or cli_signal(
+            inner_step, inner_job_text
+        )
+        if signal:
+            return _as_caller_signal(signal, step, action_path, caller_with, inner_with)
+    return None
+
+
+def _load_action(path: str, content: str) -> dict[str, Any]:
+    try:
+        return as_dict(YAML(typ="safe").load(content))
+    except YAMLError as exc:
+        logger.warning(f"Failed to parse local action {path}: {exc}")
+        return {}
+
+
+def _resolve_inputs(
+    inner_with: dict[str, Any], caller_with: dict[str, Any], defaults: dict[str, Any]
+) -> dict[str, Any]:
+    """Replace ``${{ inputs.X }}`` in a composite step with the caller's value."""
+    resolved: dict[str, Any] = {}
+    for key, value in inner_with.items():
+        match = _INPUT_EXPRESSION.match(value) if isinstance(value, str) else None
+        if match:
+            name = match.group(1)
+            value = caller_with.get(
+                name, as_dict(defaults.get(name)).get("default", value)
+            )
+        resolved[key] = value
+    return resolved
+
+
+def _as_caller_signal(
+    signal: AgentSignal,
+    step: dict[str, Any],
+    action_path: str,
+    caller_with: dict[str, Any],
+    inner_with: dict[str, Any],
+) -> AgentSignal:
+    """Attribute an agent found inside a composite action to the calling step,
+    since secrets reach the action through the caller's inputs and env."""
+    signal.step = step
+    signal.with_inputs = {**caller_with, **inner_with}
+    signal.details = signal.details.model_copy(
+        update={
+            "source_path": action_path,
+            "action": signal.details.action or step["uses"],
+        }
+    )
+    return signal
+
+
+# --- signal 4: scripts that import an agent SDK -------------------------------
+
+
+def sdk_script_signal(
+    workflow: dict[str, Any],
+    job: dict[str, Any],
+    step: dict[str, Any],
+    related_files: RelatedFiles,
+) -> AgentSignal | None:
+    """A ``run:`` step executing a repository script that imports an agent SDK."""
+    for script in step_scripts(workflow, job, step):
+        content = related_files.get(script)
+        signature = detect_agent_sdk(content)
+        if signature and content is not None:
+            return AgentSignal(
+                provider=signature.provider,
+                vendor=signature.vendor,
+                step=step,
+                details=AgentDetails(
+                    mode="script",
+                    entrypoint=script,
+                    model=script_model(content),
+                ),
+            )
+    return None
+
+
+# --- signal 5: Copilot coding agent assignment -------------------------------
 
 
 def copilot_assignment_signal(job: dict[str, Any]) -> AgentSignal | None:
