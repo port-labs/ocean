@@ -139,7 +139,7 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
             status_label=UPDATING_STATUS_LABEL,
             should_raise=False,
         )
-        mcp_servers, mcp_lookup = await self.resolve_mcp_servers(inputs.mcpServers)
+        mcp_servers, mcp_lookup = await self.check_mcp_servers(inputs.mcpServers)
 
         endpoint = agent_endpoint(inputs.agentId)
         with litellm_errors(
@@ -163,7 +163,7 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
             UPDATE_FAILED_STATUS_LABEL,
         ):
             raw = await self.client.send_api_request(
-                endpoint, method="PATCH", json_data=body.payload()
+                endpoint, method="PATCH", json_data=body.fields()
             )
         logger.info(
             "Updated {} of LiteLLM agent {} for run {}",

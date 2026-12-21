@@ -13,6 +13,8 @@ from port_ocean.core.models import (
     WorkflowNodeRunStatus,
 )
 
+from litellm.config.port_app_config import LitellmPortAppConfig
+
 MCP_SERVERS = [
     {"server_id": "srv-jira", "alias": "jira", "server_name": "Jira"},
     {"server_id": "srv-slack", "alias": "slack", "server_name": "Slack"},
@@ -44,6 +46,27 @@ def make_action_run(action: str, properties: dict[str, Any]) -> ActionRun:
             integrationActionType=action,
             integrationActionExecutionProperties=properties,
         ),
+    )
+
+
+def agent_mapping(include_disabled: bool = False) -> LitellmPortAppConfig:
+    return LitellmPortAppConfig.parse_obj(
+        {
+            "resources": [
+                {
+                    "kind": "agent",
+                    "selector": {"query": "true", "includeDisabled": include_disabled},
+                    "port": {
+                        "entity": {
+                            "mappings": {
+                                "identifier": ".agent_id",
+                                "blueprint": '"litellmAgent"',
+                            }
+                        }
+                    },
+                }
+            ]
+        }
     )
 
 
@@ -79,7 +102,9 @@ def ocean_mocks(port_client: MagicMock) -> Iterator[MagicMock]:
     shared.port_client = port_client
     shared.register_raw = AsyncMock()
     shared.unregister_raw = AsyncMock()
-    shared.integration.port_app_config_handler.get_port_app_config = AsyncMock()
+    shared.integration.port_app_config_handler.get_port_app_config = AsyncMock(
+        return_value=agent_mapping()
+    )
     modules = [
         "litellm.actions.abstract_executor",
         "litellm.actions.a2a",

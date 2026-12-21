@@ -11,6 +11,7 @@ from pydantic import Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from litellm.actions.a2a import (
+    FAILED_STATES,
     FINAL_STATES,
     TASK_RUNNING_STATUS_LABEL,
     A2AMessage,
@@ -144,8 +145,10 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
         if inputs.reportCompletion and reply.state not in FINAL_STATES:
             unfinished = "The agent sent no taskId, so the run cannot check it."
             if isinstance(reply, A2ATask) and reply.id:
-                reply, stopped = await self._wait_for_task(run, inputs, reply, deadline)
-                unfinished = f"The run stopped waiting: {stopped}."
+                reply, stopped = await self._wait_for_task(
+                    run, inputs, reply, reply.id, deadline
+                )
+                unfinished = f"The run stopped waiting: {stopped}." if stopped else ""
         if reply.task_id:
             unfinished += " Run get_task with this agentId and taskId to check it."
 
@@ -162,6 +165,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
         run: IntegrationRun,
         inputs: TriggerAgentInputs,
         reply: A2ATask,
+        task_id: str,
         deadline: float,
     ) -> tuple[A2ATask | A2AMessage, str]:
         """Check a task with tasks/get until it ends, needs input, or time runs out.
@@ -177,22 +181,12 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             status_label=TASK_RUNNING_STATUS_LABEL,
             should_raise=False,
         )
-        task_id = reply.id or ""
         attempt = 0
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return (
-                    reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
-                )
+        while (remaining := deadline - time.monotonic()) > 0:
             await asyncio.sleep(min(POLL_INTERVAL_SECONDS, remaining))
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return (
-                    reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
-                )
+                break
             attempt += 1
             try:
                 latest = await self._call(
@@ -207,10 +201,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
                     TRIGGER_FAILED_STATUS_LABEL,
                 )
             except httpx.TimeoutException:
-                return (
-                    reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
-                )
+                break
             except LitellmActionError as error:
                 # The agent server may not implement tasks/get. The message was
                 # accepted, so the run reports the task rather than failing.
@@ -221,19 +212,24 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             reply = _carry_over(reply, latest)
             if reply.state in FINAL_STATES:
                 return reply, ""
+        return (
+            reply,
+            f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
+        )
 
 
 def _carry_over(earlier: A2ATask, latest: A2ATask) -> A2ATask:
     """Keep what an agent server leaves out of a tasks/get answer.
 
     Some servers return only the task's status, so its ids and, when the
-    latest answer has no text, the earlier reply are kept.
+    latest answer has no text, the earlier reply are kept. A failed task keeps
+    only its ids: the earlier reply would read as the reason it failed.
     """
     update: dict[str, Any] = {
         "id": latest.id or earlier.id,
         "contextId": latest.contextId or earlier.contextId,
     }
-    if not latest.text:
+    if not latest.text and latest.state not in FAILED_STATES:
         update["artifacts"] = earlier.artifacts
         update["status"] = latest.status.model_copy(
             update={"message": earlier.status.message}

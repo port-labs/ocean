@@ -47,6 +47,14 @@ CLIENT_ERRORS = (
 )
 
 
+# Failures while updating the catalog after a change in LiteLLM: the client
+# errors above, Port and Ocean errors, a mapping expression that fails (Ocean
+# raises an ExceptionGroup), and a mapping Port holds that does not parse
+# (a pydantic ValidationError, a ValueError). They are logged, not raised: the
+# change is made, and failing the run would invite a retry that repeats it.
+CATALOG_ERRORS = (*CLIENT_ERRORS, BaseOceanException, ExceptionGroup, ValueError)
+
+
 @contextmanager
 def litellm_errors(prefix: str, status_label: str) -> Iterator[None]:
     """Turn a failed LiteLLM call into an action error that names the step."""
@@ -82,7 +90,7 @@ class AbstractLitellmExecutor(AbstractExecutor):
     ) -> float:
         return 0.0
 
-    async def resolve_mcp_servers(
+    async def check_mcp_servers(
         self, requested: list[str]
     ) -> tuple[list[str] | None, dict[str, str] | None]:
         """Return the server_id of each requested MCP server, and the lookup used.
@@ -117,10 +125,16 @@ class AbstractLitellmExecutor(AbstractExecutor):
         if shaped is None:
             return
         try:
-            # register_raw and unregister_raw need an event type Port accepts
-            # for entity changes; the action-run context has none.
+            # Loading the mapping also sets it on the action-run event, and the
+            # nested event below copies it from there: without this, entering
+            # it raises "Port app config is not set". The nested event gives
+            # register_raw and unregister_raw an event type Port accepts for
+            # entity changes, which the action-run event is not.
+            config = (
+                await ocean.integration.port_app_config_handler.get_port_app_config()
+            )
             async with event_context(EventType.HTTP_REQUEST, trigger_type="machine"):
-                if agent.enabled is False and not await _syncs_disabled_agents():
+                if agent.enabled is False and not _syncs_disabled_agents(config):
                     await ocean.unregister_raw(ObjectKind.AGENT, [shaped])
                     return
                 if mcp_lookup is None and agent.mcp_servers:
@@ -131,7 +145,7 @@ class AbstractLitellmExecutor(AbstractExecutor):
                     # empty skill entity.
                     resolved = resolve_skills(resolved, await skill_ids(self.client))
                 await ocean.register_raw(ObjectKind.AGENT, [resolved])
-        except (*CLIENT_ERRORS, BaseOceanException) as error:
+        except CATALOG_ERRORS as error:
             message = (
                 "The agent changed in LiteLLM but could not be updated in Port "
                 f"until the next resync: {error}"
@@ -142,11 +156,8 @@ class AbstractLitellmExecutor(AbstractExecutor):
             )
 
 
-async def _syncs_disabled_agents() -> bool:
+def _syncs_disabled_agents(config: PortAppConfig) -> bool:
     """Whether some agent resource of the mapping syncs disabled agents."""
-    config: PortAppConfig = (
-        await ocean.integration.port_app_config_handler.get_port_app_config()
-    )
     return any(
         isinstance(resource, LitellmAgentResourceConfig)
         and resource.selector.include_disabled

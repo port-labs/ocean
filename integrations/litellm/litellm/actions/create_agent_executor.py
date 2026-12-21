@@ -44,7 +44,11 @@ def build_agent_body(
     if inputs.description:
         card["description"] = inputs.description
     body = AgentWriteBody(
-        **inputs.config.fields(), agent_name=inputs.name, agent_card_params=card
+        **{
+            **inputs.config.fields(),
+            "agent_name": inputs.name,
+            "agent_card_params": card,
+        }
     )
     if mcp_servers is not None:
         body.object_permission = ObjectPermission(mcp_servers=mcp_servers)
@@ -69,7 +73,7 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
             status_label=CREATING_STATUS_LABEL,
             should_raise=False,
         )
-        mcp_servers, mcp_lookup = await self.resolve_mcp_servers(inputs.mcpServers)
+        mcp_servers, mcp_lookup = await self.check_mcp_servers(inputs.mcpServers)
 
         with litellm_errors(
             f"Could not create LiteLLM agent '{inputs.name}'",
@@ -78,7 +82,7 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
             raw = await self.client.send_api_request(
                 AGENTS_ENDPOINT,
                 method="POST",
-                json_data=build_agent_body(inputs, mcp_servers).payload(),
+                json_data=build_agent_body(inputs, mcp_servers).fields(),
             )
         try:
             agent = LiteLLMAgentDetail.model_validate(raw)

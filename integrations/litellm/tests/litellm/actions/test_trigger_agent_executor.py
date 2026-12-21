@@ -655,3 +655,43 @@ async def test_task_id_without_context_id_is_rejected(
         )
 
     client.send_api_request.assert_not_awaited()
+
+
+async def test_task_that_fails_while_checked_fails_the_run(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    client.send_api_request.side_effect = [
+        _task("working", "Gathering the data"),
+        _task("failed"),
+    ]
+    run = make_run(
+        "trigger_agent", {"agentId": "a", "prompt": "p", "reportCompletion": True}
+    )
+
+    with pytest.raises(LitellmActionError) as error:
+        await executor.execute(run)
+
+    assert "ended the task as failed" in str(error.value)
+    # The progress text from before the failure is not shown as its reason.
+    assert "Gathering the data" not in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_waiting_task_without_context_id_does_not_say_how_to_answer(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    reply = _task("input-required", "Which region?")
+    del reply["result"]["contextId"]
+    client.send_api_request.return_value = reply
+
+    await executor.execute(make_run("trigger_agent", {"agentId": "a", "prompt": "p"}))
+
+    message = port_client.report_run_completed.await_args.args[2]
+    assert "needs more input" in message
+    assert "Run trigger_agent again" not in message

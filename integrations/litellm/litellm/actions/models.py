@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from litellm.actions.utils import default_when_none
@@ -43,14 +43,25 @@ class AgentConfigInput(BaseModel):
                 raise PydanticCustomError(
                     "config_field",
                     "config cannot set {fields}. It accepts {allowed}. Use the "
-                    "mcpServers input for MCP servers, and change access or "
-                    "credentials in LiteLLM.",
+                    "name, url, description, and mcpServers inputs for those "
+                    "settings, and change access or credentials in LiteLLM.",
                     {
                         "fields": ", ".join(other),
                         "allowed": ", ".join(sorted(cls.model_fields)),
                     },
                 )
         return data
+
+    @field_validator("enabled", "execution_mode")
+    @classmethod
+    def _not_null(cls, value: Any) -> Any:
+        # The proxy stores `enabled: null` as false, which would quietly turn
+        # the agent off. Leave a field out to keep its current value.
+        if value is None:
+            raise PydanticCustomError(
+                "config_null", "must be set to a value, or left out of config"
+            )
+        return value
 
     def fields(self) -> dict[str, Any]:
         """The fields the run set, as the proxy expects them."""
@@ -77,9 +88,6 @@ class AgentWriteBody(AgentConfigInput):
 
     agent_name: str | None = None
     object_permission: ObjectPermission | None = None
-
-    def payload(self) -> dict[str, Any]:
-        return self.model_dump(exclude_unset=True)
 
 
 class LiteLLMAgentDetail(BaseModel):

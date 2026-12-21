@@ -135,7 +135,7 @@
           "name": "config",
           "title": "Additional configuration",
           "type": "jqObject",
-          "description": "Optional AgentConfig fields to change: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. Keys in litellm_params and agent_card_params are merged onto the agent's current values. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "description": "Optional AgentConfig fields to change: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. The top-level keys given in litellm_params and agent_card_params replace those keys in the agent's current values; other keys are kept. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
           "required": false
         }
       ]
@@ -178,13 +178,14 @@
           "title": "Timeout (seconds)",
           "type": "number",
           "description": "How long the run waits for the agent, from 1 to 6000 seconds (default 600). When reportCompletion is true and the agent answers with a task it is still working on, the run checks it with tasks/get until it ends or this time runs out. When reportCompletion is false, it only limits how long sending the message may take.",
+          "default": 600,
           "required": false
         },
         {
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "Whether the run waits for the agent to finish and reports its reply. When false, the message is sent with A2A blocking set to false and the run completes as soon as the agent accepts it, with the taskId and contextId in its output; check the task later with get_task. An agent server that ignores the blocking flag still answers in full, and that answer is reported.",
+          "description": "Whether the run waits for the agent to finish and reports its reply. When false, the message is sent with A2A blocking set to false and the run completes as soon as the agent accepts it, with the taskId and contextId in its workflow output and completion message; check the task later with get_task. An agent server that ignores the blocking flag still answers in full, and that answer is reported.",
           "default": false,
           "required": false
         }
@@ -206,7 +207,7 @@
           "name": "taskId",
           "title": "Task ID",
           "type": "string",
-          "description": "The A2A taskId from a trigger_agent run. The run fails if the task failed, and succeeds with the task's state otherwise, so a workflow can check again while it is still working.",
+          "description": "The A2A taskId from a trigger_agent run. The run fails if the task failed, was canceled, or was rejected, and succeeds with the task's state otherwise, so a workflow can check again while it is still working.",
           "required": true
         }
       ]

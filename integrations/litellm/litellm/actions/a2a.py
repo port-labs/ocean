@@ -1,6 +1,6 @@
 """A2A calls through the LiteLLM proxy, shared by trigger_agent and get_task."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -94,9 +94,6 @@ class JsonRpcRequest(BaseModel):
     id: str
     method: Literal["message/send", "tasks/get"]
     params: MessageSendParams | TaskQueryParams
-
-    def body(self) -> dict[str, Any]:
-        return self.model_dump(exclude_none=True)
 
 
 class Part(BaseModel):
@@ -230,7 +227,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
             response = await self.client.send_api_request(
                 a2a_endpoint(agent_id),
                 method="POST",
-                json_data=request.body(),
+                json_data=request.model_dump(exclude_none=True),
                 timeout=timeout,
             )
         except httpx.TimeoutException:
@@ -316,12 +313,16 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
             return
         if state in WAITING_STATES:
             shown = f" {_cap(text, MAX_REPLY_IN_MESSAGE)}" if text else ""
+            answer = (
+                " Run trigger_agent again with this contextId and taskId to answer it."
+                if reply.contextId and task_id
+                else ""
+            )
             await ocean.port_client.report_run_completed(
                 run,
                 True,
                 f"LiteLLM agent {agent_id} needs more input to continue the "
-                f"task ({state}){ids}.{shown} Run trigger_agent again with this "
-                "contextId and taskId to answer it.",
+                f"task ({state}){ids}.{shown}{answer}",
                 status_label=INPUT_REQUIRED_STATUS_LABEL,
             )
             return

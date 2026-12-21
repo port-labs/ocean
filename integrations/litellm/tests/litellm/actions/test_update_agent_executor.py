@@ -314,9 +314,10 @@ async def test_self_service_run_completes_without_workflow_output(
         make_action_run("update_agent", {"agentId": "agent-1", "description": "x"})
     )
 
-    assert port_client.report_run_completed.await_args.kwargs == {
-        "status_label": "Agent updated"
-    }
+    completed = port_client.report_run_completed.await_args
+    assert completed.args[1] is True
+    assert completed.args[2] == "Updated the description of LiteLLM agent agent-1."
+    assert completed.kwargs == {"status_label": "Agent updated"}
 
 
 @pytest.mark.parametrize(
@@ -344,3 +345,41 @@ async def test_partition_key_reads_an_agent_entity(
     assert await executor._get_partition_key(run) == "agent-1"
     blank = make_run("update_agent", {"agentId": {"identifier": " "}})
     assert await executor._get_partition_key(blank) is None
+
+
+async def test_mcp_servers_are_listed_once(
+    executor: UpdateAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.side_effect = [_agent(), _agent("srv-jira")]
+
+    await executor.execute(
+        make_run("update_agent", {"agentId": "agent-1", "mcpServers": ["jira"]})
+    )
+
+    # The list that checks the input also names the servers for the catalog.
+    client.send_list_request.assert_awaited_once()
+
+
+async def test_agent_disabled_by_the_update_is_removed_from_port(
+    executor: UpdateAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.side_effect = [_agent(), _agent(enabled=False)]
+
+    await executor.execute(
+        make_run("update_agent", {"agentId": "agent-1", "config": {"enabled": False}})
+    )
+
+    ocean_mocks.unregister_raw.assert_awaited_once()
+    ocean_mocks.register_raw.assert_not_awaited()
+
+
+@pytest.mark.parametrize("field", ["enabled", "execution_mode"])
+async def test_config_null_that_would_change_the_agent_is_rejected(
+    executor: UpdateAgentExecutor, client: MagicMock, field: str
+) -> None:
+    with pytest.raises(InvalidActionParametersError, match=field):
+        await executor.execute(
+            make_run("update_agent", {"agentId": "agent-1", "config": {field: None}})
+        )
+
+    client.send_api_request.assert_not_awaited()

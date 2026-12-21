@@ -7,7 +7,6 @@ from litellm.actions.update_agent_executor import UpdateAgentExecutor
 
 
 def register_action_executors() -> None:
-    """Register all action executors."""
     ocean.register_action_executor(CreateAgentExecutor())
     ocean.register_action_executor(UpdateAgentExecutor())
     ocean.register_action_executor(TriggerAgentExecutor())

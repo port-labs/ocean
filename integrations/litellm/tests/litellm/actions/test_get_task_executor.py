@@ -166,6 +166,7 @@ async def test_unknown_agent_reports_the_proxy_reason(
             make_run("get_task", {"agentId": "nope", "taskId": "task-1"})
         )
 
+    assert "Agent 'nope' not found" in str(error.value)
     assert error.value.status_label == "Check failed"
 
 

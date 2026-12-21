@@ -2,12 +2,13 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
+from port_ocean.context.event import EventType, event, event_context
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from litellm.config.port_app_config import LitellmPortAppConfig
 from litellm.actions.create_agent_executor import CreateAgentExecutor
 from litellm.helpers.exceptions import LitellmActionError, LitellmConfigError
-from tests.litellm.actions.conftest import make_action_run, make_run
+from tests.litellm.actions.conftest import agent_mapping, make_action_run, make_run
 
 CREATED = {
     "agent_id": "agent-1",
@@ -279,27 +280,6 @@ async def test_missing_integration_config_is_an_action_error(
             await executor.execute(make_run("create_agent", {"name": "helpdesk"}))
 
 
-def _agent_config(include_disabled: bool) -> LitellmPortAppConfig:
-    return LitellmPortAppConfig.parse_obj(
-        {
-            "resources": [
-                {
-                    "kind": "agent",
-                    "selector": {"query": "true", "includeDisabled": include_disabled},
-                    "port": {
-                        "entity": {
-                            "mappings": {
-                                "identifier": ".agent_id",
-                                "blueprint": '"litellmAgent"',
-                            }
-                        }
-                    },
-                }
-            ]
-        }
-    )
-
-
 @pytest.mark.parametrize("include_disabled", [False, True])
 async def test_disabled_agent_is_removed_from_port_unless_the_mapping_syncs_it(
     executor: CreateAgentExecutor,
@@ -309,7 +289,7 @@ async def test_disabled_agent_is_removed_from_port_unless_the_mapping_syncs_it(
 ) -> None:
     client.send_api_request.return_value = {**CREATED, "enabled": False}
     handler = ocean_mocks.integration.port_app_config_handler
-    handler.get_port_app_config.return_value = _agent_config(include_disabled)
+    handler.get_port_app_config.return_value = agent_mapping(include_disabled)
 
     await executor.execute(
         make_run("create_agent", {"name": "helpdesk", "config": {"enabled": False}})
@@ -347,3 +327,61 @@ async def test_config_cannot_grant_access_or_set_credentials(
         await executor.execute(run)
 
     client.send_api_request.assert_not_awaited()
+
+
+async def test_config_card_is_kept_and_named_inputs_win(
+    executor: CreateAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = CREATED
+
+    await executor.execute(
+        make_run(
+            "create_agent",
+            {
+                "name": "helpdesk",
+                "url": "http://agents.test/helpdesk",
+                "config": {
+                    "agent_card_params": {"version": "2", "name": "old", "url": "x"}
+                },
+            },
+        )
+    )
+
+    body = client.send_api_request.await_args.kwargs["json_data"]
+    assert body["agent_card_params"] == {
+        "version": "2",
+        "name": "helpdesk",
+        "url": "http://agents.test/helpdesk",
+    }
+
+
+async def test_catalog_update_works_inside_a_real_action_run_event(
+    executor: CreateAgentExecutor,
+    client: MagicMock,
+    port_client: MagicMock,
+    ocean_mocks: MagicMock,
+) -> None:
+    # The fixture replaces event_context; this test uses Ocean's own, which
+    # copies the mapping from the action-run event into the nested event.
+    config = agent_mapping(include_disabled=True)
+
+    async def load_mapping() -> LitellmPortAppConfig:
+        # As the real handler does, loading the mapping sets it on the event.
+        event.port_app_config = config
+        return config
+
+    ocean_mocks.integration.port_app_config_handler.get_port_app_config.side_effect = (
+        load_mapping
+    )
+    client.send_api_request.return_value = CREATED
+
+    with patch("litellm.actions.abstract_executor.event_context", event_context):
+        async with event_context(EventType.ACTION_RUN):
+            await executor.execute(make_run("create_agent", {"name": "helpdesk"}))
+
+    ocean_mocks.register_raw.assert_awaited_once()
+    assert port_client.report_run_completed.await_args.args[1] is True
+    assert not any(
+        "until the next resync" in call.args[1]
+        for call in port_client.post_run_log.await_args_list
+    )
