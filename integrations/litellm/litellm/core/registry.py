@@ -16,7 +16,10 @@ from litellm.core.exporters.abstract_exporter import AbstractExporter, BaseOptio
 from litellm.core.exporters.agent.exporter import AgentExporter
 from litellm.core.exporters.agent.options import ListAgentOptions
 from litellm.core.exporters.agent_usage.exporter import AgentUsageExporter
-from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
+from litellm.core.exporters.agent_usage.options import (
+    AgentFilter,
+    ListAgentUsageOptions,
+)
 from litellm.core.exporters.mcp_server.exporter import McpServerExporter
 from litellm.core.exporters.memory.exporter import MemoryExporter
 from litellm.core.exporters.memory.options import ListMemoryOptions
@@ -83,10 +86,12 @@ def _agent_usage_options(resource_config: ResourceConfig) -> ListAgentUsageOptio
     # does not create would otherwise become an empty entity in Port.
     agent_resources = _synced_agent_resources()
     if agent_resources is not None:
-        options.relate_agents = bool(agent_resources)
-        options.relate_disabled_agents = any(
-            r.selector.include_disabled for r in agent_resources
-        )
+        options.agent_filters = [
+            AgentFilter(
+                query=r.selector.query, include_disabled=r.selector.include_disabled
+            )
+            for r in agent_resources
+        ]
     return options
 
 

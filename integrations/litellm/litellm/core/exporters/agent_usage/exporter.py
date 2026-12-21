@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+import jq  # type: ignore[import-not-found]
 from loguru import logger
 from pydantic import ValidationError
 
@@ -22,6 +23,8 @@ AGENT_ACTIVITY_ENDPOINT = "agent/daily/activity/aggregated"
 class ListedAgent:
     name: str | None
     enabled: bool
+    # The fields the agent kind syncs, for the agent resources' queries.
+    record: RAW_ITEM
 
 
 class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
@@ -109,11 +112,30 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
             agents[str(agent["agent_id"])] = ListedAgent(
                 name=name if isinstance(name, str) and name else None,
                 enabled=agent.get("enabled") is not False,
+                record=agent,
             )
         return agents
 
 
 def _in_catalog(listed: ListedAgent | None, options: ListAgentUsageOptions) -> bool:
-    if listed is None or not options.relate_agents:
+    if listed is None:
         return False
-    return listed.enabled or options.relate_disabled_agents
+    if options.agent_filters is None:
+        return True
+    return any(
+        (listed.enabled or f.include_disabled) and _passes(f.query, listed.record)
+        for f in options.agent_filters
+    )
+
+
+def _passes(query: str, agent: RAW_ITEM) -> bool:
+    """Whether an agent resource's selector query keeps the agent.
+
+    Ocean keeps an item only when the query returns `true`, and so does this.
+    The query sees the agent as listed, before the agent kind resolves its
+    MCP server and skill names to ids.
+    """
+    try:
+        return jq.compile(query).input_value(agent).first() is True
+    except ValueError:
+        return False

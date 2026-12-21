@@ -16,7 +16,10 @@ from litellm.core.exporters.agent_usage.exporter import (
     AGENT_ACTIVITY_ENDPOINT,
     AgentUsageExporter,
 )
-from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
+from litellm.core.exporters.agent_usage.options import (
+    AgentFilter,
+    ListAgentUsageOptions,
+)
 from litellm.core.exporters.model_cost.exporter import date_range
 from litellm.core.registry import resolve_spec
 from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
@@ -124,15 +127,38 @@ async def test_disabled_and_unsynced_agents_get_no_relation() -> None:
 
     default = await _collect(_Proxy(usage, AGENTS))
     enabled_only = await _collect(
-        _Proxy(usage, AGENTS), ListAgentUsageOptions(relate_disabled_agents=False)
+        _Proxy(usage, AGENTS),
+        ListAgentUsageOptions(agent_filters=[AgentFilter(include_disabled=False)]),
     )
     no_agent_kind = await _collect(
-        _Proxy(usage, AGENTS), ListAgentUsageOptions(relate_agents=False)
+        _Proxy(usage, AGENTS), ListAgentUsageOptions(agent_filters=[])
     )
 
     assert _relations(default) == {"agent-1": True, "off": True}
     assert _relations(enabled_only) == {"agent-1": True, "off": False}
     assert _relations(no_agent_kind) == {"agent-1": False, "off": False}
+
+
+async def test_agents_the_agent_query_leaves_out_get_no_relation() -> None:
+    usage = _usage({"agent-1": _entity("helpdesk"), "off": _entity("retired")})
+
+    async def relations(*queries: str) -> dict[str, bool]:
+        filters = [AgentFilter(query=query) for query in queries]
+        options = ListAgentUsageOptions(agent_filters=filters)
+        return _relations(await _collect(_Proxy(usage, AGENTS), options))
+
+    assert await relations('.agent_name == "helpdesk"') == {
+        "agent-1": True,
+        "off": False,
+    }
+    # Any agent resource that keeps the agent is enough.
+    assert await relations('.agent_name == "helpdesk"', '.agent_name == "retired"') == {
+        "agent-1": True,
+        "off": True,
+    }
+    # As in Ocean, only `true` keeps an agent; other results and errors do not.
+    assert await relations(".agent_name") == {"agent-1": False, "off": False}
+    assert await relations(".agent_name | error") == {"agent-1": False, "off": False}
 
 
 async def test_no_usage_skips_the_agent_listing() -> None:
@@ -227,12 +253,15 @@ def test_options_follow_the_agent_kind_of_the_resync() -> None:
     event = MagicMock()
     with patch("litellm.core.registry.event", new=event):
         event.port_app_config = config
-        assert options().relate_disabled_agents is True
+        assert options().agent_filters == [AgentFilter()]
 
         for agent in config.resources:
             if agent.kind == ObjectKind.AGENT:
                 agent.selector.include_disabled = False
-        assert options().relate_disabled_agents is False
+                agent.selector.query = '.agent_name != "retired"'
+        assert options().agent_filters == [
+            AgentFilter(query='.agent_name != "retired"', include_disabled=False)
+        ]
 
         event.port_app_config = LitellmPortAppConfig(resources=[usage])
-        assert options().relate_agents is False
+        assert options().agent_filters == []
