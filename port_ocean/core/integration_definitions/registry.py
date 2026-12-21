@@ -44,9 +44,6 @@ DEFINITIONS: dict[str, IntegrationDefinitionSpec] = {
             "port_app_config.ui.json",
             builders.build_port_app_config_ui,
         ),
-        IntegrationDefinitionSpec(
-            "factory_executor", "factory_executor.json", builders.build_factory_executor
-        ),
         IntegrationDefinitionSpec("actions", "actions.json", builders.build_actions),
     )
 }

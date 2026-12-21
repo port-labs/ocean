@@ -55,13 +55,6 @@ def build_port_app_config_ui(
     return build_port_app_config_ui_schema(config_class)
 
 
-def build_factory_executor(
-    integration_class: type[BaseIntegration], path: Path
-) -> dict[str, Any] | None:
-    contract = integration_class.factory_executor
-    return contract.to_definition() if contract is not None else None
-
-
 def _formats(schema: Any) -> set[str]:
     if isinstance(schema, list):
         return set().union(*map(_formats, schema))
