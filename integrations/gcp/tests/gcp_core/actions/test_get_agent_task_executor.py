@@ -183,17 +183,6 @@ async def test_the_state_is_read_from_status_not_the_top_level(
     )
 
 
-async def test_the_history_length_is_passed_through(
-    module: Any, port_client: MagicMock
-) -> None:
-    """Unset returns the whole conversation, which its own description says."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK, historyLength=5)
-
-    read = await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
-
-    assert read.await_args.args[3] == 5
-
-
 async def test_the_task_is_published_for_a_later_step(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -234,10 +223,6 @@ async def test_the_task_is_published_for_a_later_step(
         ),
         pytest.param(
             {"agentRuntime": "not-a-name", "taskId": TASK}, id="not a resource name"
-        ),
-        pytest.param(
-            {"agentRuntime": ENGINE, "taskId": TASK, "historyLength": -1},
-            id="a negative history length",
         ),
     ],
 )
@@ -301,24 +286,34 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
     assert error.value.status_label == "Request failed"
 
 
-@pytest.mark.parametrize("value", [5, 5.0])
-async def test_a_whole_number_history_length_is_taken_as_a_count(
-    module: Any, port_client: MagicMock, value: Any
-) -> None:
-    """It reaches the API as a count in the query string, and Port types it as `number`."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK, historyLength=value)
-
-    read = await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
-
-    assert read.await_args.args[3] == 5
-    assert isinstance(read.await_args.args[3], int)
-
-
-async def test_a_fractional_history_length_is_refused(
+async def test_a_task_without_a_state_is_not_reported_as_unfinished(
     module: Any, port_client: MagicMock
 ) -> None:
-    """Half a turn is not a count, so it fails as an input rather than reaching the query."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK, historyLength=2.5)
+    """Silence about the state is not a state: reporting it as still running would be a definite
+    claim about a field the API did not answer."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
-    with pytest.raises(InvalidActionParametersError):
-        await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, {"id": TASK})
+
+    assert "without a state" in str(error.value)
+
+
+async def test_the_agent_s_words_are_read_under_the_published_spelling(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`parts` is what the API publishes for a task message; `content` is what the send takes."""
+    task = {
+        "id": TASK,
+        "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {"parts": [{"text": "all done"}]},
+        },
+    }
+
+    await run_executor(
+        module, port_client, run=make_run(agentRuntime=ENGINE, taskId=TASK), task=task
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert "all done" in completed["message"]

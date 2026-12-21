@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -95,7 +96,9 @@ async def run_executor(
     read = (
         AsyncMock(side_effect=events)
         if isinstance(events, Exception)
-        else AsyncMock(return_value=events)
+        else AsyncMock(
+            return_value=events if isinstance(events, tuple) else (events, True)
+        )
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
@@ -195,7 +198,7 @@ async def test_a_session_with_nothing_said_in_it_is_not_a_failure(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Nothing said yet"
+    assert completed["status_label"] == "Nothing said"
 
 
 async def test_a_turn_that_failed_still_reads_as_something(
@@ -469,3 +472,99 @@ async def test_the_largest_allowed_count_is_accepted(
 
     assert read.await_args is not None
     assert read.await_args.args[2] == MAX_CONVERSATION_TURNS
+
+
+async def test_a_listing_that_stopped_early_is_not_reported_as_empty(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The listing offered another page and returned nothing, so no answer was read. Saying the
+    conversation is empty would be a claim this run cannot make."""
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, ([], False))
+
+    assert "could not be read" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_listing_that_stopped_early_says_at_least(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Turns were read, but not to the end, so the count is a floor rather than the total."""
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    await run_executor(module, port_client, run, (CONVERSATION[:2], False))
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "holds at least 2 turn(s)" in message
+    assert "stopped before its end" in message
+
+
+async def test_a_listing_read_to_its_end_says_holds(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION)
+
+    await run_executor(module, port_client, run, (CONVERSATION[:2], True))
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "holds 2 turn(s)" in message
+    assert "at least" not in message
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="never reached the API"),
+        pytest.param(httpx.ReadTimeout("stalled"), id="answer never finished"),
+        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+        pytest.param(
+            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+        ),
+    ],
+)
+async def test_a_listing_that_fails_names_the_session_rather_than_the_exception(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """A read changes nothing, so every one of these is a plain failure and none needs the unknown
+    wording the writes use."""
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, failure)
+
+    assert "sess-1" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_turn_in_an_unreadable_shape_is_reported_not_raised(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, [{"content": "just text"}])
+
+    assert "cannot read" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_turn_missing_a_field_the_schema_requires_is_reported(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`author` and `timestamp` are required of every event, and the turn is built from them, so
+    an event without one must reach Port as a reason rather than a KeyError."""
+    run = make_run(agentRuntime=ENGINE, sessionId="sess-1")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, [{"timestamp": "2026-01-01T00:00:00Z"}]
+        )
+
+    assert "cannot read" in str(error.value)
+
+
+async def test_the_default_turn_count_is_the_endpoint_s_own(module: Any) -> None:
+    """Pinned to the literal the API documents, so raising the constant cannot pass unnoticed."""
+    assert module.DEFAULT_EVENT_COUNT == 100

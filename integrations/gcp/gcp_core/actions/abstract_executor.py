@@ -14,7 +14,6 @@ class AbstractGCPExecutor(AbstractExecutor):
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
-        """`aiplatform` publishes no quota headers."""
         return False
 
     async def get_remaining_seconds_until_rate_limit(

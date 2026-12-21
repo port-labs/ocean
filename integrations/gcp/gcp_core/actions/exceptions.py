@@ -9,6 +9,18 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 MAX_DETAIL_CHARS = 1000
 
 
+# A request that never left cannot have changed anything. Every other transport failure may have
+# been applied, so a call that mutates must not report it as a definite failure.
+NEVER_SENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.ProxyError,
+    httpx.UnsupportedProtocol,
+    httpx.LocalProtocolError,
+)
+
+
 def error_message(body: Any) -> str | None:
     """The message out of a Vertex AI error body, in either spelling this API uses.
 
@@ -24,10 +36,10 @@ def error_message(body: Any) -> str | None:
     error = body.get("error")
     if isinstance(error, dict):
         message = error.get("message")
-        return str(message) if message else "an unspecified error"
+        return str(message)[:MAX_DETAIL_CHARS] if message else "an unspecified error"
 
     if body.get("code") is not None and body.get("message") is not None:
-        return str(body["message"])
+        return str(body["message"])[:MAX_DETAIL_CHARS]
     return None
 
 
@@ -75,7 +87,7 @@ class SessionNotFoundError(ActionExecutionError):
     other user answers empty rather than refusing, so a wrong user and a wrong id look alike.
     """
 
-    DEFAULT_STATUS_LABEL = "No such session"
+    DEFAULT_STATUS_LABEL = "Session missing"
 
 
 class AgentTaskFailedError(ActionExecutionError):

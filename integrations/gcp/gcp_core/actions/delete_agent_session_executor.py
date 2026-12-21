@@ -7,11 +7,9 @@ from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
-from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.exceptions import NEVER_SENT, AgentRuntimeError
 from gcp_core.actions.models import DeleteAgentSessionInputs
 from gcp_core.actions.utils import access_token
-
-SESSION_DELETE_METHOD = "delete_session"
 
 CLOSING_STATUS_LABEL = "Closing session"
 CLOSED_STATUS_LABEL = "Session closed"
@@ -45,17 +43,21 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            await delete_session(
-                name, SESSION_DELETE_METHOD, inputs.sessionId, inputs.userId, token
-            )
+            await delete_session(name, inputs.sessionId, token)
         except httpx.HTTPStatusError as error:
             raise AgentRuntimeError.from_response(
                 error.response,
                 f"Could not close session {inputs.sessionId} on agent runtime '{name}'",
             ) from error
-        except (httpx.HTTPError, json.JSONDecodeError) as error:
+        except NEVER_SENT as error:
             raise AgentRuntimeError(
-                f"Could not close session {inputs.sessionId} on agent runtime '{name}': {error}"
+                f"Could not reach agent runtime '{name}' to close session {inputs.sessionId}: "
+                f"{error}"
+            ) from error
+        except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
+            raise AgentRuntimeError(
+                f"Closing session {inputs.sessionId} on agent runtime '{name}' was not seen "
+                f"through, so whether it closed is unknown. Check before closing it again: {error}"
             ) from error
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
