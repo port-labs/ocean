@@ -8,6 +8,7 @@ from litellm.config.selectors import (
     LitellmAgentSelector,
     LitellmMcpServerSelector,
     LitellmMemorySelector,
+    LitellmModelCostSelector,
     LitellmSkillSelector,
 )
 from litellm.kinds import ObjectKind
@@ -60,4 +61,14 @@ class LitellmMemoryResourceConfig(ResourceConfig):
     probe_description: ClassVar[str | None] = (
         "The proxy master key sees every entry. A virtual key sees only entries "
         "scoped to its own user or team."
+    )
+
+
+class LitellmModelCostResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.MODEL_COST] = Field(
+        title="Model Cost",
+        description="Daily spend and token usage per model on the LiteLLM proxy",
+    )
+    selector: LitellmModelCostSelector = Field(
+        title="Selector", description="Which days of LiteLLM model spend to sync"
     )

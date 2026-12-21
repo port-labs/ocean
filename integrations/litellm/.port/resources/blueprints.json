@@ -197,5 +197,64 @@
       "required": []
     },
     "relations": {}
+  },
+  {
+    "identifier": "litellmModelCost",
+    "title": "LiteLLM Model Cost",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "date": {
+          "type": "string",
+          "title": "Date",
+          "format": "date-time",
+          "description": "The UTC day the spend was recorded."
+        },
+        "modelGroup": {
+          "type": "string",
+          "title": "Model Group",
+          "description": "The model name callers use on the proxy."
+        },
+        "spend": {
+          "type": "number",
+          "title": "Spend (USD)",
+          "description": "Spend LiteLLM recorded for the model group that day."
+        },
+        "promptTokens": {
+          "type": "number",
+          "title": "Prompt Tokens"
+        },
+        "completionTokens": {
+          "type": "number",
+          "title": "Completion Tokens"
+        },
+        "totalTokens": {
+          "type": "number",
+          "title": "Total Tokens"
+        },
+        "cacheReadInputTokens": {
+          "type": "number",
+          "title": "Cache Read Input Tokens"
+        },
+        "cacheCreationInputTokens": {
+          "type": "number",
+          "title": "Cache Creation Input Tokens"
+        },
+        "apiRequests": {
+          "type": "number",
+          "title": "Requests"
+        },
+        "successfulRequests": {
+          "type": "number",
+          "title": "Successful Requests"
+        },
+        "failedRequests": {
+          "type": "number",
+          "title": "Failed Requests"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
   }
 ]
