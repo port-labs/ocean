@@ -1221,7 +1221,9 @@ async def test_the_engine_limit_is_shared_across_projects(
     read_counts = await asyncio.gather(*(read(f"projects/{n}") for n in range(3)))
 
     assert read_counts == [12, 12, 12]
-    assert peak == resource_searches.MAX_CONCURRENT_ENGINES
+    from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
+
+    assert peak == MAXIMUM_CONCURRENT_REQUESTS
 
 
 @pytest.mark.asyncio

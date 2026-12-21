@@ -56,8 +56,7 @@ from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
 
-MAX_CONCURRENT_ENGINES = 10
-ENGINE_SEMAPHORE = BoundedSemaphore(MAX_CONCURRENT_ENGINES)
+ENGINE_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
 
 AGENT_REGISTRY_HOST = "agentregistry.googleapis.com"
 

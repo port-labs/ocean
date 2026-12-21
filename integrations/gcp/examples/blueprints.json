@@ -908,7 +908,7 @@
         "status": {
           "type": "string",
           "title": "Status",
-          "description": "IDLE, QUEUED, WORKING, REQUIRES_ACTION, COMPLETED, FAILED or CANCELLED"
+          "description": "IDLE, QUEUED, WORKING, REQUIRES_ACTION, SUSPENDING, SUSPENDED, COMPLETED, FAILED or CANCELLED"
         },
         "scheduleState": {
           "type": "string",

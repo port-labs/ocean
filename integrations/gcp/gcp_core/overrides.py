@@ -321,7 +321,7 @@ class GCPAgentTaskResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("aiplatform.tasks.list",)
     kind: Literal["gcpAgentTask"] = Field(
         title="GCP Agent Task",
-        description="A piece of work a Vertex AI agent runs, given to it by its owner (for example in Gemini Enterprise), by a schedule, or by the agent itself as a subtask. Needs aiplatform.tasks.list, which the Security Reviewer role grants and the Viewer role does not.",
+        description="A piece of work a Vertex AI agent runs, given to it by its owner (for example in Gemini Enterprise), by a schedule, or by the agent itself as a subtask. Needs aiplatform.tasks.list, which the Security Reviewer role grants and the Viewer role does not. Without it Google answers with an empty list rather than an error.",
     )
     selector: GCPAgentTaskSelector = Field(
         title="Agent Task Selector",
