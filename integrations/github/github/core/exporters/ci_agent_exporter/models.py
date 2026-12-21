@@ -1,8 +1,36 @@
+from __future__ import annotations
+
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from github.core.exporters.ci_agent_exporter.constants import AgentRole, Detection
+from github.core.exporters.ci_agent_exporter.constants import (
+    AgentRole,
+    COPILOT_SETUP_STEPS_JOB,
+    Detection,
+)
+
+
+class CopilotSetupSteps(BaseModel):
+    """Runner and timeout from the ``copilot-setup-steps`` job (GitHub Actions YAML)."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    runs_on: Any = Field(default=None, alias="runs-on")
+    timeout_minutes: Any = Field(default=None, alias="timeout-minutes")
+
+    @classmethod
+    def from_workflow_yaml(cls, document: Any) -> CopilotSetupSteps:
+        """Parse the ``copilot-setup-steps`` job from a workflow document."""
+        if not isinstance(document, dict):
+            return cls()
+        jobs = document.get("jobs")
+        if not isinstance(jobs, dict):
+            return cls()
+        job = jobs.get(COPILOT_SETUP_STEPS_JOB)
+        if not isinstance(job, dict):
+            return cls()
+        return cls.model_validate(job)
 
 
 class CiAgent(BaseModel):

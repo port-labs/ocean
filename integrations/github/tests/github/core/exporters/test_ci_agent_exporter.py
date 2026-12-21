@@ -1,13 +1,17 @@
 from typing import Any
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.ci_agent_exporter.core import CiAgentExporter
 from github.core.exporters.file_exporter.core import RestFileExporter
 from github.core.options import FileSearchOptions, ListFileSearchOptions
 
-TEST_REPOSITORY = {"name": "repo1", "full_name": "test-org/repo1"}
+TEST_REPOSITORY = {
+    "name": "repo1",
+    "full_name": "test-org/repo1",
+    "default_branch": "main",
+}
 
 CLAUDE_WORKFLOW = {
     "name": "Claude",
@@ -54,15 +58,23 @@ def _file_object(
 
 
 async def _collect(
-    rest_client: GithubRestClient, files: list[dict[str, Any]]
+    rest_client: GithubRestClient,
+    files: list[dict[str, Any]],
+    setup_steps: str | None = None,
 ) -> list[list[dict[str, Any]]]:
     async def fake_files(
         _self: RestFileExporter, _options: Any
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield files
 
+    async def fake_get_resource(_self: RestFileExporter, _options: Any) -> Any:
+        return None if setup_steps is None else {"content": setup_steps}
+
     exporter = CiAgentExporter(rest_client)
-    with patch.object(RestFileExporter, "get_paginated_resources", fake_files):
+    with (
+        patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+        patch.object(RestFileExporter, "get_resource", fake_get_resource),
+    ):
         return [
             batch
             async for batch in exporter.get_paginated_resources(
@@ -164,3 +176,114 @@ class TestCiAgentExporter:
         (item,) = batches[0]
         assert item["ci_agent"]["detection"] == "unconfirmed"
         assert item["ci_agent"]["path"] == ".github/workflows/claude.yml"
+
+
+SETUP_STEPS = """
+name: Copilot Setup Steps
+on: workflow_dispatch
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-4-core
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+"""
+
+PROFILE = ".github/agents/reviewer.agent.md"
+PROFILE_CONTENT = "---\ndescription: Reviews code\n---\nReview carefully."
+
+
+class TestCopilotSetupSteps:
+    async def test_runner_and_timeout_are_attached_to_copilot_agents(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        batches = await _collect(
+            rest_client,
+            [
+                _file_object(PROFILE, PROFILE_CONTENT),
+                _file_object(".github/agents/other.agent.md", PROFILE_CONTENT),
+            ],
+            setup_steps=SETUP_STEPS,
+        )
+
+        agents = [item["ci_agent"] for item in batches[0]]
+        assert len(agents) == 2
+        assert {a["runs_on"] for a in agents} == {"ubuntu-4-core"}
+        assert {a["timeout_minutes"] for a in agents} == {45}
+
+    async def test_missing_setup_file_leaves_fields_empty(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        batches = await _collect(
+            rest_client, [_file_object(PROFILE, PROFILE_CONTENT)], setup_steps=None
+        )
+
+        agent = batches[0][0]["ci_agent"]
+        assert agent["runs_on"] is None
+        assert agent["timeout_minutes"] is None
+
+    async def test_unparseable_setup_file_leaves_fields_empty(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        batches = await _collect(
+            rest_client,
+            [_file_object(PROFILE, PROFILE_CONTENT)],
+            setup_steps="jobs: [oops",
+        )
+
+        assert batches[0][0]["ci_agent"]["runs_on"] is None
+
+    async def test_setup_file_alone_is_not_an_agent(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        batches = await _collect(
+            rest_client,
+            [_file_object(".github/workflows/copilot-setup-steps.yml", SETUP_STEPS)],
+            setup_steps=SETUP_STEPS,
+        )
+
+        assert batches == []
+
+    async def test_workflow_agents_keep_their_own_runner(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        batches = await _collect(
+            rest_client,
+            [_file_object(".github/workflows/claude.yml", CLAUDE_WORKFLOW)],
+            setup_steps=SETUP_STEPS,
+        )
+
+        assert batches[0][0]["ci_agent"]["runs_on"] == "ubuntu-latest"
+
+    async def test_setup_steps_are_fetched_from_default_branch(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        profile_on_feature = {
+            **_file_object(PROFILE, PROFILE_CONTENT),
+            "branch": "feature",
+            "repository": {**TEST_REPOSITORY, "default_branch": "main"},
+        }
+
+        async def fake_files(
+            _self: RestFileExporter, _options: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [profile_on_feature]
+
+        get_resource = AsyncMock(return_value={"content": SETUP_STEPS})
+        exporter = CiAgentExporter(rest_client)
+        with (
+            patch.object(RestFileExporter, "get_paginated_resources", fake_files),
+            patch.object(RestFileExporter, "get_resource", get_resource),
+        ):
+            batches = [
+                batch
+                async for batch in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                )
+            ]
+
+        assert batches[0][0]["ci_agent"]["runs_on"] == "ubuntu-4-core"
+        assert batches[0][0]["__branch"] == "feature"
+        (options,) = get_resource.call_args.args
+        assert options["branch"] == "main"
+        assert options["file_path"] == ".github/workflows/copilot-setup-steps.yml"

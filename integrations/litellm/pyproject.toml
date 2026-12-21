@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "litellm"
-version = "0.1.2-beta"
+version = "0.1.3-beta"
 description = "LiteLLM ocean integration"
 authors = ["Isaac Coffie <isaac@getport.io>"]
 
