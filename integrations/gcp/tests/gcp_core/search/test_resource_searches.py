@@ -766,14 +766,13 @@ def _forbidden(reason: str) -> Any:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["SERVICE_DISABLED", "BILLING_DISABLED"])
 async def test_a_project_without_the_registry_api_is_skipped_not_failed(
-    monkeypatch: pytest.MonkeyPatch, reason: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from gcp_core.search import resource_searches
 
     async def disabled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        raise _forbidden(reason)
+        raise _forbidden("SERVICE_DISABLED")
         yield []
 
     monkeypatch.setattr(resource_searches, "paginated_collection_query", disabled)
@@ -787,6 +786,27 @@ async def test_a_project_without_the_registry_api_is_skipped_not_failed(
         )
     ]
     assert batches == []
+
+
+@pytest.mark.asyncio
+async def test_a_project_with_billing_disabled_raises_rather_than_reading_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    async def unbilled(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("BILLING_DISABLED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", unbilled)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        async for _ in resource_searches.list_all_mcp_servers_per_project(
+            {"name": "projects/1"},
+            locations=["global"],
+            asset_type="gcpMcpServer",
+        ):
+            pass
 
 
 @pytest.mark.asyncio

@@ -9,10 +9,8 @@ from port_ocean.utils.async_http import http_async_client
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT, PAGE_SIZE
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
-UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
 
-
-def unavailable_api_reason(error: HTTPStatusError) -> str | None:
+def forbidden_reason(error: HTTPStatusError) -> str | None:
     """Every 403 is PERMISSION_DENIED; only the reason separates a disabled API from a refusal."""
     if error.response.status_code != codes.FORBIDDEN:
         return None
@@ -20,14 +18,7 @@ def unavailable_api_reason(error: HTTPStatusError) -> str | None:
         details = error.response.json()["error"]["details"]
     except (ValueError, KeyError):
         return None
-    return next(
-        (
-            detail["reason"]
-            for detail in details
-            if detail.get("reason") in UNAVAILABLE_API_REASONS
-        ),
-        None,
-    )
+    return next((detail["reason"] for detail in details if "reason" in detail), None)
 
 
 async def paginated_collection_query(

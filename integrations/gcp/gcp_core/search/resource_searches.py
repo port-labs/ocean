@@ -37,7 +37,7 @@ from gcp_core.utils import (
 )
 from gcp_core.search.collection_query import (
     paginated_collection_query,
-    unavailable_api_reason,
+    forbidden_reason,
 )
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
@@ -389,7 +389,7 @@ async def _list_collection(
     collection: str,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Inventory: only a disabled or unbilled API is skipped; any other error raises."""
+    """Inventory: only a disabled API is skipped; any other error raises."""
     try:
         async for items in paginated_collection_query(
             parent_url, collection, listing_filter
@@ -398,13 +398,17 @@ async def _list_collection(
                 item[EXTRA_PROJECT_FIELD] = project
             yield items
     except HTTPStatusError as error:
-        if reason := unavailable_api_reason(error):
+        reason = forbidden_reason(error)
+        if reason == "SERVICE_DISABLED":
             logger.info(
-                f"Skipping {kind}'s in {parent_url}: the API is unavailable to project "
-                f"{project['name']} ({reason})"
+                f"Skipping {kind}'s in {parent_url}: the API is disabled on project "
+                f"{project['name']}"
             )
             return
-        if error.response.status_code != codes.FORBIDDEN:
+        if (
+            error.response.status_code != codes.FORBIDDEN
+            or reason == "BILLING_DISABLED"
+        ):
             raise
         permissions = get_current_resource_config().probe_permissions or ()
         raise MissingPermissionError(
