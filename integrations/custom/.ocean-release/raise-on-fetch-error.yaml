@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Fail the kind when an endpoint fetch raises. Previously the error counted as an empty response and the kind's existing entities were deleted
