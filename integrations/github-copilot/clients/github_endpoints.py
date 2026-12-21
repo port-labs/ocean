@@ -10,6 +10,14 @@ class GithubEndpoints(Enum):
         "orgs/{org}/copilot/metrics/reports/users-28-day/latest"
     )
     LIST_ACCESSIBLE_ORGS = "user/orgs"
+    GET_ORGANIZATION = "orgs/{org}"
+    LIST_ORGANIZATION_REPOSITORIES = "orgs/{org}/repos"
+    GET_USER_BY_ID = "user/{user_id}"
+
+    # Agent Tasks API (public preview). Has its own rate limit budget
+    # ("mission_control", 60 requests per 60 seconds).
+    LIST_REPOSITORY_AGENT_TASKS = "agents/repos/{owner}/{repo}/tasks"
+    GET_REPOSITORY_AGENT_TASK = "agents/repos/{owner}/{repo}/tasks/{task_id}"
 
     # Enterprise endpoints
     COPILOT_ENTERPRISE_METRICS_28_DAY = (
