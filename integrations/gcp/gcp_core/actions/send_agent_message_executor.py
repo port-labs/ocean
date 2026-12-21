@@ -53,11 +53,15 @@ def _select_method(
     """
     methods = engine.spec.classMethods
     if methods is None:
-        # The API lists an engine's methods when it refuses one; an absent field is not that.
-        raise AgentNotTriggerableError(
-            f"Agent runtime '{name}' does not carry classMethods on its spec, so the transport a "
-            "message would take cannot be chosen. Name one with classMethod."
-        )
+        # A source-deployed engine answers :query while carrying no classMethods, so an absent
+        # field cannot refuse a named method: the API resolves that one itself, and says so when
+        # it does not exist. Only choosing a method needs the list.
+        if override is None:
+            raise AgentNotTriggerableError(
+                f"Agent runtime '{name}' does not carry classMethods on its spec, so no method "
+                "can be chosen for it. Name one with classMethod."
+            )
+        return PublishedMethod(name=override)
     published = {method.name: method for method in methods}
 
     if override is not None:

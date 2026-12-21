@@ -959,3 +959,38 @@ async def test_a_send_that_may_have_left_is_never_a_definite_failure(
 
     with pytest.raises(module.SendAgentMessageIndeterminateError):
         await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
+
+
+async def test_a_named_method_is_sent_even_when_the_spec_lists_none(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A source-deployed engine answers `:query` while carrying no classMethods, so refusing a
+    method the caller named would refuse an agent that works. The API resolves the name itself.
+    """
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", classMethod="query", userId="jason"
+    )
+
+    send = await run_executor(
+        module, port_client, run, SILENT_ENGINE, send_body={"output": "hi"}
+    )
+
+    assert send.await_args is not None
+    assert send.await_args.args[1] == module.QUERY_ENDPOINT
+    assert send.await_args.args[2] == {
+        "classMethod": "query",
+        "input": {"message": "hello", "user_id": "jason"},
+    }
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_nothing_to_choose_from_is_still_refused(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Without a named method there is no list to pick from, so the send cannot guess a transport."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="jason")
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, SILENT_ENGINE)
+
+    assert "no method can be chosen" in str(error.value)
