@@ -89,7 +89,6 @@ def _apply_merge_request_notes_enrichment(
         return
 
     merge_request["__notes"] = result
-    agent_logins = frozenset(name.lower() for name in coding_agent_logins)
     comments: list[dict[str, Any]] = []
     for note in result:
         parsed = GitlabMergeRequestNote.from_mapping(note)
@@ -98,7 +97,7 @@ def _apply_merge_request_notes_enrichment(
                 normalize_merge_request_note(
                     parsed,
                     merge_request,
-                    coding_agent_logins=agent_logins,
+                    coding_agent_logins=coding_agent_logins,
                 )
             )
     merge_request["__comments"] = comments
