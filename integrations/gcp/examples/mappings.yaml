@@ -234,7 +234,10 @@ resources:
     port:
       entity:
         mappings:
-          identifier: .name
+          identifier: >-
+            if .location == "global"
+            then .name | sub("/locations/[^/]+/"; "/locations/global/")
+            else .name end
           title: .displayName
           blueprint: '"gcpRegistryAgent"'
           properties:

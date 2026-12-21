@@ -553,6 +553,23 @@ def test_owner_and_labels_are_read_when_set_and_null_otherwise(
     assert _apply(expression, {}) is None
 
 
+def test_a_global_agent_listed_in_a_regional_registry_is_one_entity() -> None:
+    """Google lists its own global agents in every regional registry too, under a
+    regional name, so each region read would otherwise add another entity for the
+    same agent."""
+    identifier = _mappings("gcpRegistryAgent")["identifier"]
+    regional_copy = {
+        **REGISTRY_AGENT_GOOGLE,
+        "name": REGISTRY_AGENT_GOOGLE["name"].replace("/global/", "/us-east1/"),
+    }
+    hosted_elsewhere = {**REGISTRY_AGENT_GOOGLE, "location": "us-central1"}
+    assert _apply(identifier, regional_copy) == REGISTRY_AGENT_GOOGLE["name"]
+    assert _apply(identifier, REGISTRY_AGENT_FOR_RUNTIME) == (
+        REGISTRY_AGENT_FOR_RUNTIME["name"]
+    )
+    assert _apply(identifier, hosted_elsewhere) == REGISTRY_AGENT_GOOGLE["name"]
+
+
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:
     properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
     assert _apply(properties["repositoryUrl"], RUNTIME_FROM_GIT) == (
