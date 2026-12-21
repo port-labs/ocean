@@ -16,18 +16,6 @@ _GITLAB_NOREPLY_LOGIN = re.compile(
 )
 
 
-class GitlabMergeRequestCommitAuthor(BaseModel):
-    """Optional user object when a payload includes embedded GitLab author metadata."""
-
-    username: str | None = None
-    name: str | None = None
-    bot: bool | None = None
-    user_type: str | None = None
-
-    class Config:
-        extra = Extra.allow
-
-
 class GitlabMergeRequestCommit(BaseModel):
     """GitLab MR commit list item (REST)."""
 
@@ -37,7 +25,7 @@ class GitlabMergeRequestCommit(BaseModel):
     authored_date: str | None = None
     message: str | None = None
     parent_ids: list[str] | None = None
-    author: GitlabMergeRequestCommitAuthor | None = None
+    author: GitlabMergeRequestNoteAuthor | None = None
 
     class Config:
         extra = Extra.allow
