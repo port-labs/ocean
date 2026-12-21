@@ -22,6 +22,11 @@ QUERY_ENDPOINT = ":query"
 STREAM_QUERY_ENDPOINT = ":streamQuery"
 A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 
+# How an engine says a method answers. Taken from live engines; the discovery document types
+# classMethods as a free-form array and names none of these.
+A2A_API_MODE = "a2a_extension"
+STREAMING_API_MODES = frozenset({"stream", "async_stream"})
+
 # The location segment is interpolated into the request host, and the ids into the request path.
 RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"

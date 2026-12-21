@@ -995,3 +995,67 @@ async def test_nothing_to_choose_from_is_still_refused(
 
     assert "no method can be chosen" in str(error.value)
     assert "the names it does" in str(error.value)
+
+
+async def test_api_mode_sends_a_named_method_to_the_streaming_endpoint(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Each endpoint serves only its own methods, so a streaming method sent to `:query` is
+    reported as not existing. Nothing on a spec-less engine says which methods stream.
+    """
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        classMethod="stream_query",
+        apiMode="stream",
+        userId="jason",
+    )
+
+    send = await run_executor(module, port_client, run, SILENT_ENGINE, send_body=None)
+
+    assert send.await_args is not None
+    assert send.await_args.args[1] == module.STREAM_QUERY_ENDPOINT
+
+
+async def test_an_engine_that_declares_its_modes_refuses_api_mode(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The published api_mode is the engine's own answer, so a second one would contradict it."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", classMethod="query", apiMode="stream"
+    )
+
+    with pytest.raises(module.AgentNotTriggerableError) as error:
+        await run_executor(module, port_client, run, ADK_ENGINE)
+
+    assert "would contradict it" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        pytest.param(
+            {"classMethod": "q", "apiMode": "nonsense"}, id="a mode nothing serves"
+        ),
+        pytest.param({"apiMode": "stream"}, id="a mode with no method to route"),
+    ],
+)
+async def test_an_unusable_api_mode_fails_before_any_call(
+    module: Any, port_client: MagicMock, properties: dict[str, Any]
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello", **properties)
+    read = AsyncMock()
+
+    with (
+        patch.object(module, "ocean") as mock_ocean,
+        patch.object(module, "read_engine", read),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await module.SendAgentMessageExecutor().execute(run)
+
+    read.assert_not_awaited()

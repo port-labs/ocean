@@ -4,6 +4,7 @@ from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from gcp_core.actions.agent_runtime import (
+    STREAMING_API_MODES,
     RESOURCE_NAME_PATTERN,
     SESSION_ID_PATTERN,
     TASK_ID_PATTERN,
@@ -93,7 +94,24 @@ class SendAgentMessageInputs(AbstractSessionInput):
     # Reaches the request body, not a URL, and the API constrains no character set.
     contextId: str | None = Field(default=None, min_length=1)
     classMethod: str | None = Field(default=None, min_length=1)
+    apiMode: str | None = Field(default=None, min_length=1)
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+
+    @field_validator("apiMode")
+    @classmethod
+    def validate_api_mode(cls, value: str | None) -> str | None:
+        if value is not None and value not in STREAMING_API_MODES:
+            raise ValueError(
+                f"apiMode must be one of {sorted(STREAMING_API_MODES)}, or left unset for an "
+                "agent whose method answers in one piece"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def require_method_for_api_mode(self) -> Self:
+        if self.apiMode and not self.classMethod:
+            raise ValueError("classMethod is required when apiMode is given")
+        return self
 
     @model_validator(mode="after")
     def require_user_for_session(self) -> Self:

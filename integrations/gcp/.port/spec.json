@@ -116,6 +116,12 @@
           "required": false
         },
         {
+          "name": "apiMode",
+          "title": "Api mode",
+          "type": "string",
+          "description": "Says that the method named in classMethod answers in pieces rather than in one go, which decides the endpoint it is sent to. Use stream or async_stream. Needed only for an agent that publishes no method list, because an agent that publishes one already says this for each method, and setting it then is refused. Each endpoint serves only its own methods and names only those when it refuses one, so a method sent to the wrong endpoint is reported as not existing."
+        },
+        {
           "name": "timeoutSeconds",
           "title": "Timeout seconds",
           "type": "number",

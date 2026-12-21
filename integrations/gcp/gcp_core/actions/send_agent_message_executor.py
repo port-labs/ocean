@@ -10,6 +10,8 @@ from pydantic import ValidationError
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import (
+    A2A_API_MODE,
+    STREAMING_API_MODES,
     A2A_MESSAGE_SEND_ENDPOINT,
     AGENT_TURN_TIMEOUT,
     QUERY_ENDPOINT,
@@ -34,9 +36,6 @@ from gcp_core.actions.models import (
 )
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
-A2A_API_MODE = "a2a_extension"
-STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-
 # `spec.agentFramework` decides this name; any other is reached through `classMethod`.
 
 SENDING_STATUS_LABEL = "Sending message"
@@ -45,7 +44,7 @@ ANSWERED_STATUS_LABEL = "Agent answered"
 
 
 def _select_method(
-    engine: AgentRuntimeEngine, name: str, override: str | None
+    engine: AgentRuntimeEngine, name: str, override: str | None, api_mode: str | None
 ) -> PublishedMethod:
     """The engine's own methods decide the transport, chosen before anything is sent.
 
@@ -62,7 +61,15 @@ def _select_method(
                 "can be chosen for it. Name one with classMethod; naming one the agent does not "
                 "have is answered with the names it does."
             )
-        return PublishedMethod(name=override)
+        # Each endpoint serves its own methods and names only those when it refuses one, so a
+        # method sent to the wrong one is reported as not existing. Nothing on a spec-less engine
+        # says which answers in pieces, so apiMode does.
+        return PublishedMethod(name=override, api_mode=api_mode or "")
+    if api_mode is not None:
+        raise AgentNotTriggerableError(
+            f"Agent runtime '{name}' declares how each of its methods answers, so apiMode would "
+            "contradict it. Remove apiMode."
+        )
     published = {method.name: method for method in methods}
 
     if override is not None:
@@ -192,7 +199,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 f"Agent runtime '{name}' answered its own read with a body that is not JSON"
             ) from error
 
-        method = _select_method(engine, name, inputs.classMethod)
+        method = _select_method(engine, name, inputs.classMethod, inputs.apiMode)
         endpoint = _endpoint_for(method)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
