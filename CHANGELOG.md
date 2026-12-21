@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.5 (2026-12-21)
+
+
+### Bug Fixes
+
+- Functions registered with on_resync_complete now run after a resync that was handed off to the DSP, as they do after a resync that was reconciled by Ocean. A resync_complete hook that raises is now logged and no longer fails the resync or stops the remaining hooks.
+
+
 ## 0.67.4 (2026-12-17)
 
 
