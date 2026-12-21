@@ -154,6 +154,36 @@
           "title": "Metadata",
           "description": "Free-form labels set on the agent"
         },
+        "agentEmail": {
+          "type": "string",
+          "title": "Agent Email",
+          "description": "The email of the identity assigned to the agent"
+        },
+        "baseEnvironment": {
+          "type": "string",
+          "title": "Base Environment",
+          "description": "The environment the agent runs in"
+        },
+        "environmentSources": {
+          "type": "array",
+          "title": "Environment Sources",
+          "description": "The skills, repositories and buckets mounted into the agent's environment"
+        },
+        "ownerId": {
+          "type": "string",
+          "title": "Owner ID",
+          "description": "The person a personal agent acts on behalf of"
+        },
+        "allowedTeammates": {
+          "type": "array",
+          "title": "Allowed Teammates",
+          "description": "Who the agent may contact outbound, for example over Gmail or Chat: an email, or an obfuscated account id where Google gives no email"
+        },
+        "encryptionKey": {
+          "type": "string",
+          "title": "Encryption Key",
+          "description": "The customer-managed Cloud KMS key. Empty when Google manages the key."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -182,6 +212,12 @@
       "mcpServers": {
         "target": "gcpMcpServer",
         "title": "MCP Servers",
+        "required": false,
+        "many": true
+      },
+      "skills": {
+        "target": "gcpAgentSkill",
+        "title": "Skills",
         "required": false,
         "many": true
       }
@@ -241,6 +277,31 @@
           "title": "Telemetry Enabled",
           "description": "Whether the deployment was given GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY, without which no token usage is recorded"
         },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "Labels set on the deployment"
+        },
+        "identityType": {
+          "type": "string",
+          "title": "Identity Type",
+          "description": "The type of identity the deployment runs as"
+        },
+        "inboundGateway": {
+          "type": "string",
+          "title": "Inbound Gateway",
+          "description": "The Agent Gateway that traffic to the agent passes through"
+        },
+        "outboundGateway": {
+          "type": "string",
+          "title": "Outbound Gateway",
+          "description": "The Agent Gateway that traffic from the agent passes through"
+        },
+        "encryptionKey": {
+          "type": "string",
+          "title": "Encryption Key",
+          "description": "The customer-managed Cloud KMS key. Empty when Google manages the key."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -253,10 +314,25 @@
           "title": "Updated At",
           "description": "When the deployment was last updated"
         },
+        "version": {
+          "type": "string",
+          "title": "Version",
+          "description": "The newest revision of the runtime"
+        },
+        "versionState": {
+          "type": "string",
+          "title": "Version State",
+          "description": "ACTIVE, or ARCHIVED once the revision is retired"
+        },
         "requestCount": {
           "type": "number",
           "title": "Request Count",
           "description": "Requests over the selector's lookback window, from Cloud Monitoring. Empty unless includeRequestMetrics is set."
+        },
+        "failedRequestCount": {
+          "type": "number",
+          "title": "Failed Request Count",
+          "description": "Requests over the lookback window that were answered with anything other than a 2xx. Empty unless includeRequestMetrics is set."
         },
         "requestLatencyMs": {
           "type": "number",
@@ -294,6 +370,202 @@
     }
   },
   {
+    "identifier": "gcpAgentSession",
+    "description": "A conversation with an agent deployed to Vertex AI Agent Runtime",
+    "title": "GCP Agent Session",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "userId": {
+          "type": "string",
+          "title": "Caller",
+          "description": "The user id the session was opened with"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "User-defined labels on the session"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the session was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the session was last updated"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Expires At",
+          "description": "When GCP deletes the session"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentSkill",
+    "description": "A Vertex AI skill that agents can mount into their environment",
+    "title": "GCP Agent Skill",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "What the skill does and when to use it"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "Lifecycle state, such as ACTIVE or FAILED"
+        },
+        "source": {
+          "type": "string",
+          "title": "Source",
+          "description": "USER for a skill the organization created, SYSTEM for one Google provides"
+        },
+        "license": {
+          "type": "string",
+          "title": "License",
+          "description": "The SPDX license identifier of the skill"
+        },
+        "compatibility": {
+          "type": "string",
+          "title": "Compatibility",
+          "description": "The environment the skill needs"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "User-defined labels on the skill"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the skill was created in"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the skill was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the skill was last updated"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentEnvironment",
+    "description": "A sandbox that an agent deployed to Vertex AI Agent Runtime runs code in",
+    "title": "GCP Agent Environment",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "Runtime state, such as STATE_RUNNING or STATE_PAUSED"
+        },
+        "environmentType": {
+          "type": "string",
+          "title": "Environment Type",
+          "description": "What the sandbox is for, such as codeExecutionEnvironment"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the sandbox runs in"
+        },
+        "template": {
+          "type": "string",
+          "title": "Template",
+          "description": "The sandbox template it was created from"
+        },
+        "owner": {
+          "type": "string",
+          "title": "Owner",
+          "description": "The owner set on the sandbox"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "When the sandbox was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Updated At",
+          "description": "When the sandbox was last updated"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Expires At",
+          "description": "When GCP removes the sandbox"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
     "identifier": "gcpMcpServer",
     "description": "An MCP server published to the GCP Agent Registry",
     "title": "GCP MCP Server",
@@ -324,6 +596,11 @@
           "type": "array",
           "title": "Tools",
           "description": "The tools the server exposes"
+        },
+        "readOnlyTools": {
+          "type": "array",
+          "title": "Read-Only Tools",
+          "description": "The tools the server declares as read-only"
         },
         "createdAt": {
           "type": "string",
@@ -441,6 +718,12 @@
         "required": false,
         "many": false
       },
+      "agentRuntime": {
+        "target": "gcpAgentRuntime",
+        "title": "Agent Runtime",
+        "required": false,
+        "many": false
+      },
       "registryService": {
         "target": "gcpRegistryService",
         "title": "Registry Service",
@@ -530,6 +813,183 @@
         "target": "gcpProject",
         "title": "Project",
         "required": true,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentPolicy",
+    "description": "A Vertex AI guardrail policy on an Agent Registry agent",
+    "title": "GCP Agent Policy",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "What the policy is for"
+        },
+        "naturalLanguageConstraint": {
+          "type": "string",
+          "title": "Natural Language Constraint",
+          "description": "The rule in plain language, when the policy is not a tool call rule"
+        },
+        "toolCallRule": {
+          "type": "string",
+          "title": "Tool Call Rule",
+          "description": "The CEL expression that allows or blocks each call to the governed tool"
+        },
+        "tools": {
+          "type": "array",
+          "title": "Tools",
+          "description": "The MCP tools the policy governs"
+        },
+        "dryRun": {
+          "type": "boolean",
+          "title": "Dry Run",
+          "description": "True when violations are reported but not blocked"
+        },
+        "agentIdentity": {
+          "type": "string",
+          "title": "Agent Identity",
+          "description": "The principal of the governed agent"
+        },
+        "location": {
+          "type": "string",
+          "title": "Location",
+          "description": "The location the policy was created in"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "description": "When the policy was created",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "description": "When the policy was last updated",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "registryAgent": {
+        "target": "gcpRegistryAgent",
+        "title": "Registry Agent",
+        "required": false,
+        "many": false
+      },
+      "mcpServers": {
+        "target": "gcpMcpServer",
+        "title": "MCP Servers",
+        "required": false,
+        "many": true
+      }
+    }
+  },
+  {
+    "identifier": "gcpAgentTask",
+    "description": "A piece of work a Vertex AI agent runs",
+    "title": "GCP Agent Task",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "IDLE, QUEUED, WORKING, REQUIRES_ACTION, SUSPENDING, SUSPENDED, COMPLETED, FAILED or CANCELLED"
+        },
+        "scheduleState": {
+          "type": "string",
+          "title": "Schedule State",
+          "description": "For a recurring task: SCHEDULE_ACTIVE, SCHEDULE_PAUSED or SCHEDULE_FINISHED"
+        },
+        "nextRunTime": {
+          "type": "string",
+          "title": "Next Run Time",
+          "description": "When a recurring task next fires",
+          "format": "date-time"
+        },
+        "runCount": {
+          "type": "number",
+          "title": "Run Count",
+          "description": "Runs a recurring task has started so far"
+        },
+        "originSurface": {
+          "type": "string",
+          "title": "Origin Surface",
+          "description": "The app the task was started from, such as GEMINI_ENTERPRISE, SLACK or GMAIL"
+        },
+        "creatorId": {
+          "type": "string",
+          "title": "Creator ID",
+          "description": "The obfuscated account id of the person who created the task"
+        },
+        "parentTaskId": {
+          "type": "string",
+          "title": "Parent Task ID",
+          "description": "The task that spawned this one, when it is a subtask"
+        },
+        "rootTaskId": {
+          "type": "string",
+          "title": "Root Task ID",
+          "description": "The first task of this task's tree"
+        },
+        "tokenLimit": {
+          "type": "number",
+          "title": "Token Limit",
+          "description": "The token budget set on the task"
+        },
+        "tokensSpent": {
+          "type": "number",
+          "title": "Tokens Spent",
+          "description": "Tokens used so far, reported only when a token budget is set"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "Labels set on the task"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "description": "When the task was created",
+          "format": "date-time"
+        },
+        "statusUpdatedAt": {
+          "type": "string",
+          "title": "Status Updated At",
+          "description": "When the task's status last changed",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agent": {
+        "target": "gcpAgent",
+        "title": "Agent",
+        "required": false,
         "many": false
       }
     }

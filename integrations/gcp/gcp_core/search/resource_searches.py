@@ -1,15 +1,31 @@
+import asyncio
+import re
+from collections.abc import AsyncIterator
+from functools import partial
 from typing import Any
 import typing
 
 from google.api_core.exceptions import NotFound, PermissionDenied
-from httpx import HTTPStatusError, codes
+from httpx import ConnectError, HTTPError, HTTPStatusError, codes
 from loguru import logger
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+from port_ocean.exceptions.core import OceanAbortException
+from port_ocean.utils.async_iterators import (
+    semaphore_async_iterator,
+    stream_async_iterators_tasks,
+)
 from port_ocean.utils.cache import cache_iterator_result
-from gcp_core.errors import ResourceNotFoundError
+from gcp_core.exceptions import (
+    MissingPermissionError,
+    ResourceNotFoundError,
+    UnreachableLocationError,
+)
 from gcp_core.feed_event import FeedEvent
 from gcp_core.utils import (
+    EXTRA_ENGINE_FIELD,
+    EXTRA_REVISION_FIELD,
     EXTRA_PROJECT_FIELD,
+    get_current_resource_config,
     get_service_account_project_id,
     search_all_resources_qpm_per_project,
     AssetData,
@@ -18,7 +34,10 @@ from gcp_core.utils import (
     parse_protobuf_messages,
     parse_latest_resource_from_asset,
 )
-from gcp_core.search.agent_registry_query import paginated_agent_registry_query
+from gcp_core.search.collection_query import (
+    paginated_collection_query,
+    unavailable_api_reason,
+)
 from gcp_core.search.paginated_query import paginated_query, DEFAULT_REQUEST_TIMEOUT
 from gcp_core.helpers.ratelimiter.base import MAXIMUM_CONCURRENT_REQUESTS
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -36,6 +55,14 @@ from asyncio import BoundedSemaphore
 from gcp_core.overrides import ProtoConfig
 
 DEFAULT_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
+
+ENGINE_SEMAPHORE = BoundedSemaphore(MAXIMUM_CONCURRENT_REQUESTS)
+
+AGENT_REGISTRY_HOST = "agentregistry.googleapis.com"
+
+LOCATION_PATTERN = re.compile(r"[a-z0-9-]+")
+
+AIPLATFORM_ASSET_PREFIX = "//aiplatform.googleapis.com/"
 
 
 async def search_all_resources(
@@ -223,11 +250,7 @@ async def list_asset_names_in_project(
     project_name: str,
     asset_type: str,
 ) -> list[dict[str, Any]]:
-    """Every asset of one type in a project, however many that is.
-
-    Only for types whose population is bounded by the scope: a project scope holds exactly one
-    project, where listing any other type could be thousands of assets paged 100 at a time.
-    """
+    """Holds the whole listing in memory."""
     return await _asset_names_in_project(project_name, asset_type, {})
 
 
@@ -356,67 +379,97 @@ async def list_all_subscriptions_per_project(
         )
 
 
-def _is_service_disabled(error: HTTPStatusError) -> bool:
-    """A 403 is `PERMISSION_DENIED` whether the API is off or the caller lacks the grant,
-    so only the error reason separates a project that cannot hold these resources from one
-    whose listing is being refused.
-    """
-    if error.response.status_code != codes.FORBIDDEN:
-        return False
-    try:
-        details = error.response.json()["error"]["details"]
-    except (ValueError, KeyError):
-        return False
-    return any(detail.get("reason") == "SERVICE_DISABLED" for detail in details)
-
-
-async def _list_agent_registry_collection(
+async def _list_collection(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
+    parent_url: str,
     collection: str,
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Stamps the project onto every item.
-
-    The query goes out by `project["name"]`, the project-number form, and the API names
-    every resource it returns the same way.
-
-    A project without the Agent Registry API enabled holds none of these resources, so it
-    is skipped rather than failed. Every other error is deferred by `iterate_per_project`:
-    these kinds are inventory, and a listing that failed for any other reason reads at the
-    consumer as a project that holds nothing.
-    """
-    project_name = project["name"]
-    logger.info(f"Searching all {kind}'s in project {project_name}")
+    """Inventory: only a disabled or unbilled API is skipped; any other error raises."""
     try:
-        async for items in paginated_agent_registry_query(
-            project_name, collection, rate_limiter, listing_filter
+        async for items in paginated_collection_query(
+            parent_url, collection, listing_filter
         ):
             for item in items:
                 item[EXTRA_PROJECT_FIELD] = project
             yield items
     except HTTPStatusError as error:
-        if not _is_service_disabled(error):
+        if reason := unavailable_api_reason(error):
+            logger.info(
+                f"Skipping {kind}'s in {parent_url}: the API is unavailable to project "
+                f"{project['name']} ({reason})"
+            )
+            return
+        if error.response.status_code != codes.FORBIDDEN:
             raise
-        logger.info(
-            f"The Agent Registry API is not enabled on project {project_name}, "
-            f"so it holds no {kind}'s"
-        )
-    logger.info(f"Successfully listed all {kind}'s within project {project_name}")
+        permissions = get_current_resource_config().probe_permissions or ()
+        raise MissingPermissionError(
+            f"Google refused to list {collection} in {parent_url}. Grant the "
+            f"integration's service account {', '.join(permissions)} on project "
+            f"{project['name']} to sync {kind}"
+        ) from error
+
+
+async def _list_per_location(
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    parent_urls: dict[str, str],
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    for location, parent_url in parent_urls.items():
+        logger.info(f"Searching all {kind}'s in {parent_url}")
+        try:
+            async for items in _list_collection(
+                project, kind, parent_url, collection, listing_filter
+            ):
+                yield items
+        except ConnectError as error:
+            raise UnreachableLocationError(
+                f"Could not connect to {error.request.url.host} to list {collection}. "
+                f"Check that Google serves them in {location!r}, one of the locations "
+                f"in the {kind} selector"
+            ) from error
+
+
+def _require_location(location: str) -> None:
+    """The location becomes part of the host the token is sent to."""
+    if not LOCATION_PATTERN.fullmatch(location):
+        raise OceanAbortException(f"{location!r} is not a Google Cloud location")
+
+
+def _agent_registry_parent_url(project: dict[str, Any], location: str) -> str:
+    _require_location(location)
+    host = AGENT_REGISTRY_HOST
+    if location != "global":
+        host = f"agentregistry.{location}.rep.googleapis.com"
+    return f"https://{host}/v1/{project['name']}/locations/{location}"
+
+
+def _aiplatform_parent_url(resource_name: str) -> str:
+    location = resource_name.split("/")[3]
+    _require_location(location)
+    host = "aiplatform.googleapis.com"
+    if location != "global":
+        host = f"{location}-{host}"
+    return f"https://{host}/v1beta1/{resource_name}"
 
 
 async def list_all_registry_agents_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
+    locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for agents in _list_agent_registry_collection(
+    async for agents in _list_per_location(
         project,
         AssetTypesWithSpecialHandling.REGISTRY_AGENT,
         "agents",
-        rate_limiter,
+        {
+            location: _agent_registry_parent_url(project, location)
+            for location in locations
+        },
         listing_filter,
     ):
         yield agents
@@ -424,18 +477,214 @@ async def list_all_registry_agents_per_project(
 
 async def list_all_mcp_servers_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
+    locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    async for servers in _list_agent_registry_collection(
+    async for servers in _list_per_location(
         project,
         AssetTypesWithSpecialHandling.MCP_SERVER,
         "mcpServers",
-        rate_limiter,
+        {
+            location: _agent_registry_parent_url(project, location)
+            for location in locations
+        },
         listing_filter,
     ):
         yield servers
+
+
+@cache_iterator_result()
+async def _agent_engine_names(project_name: str) -> AsyncIterator[list[str]]:
+    engines = await list_asset_names_in_project(
+        project_name, AssetTypesWithSpecialHandling.REASONING_ENGINE
+    )
+    yield [engine["name"].removeprefix(AIPLATFORM_ASSET_PREFIX) for engine in engines]
+
+
+async def _list_engine_collection(
+    engine_name: str,
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    try:
+        async for items in _list_collection(
+            project,
+            kind,
+            _aiplatform_parent_url(engine_name),
+            collection,
+            listing_filter,
+        ):
+            for item in items:
+                item[EXTRA_ENGINE_FIELD] = {"name": engine_name}
+            yield items
+    except HTTPStatusError as error:
+        # Cloud Asset can still list an engine that was just deleted.
+        if error.response.status_code != codes.NOT_FOUND:
+            raise
+        logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
+
+
+async def _attach_latest_revision(runtime: dict[str, Any]) -> None:
+    engine_name = runtime["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
+    try:
+        async with ENGINE_SEMAPHORE:
+            revisions = [
+                revision
+                async for page in paginated_collection_query(
+                    _aiplatform_parent_url(engine_name),
+                    "runtimeRevisions",
+                    items_key="reasoningEngineRuntimeRevisions",
+                )
+                for revision in page
+            ]
+    except HTTPError as error:
+        logger.warning(
+            f"Leaving the version of {engine_name} empty: its revisions could not be "
+            f"read, which needs aiplatform.reasoningEngineRuntimeRevisions.list ({error})"
+        )
+        return
+    if not revisions:
+        return
+    latest = max(
+        revisions, key=lambda revision: int(revision["name"].rsplit("/", 1)[-1])
+    )
+    runtime[EXTRA_REVISION_FIELD] = {
+        "id": latest["name"].rsplit("/", 1)[-1],
+        "state": latest["state"],
+    }
+
+
+async def enrich_with_revisions(
+    runtimes: list[dict[str, Any]],
+    *,
+    include_revisions: bool,
+) -> None:
+    """Enrichment: a failed read leaves the version null. The API promises no order."""
+    if not include_revisions:
+        return
+    await asyncio.gather(*(_attach_latest_revision(runtime) for runtime in runtimes))
+
+
+async def _list_per_engine(
+    project: dict[str, Any],
+    kind: AssetTypesWithSpecialHandling,
+    collection: str,
+    listing_filter: str | None,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    project_name = project["name"]
+    try:
+        async for engine_names in _agent_engine_names(project_name):
+            logger.info(
+                f"Searching {collection} of {len(engine_names)} agent engines "
+                f"in {project_name}"
+            )
+            async for items in stream_async_iterators_tasks(
+                *[
+                    semaphore_async_iterator(
+                        ENGINE_SEMAPHORE,
+                        partial(
+                            _list_engine_collection,
+                            engine_name,
+                            project,
+                            kind,
+                            collection,
+                            listing_filter,
+                        ),
+                    )
+                    for engine_name in engine_names
+                ]
+            ):
+                yield items
+    except NotFound as error:
+        logger.info(
+            f"Couldn't list agent engines on project {project_name} since it's deleted. Error: {error}"
+        )
+
+
+async def list_all_agent_sessions_per_project(
+    project: dict[str, Any],
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for sessions in _list_per_engine(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_SESSION,
+        "sessions",
+        listing_filter,
+    ):
+        yield sessions
+
+
+async def list_all_agent_environments_per_project(
+    project: dict[str, Any],
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for environments in _list_per_engine(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT,
+        "sandboxEnvironments",
+        listing_filter,
+    ):
+        for environment in environments:
+            # Carries a routing token.
+            environment.pop("connectionInfo", None)
+        yield environments
+
+
+async def list_all_agent_skills_per_project(
+    project: dict[str, Any],
+    locations: list[str],
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for skills in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_SKILL,
+        "skills",
+        {
+            location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
+            for location in locations
+        },
+        None,
+    ):
+        yield skills
+
+
+async def list_all_agent_policies_per_project(
+    project: dict[str, Any],
+    locations: list[str],
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    async for policies in _list_per_location(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_POLICY,
+        "semanticGovernancePolicies",
+        {
+            location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
+            for location in locations
+        },
+        None,
+    ):
+        yield policies
+
+
+async def list_all_agent_tasks_per_project(
+    project: dict[str, Any],
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Tasks are served in `global` only."""
+    async for tasks in _list_collection(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_TASK,
+        _aiplatform_parent_url(f"{project['name']}/locations/global"),
+        "tasks",
+        listing_filter,
+    ):
+        yield tasks
 
 
 @cache_iterator_result()

@@ -6,7 +6,7 @@ from typing import Any
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
-from gcp_core.errors import (
+from gcp_core.exceptions import (
     AssetHasNoProjectAncestorError,
     GotFeedCreatedSuccessfullyMessageError,
 )

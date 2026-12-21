@@ -7,8 +7,6 @@ from loguru import logger
 
 
 class AccessToken:
-    """A credential built once and refreshed when it reports itself expired."""
-
     def __init__(self, scope: str) -> None:
         self._scope = scope
         self._lock = asyncio.Lock()

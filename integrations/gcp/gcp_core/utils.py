@@ -4,7 +4,7 @@ import os
 import typing
 from collections.abc import MutableSequence
 from typing import Any, TypedDict
-from gcp_core.errors import ResourceNotFoundError
+from gcp_core.exceptions import ResourceNotFoundError
 from loguru import logger
 import proto  # type: ignore
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
@@ -33,12 +33,13 @@ project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProj
 
 EXTRA_PROJECT_FIELD = "__project"
 EXTRA_USAGE_FIELD = "__usage"
+EXTRA_ENGINE_FIELD = "__engine"
+EXTRA_REVISION_FIELD = "__revision"
 DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )
 
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
-# The one credential for this scope. `_get_oauth_token` below serves the audit-log scope.
 cloud_platform_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
@@ -135,13 +136,15 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
-    # Listed through Cloud Asset like any asset type; here only because its usage
-    # selector needs a handler of its own.
     REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
-    # Named like gcpCloudFunction rather than by asset type: searchAllResources rejects
-    # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
+    # Cloud Asset does not support these types.
     REGISTRY_AGENT = "gcpRegistryAgent"
     MCP_SERVER = "gcpMcpServer"
+    AGENT_SESSION = "gcpAgentSession"
+    AGENT_SKILL = "gcpAgentSkill"
+    AGENT_ENVIRONMENT = "gcpAgentEnvironment"
+    AGENT_POLICY = "gcpAgentPolicy"
+    AGENT_TASK = "gcpAgentTask"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:
@@ -259,7 +262,7 @@ async def resolve_request_controllers(
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_PLATFORM_SCOPE) -> str | None:
+async def _get_oauth_token(scope: str) -> str | None:
     """
     Get OAuth token for the given scope.
     """
@@ -275,7 +278,7 @@ async def fetch_quota_info_rest(name: str) -> list[dict[str, Any]]:
     """
     Fetch quota info from the REST API.
     """
-    token = await _get_oauth_token()
+    token = await cloud_platform_token.get()
     if not token:
         return []
     url = f"{CLOUD_QUOTAS_BASE_URL}{name}"

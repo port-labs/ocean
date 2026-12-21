@@ -1,6 +1,6 @@
 from loguru import logger
 
-from gcp_core.errors import AssetHasNoProjectAncestorError
+from gcp_core.exceptions import AssetHasNoProjectAncestorError
 from gcp_core.feed_event import FeedContent, get_project_name_from_ancestors
 from gcp_core.overrides import ProtoConfig
 from gcp_core.search.resource_searches import feed_event_to_resource

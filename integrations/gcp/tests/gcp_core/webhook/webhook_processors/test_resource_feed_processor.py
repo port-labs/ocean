@@ -201,9 +201,6 @@ def _example_mapping_kinds() -> set[str]:
 async def test_a_feed_event_offers_the_kind_the_agent_mapping_declares(
     mock_ocean_context: None, asset_type: str
 ) -> None:
-    """`get_matching_kinds` can only offer the asset type, and the manager pairs it with
-    a mapping block by exact string. The agent kinds are named by asset type so that
-    pairing can happen at all."""
     from gcp_core.webhook.webhook_processors.resource_feed_processor import (
         ResourceFeedProcessor,
     )
@@ -228,7 +225,5 @@ async def test_a_feed_event_offers_the_kind_the_agent_mapping_declares(
 
 
 def test_the_registry_kinds_can_never_be_fed(mock_ocean_context: None) -> None:
-    """They are not Cloud Asset asset types, so no feed can carry them and their mapping
-    blocks are named for readability rather than routing."""
     assert {"gcpRegistryAgent", "gcpMcpServer"} <= _example_mapping_kinds()
     assert not {"gcpRegistryAgent", "gcpMcpServer"} & set(AGENT_ASSET_TYPES)

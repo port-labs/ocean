@@ -1,16 +1,16 @@
 import json
-from typing import Any
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import read_task
 from gcp_core.actions.exceptions import AgentTaskFailedError, AgentRuntimeError
-from gcp_core.actions.models import GetAgentTaskInputs
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
+from gcp_core.actions.models import AgentTask, GetAgentTaskInputs
+from gcp_core.actions.utils import access_token
 
 # Completed, failed, cancelled and rejected end a task; the other two wait on a person.
 TASK_STATE_COMPLETED = "TASK_STATE_COMPLETED"
@@ -25,14 +25,6 @@ CHECKING_STATUS_LABEL = "Checking task"
 COMPLETED_STATUS_LABEL = "Agent finished"
 WORKING_STATUS_LABEL = "Agent working"
 INPUT_REQUIRED_STATUS_LABEL = "Input required"
-
-
-def _task_text(task: dict[str, Any]) -> str:
-    """Whatever the agent said about the task, where a failure explains itself. Optional."""
-    content = task.get("status", {}).get("message", {}).get("content", [])
-    texts = [part["text"] for part in content if isinstance(part.get("text"), str)]
-    joined = " ".join(texts)
-    return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
 
 
 class GetAgentTaskExecutor(AbstractGCPExecutor):
@@ -57,7 +49,12 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            task = await read_task(name, inputs.taskId, token, inputs.historyLength)
+            task = AgentTask.model_validate(await read_task(name, inputs.taskId, token))
+        except ValidationError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered task {inputs.taskId} with a shape this action "
+                f"cannot read: {error}"
+            ) from error
         except httpx.HTTPStatusError as error:
             raise AgentRuntimeError.from_response(
                 error.response,
@@ -68,8 +65,8 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 f"Could not read task {inputs.taskId} on agent runtime '{name}': {error}"
             ) from error
 
-        state = task.get("status", {}).get("state")
-        said = _task_text(task)
+        state = task.state
+        said = task.said()
         logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {state}")
 
         if state in FAILED_TASK_STATES:
@@ -85,10 +82,16 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                     ("agentRuntime", name),
                     ("taskId", inputs.taskId),
                     ("state", state),
-                    ("contextId", task.get("contextId")),
+                    ("contextId", task.contextId),
                 )
                 if value
             }
+
+        if state is None:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered task {inputs.taskId} without a state, so where "
+                f"it got to cannot be reported."
+            )
 
         if state == TASK_STATE_COMPLETED:
             label = COMPLETED_STATUS_LABEL

@@ -3,18 +3,19 @@ from typing import Any
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import DEFAULT_EVENT_COUNT, read_session_events
 from gcp_core.actions.exceptions import AgentRuntimeError
-from gcp_core.actions.models import ReadAgentConversationInputs
+from gcp_core.actions.models import ReadAgentConversationInputs, SessionEvent
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 READING_STATUS_LABEL = "Reading conversation"
 READ_STATUS_LABEL = "Conversation read"
-EMPTY_STATUS_LABEL = "Nothing said yet"
+EMPTY_STATUS_LABEL = "Nothing said"
 
 
 def _turn(event: dict[str, Any]) -> dict[str, Any]:
@@ -23,15 +24,14 @@ def _turn(event: dict[str, Any]) -> dict[str, Any]:
     The schema requires `author` and `timestamp` of every event. The text is optional and arrives
     split across parts; `errorMessage` is where a turn that failed says why.
     """
-    parts = (event.get("content") or {}).get("parts") or []
-    said = " ".join(part["text"] for part in parts if isinstance(part.get("text"), str))
-    error = event.get("errorMessage")
+    turn = SessionEvent.model_validate(event)
+    said = turn.said()
+    error = turn.errorMessage
     if error:
         said = f"{said} [{error}]" if said else f"[{error}]"
     return {
-        "author": event["author"],
-        "timestamp": event["timestamp"],
-        # A turn reaches Port inside the run's output too, untruncated.
+        "author": turn.author,
+        "timestamp": turn.timestamp,
         "text": said[:MAX_AGENT_TEXT_CHARS],
     }
 
@@ -68,7 +68,7 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
         token = await access_token()
 
         try:
-            events = await read_session_events(
+            events, complete = await read_session_events(
                 name,
                 inputs.sessionId,
                 wanted,
@@ -81,25 +81,42 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
                 error.response,
                 f"Could not read session {inputs.sessionId} on agent runtime '{name}'",
             ) from error
+        except TimeoutError as error:
+            raise AgentRuntimeError(
+                f"Reading session {inputs.sessionId} on agent runtime '{name}' outlasted its "
+                f"bound, so the conversation was not read. Ask for fewer turns: {error}"
+            ) from error
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise AgentRuntimeError(
                 f"Could not read session {inputs.sessionId} on agent runtime '{name}': {error}"
             ) from error
 
-        turns = [_turn(event) for event in events]
+        try:
+            turns = [_turn(event) for event in events]
+        except ValidationError as error:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered session {inputs.sessionId} with a turn this "
+                f"action cannot read: {error}"
+            ) from error
         logger.info(
             f"Read {len(turns)} turns from session {inputs.sessionId} on agent runtime {name}"
         )
 
         if isinstance(run, WorkflowNodeRun):
-            # Not pruned of empty values: a step branching on whether anything was said needs
-            # the count and the list even when both are empty.
+            # Kept even when empty: a step branching on whether anything was said reads both.
             run.output = {
                 "agentRuntime": name,
                 "sessionId": inputs.sessionId,
                 "turnCount": len(turns),
                 "turns": turns,
             }
+
+        if not turns and not complete:
+            # Nothing was read at all, so calling the conversation empty would be a false claim.
+            raise AgentRuntimeError(
+                f"The conversation in session {inputs.sessionId} on agent runtime '{name}' could "
+                "not be read: the listing offered another page but returned no turns."
+            )
 
         if not turns:
             # Not a failure: a session is opened before anything is said in it.
@@ -114,9 +131,11 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
             )
             return
 
-        summary = f"Session {inputs.sessionId} on {name} holds {len(turns)} turn(s)"
-        if len(turns) == wanted:
-            # The conversation may run past the count asked for.
+        held = "holds" if complete else "holds at least"
+        summary = f"Session {inputs.sessionId} on {name} {held} {len(turns)} turn(s)"
+        if not complete:
+            summary = f"{summary}, and the listing stopped before its end"
+        if complete and len(turns) == wanted:
             summary = f"{summary}, the most this run asked for"
         transcript = _transcript(turns)
 

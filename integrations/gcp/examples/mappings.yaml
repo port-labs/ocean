@@ -51,8 +51,6 @@ resources:
           blueprint: '"gcpAgent"'
           properties:
             description: .description
-            # The agent's whole system prompt. Drop this line if prompts should not
-            # leave the project; everything below it is configuration, not content.
             instructions: .system_instruction
             model: .modelConfig.model
             baseAgent: .base_agent
@@ -61,26 +59,31 @@ resources:
             effectiveIdentity: .effectiveIdentity
             observabilityEnabled: .observabilityConfig.observabilityEnabled
             metadata: .metadata
+            agentEmail: .agentIdentity.email
+            baseEnvironment: '.base_environment | if type == "object" then .environmentId else . end'
+            environmentSources: '[.base_environment | objects | (.sources // [])[] | select(.source) | "\(.type) \(.source)"]'
+            ownerId: .owner.id
+            allowedTeammates: 'if .allowedTeammates.teammates then [.allowedTeammates.teammates[] | .email // .gaiaId] else null end'
+            encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .created
             updatedAt: .updated
           relations:
             project: .__project.name
-            # The agent names its MCP server tools by project id, while the MCP server
-            # kind is listed by project number. Both id spellings are read: the project
-            # sweep is cached for the whole run and parsed with whichever case style the
-            # kind that filled it asked for.
             mcpServers: >-
               [.__project as $p
                | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
-               | sub("^projects/" + ($p.project_id // $p.projectId // "") + "/";
-                     "projects/" + ($p.name | ltrimstr("projects/")) + "/")
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
                | select(test("^projects/[0-9]+/"))]
+            skills: >-
+              [.__project as $p
+               | .base_environment | objects | .sources[]? | .source // empty
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | capture("^(?<skill>projects/[0-9]+/locations/[^/]+/skills/[^/]+)").skill] | unique
   - kind: aiplatform.googleapis.com/ReasoningEngine
     selector:
       query: "true"
-      # Both default to false. Each needs a permission the documented runtime roles do
-      # not grant: monitoring.timeSeries.list and cloudtrace.traces.list.
       includeRequestMetrics: false
+      includeRevisions: false
       includeTokenUsage: false
       usageLookbackHours: 24
     port:
@@ -102,17 +105,85 @@ resources:
               [(.spec.deploymentSpec.env // [])[]
                | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
                | .value] | first == "true"
+            labels: .labels
+            identityType: .spec.identityType
+            inboundGateway: .spec.deploymentSpec.agentGatewayConfig.clientToAgentConfig.agentGateway
+            outboundGateway: .spec.deploymentSpec.agentGatewayConfig.agentToAnywhereConfig.agentGateway
+            encryptionKey: .encryptionSpec.kmsKeyName
             createdAt: .createTime
             updatedAt: .updateTime
-            # Null unless the matching selector flag is set, which is what an agent with
-            # no traffic in the window also looks like.
+            version: .__revision.id
+            versionState: .__revision.state
             requestCount: .__usage.requestCount
+            failedRequestCount: .__usage.failedRequestCount
             requestLatencyMs: .__usage.requestLatencyMs
             inputTokens: .__usage.inputTokens
             outputTokens: .__usage.outputTokens
             models: .__usage.models
           relations:
             project: .__project.name
+  - kind: gcpAgentSession
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName // (.name | split("/") | last)
+          blueprint: '"gcpAgentSession"'
+          properties:
+            userId: .userId
+            labels: .labels
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
+  - kind: gcpAgentSkill
+    selector:
+      query: "true"
+      locations:
+        - global
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentSkill"'
+          properties:
+            description: .description
+            status: .state
+            source: .skillSource
+            license: .license
+            compatibility: .compatibility
+            labels: .labels
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+  - kind: gcpAgentEnvironment
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentEnvironment"'
+          properties:
+            status: .state
+            environmentType: '[(.spec // {}) | keys[] | select(endswith("Environment"))] | first'
+            location: '.name | split("/") | .[3]'
+            template: .sandboxEnvironmentTemplate
+            owner: .owner
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
   - kind: agentregistry.googleapis.com/Service
     selector:
       query: "true"
@@ -140,9 +211,8 @@ resources:
   - kind: gcpMcpServer
     selector:
       query: "true"
-      # Evaluated by the Agent Registry, not here. Unset lists the whole
-      # collection, which is mostly Google's own entries.
-      # filter: 'displayName!="agentregistry.googleapis.com"'
+      locations:
+        - global
     port:
       entity:
         mappings:
@@ -155,6 +225,7 @@ resources:
             endpointUrls: "[(.interfaces // [])[].url]"
             protocolBindings: "[(.interfaces // [])[].protocolBinding]"
             toolNames: "[(.tools // [])[].name]"
+            readOnlyTools: "[(.tools // [])[] | select(.annotations.readOnlyHint) | .name]"
             createdAt: .createTime
             updatedAt: .updateTime
           relations:
@@ -162,47 +233,101 @@ resources:
   - kind: gcpRegistryAgent
     selector:
       query: "true"
-      # Evaluated by the Agent Registry, not here. Unset lists the whole
-      # collection, which is mostly Google's own entries.
-      # filter: 'displayName!="Workspace Agent"'
+      locations:
+        - global
     port:
       entity:
         mappings:
-          identifier: .name
+          identifier: >-
+            if .location == "global"
+            then .name | sub("/locations/[^/]+/"; "/locations/global/")
+            else .name end
           title: .displayName
           blueprint: '"gcpRegistryAgent"'
           properties:
             description: .description
             agentUrn: .agentId
             version: .version
-            location: .location
+            location: '.location // (.name | split("/") | .[3])'
             protocolTypes: "[(.protocols // [])[].type]"
             endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
             skillIds: "[(.skills // [])[].id]"
             framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
             runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
-            # Google's catalog entries carry no attributes at all; an entry the
-            # organization published carries at least one.
             isOrganizationOwned: "(.attributes | length) > 0"
             createdAt: .createTime
             updatedAt: .updateTime
           relations:
             project: .__project.name
-            # A registry entry points home through one RuntimeReference, and the target is
-            # either an agent or a service. aiplatform names in project-number form, the
-            # same form the agent kind is listed under, so that one needs no rewrite.
             vertexAgent: >-
               (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
-              | if startswith("//aiplatform.googleapis.com/")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/agents/")
                 then ltrimstr("//aiplatform.googleapis.com/") else null end
-            # Cloud Asset names a service by project id while this uri carries the number,
-            # and a service always registers into its own project, so the one rewrite is
-            # from this project's number.
+            agentRuntime: >-
+              (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/reasoningEngines/")
+                then ltrimstr("//aiplatform.googleapis.com/") else null end
             registryService: >-
               .__project as $p
               | (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
               | if startswith("//agentregistry.googleapis.com/")
                 then ltrimstr("//agentregistry.googleapis.com/")
-                     | sub("^projects/" + ($p.name | ltrimstr("projects/")) + "/";
-                           "projects/" + ($p.project_id // $p.projectId // "") + "/")
+                     | sub("^\($p.name)/"; "projects/\($p.project_id // $p.projectId)/")
                 else null end
+  - kind: gcpAgentPolicy
+    selector:
+      query: "true"
+      locations:
+        - global
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.displayName // (.name | split("/") | last)'
+          blueprint: '"gcpAgentPolicy"'
+          properties:
+            description: .description
+            naturalLanguageConstraint: .naturalLanguageConstraint
+            toolCallRule: .toolCallRule.expression
+            tools: "[(.mcpTools // [])[] | (.tools // [])[]]"
+            dryRun: .dryRun == true
+            agentIdentity: .agentIdentity
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+            registryAgent: >-
+              .__project as $p
+              | .agent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+            mcpServers: >-
+              [.__project as $p | (.mcpTools // [])[] | .mcpServer
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")]
+  - kind: gcpAgentTask
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.title // (.name | split("/") | last)'
+          blueprint: '"gcpAgentTask"'
+          properties:
+            status: .status
+            scheduleState: .scheduleState
+            nextRunTime: .nextRunTime
+            runCount: 'if .runCount then .runCount | tonumber else null end'
+            originSurface: .originSurface
+            creatorId: '[(.participants // [])[] | select(.role == "CREATOR") | .userId] | first'
+            parentTaskId: .parentTaskId
+            rootTaskId: .rootTaskId
+            tokenLimit: 'if .spec.budget.maxTotalTokens then .spec.budget.maxTotalTokens | tonumber else null end'
+            tokensSpent: 'if .budgetConsumptionDetail.tokenConsumption.spent then .budgetConsumptionDetail.tokenConsumption.spent | tonumber else null end'
+            labels: .labels
+            createdAt: .createTime
+            statusUpdatedAt: .statusUpdateTime
+          relations:
+            project: .__project.name
+            agent: >-
+              .__project as $p
+              | .assignedAgent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
