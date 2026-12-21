@@ -4,6 +4,7 @@ from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, ValidationError, WithJsonSchema
 
+from port_ocean.config.base import sensitive_field as sensitive_field
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 JQ_OBJECT_FORMAT = "jqObject"

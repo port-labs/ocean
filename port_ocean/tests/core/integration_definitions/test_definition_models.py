@@ -1,7 +1,11 @@
 import pytest
 from pydantic.v1 import ValidationError
 
-from port_ocean.core.handlers.actions.action_input import AbstractActionInput, JqObject
+from port_ocean.core.handlers.actions.action_input import (
+    AbstractActionInput,
+    JqObject,
+    sensitive_field,
+)
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 
 
@@ -75,3 +79,16 @@ def test_jq_object_renders_as_jq_object_format() -> None:
     assert schema["properties"]["payload"]["format"] == "jqObject"
     assert schema["required"] == ["payload"]
     assert Inputs.model_validate({"payload": {"a": 1}}).payload == {"a": 1}
+
+
+def test_sensitive_field_marks_action_input_schema_as_sensitive() -> None:
+    # Arrange
+    class Inputs(AbstractActionInput):
+        token: str | None = sensitive_field(default=None)
+
+    # Act
+    schema = Inputs.model_json_schema()
+
+    # Assert
+    assert schema["properties"]["token"]["sensitive"] is True
+    assert "required" not in schema
