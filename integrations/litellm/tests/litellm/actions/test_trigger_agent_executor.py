@@ -630,3 +630,28 @@ async def test_timeout_outside_the_proxy_limit_is_rejected(
         )
 
     client.send_api_request.assert_not_awaited()
+
+
+async def test_fractional_timeout_is_accepted(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    client.send_api_request.return_value = _message("hi")
+
+    await executor.execute(
+        make_run(
+            "trigger_agent", {"agentId": "a", "prompt": "p", "timeoutSeconds": 30.5}
+        )
+    )
+
+    assert client.send_api_request.await_args.kwargs["timeout"] == 30.5
+
+
+async def test_task_id_without_context_id_is_rejected(
+    executor: TriggerAgentExecutor, client: MagicMock, ocean_mocks: MagicMock
+) -> None:
+    with pytest.raises(InvalidActionParametersError, match="contextId"):
+        await executor.execute(
+            make_run("trigger_agent", {"agentId": "a", "prompt": "p", "taskId": "t"})
+        )
+
+    client.send_api_request.assert_not_awaited()

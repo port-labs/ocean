@@ -11,11 +11,14 @@ from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
 )
 from port_ocean.core.models import IntegrationRun
-from port_ocean.core.ocean_types import RAW_ITEM
+from port_ocean.core.handlers.port_app_config.models import PortAppConfig
+from port_ocean.exceptions.base import BaseOceanException
 
 from litellm.clients.client_factory import create_litellm_client
 from litellm.clients.http.litellm_client import LiteLLMClient
+from litellm.actions.models import LiteLLMAgentDetail
 from litellm.actions.utils import resolve_requested_mcp_servers
+from litellm.config.resources import LitellmAgentResourceConfig
 from litellm.core.exporters.agent.exporter import (
     mcp_server_lookup,
     public_agent,
@@ -79,52 +82,56 @@ class AbstractLitellmExecutor(AbstractExecutor):
     ) -> float:
         return 0.0
 
-    async def resolve_mcp_servers(self, requested: list[str]) -> list[str] | None:
-        """Return the server_id of each requested MCP server, or None for none.
+    async def resolve_mcp_servers(
+        self, requested: list[str]
+    ) -> tuple[list[str] | None, dict[str, str] | None]:
+        """Return the server_id of each requested MCP server, and the lookup used.
 
-        The servers are only listed when some are requested, so a key that
-        cannot read them can still run the action without any.
+        Both are None when no server is requested: the servers are only listed
+        when some are, so a key that cannot read them can still run the action
+        without any. The lookup is passed on to `register_agent`, so the run
+        lists the servers once.
         """
         if not requested:
-            return None
+            return None, None
         with litellm_errors("Could not list LiteLLM MCP servers", "Lookup failed"):
             lookup = await mcp_server_lookup(self.client)
-        return resolve_requested_mcp_servers(requested, lookup)
+        return resolve_requested_mcp_servers(requested, lookup), lookup
 
-    async def register_agent(self, agent: RAW_ITEM, run: IntegrationRun) -> None:
-        """Upsert the agent into the catalog so Port shows it before the next resync.
+    async def register_agent(
+        self,
+        agent: LiteLLMAgentDetail,
+        run: IntegrationRun,
+        mcp_lookup: dict[str, str] | None = None,
+    ) -> None:
+        """Bring the agent's Port entity up to date before the next resync.
 
-        The agent goes through the same shaping as the resync. A failure here,
-        including a key that cannot list MCP servers for the agent's
-        relations, is logged and never fails the run: the change already
-        happened in LiteLLM, and the next resync brings the catalog up to date.
+        The agent goes through the same shaping as the resync. A disabled agent
+        that the mapping leaves out is deleted from Port, as the next resync
+        would do. A failure here, including a key that cannot list MCP servers
+        for the agent's relations, is logged and never fails the run: the
+        change already happened in LiteLLM, and the next resync brings the
+        catalog up to date.
         """
-        shaped = public_agent(agent)
+        shaped = public_agent(agent.model_dump(mode="json"))
         if shaped is None:
             return
         try:
-            # register_raw needs the port app config and an event type Port
-            # accepts for entity upserts; the action-run context has neither.
-            config = (
-                await ocean.integration.port_app_config_handler.get_port_app_config(
-                    use_cache=False
-                )
-            )
-            if shaped.get("enabled") is False and not _syncs_disabled_agents(config):
-                # The resync leaves disabled agents out under this mapping, so
-                # writing one now would only be deleted again at the next sync.
-                return
-            lookup = (
-                await mcp_server_lookup(self.client) if _has_mcp_servers(shaped) else {}
-            )
-            resolved = resolve_mcp_servers(shaped, lookup)
-            if _has_skill_ids(resolved):
-                # Same check as the resync, so an unknown id creates no empty
-                # skill entity.
-                resolved = resolve_skills(resolved, await skill_ids(self.client))
+            # register_raw and unregister_raw need an event type Port accepts
+            # for entity changes; the action-run context has none.
             async with event_context(EventType.HTTP_REQUEST, trigger_type="machine"):
+                if agent.enabled is False and not await _syncs_disabled_agents():
+                    await ocean.unregister_raw(ObjectKind.AGENT, [shaped])
+                    return
+                if mcp_lookup is None and agent.mcp_servers:
+                    mcp_lookup = await mcp_server_lookup(self.client)
+                resolved = resolve_mcp_servers(shaped, mcp_lookup or {})
+                if agent.litellm_params.get("skill_ids"):
+                    # Same check as the resync, so an unknown id creates no
+                    # empty skill entity.
+                    resolved = resolve_skills(resolved, await skill_ids(self.client))
                 await ocean.register_raw(ObjectKind.AGENT, [resolved])
-        except Exception as error:
+        except (*CLIENT_ERRORS, BaseOceanException) as error:
             message = (
                 "The agent changed in LiteLLM but could not be updated in Port "
                 f"until the next resync: {error}"
@@ -135,20 +142,13 @@ class AbstractLitellmExecutor(AbstractExecutor):
             )
 
 
-def _syncs_disabled_agents(config: object) -> bool:
-    resources = getattr(config, "resources", None) or []
-    return any(
-        resource.kind == ObjectKind.AGENT
-        and getattr(resource.selector, "include_disabled", False) is True
-        for resource in resources
+async def _syncs_disabled_agents() -> bool:
+    """Whether some agent resource of the mapping syncs disabled agents."""
+    config: PortAppConfig = (
+        await ocean.integration.port_app_config_handler.get_port_app_config()
     )
-
-
-def _has_mcp_servers(agent: RAW_ITEM) -> bool:
-    permission = agent.get("object_permission")
-    return isinstance(permission, dict) and bool(permission.get("mcp_servers"))
-
-
-def _has_skill_ids(agent: RAW_ITEM) -> bool:
-    params = agent.get("litellm_params")
-    return isinstance(params, dict) and bool(params.get("skill_ids"))
+    return any(
+        isinstance(resource, LitellmAgentResourceConfig)
+        and resource.selector.include_disabled
+        for resource in config.resources
+    )

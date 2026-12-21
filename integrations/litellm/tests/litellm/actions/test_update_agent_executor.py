@@ -173,7 +173,8 @@ async def test_nothing_to_update_fails_without_patching(
         )
 
     assert error.value.status_label == "Invalid inputs"
-    assert client.send_api_request.await_count == 1
+    # Decided from the inputs alone, before any call to LiteLLM.
+    client.send_api_request.assert_not_awaited()
 
 
 async def test_config_cannot_set_access_fields(

@@ -4,6 +4,7 @@ import httpx
 import pytest
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
+from litellm.config.port_app_config import LitellmPortAppConfig
 from litellm.actions.create_agent_executor import CreateAgentExecutor
 from litellm.helpers.exceptions import LitellmActionError, LitellmConfigError
 from tests.litellm.actions.conftest import make_action_run, make_run
@@ -57,6 +58,8 @@ async def test_creates_agent_registers_it_and_completes(
     )
     registered = ocean_mocks.register_raw.await_args.args[1][0]
     assert registered["agent_id"] == "agent-1"
+    # The lookup that checked mcpServers also resolves the catalog relations.
+    client.send_list_request.assert_awaited_once_with("v1/mcp/server")
     assert "static_headers" not in registered
     assert run.output == {"agentId": "agent-1", "agentName": "helpdesk"}
     port_client.report_run_completed.assert_awaited_once_with(
@@ -157,7 +160,7 @@ async def test_catalog_failure_does_not_fail_the_run(
     ocean_mocks: MagicMock,
 ) -> None:
     client.send_api_request.return_value = CREATED
-    ocean_mocks.register_raw.side_effect = RuntimeError("port down")
+    ocean_mocks.register_raw.side_effect = httpx.ConnectError("port down")
 
     await executor.execute(make_run("create_agent", {"name": "helpdesk"}))
 
@@ -276,17 +279,29 @@ async def test_missing_integration_config_is_an_action_error(
             await executor.execute(make_run("create_agent", {"name": "helpdesk"}))
 
 
-def _agent_config(include_disabled: bool) -> MagicMock:
-    resource = MagicMock()
-    resource.kind = "agent"
-    resource.selector.include_disabled = include_disabled
-    config = MagicMock()
-    config.resources = [resource]
-    return config
+def _agent_config(include_disabled: bool) -> LitellmPortAppConfig:
+    return LitellmPortAppConfig.parse_obj(
+        {
+            "resources": [
+                {
+                    "kind": "agent",
+                    "selector": {"query": "true", "includeDisabled": include_disabled},
+                    "port": {
+                        "entity": {
+                            "mappings": {
+                                "identifier": ".agent_id",
+                                "blueprint": '"litellmAgent"',
+                            }
+                        }
+                    },
+                }
+            ]
+        }
+    )
 
 
 @pytest.mark.parametrize("include_disabled", [False, True])
-async def test_disabled_agent_reaches_port_only_when_the_mapping_syncs_it(
+async def test_disabled_agent_is_removed_from_port_unless_the_mapping_syncs_it(
     executor: CreateAgentExecutor,
     client: MagicMock,
     ocean_mocks: MagicMock,
@@ -301,6 +316,9 @@ async def test_disabled_agent_reaches_port_only_when_the_mapping_syncs_it(
     )
 
     assert ocean_mocks.register_raw.await_count == (1 if include_disabled else 0)
+    # The resync would delete it, so the action deletes it now instead of
+    # leaving it shown as enabled until then.
+    assert ocean_mocks.unregister_raw.await_count == (0 if include_disabled else 1)
 
 
 @pytest.mark.parametrize(

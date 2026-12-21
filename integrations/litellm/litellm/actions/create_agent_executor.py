@@ -64,7 +64,7 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
             status_label=CREATING_STATUS_LABEL,
             should_raise=False,
         )
-        mcp_servers = await self.resolve_mcp_servers(inputs.mcpServers)
+        mcp_servers, mcp_lookup = await self.resolve_mcp_servers(inputs.mcpServers)
 
         with litellm_errors(
             f"Could not create LiteLLM agent '{inputs.name}'",
@@ -86,7 +86,7 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
             )
         logger.info("Created LiteLLM agent {} for run {}", agent.agent_id, run.id)
 
-        await self.register_agent(raw, run)
+        await self.register_agent(agent, run, mcp_lookup)
 
         if isinstance(run, WorkflowNodeRun):
             # Lets a later workflow node, such as trigger_agent, use the new agent.

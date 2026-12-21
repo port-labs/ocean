@@ -41,6 +41,15 @@ class UpdateAgentInputs(AbstractActionInput):
     mcpServers: EntityIdList = []
     config: AgentConfig = AgentConfigInput()
 
+    def changes_something(self) -> bool:
+        return bool(
+            self.name
+            or self.url
+            or self.description
+            or self.mcpServers
+            or self.config.fields()
+        )
+
 
 def build_patch_body(
     inputs: UpdateAgentInputs,
@@ -77,7 +86,7 @@ def build_patch_body(
         changed.append("description")
     if "agent_card_params" in config:
         changed.append("agent_card_params")
-    if card_changes:
+    if card_changes or "agent_card_params" in config:
         body["agent_card_params"] = {**agent.agent_card_params, **card_changes}
 
     if mcp_servers is not None:
@@ -110,6 +119,12 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = UpdateAgentInputs.from_execution_properties(run.execution_properties)
+        if not inputs.changes_something():
+            raise LitellmActionError(
+                "Nothing to update. Set at least one of name, url, description, "
+                "mcpServers, or config.",
+                status_label="Invalid inputs",
+            )
 
         await ocean.port_client.post_run_log(
             run,
@@ -117,7 +132,7 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
             status_label=UPDATING_STATUS_LABEL,
             should_raise=False,
         )
-        mcp_servers = await self.resolve_mcp_servers(inputs.mcpServers)
+        mcp_servers, mcp_lookup = await self.resolve_mcp_servers(inputs.mcpServers)
 
         endpoint = agent_endpoint(inputs.agentId)
         with litellm_errors(
@@ -135,12 +150,6 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
             )
 
         body, changed = build_patch_body(inputs, agent, mcp_servers)
-        if not body:
-            raise LitellmActionError(
-                "Nothing to update. Set at least one of name, url, description, "
-                "mcpServers, or config.",
-                status_label="Invalid inputs",
-            )
 
         with litellm_errors(
             f"Could not update LiteLLM agent {inputs.agentId}",
@@ -160,7 +169,7 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
         # catalog update and the output's details.
         updated = _agent_or_none(raw)
         if updated is not None:
-            await self.register_agent(raw, run)
+            await self.register_agent(updated, run, mcp_lookup)
         if isinstance(run, WorkflowNodeRun):
             run.output.update(
                 {

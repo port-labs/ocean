@@ -78,6 +78,7 @@ def ocean_mocks(port_client: MagicMock) -> Iterator[MagicMock]:
     shared = MagicMock()
     shared.port_client = port_client
     shared.register_raw = AsyncMock()
+    shared.unregister_raw = AsyncMock()
     shared.integration.port_app_config_handler.get_port_app_config = AsyncMock()
     modules = [
         "litellm.actions.abstract_executor",

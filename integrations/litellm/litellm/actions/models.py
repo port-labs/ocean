@@ -61,17 +61,27 @@ AgentConfig = Annotated[AgentConfigInput, default_when_none({})]
 
 
 class ObjectPermission(BaseModel):
+    # Other permission fields are kept for the catalog, which redacts them.
+    model_config = ConfigDict(extra="allow")
+
     mcp_servers: Annotated[list[str], default_when_none([])] = []
 
 
 class LiteLLMAgentDetail(BaseModel):
-    """An agent as GET, POST, and PATCH on /v1/agents return it."""
+    """An agent as GET, POST, and PATCH on /v1/agents return it.
+
+    Fields not named here, such as the rate limits, are kept so the agent can
+    be written to the catalog as the resync writes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
 
     agent_id: str = Field(min_length=1)
     agent_name: str | None = None
     agent_card_params: _Object = {}
     litellm_params: _Object = {}
     object_permission: ObjectPermission | None = None
+    enabled: bool | None = None
 
     @property
     def mcp_servers(self) -> list[str]:

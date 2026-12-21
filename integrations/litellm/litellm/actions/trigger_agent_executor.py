@@ -8,7 +8,7 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from litellm.actions.a2a import (
     FINAL_STATES,
@@ -45,11 +45,21 @@ class TriggerAgentInputs(AbstractActionInput):
     contextId: OptionalStr = None
     taskId: OptionalStr = None
     timeoutSeconds: Annotated[
-        int,
+        float,
         Field(ge=1, le=MAX_TIMEOUT_SECONDS),
         default_when_none(DEFAULT_TIMEOUT_SECONDS),
     ] = DEFAULT_TIMEOUT_SECONDS
     reportCompletion: Annotated[bool, default_when_none(False)] = False
+
+    @model_validator(mode="after")
+    def _task_needs_its_conversation(self) -> "TriggerAgentInputs":
+        # A task belongs to one conversation, so the two are sent together.
+        if self.taskId and not self.contextId:
+            raise ValueError(
+                "taskId needs the contextId of the same conversation; send both "
+                "from the earlier reply"
+            )
+        return self
 
 
 def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str, Any]:
@@ -115,7 +125,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
         except httpx.TimeoutException:
             raise LitellmActionError(
                 f"LiteLLM agent {inputs.agentId} did not answer within "
-                f"{inputs.timeoutSeconds} seconds. It may still be working on the "
+                f"{inputs.timeoutSeconds:g} seconds. It may still be working on the "
                 "message. Raise timeoutSeconds (up to "
                 f"{MAX_TIMEOUT_SECONDS}) to wait longer.",
                 status_label=TRIGGER_FAILED_STATUS_LABEL,
@@ -154,7 +164,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             run,
             f"LiteLLM agent {inputs.agentId} is working on task {reply.task_id} "
             f"({reply.state}). Checking it every {POLL_INTERVAL_SECONDS} seconds "
-            f"for up to {inputs.timeoutSeconds} seconds.",
+            f"for up to {inputs.timeoutSeconds:g} seconds.",
             status_label=TASK_RUNNING_STATUS_LABEL,
             should_raise=False,
         )
@@ -165,14 +175,14 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             if remaining <= 0:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
                 )
             await asyncio.sleep(min(POLL_INTERVAL_SECONDS, remaining))
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
                 )
             attempt += 1
             try:
@@ -186,7 +196,7 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             except httpx.TimeoutException:
                 return (
                     reply,
-                    f"it was still {reply.state} after {inputs.timeoutSeconds} seconds",
+                    f"it was still {reply.state} after {inputs.timeoutSeconds:g} seconds",
                 )
             except LitellmActionError as error:
                 # The agent server may not implement tasks/get. The message was
