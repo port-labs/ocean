@@ -7,8 +7,6 @@ none of them needs to change.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,9 +62,3 @@ def select_definitions(
             f"Unknown definition '{', '.join(unknown)}'. Available: {', '.join(DEFINITIONS)}"
         )
     return [DEFINITIONS[definition_type] for definition_type in only]
-
-
-def content_hash(content: dict[str, Any]) -> str:
-    """sha256 of the canonical JSON of *content* (stable across key order)."""
-    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

@@ -9,7 +9,6 @@ from pydantic.v1 import Field
 from port_ocean.core.integration_definitions.registry import (
     DEFINITIONS,
     UnknownDefinitionError,
-    content_hash,
     select_definitions,
 )
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
@@ -163,9 +162,3 @@ def test_port_app_config_builders_return_schemas(tmp_path: Path) -> None:
     # Assert
     assert schema is not None and "properties" in schema
     assert ui is not None and "demo" in ui["kinds"]
-
-
-def test_content_hash_is_stable_across_key_order() -> None:
-    # Act / Assert
-    assert content_hash({"a": 1, "b": [1, 2]}) == content_hash({"b": [1, 2], "a": 1})
-    assert content_hash({"a": 1}) != content_hash({"a": 2})
