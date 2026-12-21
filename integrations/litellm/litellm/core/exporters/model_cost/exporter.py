@@ -36,13 +36,13 @@ def is_model_group(name: str) -> bool:
     )
 
 
-def date_range(lookback_days: int, today: datetime | None = None) -> tuple[date, date]:
+def date_range(lookback_days: int) -> tuple[date, date]:
     """Return the first and last UTC day to read, both included.
 
     The proxy buckets spend by UTC day, and today's bucket keeps growing, so
     each resync rewrites it with the latest totals.
     """
-    end = (today or datetime.now(UTC)).date()
+    end = datetime.now(UTC).date()
     start = end - timedelta(days=lookback_days - 1)
     return start, end
 

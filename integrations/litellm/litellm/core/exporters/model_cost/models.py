@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegative
 
 
 class DailyActivityParams(BaseModel):
-    """Query of GET /user/daily/activity/aggregated (LiteLLM 1.113.1 OpenAPI)."""
+    """Query of GET /user/daily/activity/aggregated (LiteLLM 1.113.1 and 1.114.2)."""
 
     start_date: date
     end_date: date
