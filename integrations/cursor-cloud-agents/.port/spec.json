@@ -1,7 +1,7 @@
 {
-  "title": "Cursor Cloud Agents",
-  "description": "Cursor Cloud Agents integration for Port Ocean",
-  "icon": "Cursor",
+  "title": "Grok Build Cloud Agents",
+  "description": "Grok Build Cloud Agents (formerly Cursor Cloud Agents) integration for Port Ocean",
+  "icon": "Grok",
   "docs": "https://docs.port.io/agent-management/external-agents/cursor-cloud-agents",
   "recommendedInstallationMethod": "Saas",
   "formMappingEnabled": true,
@@ -31,14 +31,14 @@
       "type": "string",
       "required": true,
       "sensitive": true,
-      "description": "Cursor API key used to authenticate with the Cloud Agents API. Generate one from Cursor Dashboard -> API Keys."
+      "description": "Grok Build API key used to authenticate with the Cloud Agents API. Generate one from Grok Build Dashboard -> API Keys."
     },
     {
       "name": "webhookSigningSecret",
       "type": "string",
       "required": false,
       "sensitive": true,
-      "description": "Optional. When set, must be at least 32 characters (Cursor requirement). This value is sent to Cursor as the webhook secret and used to validate the X-Webhook-Signature header on incoming callbacks. When unset, signature verification is skipped. Generate a random string with openssl rand -hex 32."
+      "description": "Optional. When set, must be at least 32 characters (Grok Build requirement). This value is sent to Grok Build as the webhook secret and used to validate the X-Webhook-Signature header on incoming callbacks. When unset, signature verification is skipped. Generate a random string with openssl rand -hex 32."
     },
     {
       "name": "cursorApiHost",
@@ -46,7 +46,7 @@
       "required": false,
       "sensitive": false,
       "default": "https://api.cursor.com",
-      "description": "The host of the Cursor API. If not specified, the default will be https://api.cursor.com."
+      "description": "The host of the Grok Build API. If not specified, the default will be https://api.cursor.com."
     },
     {
       "name": "cursorConsoleHost",
@@ -54,22 +54,22 @@
       "required": false,
       "sensitive": false,
       "default": "https://cursor.com",
-      "description": "The host of the Cursor console, used to build agent links in action run output. If not specified, the default will be https://cursor.com."
+      "description": "The host of the Grok Build console, used to build agent links in action run output. If not specified, the default will be https://cursor.com."
     }
   ],
   "actionsProcessingEnabled": true,
   "actions": [
     {
       "name": "create_agent",
-      "icon": "Cursor",
-      "description": "Launch a new Cursor cloud agent with an initial prompt. Cursor's create API always starts a run and billable work immediately - there is no config-only create. On apiVersion v1, the merged request body must include repository, config.repos, or config.env (Port policy). On apiVersion v0, Cursor requires source.repository or source.prUrl in the merged body.",
+      "icon": "Grok",
+      "description": "Launch a new Grok Build cloud agent with an initial prompt. Grok Build's create API always starts a run and billable work immediately - there is no config-only create. On apiVersion v1, the merged request body must include repository, config.repos, or config.env (Port policy). On apiVersion v0, Grok Build requires source.repository or source.prUrl in the merged body.",
       "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
           "name": "apiVersion",
           "title": "API version",
           "type": "string",
-          "description": "Which Cursor create API to use. v0 supports reportCompletion (webhook-based wait), v0 target options under config.target (branchName, openAsCursorGithubApp, skipReviewerRequest, autoBranch), and related launch fields. v1 supports richer create-time options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
+          "description": "Which Grok Build create API to use. v0 supports reportCompletion (webhook-based wait), v0 target options under config.target (branchName, openAsCursorGithubApp, skipReviewerRequest, autoBranch), and related launch fields. v1 supports richer create-time options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
           "default": "v1",
           "required": true
         },
@@ -84,7 +84,7 @@
           "name": "repository",
           "title": "Repository",
           "type": "string",
-          "description": "GitHub repository URL, for example https://github.com/your-org/your-repo. On apiVersion v0, maps to Cursor source (Cursor requires repository or prUrl in the merged body). On apiVersion v1, satisfies the Port workspace requirement unless config.repos or config.env is set.",
+          "description": "GitHub repository URL, for example https://github.com/your-org/your-repo. On apiVersion v0, maps to Grok Build source (Grok Build requires repository or prUrl in the merged body). On apiVersion v1, satisfies the Port workspace requirement unless config.repos or config.env is set.",
           "required": false
         },
         {
@@ -105,7 +105,7 @@
           "name": "model",
           "title": "Model",
           "type": "jqObject",
-          "description": "Optional Cursor model. Omit to use your account default. String shorthand in workflows is also accepted. Object example: {\"id\": \"composer-2.5\", \"params\": [{\"id\": \"fast\", \"value\": \"false\"}]}. See Cursor GET /v1/models for valid id and params combinations. config.model overrides this field when both are set.",
+          "description": "Optional Grok Build model. Omit to use your account default. String shorthand in workflows is also accepted. Object example: {\"id\": \"composer-2.5\", \"params\": [{\"id\": \"fast\", \"value\": \"false\"}]}. See Grok Build GET /v1/models for valid id and params combinations. config.model overrides this field when both are set.",
           "required": false
         },
         {
@@ -136,15 +136,15 @@
           "name": "config",
           "title": "Additional configuration",
           "type": "jqObject",
-          "description": "Optional advanced configuration shallow-merged onto the top-level Cursor request body (nested objects and arrays replace the whole value). Use the Cursor API shape for the selected apiVersion. With apiVersion v0: target (for example {\"branchName\": \"...\", \"autoCreatePr\": true}), model as a model ID string, optional webhook ({url, secret}) - webhook is not allowed when reportCompletion is true. With apiVersion v1: model as an object ({id, params}), mcpServers, customSubagents, envVars, mode, env (for example {\"type\": \"cloud\", \"name\": \"my-env\"}), workOnCurrentBranch, name, prompt.images, repos, autoCreatePR, skipReviewerRequest, agentId. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "description": "Optional advanced configuration shallow-merged onto the top-level Grok Build request body (nested objects and arrays replace the whole value). Use the Grok Build API shape for the selected apiVersion. With apiVersion v0: target (for example {\"branchName\": \"...\", \"autoCreatePr\": true}), model as a model ID string, optional webhook ({url, secret}) - webhook is not allowed when reportCompletion is true. With apiVersion v1: model as an object ({id, params}), mcpServers, customSubagents, envVars, mode, env (for example {\"type\": \"cloud\", \"name\": \"my-env\"}), workOnCurrentBranch, name, prompt.images, repos, autoCreatePR, skipReviewerRequest, agentId. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
           "required": false
         }
       ]
     },
     {
       "name": "trigger_agent",
-      "icon": "Cursor",
-      "description": "Start a new Cursor cloud agent or send a follow-up to an existing one.",
+      "icon": "Grok",
+      "description": "Start a new Grok Build cloud agent or send a follow-up to an existing one.",
       "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
@@ -158,7 +158,7 @@
           "name": "apiVersion",
           "title": "API version",
           "type": "string",
-          "description": "Only when agentId is omitted. Which Cursor launch API to use. v0 supports reportCompletion via webhooks and v0 target options under config.target. v1 supports richer launch options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
+          "description": "Only when agentId is omitted. Which Grok Build launch API to use. v0 supports reportCompletion via webhooks and v0 target options under config.target. v1 supports richer launch options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
           "default": "v1",
           "required": false
         },
@@ -173,7 +173,7 @@
           "name": "repository",
           "title": "Repository",
           "type": "string",
-          "description": "Only when agentId is omitted. GitHub repository URL, for example https://github.com/your-org/your-repo. On apiVersion v0, maps to Cursor source (Cursor requires repository or prUrl in the merged body). On apiVersion v1, satisfies the Port workspace requirement unless config.repos or config.env is set.",
+          "description": "Only when agentId is omitted. GitHub repository URL, for example https://github.com/your-org/your-repo. On apiVersion v0, maps to Grok Build source (Grok Build requires repository or prUrl in the merged body). On apiVersion v1, satisfies the Port workspace requirement unless config.repos or config.env is set.",
           "required": false
         },
         {
@@ -194,7 +194,7 @@
           "name": "model",
           "title": "Model",
           "type": "jqObject",
-          "description": "Only when agentId is omitted. Optional Cursor model. Omit to use your account default. String shorthand in workflows is also accepted. Object example: {\"id\": \"composer-2.5\", \"params\": [{\"id\": \"fast\", \"value\": \"false\"}]}. See Cursor GET /v1/models for valid id and params combinations. config.model overrides this field when both are set.",
+          "description": "Only when agentId is omitted. Optional Grok Build model. Omit to use your account default. String shorthand in workflows is also accepted. Object example: {\"id\": \"composer-2.5\", \"params\": [{\"id\": \"fast\", \"value\": \"false\"}]}. See Grok Build GET /v1/models for valid id and params combinations. config.model overrides this field when both are set.",
           "required": false
         },
         {
@@ -209,7 +209,7 @@
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "When true, keeps the Port run IN_PROGRESS until the agent run reaches a terminal status. When agentId is omitted: on apiVersion v0, uses an integration webhook (requires OCEAN__BASE_URL); on apiVersion v1, polls progress. When agentId is set (follow-up), always polls the new v1 run. When false, the Port run completes right after Cursor accepts the request.",
+          "description": "When true, keeps the Port run IN_PROGRESS until the agent run reaches a terminal status. When agentId is omitted: on apiVersion v0, uses an integration webhook (requires OCEAN__BASE_URL); on apiVersion v1, polls progress. When agentId is set (follow-up), always polls the new v1 run. When false, the Port run completes right after Grok Build accepts the request.",
           "default": false,
           "required": false
         },
@@ -225,21 +225,21 @@
           "name": "config",
           "title": "Additional configuration",
           "type": "jqObject",
-          "description": "Optional advanced configuration shallow-merged onto the top-level Cursor request body (nested objects and arrays replace the whole value). When agentId is omitted: use the Cursor API shape for the selected apiVersion — with v0, target (for example {\"branchName\": \"...\", \"autoCreatePr\": true}), model as a model ID string, optional webhook ({url, secret}) unless reportCompletion is true; with v1, model as an object ({id, params}), mcpServers, customSubagents, envVars, mode, env, workOnCurrentBranch, name, prompt.images, repos, autoCreatePR, skipReviewerRequest. When agentId is set: v1 follow-up shape — mcpServers, mode, prompt.images (under config.prompt). Reference workflow data with double brackets, for example {{ .trigger.by.user.email }}.",
+          "description": "Optional advanced configuration shallow-merged onto the top-level Grok Build request body (nested objects and arrays replace the whole value). When agentId is omitted: use the Grok Build API shape for the selected apiVersion — with v0, target (for example {\"branchName\": \"...\", \"autoCreatePr\": true}), model as a model ID string, optional webhook ({url, secret}) unless reportCompletion is true; with v1, model as an object ({id, params}), mcpServers, customSubagents, envVars, mode, env, workOnCurrentBranch, name, prompt.images, repos, autoCreatePR, skipReviewerRequest. When agentId is set: v1 follow-up shape — mcpServers, mode, prompt.images (under config.prompt). Reference workflow data with double brackets, for example {{ .trigger.by.user.email }}.",
           "required": false
         }
       ]
     },
     {
       "name": "cancel_agent",
-      "icon": "Cursor",
-      "description": "Cancel the active run on a Cursor cloud agent (v1) or stop a running legacy v0 agent. Cancellation is terminal — start a new run to continue the conversation. Refreshes the agent (and run, on v1) in the catalog when readable.",
+      "icon": "Grok",
+      "description": "Cancel the active run on a Grok Build cloud agent (v1) or stop a running legacy v0 agent. Cancellation is terminal — start a new run to continue the conversation. Refreshes the agent (and run, on v1) in the catalog when readable.",
       "inputs": [
         {
           "name": "agentId",
           "title": "Agent ID",
           "type": "string",
-          "description": "Cursor cloud agent to cancel or stop. Concurrent cancel_agent runs targeting the same agentId are serialized.",
+          "description": "Grok Build cloud agent to cancel or stop. Concurrent cancel_agent runs targeting the same agentId are serialized.",
           "required": true
         },
         {
