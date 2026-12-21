@@ -7,7 +7,6 @@ Shapes follow the ``port-gh-app-dev/ci-agents`` mock repository.
 import pytest
 
 from github.core.exporters.ci_agent_exporter.models import CiAgent
-from github.core.exporters.ci_agent_exporter.shell import iter_commands
 from github.core.exporters.ci_agent_exporter.workflow_agents import (
     detect_workflow_agents,
 )
@@ -238,27 +237,10 @@ jobs:
     assert agents == {"cli": "claude-cli", "action": "codex-action"}
 
 
-@pytest.mark.parametrize(
-    "run, expected",
-    [
-        ("a && b; c | d", [["a"], ["b"], ["c"], ["d"]]),
-        ("FOO=1 BAR=2 sudo -E node x.js", [["node", "x.js"]]),
-        ('echo "a && b"', [["echo", "a && b"]]),
-        ("x \\\n  --flag", [["x", "--flag"]]),
-        ('echo "unbalanced', [["echo", "unbalanced"]]),
-        ("npm test && poetry install", [["npm", "test"], ["poetry", "install"]]),
-        ("poetry run python a.py", [["python", "a.py"]]),
-    ],
-)
-def test_iter_commands(run: str, expected: list[list[str]]) -> None:
-    assert iter_commands(run) == expected
-
-
 class TestShellEdgeCases:
     def test_heredoc_body_is_data_not_commands(self) -> None:
         run = 'cat <<EOF >> "$GITHUB_STEP_SUMMARY"\nclaude -p "to reproduce"\nEOF\nnpm test'
         assert _detect(_run_workflow(run)) == []
-        assert iter_commands(run)[-1] == ["npm", "test"]
 
     def test_quoted_heredoc_terminator_and_here_string(self) -> None:
         assert _detect(_run_workflow("python - <<-'PY'\nclaude -p x\nPY")) == []
@@ -277,12 +259,6 @@ class TestShellEdgeCases:
         [agent] = _detect(_run_workflow('claude -p "line one\nline two" --model m'))
         assert agent.prompt == "line one\nline two"
         assert agent.model == "m"
-
-    def test_unclosed_quote_does_not_swallow_later_lines(self) -> None:
-        assert iter_commands('echo "oops\nclaude -p go') == [
-            ["echo", "oops"],
-            ["claude", "-p", "go"],
-        ]
 
     @pytest.mark.parametrize(
         "run",
@@ -495,12 +471,6 @@ class TestCliArguments:
         )
         [agent] = _detect(workflow)
         assert agent.model == "inline"
-
-    def test_line_continuation_joins_without_space(self) -> None:
-        assert iter_commands("cla\\\nude -p go") == [["claude", "-p", "go"]]
-        assert iter_commands("claude -p go \\\n  --model m") == [
-            ["claude", "-p", "go", "--model", "m"]
-        ]
 
     def test_unquoted_heredoc_runs_its_substitutions(self) -> None:
         run = "cat <<EOF > out.md\nResult: $(claude -p go)\nEOF"

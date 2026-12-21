@@ -1,12 +1,20 @@
 """Read the commands in a ``run:`` step well enough to spot agent CLIs.
 
-This is not a shell parser. It splits each line into simple commands on
-``&&``, ``||``, ``;``, ``|`` and ``&``, drops leading ``VAR=value``
-assignments (kept as the command's environment) and wrappers such as ``npx``
-or ``uv run``, and returns the remaining tokens. ``${{ ... }}`` expressions
-are kept as one token, quoted strings may span lines, and heredoc bodies are
-skipped because they are data, not commands (only the ``$(...)`` of an
-unquoted heredoc runs). Anything it cannot read is skipped, never guessed.
+This is not a shell parser. ``parse_commands`` works in three stages:
+
+1. Script lines: a backslash-newline is removed, a quoted string that spans
+   several lines is joined into one line, and heredoc bodies are dropped
+   because they are data, not commands (only the ``$(...)`` of an unquoted
+   heredoc runs, so those are kept).
+2. Commands: each line is split into simple commands on ``&&``, ``||``,
+   ``;``, ``|`` and ``&``. Commands inside a double-quoted ``"$(...)"`` are
+   read too.
+3. Prefixes: leading ``VAR=value`` assignments (kept as the command's
+   environment), shell keywords (``if``, ``do``...) and wrappers (``npx``,
+   ``uv run``, ``timeout 30m``...) are removed, leaving the real command.
+
+``${{ ... }}`` expressions are kept as one token. Anything it cannot read is
+skipped, never guessed.
 """
 
 import re
@@ -14,44 +22,68 @@ import shlex
 from dataclasses import dataclass, field
 from posixpath import basename
 
-from github.core.exporters.ci_agent_exporter.constants import (
-    AGENT_CLIS,
-    COMMAND_WRAPPERS,
-    CURSOR_EVIDENCE,
-    CURSOR_GENERIC_COMMAND,
-    SUBCOMMAND_WRAPPERS,
-    AgentCliSignature,
-)
-
-_OPERATORS = frozenset({"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"})
+_COMMAND_SEPARATORS = frozenset({"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _LINE_CONTINUATION = re.compile(r"\\\r?\n")
 # ``<<'EOF'``, ``<<"EOF"`` or ``<<\EOF``: a heredoc whose body is not expanded.
 _QUOTED_HEREDOC = re.compile(r"""<<-?\s*(?:["']|\\)""")
-_EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.DOTALL)
-_EXPRESSION_PLACEHOLDER = re.compile(r"__GHEXPR(\d+)__")
 _HEREDOC_OPERATOR = "<<"
+_GH_EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.DOTALL)
+_GH_EXPRESSION_PLACEHOLDER = re.compile(r"__GHEXPR(\d+)__")
 # Quoted strings may continue over this many lines before we give up.
 _MAX_QUOTED_LINES = 50
-# Wrapper flags that take a value (``npx -p pkg``, ``sudo -u user``), per
-# wrapper: ``-p`` takes a package for npx but is a plain switch for ``time``.
-_WRAPPER_VALUE_FLAGS: dict[str, frozenset[str]] = {
-    "npx": frozenset({"-p", "--package"}),
-    "npm": frozenset({"-p", "--package"}),
-    "pnpm": frozenset({"--package"}),
-    "yarn": frozenset({"-p", "--package"}),
-    "sudo": frozenset({"-u", "--user", "-g", "--group"}),
-    "env": frozenset({"-u", "--unset", "-C", "--chdir"}),
-    "time": frozenset({"-o", "--output", "-f", "--format"}),
-    "timeout": frozenset({"-s", "--signal", "-k", "--kill-after"}),
-    "uv": frozenset({"--with", "--from", "-p", "--python", "--directory"}),
-}
-# Wrappers followed by positional arguments of their own (``timeout 30m``).
-_WRAPPER_POSITIONALS = {"timeout": 1}
 # Shell keywords that may start a line in front of a command.
 _SHELL_KEYWORDS = frozenset(
     {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 )
+
+
+@dataclass(frozen=True)
+class _Wrapper:
+    """A command that runs the command written after its own arguments.
+
+    ``subcommands``: when set, it only wraps through one of them (``npm exec
+    x`` wraps ``x``, but ``npm test`` is npm itself). ``value_flags`` take a
+    value (``npx -p pkg``); other options are skipped alone. ``positionals``
+    are its own arguments before the command (``timeout 30m cmd``).
+    """
+
+    subcommands: frozenset[str] = frozenset()
+    value_flags: frozenset[str] = frozenset()
+    positionals: int = 0
+
+
+_WRAPPERS: dict[str, _Wrapper] = {
+    "npx": _Wrapper(value_flags=frozenset({"-p", "--package"})),
+    "npm": _Wrapper(
+        subcommands=frozenset({"exec", "x"}),
+        value_flags=frozenset({"-p", "--package"}),
+    ),
+    "bunx": _Wrapper(),
+    "sudo": _Wrapper(value_flags=frozenset({"-u", "--user", "-g", "--group"})),
+    "exec": _Wrapper(),
+    "env": _Wrapper(value_flags=frozenset({"-u", "--unset", "-C", "--chdir"})),
+    "time": _Wrapper(value_flags=frozenset({"-o", "--output", "-f", "--format"})),
+    "timeout": _Wrapper(
+        value_flags=frozenset({"-s", "--signal", "-k", "--kill-after"}),
+        positionals=1,
+    ),
+    "nohup": _Wrapper(),
+    "uv": _Wrapper(
+        subcommands=frozenset({"run"}),
+        value_flags=frozenset({"--with", "--from", "-p", "--python", "--directory"}),
+    ),
+    "poetry": _Wrapper(subcommands=frozenset({"run"})),
+    "pipenv": _Wrapper(subcommands=frozenset({"run"})),
+    "pnpm": _Wrapper(
+        subcommands=frozenset({"dlx", "exec"}),
+        value_flags=frozenset({"--package"}),
+    ),
+    "yarn": _Wrapper(
+        subcommands=frozenset({"dlx", "exec"}),
+        value_flags=frozenset({"-p", "--package"}),
+    ),
+}
 
 
 @dataclass
@@ -62,56 +94,91 @@ class Command:
     env: dict[str, str] = field(default_factory=dict)
 
 
-def _tokenize(text: str) -> list[str] | None:
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        return list(lexer)
-    except ValueError:
-        return None
+def parse_commands(run: str) -> list[Command]:
+    """Split a ``run:`` script into simple commands with their environment."""
+    expressions = _GhExpressions()
+    commands: list[Command] = []
+    for line in _script_lines(expressions.protect(run)):
+        for inner in _quoted_command_substitutions(line):
+            commands.extend(parse_commands(expressions.restore(inner)))
+        commands.extend(_line_commands(line, expressions))
+    return commands
 
 
-def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Drop ``VAR=value`` assignments and wrapper commands in front of a command.
+def iter_commands(run: str) -> list[list[str]]:
+    """Split a ``run:`` script into simple commands (lists of tokens)."""
+    return [command.tokens for command in parse_commands(run)]
 
-    Returns the command and the assignments, which are its environment.
+
+def command_name(token: str) -> str:
+    """Executable or npm package name, without a path or ``@version``."""
+    if token.startswith("@"):
+        scope, _, rest = token[1:].partition("/")
+        return f"@{scope}/{rest.split('@')[0]}" if rest else token
+    return basename(token.split("@")[0])
+
+
+class _GhExpressions:
+    """Swaps ``${{ ... }}`` for placeholders so each stays one token."""
+
+    def __init__(self) -> None:
+        self._expressions: list[str] = []
+
+    def protect(self, text: str) -> str:
+        return _GH_EXPRESSION.sub(self._placeholder, text)
+
+    def restore(self, text: str) -> str:
+        return _GH_EXPRESSION_PLACEHOLDER.sub(
+            lambda match: self._expressions[int(match.group(1))], text
+        )
+
+    def _placeholder(self, match: re.Match[str]) -> str:
+        self._expressions.append(match.group(0))
+        return f"__GHEXPR{len(self._expressions) - 1}__"
+
+
+# --- stage 1: script lines ---------------------------------------------------
+
+
+def _script_lines(run: str) -> list[str]:
+    """The lines of a script as the shell reads them: quoted strings that span
+    several lines joined, heredoc bodies dropped (keeping the substitutions of
+    unquoted ones).
+
+    A backslash-newline is removed, as the shell does: ``cla\\<newline>ude``
+    is ``claude``.
     """
-    env: dict[str, str] = {}
+    lines = _LINE_CONTINUATION.sub("", run).splitlines()
+    script_lines: list[str] = []
     index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        if _ASSIGNMENT.match(token):
-            name, _, value = token.partition("=")
-            env[name] = value
-            index += 1
+    while index < len(lines):
+        line, index = _join_quoted_lines(lines, index)
+        script_lines.append(line)
+        terminator = _heredoc_terminator(line)
+        body_end = _heredoc_end(lines, index, terminator) if terminator else None
+        if body_end is None:
             continue
-        if token in _SHELL_KEYWORDS:
-            index += 1
-            continue
-        wrapper_args = COMMAND_WRAPPERS.get(token)
-        if wrapper_args is None:
-            break
-        if token in SUBCOMMAND_WRAPPERS and (
-            index + 1 >= len(tokens) or tokens[index + 1] not in wrapper_args
-        ):
-            break
-        index += 1
-        value_flags = _WRAPPER_VALUE_FLAGS.get(token, frozenset())
-        positionals = _WRAPPER_POSITIONALS.get(token, 0)
-        while index < len(tokens):
-            arg = tokens[index]
-            if arg in wrapper_args or arg == "--":
-                index += 1
-            elif arg in value_flags:
-                index += 2
-            elif arg.startswith("-"):
-                index += 1
-            elif positionals:
-                positionals -= 1
-                index += 1
-            else:
-                break
-    return tokens[index:], env
+        if not _QUOTED_HEREDOC.search(line):
+            script_lines.extend(_heredoc_command_substitutions(lines[index:body_end]))
+        index = body_end + 1
+    return script_lines
+
+
+def _join_quoted_lines(lines: list[str], start: int) -> tuple[str, int]:
+    """The line at ``start``, joined with the next ones while a quoted string
+    is still open, and the index of the line after it.
+
+    If the quote never closes, the line is kept alone.
+    """
+    line = lines[start]
+    if _tokenize(line) is not None:
+        return line, start + 1
+    joined = line
+    for end in range(start + 1, min(len(lines), start + 1 + _MAX_QUOTED_LINES)):
+        joined += "\n" + lines[end]
+        if _tokenize(joined) is not None:
+            return joined, end + 1
+    return line, start + 1
 
 
 def _heredoc_terminator(line: str) -> str | None:
@@ -129,12 +196,68 @@ def _heredoc_terminator(line: str) -> str | None:
         word = tokens[index + 1]
         if word == "-" and index + 2 < len(tokens):
             word = tokens[index + 2]
-        word = word.lstrip("-")
-        return word or None
+        return word.lstrip("-") or None
     return None
 
 
-def _substitutions(line: str) -> list[str]:
+def _heredoc_end(lines: list[str], start: int, terminator: str) -> int | None:
+    """Index of the heredoc's terminator line, or None if it never ends.
+
+    A heredoc that never ends is more likely a misreading, so the lines after
+    it are still read as commands.
+    """
+    for index in range(start, len(lines)):
+        if lines[index].strip() == terminator:
+            return index
+    return None
+
+
+# --- stage 2: commands -------------------------------------------------------
+
+
+def _line_commands(line: str, expressions: _GhExpressions) -> list[Command]:
+    """The simple commands on one script line."""
+    tokens = _tokenize(line)
+    if tokens is None:
+        # Quotes never closed: fall back to words, without stray quotes.
+        tokens = [word.strip("\"'") for word in line.split()]
+    commands: list[Command] = []
+    for segment in _split_on_separators(tokens):
+        command, env = _strip_prefixes(segment)
+        if command:
+            commands.append(
+                Command(
+                    tokens=[expressions.restore(token) for token in command],
+                    env={
+                        name: expressions.restore(value) for name, value in env.items()
+                    },
+                )
+            )
+    return commands
+
+
+def _tokenize(text: str) -> list[str] | None:
+    """Shell words and operators of ``text``, or None if a quote is not closed."""
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        return list(lexer)
+    except ValueError:
+        return None
+
+
+def _split_on_separators(tokens: list[str]) -> list[list[str]]:
+    """Split tokens on ``&&``, ``||``, ``;``, ``|``... into simple commands."""
+    segments: list[list[str]] = [[]]
+    for token in tokens:
+        if token in _COMMAND_SEPARATORS:
+            segments.append([])
+        elif token:
+            segments[-1].append(token)
+    return [segment for segment in segments if segment]
+
+
+def _quoted_command_substitutions(line: str) -> list[str]:
     """Commands inside ``"$(...)"`` on a line (``OUT="$(claude -p x)"``).
 
     Only double-quoted substitutions: an unquoted ``$(...)`` is already split
@@ -160,7 +283,7 @@ def _substitutions(line: str) -> list[str]:
     return found
 
 
-def _heredoc_substitutions(body: list[str]) -> list[str]:
+def _heredoc_command_substitutions(body: list[str]) -> list[str]:
     """Commands inside the ``$(...)`` of an unquoted heredoc body, which the
     shell expands (quotes are plain text there; ``\\$(`` is escaped)."""
     found: list[str] = []
@@ -187,170 +310,61 @@ def _closing_parenthesis(text: str, start: int) -> int:
     return len(text)
 
 
-def _logical_lines(run: str) -> list[str]:
-    """Lines of a script, joining quoted strings that span several lines and
-    dropping heredoc bodies (keeping the substitutions of unquoted ones).
+# --- stage 3: prefixes -------------------------------------------------------
 
-    A backslash-newline is removed, as the shell does: ``cla\\<newline>ude``
-    is ``claude``.
+
+def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Drop ``VAR=value`` assignments, shell keywords and wrapper commands in
+    front of a command.
+
+    Returns the command and the assignments, which are its environment.
     """
-    lines = _LINE_CONTINUATION.sub("", run).splitlines()
-    logical: list[str] = []
+    env: dict[str, str] = {}
     index = 0
-    while index < len(lines):
-        line = lines[index]
-        index += 1
-        if _tokenize(line) is None:
-            # Re-join a quoted string that continues on the next lines, the
-            # way the shell would; if the quote never closes, keep the line.
-            joined, end = line, index
-            while end < len(lines) and end - index < _MAX_QUOTED_LINES:
-                joined += "\n" + lines[end]
-                end += 1
-                if _tokenize(joined) is not None:
-                    line, index = joined, end
-                    break
-        logical.append(line)
-        terminator = _heredoc_terminator(line)
-        if terminator:
-            end = index
-            while end < len(lines) and lines[end].strip() != terminator:
-                end += 1
-            # A heredoc that never ends is more likely a misreading: keep going.
-            if end < len(lines):
-                if not _QUOTED_HEREDOC.search(line):
-                    logical.extend(_heredoc_substitutions(lines[index:end]))
-                index = end + 1
-    return logical
-
-
-def iter_commands(run: str) -> list[list[str]]:
-    """Split a ``run:`` script into simple commands (lists of tokens)."""
-    return [command.tokens for command in parse_commands(run)]
-
-
-def parse_commands(run: str) -> list[Command]:
-    """Split a ``run:`` script into simple commands with their environment."""
-    expressions: list[str] = []
-
-    def protect(match: re.Match[str]) -> str:
-        expressions.append(match.group(0))
-        return f"__GHEXPR{len(expressions) - 1}__"
-
-    def restore(token: str) -> str:
-        return _EXPRESSION_PLACEHOLDER.sub(
-            lambda match: expressions[int(match.group(1))], token
-        )
-
-    text = _EXPRESSION.sub(protect, run)
-    commands: list[Command] = []
-    for line in _logical_lines(text):
-        tokens = _tokenize(line)
-        if tokens is None:
-            # Quotes never closed: fall back to words, without stray quotes.
-            tokens = [word.strip("\"'") for word in line.split()]
-        for inner in _substitutions(line):
-            commands.extend(parse_commands(restore(inner)))
-        current: list[str] = []
-        for token in tokens + [";"]:
-            if token in _OPERATORS:
-                command, env = _strip_prefixes(current)
-                if command:
-                    commands.append(
-                        Command(
-                            tokens=[restore(t) for t in command],
-                            env={k: restore(v) for k, v in env.items()},
-                        )
-                    )
-                current = []
-            elif token:
-                current.append(token)
-    return commands
-
-
-def command_name(token: str) -> str:
-    """Executable or npm package name, without a path or ``@version``."""
-    if token.startswith("@"):
-        scope, _, rest = token[1:].partition("/")
-        return f"@{scope}/{rest.split('@')[0]}" if rest else token
-    return basename(token.split("@")[0])
-
-
-def _positionals(signature: AgentCliSignature, args: list[str]) -> list[str]:
-    """Positional arguments, skipping the values of options that take one."""
-    value_flags = signature.value_flags
-    if signature.prompt_in_headless_flag:
-        value_flags = value_flags | signature.headless_args
-    positionals: list[str] = []
-    index = 0
-    while index < len(args):
-        arg = args[index]
-        index += 1
-        if arg == "--":
-            positionals.extend(args[index:])
-            break
-        if not arg.startswith("-") or arg == "-":
-            positionals.append(arg)
-        elif "=" in arg:
-            continue
-        elif arg in signature.variadic_flags:
-            while index < len(args) and not args[index].startswith("-"):
-                index += 1
-        elif arg in value_flags:
+    while index < len(tokens):
+        token = tokens[index]
+        if _ASSIGNMENT.match(token):
+            name, _, value = token.partition("=")
+            env[name] = value
             index += 1
-    return positionals
+        elif token in _SHELL_KEYWORDS:
+            index += 1
+        else:
+            after_wrapper = _skip_wrapper(tokens, index)
+            if after_wrapper is None:
+                break
+            index = after_wrapper
+    return tokens[index:], env
 
 
-def _is_headless(signature: AgentCliSignature, args: list[str]) -> bool:
-    if signature.provider == "codex-cli":
-        # ``codex exec`` is a subcommand, not a flag.
-        positionals = _positionals(signature, args)
-        return bool(positionals) and positionals[0] in signature.headless_args
-    return any(_flag_name(arg) in signature.headless_args for arg in args)
+def _skip_wrapper(tokens: list[str], index: int) -> int | None:
+    """If ``tokens[index]`` is a wrapper, the index of the command it wraps.
 
-
-def _flag_name(arg: str) -> str:
-    """``--prompt=x`` -> ``--prompt``; other arguments unchanged."""
-    return arg.partition("=")[0] if arg.startswith("--") else arg
-
-
-def match_agent_cli(command: list[str], job_text: str) -> AgentCliSignature | None:
-    """Return the agent CLI a command runs in headless mode, if any.
-
-    ``job_text`` is the job's serialized content, used to confirm a generic
-    executable name (Cursor's ``agent``) against Cursor-specific evidence.
+    None when it is not a wrapper here (``npm test``).
     """
-    name = command_name(command[0])
-    for signature in AGENT_CLIS:
-        if name not in signature.commands or not _is_headless(signature, command[1:]):
-            continue
-        if name == CURSOR_GENERIC_COMMAND and not any(
-            evidence in job_text for evidence in CURSOR_EVIDENCE
-        ):
-            continue
-        return signature
-    return None
+    wrapper = _WRAPPERS.get(tokens[index])
+    if wrapper is None:
+        return None
+    index += 1
+    if wrapper.subcommands:
+        if index >= len(tokens) or tokens[index] not in wrapper.subcommands:
+            return None
+        index += 1
+    return _skip_wrapper_args(wrapper, tokens, index)
 
 
-def cli_prompt(signature: AgentCliSignature, command: list[str]) -> str | None:
-    """The prompt passed on the command line, as written in the workflow."""
-    args = command[1:]
-    if signature.prompt_in_headless_flag:
-        return flag_value(args, *signature.headless_args)
-    positionals = _positionals(signature, args)
-    if signature.provider == "codex-cli":
-        # ``codex [options] exec [options] PROMPT``
-        return positionals[1] if len(positionals) > 1 else None
-    return positionals[0] if positionals else None
-
-
-def flag_value(command: list[str], *flags: str) -> str | None:
-    """Value of the first ``--flag value`` / ``--flag=value`` found."""
-    for index, token in enumerate(command):
-        name, has_inline, inline = token.partition("=")
-        if name in flags:
-            if has_inline:
-                return inline or None
-            if index + 1 < len(command) and not command[index + 1].startswith("-"):
-                return command[index + 1]
-    return None
+def _skip_wrapper_args(wrapper: _Wrapper, tokens: list[str], index: int) -> int:
+    """Index of the first token after a wrapper's own options and arguments."""
+    positionals = wrapper.positionals
+    while index < len(tokens):
+        arg = tokens[index]
+        if arg in wrapper.value_flags:
+            index += 2
+        elif arg.startswith("-"):
+            index += 1
+        elif positionals:
+            positionals -= 1
+            index += 1
+        else:
+            break
+    return index

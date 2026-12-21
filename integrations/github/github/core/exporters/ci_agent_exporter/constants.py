@@ -13,8 +13,17 @@ COPILOT_SETUP_STEPS_JOB = "copilot-setup-steps"
 MAX_PROMPT_LENGTH = 10_000
 
 Detection = Literal["confirmed", "unconfirmed"]
-# ``trigger``: the workflow only hands work to an agent hosted by GitHub
-# (for example by assigning an issue to the Copilot coding agent).
+# What the AI does in the workflow, so Port can tell them apart:
+#
+# ``agent``: the workflow runs the AI itself and it does open-ended work that
+#   can change code or post results, such as ``anthropics/claude-code-action``,
+#   ``claude -p`` or a compiled gh-aw workflow. The default.
+# ``reviewer``: the workflow runs the AI only to review a change and comment
+#   on it, without acting on its own, such as
+#   ``anthropics/claude-code-security-review``.
+# ``trigger``: the workflow does not run any AI. It hands work to an agent
+#   that GitHub hosts, such as assigning an issue to the Copilot coding agent
+#   (``copilot-swe-agent``); the agent then works outside this workflow.
 AgentRole = Literal["agent", "reviewer", "trigger"]
 
 
@@ -57,161 +66,9 @@ COPILOT_PROFILE_PROVIDER = "copilot-agent-profile"
 COPILOT_PROFILE_VENDOR = "github"
 
 
-@dataclass(frozen=True)
-class AgentCliSignature:
-    """A vendor agent CLI run headless from a ``run:`` step.
-
-    ``commands`` are executable names (or the npm package run through ``npx``);
-    the command only counts as an agent run when one of ``headless_args`` is on
-    the command line, so ``npm install -g @anthropic-ai/claude-code`` or
-    ``claude --version`` are not agents. ``prompt_in_headless_flag`` means the
-    headless flag takes the prompt (``gemini -p "..."``); otherwise the prompt
-    is the first positional argument (``claude -p --model m "..."``).
-    ``value_flags`` take one value and ``variadic_flags`` take every value up
-    to the next option, so neither value is mistaken for the prompt.
-    """
-
-    provider: str
-    vendor: str
-    commands: frozenset[str]
-    headless_args: frozenset[str]
-    prompt_in_headless_flag: bool = False
-    value_flags: frozenset[str] = frozenset()
-    variadic_flags: frozenset[str] = frozenset()
-
-
-AGENT_CLIS: tuple[AgentCliSignature, ...] = (
-    AgentCliSignature(
-        provider="claude-cli",
-        vendor="anthropic",
-        commands=frozenset({"claude", "@anthropic-ai/claude-code"}),
-        headless_args=frozenset({"-p", "--print"}),
-        value_flags=frozenset(
-            {
-                "--model",
-                "--fallback-model",
-                "--output-format",
-                "--input-format",
-                "--max-turns",
-                "--permission-mode",
-                "--permission-prompt-tool",
-                "--system-prompt",
-                "--system-prompt-file",
-                "--append-system-prompt",
-                "--settings",
-                "--setting-sources",
-                "--session-id",
-                "-r",
-                "--resume",
-                "--agents",
-            }
-        ),
-        variadic_flags=frozenset(
-            {
-                "--allowedTools",
-                "--allowed-tools",
-                "--disallowedTools",
-                "--disallowed-tools",
-                "--tools",
-                "--mcp-config",
-                "--add-dir",
-                "--plugin-dir",
-                "--betas",
-            }
-        ),
-    ),
-    AgentCliSignature(
-        provider="codex-cli",
-        vendor="openai",
-        commands=frozenset({"codex", "@openai/codex"}),
-        headless_args=frozenset({"exec", "e"}),
-        value_flags=frozenset(
-            {
-                "-m",
-                "--model",
-                "-c",
-                "--config",
-                "-p",
-                "--profile",
-                "-s",
-                "--sandbox",
-                "-a",
-                "--ask-for-approval",
-                "-C",
-                "--cd",
-                "-i",
-                "--image",
-                "-o",
-                "--output-last-message",
-                "--output-schema",
-                "--color",
-                "--add-dir",
-                "--local-provider",
-            }
-        ),
-    ),
-    AgentCliSignature(
-        provider="gemini-cli",
-        vendor="google",
-        commands=frozenset({"gemini", "@google/gemini-cli"}),
-        headless_args=frozenset({"-p", "--prompt"}),
-        prompt_in_headless_flag=True,
-        value_flags=frozenset(
-            {"-m", "--model", "-o", "--output-format", "--approval-mode"}
-        ),
-        variadic_flags=frozenset(
-            {"--allowed-tools", "--allowed-mcp-server-names", "--include-directories"}
-        ),
-    ),
-    AgentCliSignature(
-        provider="copilot-cli",
-        vendor="github",
-        commands=frozenset({"copilot", "@github/copilot"}),
-        headless_args=frozenset({"-p", "--prompt"}),
-        prompt_in_headless_flag=True,
-        value_flags=frozenset({"--model", "--log-level", "--log-dir"}),
-        variadic_flags=frozenset(
-            {"--allow-tool", "--deny-tool", "--add-dir", "--additional-mcp-config"}
-        ),
-    ),
-    AgentCliSignature(
-        provider="cursor-cli",
-        vendor="cursor",
-        commands=frozenset({"cursor-agent", "agent"}),
-        headless_args=frozenset({"-p", "--print"}),
-        value_flags=frozenset(
-            {"-m", "--model", "--output-format", "--api-key", "--resume"}
-        ),
-    ),
-)
-
-# ``agent`` is a generic executable name, so the Cursor CLI installed as
-# ``agent`` only counts when the job also shows Cursor evidence.
-CURSOR_GENERIC_COMMAND = "agent"
-CURSOR_EVIDENCE = ("CURSOR_API_KEY", "cursor.com/install")
-
-
-# Prefixes that wrap the real command (``npx @anthropic-ai/claude-code``, ``uv run``),
-# with the arguments to skip after them.
-COMMAND_WRAPPERS: dict[str, frozenset[str]] = {
-    "npx": frozenset({"-y", "--yes"}),
-    "npm": frozenset({"exec", "x"}),
-    "bunx": frozenset(),
-    "sudo": frozenset({"-E"}),
-    "exec": frozenset(),
-    "env": frozenset(),
-    "time": frozenset(),
-    "timeout": frozenset({"--foreground", "--preserve-status", "-v", "--verbose"}),
-    "nohup": frozenset(),
-    "uv": frozenset({"run"}),
-    "poetry": frozenset({"run"}),
-    "pipenv": frozenset({"run"}),
-    "pnpm": frozenset({"dlx", "exec"}),
-    "yarn": frozenset({"dlx", "exec"}),
-}
-# Wrappers that only wrap through one of their arguments: ``npm exec x`` wraps
-# ``x`` but ``npm test`` is npm itself.
-SUBCOMMAND_WRAPPERS = frozenset({"npm", "uv", "poetry", "pipenv", "pnpm", "yarn"})
+# Claude Code (and so claude-code-action and the Agent SDK) reads its default
+# model from this variable when no ``--model`` is given.
+ANTHROPIC_MODEL_ENV = "ANTHROPIC_MODEL"
 
 # GitHub Agentic Workflows (gh-aw): compiled ``.lock.yml`` files.
 GH_AW_PROVIDER = "gh-aw"
