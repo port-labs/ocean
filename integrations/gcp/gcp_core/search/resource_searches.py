@@ -719,6 +719,24 @@ async def list_all_agent_policies_per_project(
         yield policies
 
 
+async def list_all_agent_tasks_per_project(
+    project: dict[str, Any],
+    rate_limiter: FixedWindowLimiter,
+    listing_filter: str | None = None,
+    **kwargs: Any,
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Vertex AI agents live in `global` only, and so do their tasks."""
+    async for tasks in _list_collection(
+        project,
+        AssetTypesWithSpecialHandling.AGENT_TASK,
+        _aiplatform_parent_url(f"{project['name']}/locations/global"),
+        "tasks",
+        rate_limiter,
+        listing_filter,
+    ):
+        yield tasks
+
+
 @cache_iterator_result()
 async def search_all_projects(query: str | None = None) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Every project the caller has `resourcemanager.projects.get` on.

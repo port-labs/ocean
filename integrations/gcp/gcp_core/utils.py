@@ -149,6 +149,7 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     AGENT_SKILL = "gcpAgentSkill"
     AGENT_ENVIRONMENT = "gcpAgentEnvironment"
     AGENT_POLICY = "gcpAgentPolicy"
+    AGENT_TASK = "gcpAgentTask"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:

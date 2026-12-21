@@ -897,5 +897,101 @@
         "many": true
       }
     }
+  },
+  {
+    "identifier": "gcpAgentTask",
+    "description": "A piece of work a Vertex AI agent runs",
+    "title": "GCP Agent Task",
+    "icon": "GoogleCloud",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "IDLE, QUEUED, WORKING, REQUIRES_ACTION, COMPLETED, FAILED or CANCELLED"
+        },
+        "scheduleState": {
+          "type": "string",
+          "title": "Schedule State",
+          "description": "For a recurring task: SCHEDULE_ACTIVE, SCHEDULE_PAUSED or SCHEDULE_FINISHED"
+        },
+        "nextRunTime": {
+          "type": "string",
+          "title": "Next Run Time",
+          "description": "When a recurring task next fires",
+          "format": "date-time"
+        },
+        "runCount": {
+          "type": "number",
+          "title": "Run Count",
+          "description": "Runs a recurring task has started so far"
+        },
+        "originSurface": {
+          "type": "string",
+          "title": "Origin Surface",
+          "description": "The app the task was started from, such as GEMINI_ENTERPRISE, SLACK or GMAIL"
+        },
+        "creatorId": {
+          "type": "string",
+          "title": "Creator ID",
+          "description": "The obfuscated account id of the person who created the task"
+        },
+        "parentTaskId": {
+          "type": "string",
+          "title": "Parent Task ID",
+          "description": "The task that spawned this one, when it is a subtask"
+        },
+        "rootTaskId": {
+          "type": "string",
+          "title": "Root Task ID",
+          "description": "The first task of this task's tree"
+        },
+        "tokenLimit": {
+          "type": "number",
+          "title": "Token Limit",
+          "description": "The token budget set on the task"
+        },
+        "tokensSpent": {
+          "type": "number",
+          "title": "Tokens Spent",
+          "description": "Tokens used so far, reported only when a token budget is set"
+        },
+        "labels": {
+          "type": "object",
+          "title": "Labels",
+          "description": "Labels set on the task"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created At",
+          "description": "When the task was created",
+          "format": "date-time"
+        },
+        "statusUpdatedAt": {
+          "type": "string",
+          "title": "Status Updated At",
+          "description": "When the task's status last changed",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "mirrorProperties": {},
+    "calculationProperties": {},
+    "aggregationProperties": {},
+    "relations": {
+      "project": {
+        "target": "gcpProject",
+        "title": "Project",
+        "required": true,
+        "many": false
+      },
+      "agent": {
+        "target": "gcpAgent",
+        "title": "Agent",
+        "required": false,
+        "many": false
+      }
+    }
   }
 ]

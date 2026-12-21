@@ -1035,6 +1035,35 @@ async def test_policies_are_read_from_every_named_location(
 
 
 @pytest.mark.asyncio
+async def test_tasks_are_read_once_per_project_from_global(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    asked: list[str] = []
+
+    async def pages(
+        parent_url: str, collection: str, rate_limiter: Any, listing_filter: str | None
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        asked.append(f"{parent_url}/{collection}?{listing_filter}")
+        yield [{"name": "t"}]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    tasks = [
+        task
+        async for batch in resource_searches.list_all_agent_tasks_per_project(
+            SESSION_PROJECT, rate_limiter=MagicMock(), listing_filter="status=WORKING"
+        )
+        for task in batch
+    ]
+
+    assert asked == [
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/tasks?status=WORKING"
+    ]
+    assert [task["__project"] for task in tasks] == [SESSION_PROJECT]
+
+
+@pytest.mark.asyncio
 async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

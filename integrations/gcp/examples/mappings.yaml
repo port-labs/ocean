@@ -304,3 +304,31 @@ resources:
             mcpServers: >-
               [.__project as $p | (.mcpTools // [])[] | .mcpServer
                | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")]
+  - kind: gcpAgentTask
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.title // (.name | split("/") | last)'
+          blueprint: '"gcpAgentTask"'
+          properties:
+            status: .status
+            scheduleState: .scheduleState
+            nextRunTime: .nextRunTime
+            runCount: 'if .runCount then .runCount | tonumber else null end'
+            originSurface: .originSurface
+            creatorId: '[(.participants // [])[] | select(.role == "CREATOR") | .userId] | first'
+            parentTaskId: .parentTaskId
+            rootTaskId: .rootTaskId
+            tokenLimit: 'if .spec.budget.maxTotalTokens then .spec.budget.maxTotalTokens | tonumber else null end'
+            tokensSpent: 'if .budgetConsumptionDetail.tokenConsumption.spent then .budgetConsumptionDetail.tokenConsumption.spent | tonumber else null end'
+            labels: .labels
+            createdAt: .createTime
+            statusUpdatedAt: .statusUpdateTime
+          relations:
+            project: .__project.name
+            agent: >-
+              .__project as $p
+              | .assignedAgent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")

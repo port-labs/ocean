@@ -311,7 +311,6 @@ ENVIRONMENT: dict[str, Any] = {
     "__engine": {"name": RUNTIME_FROM_GIT["name"]},
 }
 
-# Shaped from the API description: no policy exists in the test project to copy.
 POLICY: dict[str, Any] = {
     "name": "projects/308151239094/locations/global/semanticGovernancePolicies/no-deletes",
     "displayName": "No deletes",
@@ -329,6 +328,28 @@ POLICY: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+TASK: dict[str, Any] = {
+    "name": "projects/308151239094/locations/global/tasks/weekly-report",
+    "title": "Weekly report",
+    "assignedAgent": "projects/external-a2a-agents/locations/global/agents/port-catalogue-sample-agent",
+    "status": "COMPLETED",
+    "scheduleState": "SCHEDULE_ACTIVE",
+    "runCount": "3",
+    "originSurface": "SLACK",
+    "participants": [
+        {"userId": "steerer-1", "role": "STEERER"},
+        {"userId": "creator-1", "role": "CREATOR"},
+    ],
+    "parentTaskId": "projects/308151239094/locations/global/tasks/parent",
+    "spec": {"budget": {"maxTotalTokens": "20000"}},
+    "budgetConsumptionDetail": {
+        "tokenConsumption": {"spent": "1500", "limit": "20000"}
+    },
+    "createTime": "2026-12-21T10:00:00Z",
+    "statusUpdateTime": "2026-12-21T10:05:00Z",
+    "__project": PROJECT,
+}
+
 AGENT_KINDS = (
     "aiplatform.googleapis.com/Agent",
     "aiplatform.googleapis.com/ReasoningEngine",
@@ -339,6 +360,7 @@ AGENT_KINDS = (
     "gcpAgentSkill",
     "gcpAgentEnvironment",
     "gcpAgentPolicy",
+    "gcpAgentTask",
 )
 
 PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
@@ -364,6 +386,10 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
     "gcpAgentSkill": (SKILL,),
     "gcpAgentEnvironment": (ENVIRONMENT,),
     "gcpAgentPolicy": (POLICY,),
+    "gcpAgentTask": (
+        TASK,
+        {key: TASK[key] for key in ("name", "assignedAgent", "__project")},
+    ),
 }
 
 
@@ -629,6 +655,27 @@ def test_a_policys_relations_resolve_to_the_listed_agent_and_mcp_server() -> Non
     assert _apply(mappings["properties"]["tools"], POLICY) == ["delete_agent"]
     assert _apply(mappings["properties"]["dryRun"], POLICY) is True
     assert _apply(mappings["properties"]["dryRun"], {}) is False
+
+
+def test_a_task_names_its_creator_counts_and_agent() -> None:
+    mappings = _mappings("gcpAgentTask")
+    properties = mappings["properties"]
+    agent = {
+        **AGENT,
+        "name": "projects/308151239094/locations/global/agents/port-catalogue-sample-agent",
+    }
+    assert _apply(mappings["relations"]["agent"], TASK) == _apply(
+        _mappings("aiplatform.googleapis.com/Agent")["identifier"], agent
+    )
+    assert _apply(properties["creatorId"], TASK) == "creator-1"
+    assert _apply(properties["runCount"], TASK) == 3
+    assert _apply(properties["tokensSpent"], TASK) == 1500
+    assert _apply(properties["tokenLimit"], TASK) == 20000
+    bare = {key: TASK[key] for key in ("name", "assignedAgent", "__project")}
+    assert _apply(properties["creatorId"], bare) is None
+    assert _apply(properties["runCount"], bare) is None
+    assert _apply(properties["tokensSpent"], bare) is None
+    assert _apply(mappings["title"], bare) == "weekly-report"
 
 
 def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> None:

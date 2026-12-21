@@ -56,6 +56,7 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.AGENT_SKILL.value,
             AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT.value,
             AssetTypesWithSpecialHandling.AGENT_POLICY.value,
+            AssetTypesWithSpecialHandling.AGENT_TASK.value,
             CUSTOM_KIND,
         ),
         get_client=clients.get_projects_client,

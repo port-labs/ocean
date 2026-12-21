@@ -309,6 +309,26 @@ class GCPAgentPolicyResourceConfig(ResourceConfig):
     )
 
 
+class GCPAgentTaskSelector(Selector):
+    filter: str | None = Field(
+        default=None,
+        title="Filter",
+        description="Server-side filter passed to the task listing, e.g. status=WORKING. Supports status, labels, parent_task, root_task_id and agent_type, combined with AND or OR. Unset sends no filter and lists every task.",
+    )
+
+
+class GCPAgentTaskResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("aiplatform.tasks.list",)
+    kind: Literal["gcpAgentTask"] = Field(
+        title="GCP Agent Task",
+        description="A piece of work a Vertex AI agent runs, given to it by its owner (for example in Gemini Enterprise), by a schedule, or by the agent itself as a subtask. Needs aiplatform.tasks.list, which the Security Reviewer role grants and the Viewer role does not.",
+    )
+    selector: GCPAgentTaskSelector = Field(
+        title="Agent Task Selector",
+        description="Selector for the GCP Agent Task resource.",
+    )
+
+
 class GCPResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = (
         "cloudasset.assets.searchAllResources",
@@ -365,6 +385,7 @@ class GCPPortAppConfig(PortAppConfig):
         | GCPAgentSkillResourceConfig
         | GCPAgentEnvironmentResourceConfig
         | GCPAgentPolicyResourceConfig
+        | GCPAgentTaskResourceConfig
         | GCPResourceConfig
     ] = Field(
         title="Resources",
