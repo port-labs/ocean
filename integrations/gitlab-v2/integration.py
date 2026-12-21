@@ -554,7 +554,8 @@ class GitlabMergeRequestSelector(GroupSelector):
         title="Enrich With Review Discussion",
         description=(
             "Fetch merge request notes once: attach raw notes under __notes and "
-            "normalized comments under __comments for itemsToParse. Derive review and "
+            "normalized comments under __comments for itemsToParse (review-state "
+            "system notes only; other system activity notes stay in __notes). Derive review and "
             "approval fields in mapping JQ. Adds one extra GitLab API call per page of "
             "notes for each merge request on resync and live events (100 notes per "
             "page). Defaults to false."
