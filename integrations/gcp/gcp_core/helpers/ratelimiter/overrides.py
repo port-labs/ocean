@@ -29,3 +29,31 @@ class PubSubAdministratorPerMinutePerProject(PubSubAPI):
 class ProjectGetRequestsPerMinutePerProject(CloudResourceManagerAPI):
     quota_id = "ProjectV3GetRequestsPerMinutePerProject"
     container_type = ContainerType.PROJECT
+
+
+class AIPlatformAPI(ResourceBoundedSemaphore):
+    service = "aiplatform.googleapis.com"
+
+
+class QueryReasoningEngineRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "QueryReasoningEngineRequestsPerMinutePerProjectPerRegion"
+    container_type = ContainerType.PROJECT
+    _default_quota = 180
+
+
+class ReasoningEngineWriteRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "ReasoningEngineWriteRequestsPerMinutePerProjectPerRegion"
+    container_type = ContainerType.PROJECT
+    _default_quota = 20
+
+
+class A2AAgentPostRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "A2AAgentPostRequestsPerMinutePerProjectPerRegion"
+    container_type = ContainerType.PROJECT
+    _default_quota = 60
+
+
+class A2AAgentGetRequestsPerMinutePerProject(AIPlatformAPI):
+    quota_id = "A2AAgentGetRequestsPerMinutePerProjectPerRegion"
+    container_type = ContainerType.PROJECT
+    _default_quota = 600

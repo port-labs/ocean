@@ -10,6 +10,9 @@ import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
 from gcp_core.actions.agent_runtime import (
+    A2A_MESSAGE_SEND_ENDPOINT,
+    QUERY_ENDPOINT,
+    STREAM_QUERY_ENDPOINT,
     _base_url,
     delete_session,
     read_engine,
@@ -727,3 +730,40 @@ async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> No
     ):
         with pytest.raises(TimeoutError):
             await read_session_events(ENGINE, "s-1", 1000, None, None, "tok")
+
+
+@pytest.mark.parametrize(
+    "endpoint, spends",
+    [
+        (A2A_MESSAGE_SEND_ENDPOINT, "A2AAgentPostRequestsPerMinutePerProject"),
+        (STREAM_QUERY_ENDPOINT, "QueryReasoningEngineRequestsPerMinutePerProject"),
+        (QUERY_ENDPOINT, "QueryReasoningEngineRequestsPerMinutePerProject"),
+    ],
+)
+async def test_a_send_waits_on_the_allowance_its_endpoint_actually_spends(
+    endpoint: str, spends: str
+) -> None:
+    """A2A sends and the query endpoints draw on separate per-minute allowances, 60 and 180, so
+    holding both to one of them either throttles the faster or over-runs the slower."""
+    asked: list[str] = []
+
+    async def record(name: str, quota_id: str) -> AsyncMock:
+        asked.append(quota_id)
+        return AsyncMock()
+
+    with (
+        patch("gcp_core.actions.agent_runtime._quota", side_effect=record),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(
+                return_value=httpx.Response(
+                    200,
+                    json={"output": "ok"},
+                    request=httpx.Request("POST", "https://x"),
+                )
+            ),
+        ),
+    ):
+        await send_message(ENGINE, endpoint, {"input": {}}, "tok", 30)
+
+    assert asked == [spends]

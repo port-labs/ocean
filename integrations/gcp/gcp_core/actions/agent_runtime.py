@@ -1,7 +1,7 @@
 import asyncio
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from loguru import logger
@@ -9,6 +9,10 @@ from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.actions.exceptions import AgentRuntimeError, error_message
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
+
+if TYPE_CHECKING:
+    from gcp_core.helpers.ratelimiter.base import GCPResourceRateLimiter
+    from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 
 # The send waits for an agent to work; every other call here waits for a page of data.
 AGENT_TURN_TIMEOUT = 600.0
@@ -60,6 +64,31 @@ def _base_url(name: str) -> str:
     return _api_url(name, name)
 
 
+_LIMITERS: dict[tuple[str, str], "FixedWindowLimiter"] = {}
+
+
+async def _quota(name: str, quota_id: str) -> "FixedWindowLimiter":
+    """The per-minute allowance for this call, so a burst waits for the next window instead of
+    being refused. Keyed by project, since the allowance is per project and per region.
+
+    Built from the quota's published default rather than read from the Cloud Quotas API: reading
+    it is cached in the scope of a resync event, and an action run has none, so the read would
+    raise. The published default is also what the read would return for an untouched project, and
+    it costs no call and no extra permission. A project whose quota was raised is held to the
+    default until the read is reachable from here.
+
+    `ratelimiter.base` reads the integration config as it is imported, and an action module is
+    imported before Ocean is initialised, so the import waits until there is a call to bound.
+    """
+    from gcp_core.helpers.ratelimiter import overrides
+
+    key = (name.split("/")[1], quota_id)
+    if key not in _LIMITERS:
+        quota: GCPResourceRateLimiter = getattr(overrides, quota_id)()
+        _LIMITERS[key] = await quota.default_rate_limiter()
+    return _LIMITERS[key]
+
+
 async def read_engine(name: str, token: str) -> dict[str, Any]:
     """Read on every call: a redeployment changes the methods an engine publishes."""
     url = _base_url(name)
@@ -77,11 +106,12 @@ async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     if not TASK_ID_PATTERN.match(task_id):
         raise ValueError(f"{task_id!r} is not an A2A task id")
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
-    response = await http_async_client.get(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
+    async with await _quota(name, "A2AAgentGetRequestsPerMinutePerProject"):
+        response = await http_async_client.get(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=DEFAULT_REQUEST_TIMEOUT,
+        )
     response.raise_for_status()
     return dict(response.json())
 
@@ -117,13 +147,14 @@ async def create_session(
     if session_id is not None and not SESSION_ID_PATTERN.match(session_id):
         raise ValueError(f"{session_id!r} is not a session id")
     url = f"{_base_url(name)}/sessions"
-    response = await http_async_client.post(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        params={"sessionId": session_id} if session_id else None,
-        json=body,
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
+    async with await _quota(name, "ReasoningEngineWriteRequestsPerMinutePerProject"):
+        response = await http_async_client.post(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            params={"sessionId": session_id} if session_id else None,
+            json=body,
+            timeout=DEFAULT_REQUEST_TIMEOUT,
+        )
     response.raise_for_status()
     return await _await_operation(
         name, dict(response.json()), token, "open the session"
@@ -179,11 +210,12 @@ async def _await_operation(
 async def delete_session(name: str, session_id: str, token: str) -> None:
     """Close a session. The collection answers with an operation, as the create does."""
     url = _api_url(name, f"{name}/sessions/{session_id}")
-    response = await http_async_client.delete(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
+    async with await _quota(name, "ReasoningEngineWriteRequestsPerMinutePerProject"):
+        response = await http_async_client.delete(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=DEFAULT_REQUEST_TIMEOUT,
+        )
     response.raise_for_status()
     await _await_operation(name, dict(response.json()), token, "close the session")
 
@@ -266,7 +298,12 @@ async def send_message(
     """
     url = f"{_base_url(name)}{endpoint}"
     logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
-    async with asyncio.timeout(timeout):
+    spends = (
+        "A2AAgentPostRequestsPerMinutePerProject"
+        if endpoint == A2A_MESSAGE_SEND_ENDPOINT
+        else "QueryReasoningEngineRequestsPerMinutePerProject"
+    )
+    async with await _quota(name, spends), asyncio.timeout(timeout):
         response = await http_async_client.post(
             url,
             headers={"Authorization": f"Bearer {token}"},
