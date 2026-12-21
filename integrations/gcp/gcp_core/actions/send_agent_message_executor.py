@@ -36,8 +36,6 @@ from gcp_core.actions.models import (
 )
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
-# `spec.agentFramework` decides this name; any other is reached through `classMethod`.
-
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
 ANSWERED_STATUS_LABEL = "Agent answered"
