@@ -12,7 +12,6 @@ from port_ocean.core.event_listener.factory import (
     EventListenerFactory,
 )
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
-from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.integrations.mixins import SyncRawMixin, SyncMixin
 from port_ocean.core.probe import ProbeConfig, ProbeContext, ProbeStatus
 from port_ocean.core.probe.reporters import REPORTER_MODES
@@ -50,8 +49,6 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
             handler is registered.
     """
 
-    # Set on integrations that run as a factory executor to publish factory_executor.json.
-    factory_executor: ClassVar[FactoryExecutor | None] = None
     # Executor classes whose actions are published in actions.json.
     action_executors: ClassVar[list[type[AbstractExecutor]]] = []
 
