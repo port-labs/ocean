@@ -626,7 +626,6 @@ async def test_the_agent_registry_listing_stamps_the_project_on_every_item(
     items: list[Any] = []
     async for batch in resource_searches.list_all_registry_agents_per_project(
         project,
-        rate_limiter=MagicMock(),
         locations=["global"],
         asset_type="gcpRegistryAgent",
     ):
@@ -649,22 +648,18 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
     async def fake_pages(
         parent_url: str,
         collection: str,
-        rate_limiter: Any,
         listing_filter: str | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asked["parent_url"] = parent_url
         asked["collection"] = collection
-        asked["rate_limiter"] = rate_limiter
         asked["filter"] = listing_filter
         yield []
 
     monkeypatch.setattr(resource_searches, "paginated_collection_query", fake_pages)
 
-    limiter = MagicMock()
     project = {"name": "projects/308151239094", "project_id": "external-a2a-agents"}
     async for _ in resource_searches.list_all_mcp_servers_per_project(
         project,
-        rate_limiter=limiter,
         locations=["global"],
         listing_filter='displayName!="x"',
         asset_type="gcpMcpServer",
@@ -675,7 +670,6 @@ async def test_the_agent_registry_listing_asks_by_the_project_resource_name(
         "https://agentregistry.googleapis.com/v1/projects/308151239094/locations/global"
     )
     assert asked["collection"] == "mcpServers"
-    assert asked["rate_limiter"] is limiter
     assert asked["filter"] == 'displayName!="x"'
 
 
@@ -696,7 +690,6 @@ async def test_the_agent_registry_listing_lets_a_failure_through(
     with pytest.raises(PermissionError):
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"},
-            rate_limiter=MagicMock(),
             locations=["global"],
             asset_type="x",
         ):
@@ -724,7 +717,6 @@ async def test_each_registry_location_is_read_from_the_host_that_serves_it(
         item
         async for batch in getattr(resource_searches, lister)(
             {"name": "projects/1"},
-            rate_limiter=MagicMock(),
             locations=["global", "us", "us-east1"],
         )
         for item in batch
@@ -754,7 +746,7 @@ async def test_a_location_that_would_change_the_host_is_never_requested(
 
     with pytest.raises(OceanAbortException, match="not a Google Cloud location"):
         async for _ in resource_searches.list_all_registry_agents_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), locations=[location]
+            {"name": "projects/1"}, locations=[location]
         ):
             pass
     query.assert_not_called()
@@ -801,7 +793,6 @@ async def test_a_project_without_the_registry_api_is_skipped_not_failed(
         batch
         async for batch in resource_searches.list_all_mcp_servers_per_project(
             {"name": "projects/1"},
-            rate_limiter=MagicMock(),
             locations=["global"],
             asset_type="gcpMcpServer",
         )
@@ -835,7 +826,6 @@ async def test_a_project_refusing_the_listing_still_raises(
     ):
         async for _ in resource_searches.list_all_registry_agents_per_project(
             {"name": "projects/1"},
-            rate_limiter=MagicMock(),
             locations=["global"],
             asset_type="gcpRegistryAgent",
         ):
@@ -856,7 +846,7 @@ async def _sessions(
     return [
         session
         async for batch in resource_searches.list_all_agent_sessions_per_project(
-            SESSION_PROJECT, rate_limiter=MagicMock(), asset_type="gcpAgentSession"
+            SESSION_PROJECT, asset_type="gcpAgentSession"
         )
         for session in batch
     ]
@@ -989,7 +979,6 @@ async def test_skills_are_read_from_every_named_location(
         skill
         async for batch in resource_searches.list_all_agent_skills_per_project(
             SESSION_PROJECT,
-            rate_limiter=MagicMock(),
             locations=["global", "us-central1"],
         )
         for skill in batch
@@ -1021,7 +1010,6 @@ async def test_policies_are_read_from_every_named_location(
         policy
         async for batch in resource_searches.list_all_agent_policies_per_project(
             SESSION_PROJECT,
-            rate_limiter=MagicMock(),
             locations=["global", "us-east1"],
         )
         for policy in batch
@@ -1043,7 +1031,7 @@ async def test_tasks_are_read_once_per_project_from_global(
     asked: list[str] = []
 
     async def pages(
-        parent_url: str, collection: str, rate_limiter: Any, listing_filter: str | None
+        parent_url: str, collection: str, listing_filter: str | None
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asked.append(f"{parent_url}/{collection}?{listing_filter}")
         yield [{"name": "t"}]
@@ -1052,7 +1040,7 @@ async def test_tasks_are_read_once_per_project_from_global(
     tasks = [
         task
         async for batch in resource_searches.list_all_agent_tasks_per_project(
-            SESSION_PROJECT, rate_limiter=MagicMock(), listing_filter="status=WORKING"
+            SESSION_PROJECT, listing_filter="status=WORKING"
         )
         for task in batch
     ]
@@ -1079,7 +1067,7 @@ async def test_a_region_without_skills_raises_rather_than_reading_as_empty(
     monkeypatch.setattr(resource_searches, "paginated_collection_query", unavailable)
     with pytest.raises(httpx.HTTPStatusError):
         async for _ in resource_searches.list_all_agent_skills_per_project(
-            SESSION_PROJECT, rate_limiter=MagicMock(), locations=["us-east1"]
+            SESSION_PROJECT, locations=["us-east1"]
         ):
             pass
 
@@ -1095,7 +1083,7 @@ async def test_environments_name_their_engine_and_leave_connection_info_out(
     asked: list[str] = []
 
     async def pages(
-        parent_url: str, collection: str, rate_limiter: Any, listing_filter: str | None
+        parent_url: str, collection: str, listing_filter: str | None
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         asked.append(f"{parent_url}/{collection}?{listing_filter}")
         yield [
@@ -1110,7 +1098,7 @@ async def test_environments_name_their_engine_and_leave_connection_info_out(
     environments = [
         environment
         async for batch in resource_searches.list_all_agent_environments_per_project(
-            SESSION_PROJECT, rate_limiter=MagicMock(), listing_filter="state=x"
+            SESSION_PROJECT, listing_filter="state=x"
         )
         for environment in batch
     ]
@@ -1191,11 +1179,7 @@ async def test_the_engine_listing_is_shared_by_the_kinds_that_need_it(
         resource_searches.list_all_agent_sessions_per_project,
         resource_searches.list_all_agent_environments_per_project,
     ):
-        listed = [
-            item
-            async for batch in lister(SESSION_PROJECT, rate_limiter=MagicMock())
-            for item in batch
-        ]
+        listed = [item async for batch in lister(SESSION_PROJECT) for item in batch]
         assert len(listed) == len(names)
 
     assert engines.await_count == 1
@@ -1229,7 +1213,7 @@ async def test_the_engine_limit_is_shared_across_projects(
             [
                 batch
                 async for batch in resource_searches.list_all_agent_sessions_per_project(
-                    {"name": project}, rate_limiter=MagicMock()
+                    {"name": project}
                 )
             ]
         )
@@ -1257,7 +1241,7 @@ async def test_a_location_google_does_not_serve_is_named(
         UnreachableLocationError, match="rep.googleapis.com .*'us-east9'"
     ):
         async for _ in resource_searches.list_all_registry_agents_per_project(
-            {"name": "projects/1"}, rate_limiter=MagicMock(), locations=["us-east9"]
+            {"name": "projects/1"}, locations=["us-east9"]
         ):
             pass
 
@@ -1313,9 +1297,7 @@ async def test_a_runtime_keeps_only_its_highest_numbered_revision(
 
     monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
     runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
-    await resource_searches.enrich_with_revisions(
-        [runtime], MagicMock(), include_revisions=True
-    )
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
 
     assert asked == [
         (
@@ -1342,9 +1324,7 @@ async def test_a_refused_revision_read_leaves_the_runtime_to_sync_without_a_vers
 
     monkeypatch.setattr(resource_searches, "paginated_collection_query", refused)
     runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
-    await resource_searches.enrich_with_revisions(
-        [runtime], MagicMock(), include_revisions=True
-    )
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
 
     assert runtime == {"name": RUNTIME_ASSET}
 
@@ -1358,9 +1338,7 @@ async def test_revisions_are_not_read_unless_asked_for(
     query = MagicMock()
     monkeypatch.setattr(resource_searches, "paginated_collection_query", query)
     runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
-    await resource_searches.enrich_with_revisions(
-        [runtime], MagicMock(), include_revisions=False
-    )
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=False)
 
     query.assert_not_called()
     assert runtime == {"name": RUNTIME_ASSET}

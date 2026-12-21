@@ -153,10 +153,10 @@ async def resync_projects(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_incremental_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.REASONING_ENGINE)
 async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Cloud Asset listing plus the opt-in usage lookups.
+    """Cloud Asset listing plus the opt-in usage and revision lookups.
 
-    The handler exists for the selector; without the usage flags the generic path serves
-    this kind unchanged.
+    The handler exists for the selector; with every flag off the generic path serves this
+    kind unchanged.
     """
     selector = typing.cast(
         GCPAgentRuntimeSelector, get_current_resource_config().selector
@@ -169,9 +169,7 @@ async def resync_agent_runtimes(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         rate_limiter=rate_limiter,
         semaphore=semaphore,
     ):
-        await enrich_with_revisions(
-            batch, rate_limiter, include_revisions=selector.include_revisions
-        )
+        await enrich_with_revisions(batch, include_revisions=selector.include_revisions)
         await enrich_with_usage(
             batch,
             include_request_metrics=selector.include_request_metrics,
@@ -189,12 +187,10 @@ async def resync_registry_agents(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentRegistrySelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_registry_agents_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         locations=selector.locations,
         listing_filter=selector.filter,
     ):
@@ -206,12 +202,10 @@ async def resync_mcp_servers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentRegistrySelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_mcp_servers_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         locations=selector.locations,
         listing_filter=selector.filter,
     ):
@@ -223,12 +217,10 @@ async def resync_agent_sessions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentSessionSelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_agent_sessions_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         listing_filter=selector.filter,
     ):
         yield batch
@@ -239,12 +231,10 @@ async def resync_agent_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentSkillSelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_agent_skills_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         locations=selector.locations,
     ):
         yield batch
@@ -255,12 +245,10 @@ async def resync_agent_environments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentEnvironmentSelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_agent_environments_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         listing_filter=selector.filter,
     ):
         yield batch
@@ -271,12 +259,10 @@ async def resync_agent_policies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(
         GCPAgentPolicySelector, get_current_resource_config().selector
     )
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_agent_policies_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         locations=selector.locations,
     ):
         yield batch
@@ -285,12 +271,10 @@ async def resync_agent_policies(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(kind=AssetTypesWithSpecialHandling.AGENT_TASK)
 async def resync_agent_tasks(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = typing.cast(GCPAgentTaskSelector, get_current_resource_config().selector)
-    rate_limiter, _ = await resolve_request_controllers(kind)
     async for batch in iterate_per_project(
         list_all_agent_tasks_per_project,
         get_projects_in_scope(None),
         asset_type=kind,
-        rate_limiter=rate_limiter,
         listing_filter=selector.filter,
     ):
         yield batch

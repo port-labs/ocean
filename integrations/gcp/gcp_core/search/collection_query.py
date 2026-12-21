@@ -6,7 +6,6 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 
-from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
 
@@ -41,7 +40,6 @@ def unavailable_api_reason(error: HTTPStatusError) -> str | None:
 async def paginated_collection_query(
     parent_url: str,
     collection: str,
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None = None,
     items_key: str | None = None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -72,10 +70,9 @@ async def paginated_collection_query(
         if page_token:
             params["pageToken"] = page_token
 
-        async with rate_limiter:
-            response = await http_async_client.get(
-                url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
-            )
+        response = await http_async_client.get(
+            url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
+        )
         response.raise_for_status()
         body = response.json()
         page += 1

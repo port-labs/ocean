@@ -47,14 +47,6 @@ def failing_page(status_code: int) -> MagicMock:
     return response
 
 
-def limiter() -> Any:
-    # Imported here rather than at module scope: gcp_core reads ocean.integration_config
-    # at import time, so the context fixture has to run first.
-    from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
-
-    return FixedWindowLimiter(max_rate=100, time_period=61.0)
-
-
 async def collect(generator: Any) -> list[Any]:
     return [batch async for batch in generator]
 
@@ -76,7 +68,7 @@ async def test_it_pages_until_the_token_runs_out(collection_query: Any) -> None:
         patch.object(collection_query.http_async_client, "get", get),
     ):
         batches = await collect(
-            collection_query.paginated_collection_query(PARENT_URL, "agents", limiter())
+            collection_query.paginated_collection_query(PARENT_URL, "agents")
         )
 
     assert batches == [[{"name": "a1"}], [{"name": "a2"}]]
@@ -102,9 +94,7 @@ async def test_an_empty_collection_yields_nothing_without_failing(
         ),
     ):
         batches = await collect(
-            collection_query.paginated_collection_query(
-                PARENT_URL, "mcpServers", limiter()
-            )
+            collection_query.paginated_collection_query(PARENT_URL, "mcpServers")
         )
 
     assert batches == []
@@ -132,9 +122,7 @@ async def test_a_failed_page_raises_rather_than_ending_the_listing(
     ):
         with pytest.raises(httpx.HTTPStatusError):
             await collect(
-                collection_query.paginated_collection_query(
-                    PARENT_URL, "agents", limiter()
-                )
+                collection_query.paginated_collection_query(PARENT_URL, "agents")
             )
 
 
@@ -145,9 +133,7 @@ async def test_it_aborts_when_no_token_can_be_obtained(collection_query: Any) ->
     ):
         with pytest.raises(OceanAbortException):
             await collect(
-                collection_query.paginated_collection_query(
-                    PARENT_URL, "agents", limiter()
-                )
+                collection_query.paginated_collection_query(PARENT_URL, "agents")
             )
 
 
@@ -165,9 +151,7 @@ async def test_it_reads_the_collection_under_the_given_parent(
         patch.object(collection_query.http_async_client, "get", get),
     ):
         await collect(
-            collection_query.paginated_collection_query(
-                PARENT_URL, "mcpServers", limiter()
-            )
+            collection_query.paginated_collection_query(PARENT_URL, "mcpServers")
         )
 
     assert get.await_args_list[0].args[0] == f"{PARENT_URL}/mcpServers"
@@ -198,7 +182,6 @@ async def test_items_are_read_from_the_key_named_when_it_differs_from_the_path(
             collection_query.paginated_collection_query(
                 PARENT_URL,
                 "runtimeRevisions",
-                limiter(),
                 items_key="reasoningEngineRuntimeRevisions",
             )
         )

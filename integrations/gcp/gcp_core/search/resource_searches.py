@@ -389,7 +389,6 @@ async def _list_collection(
     kind: AssetTypesWithSpecialHandling,
     parent_url: str,
     collection: str,
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Stamps the project onto every item.
@@ -401,7 +400,7 @@ async def _list_collection(
     """
     try:
         async for items in paginated_collection_query(
-            parent_url, collection, rate_limiter, listing_filter
+            parent_url, collection, listing_filter
         ):
             for item in items:
                 item[EXTRA_PROJECT_FIELD] = project
@@ -428,14 +427,13 @@ async def _list_per_location(
     kind: AssetTypesWithSpecialHandling,
     collection: str,
     parent_urls: dict[str, str],
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     for location, parent_url in parent_urls.items():
         logger.info(f"Searching all {kind}'s in {parent_url}")
         try:
             async for items in _list_collection(
-                project, kind, parent_url, collection, rate_limiter, listing_filter
+                project, kind, parent_url, collection, listing_filter
             ):
                 yield items
         except ConnectError as error:
@@ -474,7 +472,6 @@ def _aiplatform_parent_url(resource_name: str) -> str:
 
 async def list_all_registry_agents_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
@@ -487,7 +484,6 @@ async def list_all_registry_agents_per_project(
             location: _agent_registry_parent_url(project, location)
             for location in locations
         },
-        rate_limiter,
         listing_filter,
     ):
         yield agents
@@ -495,7 +491,6 @@ async def list_all_registry_agents_per_project(
 
 async def list_all_mcp_servers_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     locations: list[str],
     listing_filter: str | None = None,
     **kwargs: Any,
@@ -508,7 +503,6 @@ async def list_all_mcp_servers_per_project(
             location: _agent_registry_parent_url(project, location)
             for location in locations
         },
-        rate_limiter,
         listing_filter,
     ):
         yield servers
@@ -530,7 +524,6 @@ async def _list_engine_collection(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
     collection: str,
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     """Lists a collection that hangs off an engine, stamping each item with its engine."""
@@ -540,7 +533,6 @@ async def _list_engine_collection(
             kind,
             _aiplatform_parent_url(engine_name),
             collection,
-            rate_limiter,
             listing_filter,
         ):
             for item in items:
@@ -553,9 +545,7 @@ async def _list_engine_collection(
         logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
 
 
-async def _attach_latest_revision(
-    runtime: dict[str, Any], rate_limiter: FixedWindowLimiter
-) -> None:
+async def _attach_latest_revision(runtime: dict[str, Any]) -> None:
     engine_name = runtime["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
     try:
         async with ENGINE_SEMAPHORE:
@@ -564,7 +554,6 @@ async def _attach_latest_revision(
                 async for page in paginated_collection_query(
                     _aiplatform_parent_url(engine_name),
                     "runtimeRevisions",
-                    rate_limiter,
                     items_key="reasoningEngineRuntimeRevisions",
                 )
                 for revision in page
@@ -588,7 +577,6 @@ async def _attach_latest_revision(
 
 async def enrich_with_revisions(
     runtimes: list[dict[str, Any]],
-    rate_limiter: FixedWindowLimiter,
     *,
     include_revisions: bool,
 ) -> None:
@@ -601,16 +589,13 @@ async def enrich_with_revisions(
     """
     if not include_revisions:
         return
-    await asyncio.gather(
-        *(_attach_latest_revision(runtime, rate_limiter) for runtime in runtimes)
-    )
+    await asyncio.gather(*(_attach_latest_revision(runtime) for runtime in runtimes))
 
 
 async def _list_per_engine(
     project: dict[str, Any],
     kind: AssetTypesWithSpecialHandling,
     collection: str,
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     project_name = project["name"]
@@ -630,7 +615,6 @@ async def _list_per_engine(
                             project,
                             kind,
                             collection,
-                            rate_limiter,
                             listing_filter,
                         ),
                     )
@@ -646,7 +630,6 @@ async def _list_per_engine(
 
 async def list_all_agent_sessions_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -654,7 +637,6 @@ async def list_all_agent_sessions_per_project(
         project,
         AssetTypesWithSpecialHandling.AGENT_SESSION,
         "sessions",
-        rate_limiter,
         listing_filter,
     ):
         yield sessions
@@ -662,7 +644,6 @@ async def list_all_agent_sessions_per_project(
 
 async def list_all_agent_environments_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -670,7 +651,6 @@ async def list_all_agent_environments_per_project(
         project,
         AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT,
         "sandboxEnvironments",
-        rate_limiter,
         listing_filter,
     ):
         for environment in environments:
@@ -681,7 +661,6 @@ async def list_all_agent_environments_per_project(
 
 async def list_all_agent_skills_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     locations: list[str],
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -693,7 +672,6 @@ async def list_all_agent_skills_per_project(
             location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
             for location in locations
         },
-        rate_limiter,
         None,
     ):
         yield skills
@@ -701,7 +679,6 @@ async def list_all_agent_skills_per_project(
 
 async def list_all_agent_policies_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     locations: list[str],
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -713,7 +690,6 @@ async def list_all_agent_policies_per_project(
             location: _aiplatform_parent_url(f"{project['name']}/locations/{location}")
             for location in locations
         },
-        rate_limiter,
         None,
     ):
         yield policies
@@ -721,7 +697,6 @@ async def list_all_agent_policies_per_project(
 
 async def list_all_agent_tasks_per_project(
     project: dict[str, Any],
-    rate_limiter: FixedWindowLimiter,
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
@@ -731,7 +706,6 @@ async def list_all_agent_tasks_per_project(
         AssetTypesWithSpecialHandling.AGENT_TASK,
         _aiplatform_parent_url(f"{project['name']}/locations/global"),
         "tasks",
-        rate_limiter,
         listing_filter,
     ):
         yield tasks

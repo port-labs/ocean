@@ -137,8 +137,8 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
-    # Listed through Cloud Asset like any asset type; here only because its usage
-    # selector needs a handler of its own.
+    # Listed through Cloud Asset like any asset type; here only because its usage and
+    # revision flags need a handler of their own.
     REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
     # Named like gcpCloudFunction rather than by asset type: searchAllResources rejects
     # agentregistry.googleapis.com/Agent and /McpServer as unsupported.
@@ -267,7 +267,7 @@ async def resolve_request_controllers(
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_PLATFORM_SCOPE) -> str | None:
+async def _get_oauth_token(scope: str) -> str | None:
     """
     Get OAuth token for the given scope.
     """
@@ -283,7 +283,7 @@ async def fetch_quota_info_rest(name: str) -> list[dict[str, Any]]:
     """
     Fetch quota info from the REST API.
     """
-    token = await _get_oauth_token()
+    token = await cloud_platform_token.get()
     if not token:
         return []
     url = f"{CLOUD_QUOTAS_BASE_URL}{name}"
