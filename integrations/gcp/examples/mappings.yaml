@@ -303,9 +303,11 @@ resources:
             registryAgent: >-
               .__project as $p
               | .agent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+              | if test("^projects/[0-9]+/") then . else null end
             mcpServers: >-
               [.__project as $p | (.mcpTools // [])[] | .mcpServer
-               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")]
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | select(test("^projects/[0-9]+/"))]
   - kind: gcpAgentTask
     selector:
       query: "true"

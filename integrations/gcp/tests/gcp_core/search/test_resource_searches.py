@@ -1366,6 +1366,25 @@ async def test_a_runtime_keeps_only_its_highest_numbered_revision(
 
 
 @pytest.mark.asyncio
+async def test_a_revision_without_a_state_or_a_numeric_id_does_not_fail_the_runtimes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.search import resource_searches
+
+    stateless = _revision("12")
+    del stateless["state"]
+
+    async def pages(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        yield [_revision("9"), stateless, _revision("draft")]
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    runtime: dict[str, Any] = {"name": RUNTIME_ASSET}
+    await resource_searches.enrich_with_revisions([runtime], include_revisions=True)
+
+    assert runtime["__revision"] == {"id": "12", "state": None}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", [403, 404, 500])
 async def test_a_refused_revision_read_leaves_the_runtime_to_sync_without_a_version(
     monkeypatch: pytest.MonkeyPatch, status: int

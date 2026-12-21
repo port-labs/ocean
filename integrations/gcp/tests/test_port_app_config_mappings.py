@@ -673,6 +673,22 @@ def test_a_policys_relations_resolve_to_the_listed_agent_and_mcp_server() -> Non
     assert _apply(mappings["properties"]["dryRun"], {}) is False
 
 
+def test_a_policy_in_another_project_points_at_no_stub_entity() -> None:
+    relations = _mappings("gcpAgentPolicy")["relations"]
+    policy = {
+        **POLICY,
+        "agent": "projects/other-proj/locations/global/agents/a",
+        "mcpTools": [
+            {
+                "mcpServer": "projects/other-proj/locations/global/mcpServers/m",
+                "tools": ["t"],
+            }
+        ],
+    }
+    assert _apply(relations["registryAgent"], policy) is None
+    assert _apply(relations["mcpServers"], policy) == []
+
+
 def test_a_task_names_its_creator_counts_and_agent() -> None:
     mappings = _mappings("gcpAgentTask")
     properties = mappings["properties"]

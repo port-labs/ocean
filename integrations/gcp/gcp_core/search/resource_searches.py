@@ -9,6 +9,7 @@ from google.api_core.exceptions import NotFound, PermissionDenied
 from google.auth.exceptions import GoogleAuthError
 from httpx import ConnectError, HTTPError, HTTPStatusError, codes
 from loguru import logger
+from pydantic import BaseModel
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_iterators import (
@@ -540,12 +541,21 @@ async def _list_engine_collection(
         logger.info(f"Skipping {collection} of {engine_name}: the engine is gone")
 
 
+class RuntimeRevision(BaseModel):
+    name: str
+    state: str | None = None
+
+    @property
+    def number(self) -> str:
+        return self.name.rsplit("/", 1)[-1]
+
+
 async def _attach_latest_revision(runtime: dict[str, Any]) -> None:
     engine_name = runtime["name"].removeprefix(AIPLATFORM_ASSET_PREFIX)
     try:
         async with ENGINE_SEMAPHORE:
             revisions = [
-                revision
+                RuntimeRevision.model_validate(revision)
                 async for page in paginated_collection_query(
                     _aiplatform_parent_url(engine_name),
                     "runtimeRevisions",
@@ -559,15 +569,16 @@ async def _attach_latest_revision(runtime: dict[str, Any]) -> None:
             f"read, which needs aiplatform.reasoningEngineRuntimeRevisions.list ({error})"
         )
         return
-    if not revisions:
+    numbered = [revision for revision in revisions if revision.number.isdecimal()]
+    if len(numbered) < len(revisions):
+        logger.warning(
+            f"Skipped {len(revisions) - len(numbered)} revisions of {engine_name} "
+            "whose id is not a number"
+        )
+    if not numbered:
         return
-    latest = max(
-        revisions, key=lambda revision: int(revision["name"].rsplit("/", 1)[-1])
-    )
-    runtime[EXTRA_REVISION_FIELD] = {
-        "id": latest["name"].rsplit("/", 1)[-1],
-        "state": latest["state"],
-    }
+    latest = max(numbered, key=lambda revision: int(revision.number))
+    runtime[EXTRA_REVISION_FIELD] = {"id": latest.number, "state": latest.state}
 
 
 async def enrich_with_revisions(
