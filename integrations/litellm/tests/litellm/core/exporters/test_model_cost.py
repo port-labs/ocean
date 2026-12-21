@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from traceback import format_exception
 from typing import Any, cast
@@ -75,8 +75,8 @@ async def _collect(
 def test_date_range_counts_today_in_utc() -> None:
     today = datetime(2026, 12, 21, 23, 30, tzinfo=UTC)
 
-    assert date_range(1, today) == ("2026-12-21", "2026-12-21")
-    assert date_range(30, today) == ("2026-11-22", "2026-12-21")
+    assert date_range(1, today) == (date(2026, 12, 21), date(2026, 12, 21))
+    assert date_range(30, today) == (date(2026, 11, 22), date(2026, 12, 21))
 
 
 async def test_one_record_per_day_and_model_group() -> None:
@@ -169,10 +169,11 @@ async def test_no_activity_yields_nothing() -> None:
         {"data": []},
         {"results": [{"breakdown": {}}]},
         {"results": [{"date": "2026-12-21", "breakdown": {"model_groups": []}}]},
-        {"results": [{"date": "2026-12-21T00:00:00Z"}]},
+        {"results": [{"date": "2026-12-21T05:00:00Z"}]},
+        {"results": [{"date": "2026-13-45"}]},
         {"results": [], "metadata": {"has_more": True}},
-        # Requests but no model groups: yielding nothing would delete them all.
-        {"results": [{"date": "2026-12-21"}], "metadata": {"total_api_requests": 1}},
+        # Requests but no model groups: yielding nothing would delete the day.
+        {"results": [{"date": "2026-12-21", "metrics": {"api_requests": 1}}]},
     ],
 )
 async def test_unexpected_response_stops_the_sync(payload: Any) -> None:
@@ -185,6 +186,7 @@ async def test_unexpected_response_stops_the_sync(payload: Any) -> None:
     [
         {"spend": float("nan")},
         {"spend": float("inf")},
+        {"spend": -0.5},
         {"prompt_tokens": -1},
         {"spend": "private-key-alias"},
     ],
@@ -317,3 +319,47 @@ async def test_default_mapping_reads_the_exported_record() -> None:
         "successfulRequests": 99,
         "failedRequests": 2,
     }
+
+
+async def test_each_day_is_its_own_batch() -> None:
+    proxy = _Proxy(
+        {
+            "results": [
+                {
+                    "date": "2026-12-21",
+                    "breakdown": {"model_groups": {"m": {"metrics": {"spend": 1}}}},
+                },
+                {
+                    "date": "2026-12-20",
+                    "breakdown": {"model_groups": {"m": {"metrics": {"spend": 2}}}},
+                },
+            ]
+        }
+    )
+
+    batches = await _collect(proxy)
+
+    assert [[(r["date"], r["spend"]) for r in batch] for batch in batches] == [
+        [("2026-12-21", 1.0)],
+        [("2026-12-20", 2.0)],
+    ]
+
+
+async def test_one_day_with_requests_but_no_model_groups_stops_the_sync() -> None:
+    # Another day having model groups must not hide it: that day's entities
+    # would be deleted.
+    proxy = _Proxy(
+        {
+            "results": [
+                {
+                    "date": "2026-12-21",
+                    "metrics": {"api_requests": 3},
+                    "breakdown": {"model_groups": {"m": {"metrics": {"spend": 1}}}},
+                },
+                {"date": "2026-12-20", "metrics": {"api_requests": 2}},
+            ]
+        }
+    )
+
+    with pytest.raises(LitellmResponseError, match="2026-12-20"):
+        await _collect(proxy)

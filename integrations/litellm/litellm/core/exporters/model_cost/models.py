@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, NonNegativeInt
 
 
 class DailyActivityParams(BaseModel):
@@ -11,7 +11,7 @@ class DailyActivityParams(BaseModel):
     # Per-user rows (with emails) and per-key rows are not read, so the proxy
     # is asked not to build them.
     include_entity_breakdown: bool = False
-    api_key_limit: int = Field(default=1, ge=1)
+    api_key_limit: int = 1
 
 
 class SpendMetrics(BaseModel):
@@ -23,7 +23,7 @@ class SpendMetrics(BaseModel):
 
     model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
 
-    spend: float = 0.0
+    spend: NonNegativeFloat = 0.0
     prompt_tokens: NonNegativeInt = 0
     completion_tokens: NonNegativeInt = 0
     total_tokens: NonNegativeInt = 0
@@ -49,7 +49,9 @@ class DailyBreakdown(BaseModel):
 class DailyActivity(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    date: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    date: date
+    # The day's totals, across model groups and the calls left out of them.
+    metrics: SpendMetrics = Field(default_factory=SpendMetrics)
     breakdown: DailyBreakdown = Field(default_factory=DailyBreakdown)
 
 
@@ -57,7 +59,6 @@ class DailySpendMetadata(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     has_more: bool = False
-    total_api_requests: int = 0
 
 
 class DailyActivityResponse(BaseModel):

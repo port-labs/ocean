@@ -72,8 +72,3 @@ class LitellmModelCostResourceConfig(ResourceConfig):
     selector: LitellmModelCostSelector = Field(
         title="Selector", description="Which days of LiteLLM model spend to sync"
     )
-    probe_description: ClassVar[str | None] = (
-        "Needs the proxy master key or a proxy admin key, which see every "
-        "user's spend. Any other key syncs only its own user's spend, without "
-        "an error."
-    )
