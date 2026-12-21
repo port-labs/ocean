@@ -69,7 +69,7 @@ _LIMITERS: dict[tuple[str, str], "FixedWindowLimiter"] = {}
 
 async def _quota(name: str, quota_id: str) -> "FixedWindowLimiter":
     """The per-minute allowance for this call, so a burst waits for the next window instead of
-    being refused. Keyed by project, since the allowance is per project and per region.
+    being refused. Keyed by project and region, which is how GCP publishes every one of them.
 
     Built from the quota's published default rather than read from the Cloud Quotas API: reading
     it is cached in the scope of a resync event, and an action run has none, so the read would
