@@ -73,7 +73,7 @@ async def test_it_pages_until_the_token_runs_out(collection_query: Any) -> None:
     assert batches == [[{"name": "a1"}], [{"name": "a2"}]]
     assert get.await_count == 2
     first, second = get.await_args_list
-    assert first.kwargs["params"] == {"pageSize": collection_query.COLLECTION_PAGE_SIZE}
+    assert first.kwargs["params"] == {"pageSize": collection_query.PAGE_SIZE}
     assert second.kwargs["params"]["pageToken"] == "t1"
 
 

@@ -6,11 +6,8 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.async_http import http_async_client
 
-from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
+from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT, PAGE_SIZE
 from gcp_core.utils import CLOUD_PLATFORM_SCOPE, cloud_platform_token
-
-# The documented maximum for sessions, runtime revisions and tasks.
-COLLECTION_PAGE_SIZE = 100
 
 UNAVAILABLE_API_REASONS = {"SERVICE_DISABLED", "BILLING_DISABLED"}
 
@@ -52,7 +49,7 @@ async def paginated_collection_query(
     page = 0
 
     while True:
-        params: dict[str, Any] = {"pageSize": COLLECTION_PAGE_SIZE}
+        params: dict[str, Any] = {"pageSize": PAGE_SIZE}
         if listing_filter:
             params["filter"] = listing_filter
         if page_token:
