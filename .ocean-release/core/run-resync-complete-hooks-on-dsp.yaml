@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Functions registered with on_resync_complete now run after a resync that was handed off to the DSP, as they do after a resync that was reconciled by Ocean. A resync_complete hook that raises is now logged and no longer fails the resync or stops the remaining hooks.
