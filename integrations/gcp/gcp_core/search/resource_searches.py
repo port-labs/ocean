@@ -405,6 +405,12 @@ async def _list_collection(
                 f"{project['name']}"
             )
             return
+        if reason == "LOCATION_POLICY_VIOLATED":
+            raise UnreachableLocationError(
+                f"Google refused {parent_url} for project {project['name']}: the location "
+                f"is blocked by policy or does not exist. Check the locations in the "
+                f"{kind} selector"
+            ) from error
         if (
             error.response.status_code != codes.FORBIDDEN
             or reason == "BILLING_DISABLED"

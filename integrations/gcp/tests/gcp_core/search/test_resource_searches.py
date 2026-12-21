@@ -810,6 +810,26 @@ async def test_a_project_with_billing_disabled_raises_rather_than_reading_as_emp
 
 
 @pytest.mark.asyncio
+async def test_a_blocked_location_is_reported_as_a_location_not_a_permission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import UnreachableLocationError
+    from gcp_core.search import resource_searches
+
+    async def blocked(*args: Any, **kwargs: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("LOCATION_POLICY_VIOLATED")
+        yield []
+
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", blocked)
+
+    with pytest.raises(UnreachableLocationError, match="me-central2"):
+        async for _ in resource_searches.list_all_agent_skills_per_project(
+            {"name": "projects/1"}, locations=["me-central2"]
+        ):
+            pass
+
+
+@pytest.mark.asyncio
 async def test_a_project_refusing_the_listing_still_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
