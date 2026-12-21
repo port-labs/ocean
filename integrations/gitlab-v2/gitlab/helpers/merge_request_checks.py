@@ -1,7 +1,105 @@
+from collections.abc import Sequence
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
+
+from pydantic.v1 import BaseModel, Extra
 
 if TYPE_CHECKING:
     from integration import GitlabMergeRequestSelector
+
+
+class ChecksStatus(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    PENDING = "pending"
+    UNKNOWN = "unknown"
+    NONE = "none"
+
+
+class GitlabCiStatus(BaseModel):
+    status: str
+
+    class Config:
+        extra = Extra.allow
+
+    @property
+    def checks_status(self) -> ChecksStatus:
+        match self.status.lower():
+            case "success" | "skipped":
+                return ChecksStatus.SUCCESS
+            case "failed" | "canceled":
+                return ChecksStatus.FAILURE
+            case (
+                "created"
+                | "waiting_for_resource"
+                | "preparing"
+                | "waiting_for_callback"
+                | "pending"
+                | "running"
+                | "canceling"
+                | "manual"
+                | "scheduled"
+            ):
+                return ChecksStatus.PENDING
+            case _:
+                return ChecksStatus.UNKNOWN
+
+
+class GitlabHeadPipeline(GitlabCiStatus):
+    id: int
+    project_id: int
+
+
+class GitlabPipelineJob(GitlabCiStatus):
+    name: str
+    allow_failure: bool = False
+
+
+class MergeRequestChecksSummary(BaseModel):
+    checks_status: ChecksStatus
+    required_checks_failing: list[str] = []
+    required_checks_pending: list[str] = []
+    pipeline_id: int | None = None
+    pipeline_status: str | None = None
+
+    class Config:
+        use_enum_values = True
+
+    @classmethod
+    def from_pipeline(
+        cls,
+        pipeline: GitlabHeadPipeline | None,
+        jobs: Sequence[GitlabPipelineJob] | None = None,
+    ) -> "MergeRequestChecksSummary":
+        if pipeline is None:
+            return cls(checks_status=ChecksStatus.NONE)
+        jobs = jobs or []
+        return cls(
+            checks_status=pipeline.checks_status,
+            required_checks_failing=_required_job_names(jobs, ChecksStatus.FAILURE),
+            required_checks_pending=_required_job_names(jobs, ChecksStatus.PENDING),
+            pipeline_id=pipeline.id,
+            pipeline_status=pipeline.status,
+        )
+
+
+def _required_job_names(
+    jobs: Sequence[GitlabPipelineJob], checks_status: ChecksStatus
+) -> list[str]:
+    return sorted(
+        {
+            job.name
+            for job in jobs
+            if not job.allow_failure and job.checks_status == checks_status
+        }
+    )
+
+
+def parse_head_pipeline(merge_request: dict[str, Any]) -> GitlabHeadPipeline | None:
+    pipeline = merge_request.get("head_pipeline")
+    if not isinstance(pipeline, dict):
+        return None
+    return GitlabHeadPipeline.parse_obj(pipeline)
 
 
 def should_fetch_head_detail_on_resync(
@@ -14,57 +112,11 @@ def should_fetch_head_detail_on_resync(
     return state == "opened"
 
 
-def attach_checks_summary(merge_request: dict[str, Any]) -> None:
-    """Derive factory-oriented check fields from ``head_pipeline`` when present."""
-    pipeline = merge_request.get("head_pipeline")
-    if not isinstance(pipeline, dict):
-        merge_request["__checksSummary"] = None
-        return
-
-    status = str(pipeline.get("status") or "").lower()
-    checks_status = _pipeline_to_checks_status(status)
-    name = pipeline.get("name") or pipeline.get("id")
-    check_name = str(name) if name is not None else "pipeline"
-
-    failing: list[str] = []
-    pending: list[str] = []
-    if checks_status == "failure":
-        failing = [check_name]
-    elif checks_status == "pending":
-        pending = [check_name]
-
-    merge_request["__checksSummary"] = {
-        "checks_status": checks_status,
-        "required_checks_failing": failing,
-        "required_checks_pending": pending,
-        "pipeline_id": pipeline.get("id"),
-        "pipeline_status": pipeline.get("status"),
-    }
-
-
-def _pipeline_to_checks_status(status: str) -> str:
-    """Map GitLab pipeline ``status`` to factory ``checks_status``.
-
-    GitLab documents ``status`` as one of: created, waiting_for_resource,
-    preparing, waiting_for_callback, pending, running, success, failed,
-    canceling, canceled, skipped, manual, scheduled (see Pipelines API).
-    """
-    match status:
-        case "success" | "skipped":
-            return "success"
-        case "failed" | "canceled":
-            return "failure"
-        case (
-            "created"
-            | "waiting_for_resource"
-            | "preparing"
-            | "waiting_for_callback"
-            | "pending"
-            | "running"
-            | "canceling"
-            | "manual"
-            | "scheduled"
-        ):
-            return "pending"
-        case _:
-            return "unknown"
+def attach_checks_summary(
+    merge_request: dict[str, Any],
+    pipeline_jobs: Sequence[GitlabPipelineJob] | None = None,
+) -> None:
+    summary = MergeRequestChecksSummary.from_pipeline(
+        parse_head_pipeline(merge_request), pipeline_jobs
+    )
+    merge_request["__checksSummary"] = summary.dict()

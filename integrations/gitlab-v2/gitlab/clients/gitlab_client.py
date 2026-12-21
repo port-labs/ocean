@@ -16,7 +16,10 @@ from urllib.parse import quote
 from wcmatch import glob
 
 from gitlab.helpers.merge_request_checks import (
+    ChecksStatus,
+    GitlabPipelineJob,
     attach_checks_summary,
+    parse_head_pipeline,
     should_fetch_head_detail_on_resync,
 )
 from gitlab.helpers.merge_request_comments import (
@@ -285,9 +288,7 @@ class GitLabClient:
             max_concurrent=1,
             resync=False,
         )
-        result = enriched[0] if enriched else merge_request
-        attach_checks_summary(result)
-        return result
+        return enriched[0] if enriched else merge_request
 
     async def _merge_head_detail_from_api(
         self,
@@ -302,6 +303,48 @@ class GitLabClient:
             return
         if "head_pipeline" in detail:
             merge_request["head_pipeline"] = detail["head_pipeline"]
+
+    async def get_pipeline_jobs_and_bridges(
+        self, project_id: str | int, pipeline_id: str | int
+    ) -> list[GitlabPipelineJob]:
+        """Return the latest attempt of every job and bridge in a pipeline.
+
+        Bridges (trigger jobs) are listed separately from jobs, so both are needed to
+        name a failing or pending downstream pipeline.
+        """
+
+        async def collect(resource: str) -> list[GitlabPipelineJob]:
+            items: list[GitlabPipelineJob] = []
+            async for batch in self.rest.get_paginated_project_resource(
+                str(project_id), f"pipelines/{pipeline_id}/{resource}"
+            ):
+                items.extend(GitlabPipelineJob.parse_obj(item) for item in batch)
+            return items
+
+        jobs, bridges = await asyncio.gather(collect("jobs"), collect("bridges"))
+        return jobs + bridges
+
+    async def _get_head_pipeline_jobs(
+        self, merge_request: dict[str, Any], project_id: int, iid: int
+    ) -> list[GitlabPipelineJob] | None:
+        """Jobs of a failing or pending head pipeline; ``None`` when not needed or the fetch fails."""
+        pipeline = parse_head_pipeline(merge_request)
+        if pipeline is None or pipeline.checks_status not in (
+            ChecksStatus.FAILURE,
+            ChecksStatus.PENDING,
+        ):
+            return None
+        # A fork merge request's pipeline can run in another project than the MR's.
+        try:
+            return await self.get_pipeline_jobs_and_bridges(
+                pipeline.project_id, pipeline.id
+            )
+        except Exception as e:
+            logger.warning(
+                f"Head pipeline jobs enrichment failed for merge request "
+                f"{project_id}!{iid} (pipeline {pipeline.id}): {e}"
+            )
+            return None
 
     async def get_merge_request_commits(
         self, project_id: str | int, merge_request_iid: str | int
@@ -1147,11 +1190,15 @@ class GitLabClient:
                 "Skipping merge request enrichment; missing project_id or iid "
                 f"(id={merge_request.get('id')!r})"
             )
+            attach_checks_summary(merge_request)
             return merge_request
 
+        pipeline_jobs: list[GitlabPipelineJob] | None = None
         try:
-            if resync and selector.enrich_with_head_checks:
-                if should_fetch_head_detail_on_resync(merge_request, selector):
+            if selector.enrich_with_head_checks:
+                if resync and should_fetch_head_detail_on_resync(
+                    merge_request, selector
+                ):
                     try:
                         await self._merge_head_detail_from_api(
                             merge_request, project_id, iid
@@ -1161,8 +1208,9 @@ class GitLabClient:
                             f"Head pipeline enrichment failed for merge request "
                             f"{project_id}!{iid}: {e}"
                         )
-            elif selector.enrich_with_head_checks:
-                attach_checks_summary(merge_request)
+                pipeline_jobs = await self._get_head_pipeline_jobs(
+                    merge_request, project_id, iid
+                )
 
             fetchers: list[tuple[str, Awaitable[list[dict[str, Any]]]]] = []
             if selector.enrich_with_commits:
@@ -1199,14 +1247,13 @@ class GitLabClient:
                         iid=iid,
                         coding_agent_logins=agent_logins,
                     )
-
-            attach_checks_summary(merge_request)
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "
                 f"{project_id}!{iid}: {e}"
             )
 
+        attach_checks_summary(merge_request, pipeline_jobs)
         return merge_request
 
     async def _enrich_batch(
