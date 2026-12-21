@@ -64,6 +64,8 @@ LOCATION_PATTERN = re.compile(r"[a-z0-9-]+")
 
 AIPLATFORM_ASSET_PREFIX = "//aiplatform.googleapis.com/"
 
+VERTEX_AGENT_ASSET_TYPE = "aiplatform.googleapis.com/Agent"
+
 
 async def search_all_resources(
     project_data: dict[str, Any], asset_type: str, **kwargs: Any
@@ -671,20 +673,38 @@ async def list_all_agent_policies_per_project(
         yield policies
 
 
+@cache_iterator_result()
+async def _vertex_agent_names(project_name: str) -> AsyncIterator[list[str]]:
+    agents = await list_asset_names_in_project(project_name, VERTEX_AGENT_ASSET_TYPE)
+    yield [agent["name"].removeprefix(AIPLATFORM_ASSET_PREFIX) for agent in agents]
+
+
 async def list_all_agent_tasks_per_project(
     project: dict[str, Any],
     listing_filter: str | None = None,
     **kwargs: Any,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-    """Tasks are served in `global` only."""
-    async for tasks in _list_collection(
-        project,
-        AssetTypesWithSpecialHandling.AGENT_TASK,
-        _aiplatform_parent_url(f"{project['name']}/locations/global"),
-        "tasks",
-        listing_filter,
-    ):
-        yield tasks
+    """Listed per agent: without aiplatform.tasks.list the location-wide listing answers
+    200 with no tasks, while the per-agent one answers 403."""
+    project_name = project["name"]
+    try:
+        async for agent_names in _vertex_agent_names(project_name):
+            logger.info(
+                f"Searching tasks of {len(agent_names)} Vertex agents in {project_name}"
+            )
+            for agent_name in agent_names:
+                async for tasks in _list_collection(
+                    project,
+                    AssetTypesWithSpecialHandling.AGENT_TASK,
+                    _aiplatform_parent_url(agent_name),
+                    "tasks",
+                    listing_filter,
+                ):
+                    yield tasks
+    except NotFound as error:
+        logger.info(
+            f"Couldn't list Vertex agents on project {project_name} since it's deleted. Error: {error}"
+        )
 
 
 @cache_iterator_result()

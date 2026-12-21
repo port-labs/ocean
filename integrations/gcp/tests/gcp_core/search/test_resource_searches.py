@@ -1007,12 +1007,28 @@ async def test_policies_are_read_from_every_named_location(
     assert [policy["__project"] for policy in policies] == [SESSION_PROJECT] * 2
 
 
-@pytest.mark.asyncio
-async def test_tasks_are_read_once_per_project_from_global(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def _tasks(monkeypatch: pytest.MonkeyPatch, pages: Any) -> list[Any]:
     from gcp_core.search import resource_searches
 
+    monkeypatch.setattr(
+        resource_searches,
+        "list_asset_names_in_project",
+        _engines(f"{ENGINES}/global/agents/a1", f"{ENGINES}/global/agents/a2"),
+    )
+    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
+    return [
+        task
+        async for batch in resource_searches.list_all_agent_tasks_per_project(
+            SESSION_PROJECT, listing_filter="status=WORKING"
+        )
+        for task in batch
+    ]
+
+
+@pytest.mark.asyncio
+async def test_tasks_are_read_under_each_vertex_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     asked: list[str] = []
 
     async def pages(
@@ -1021,19 +1037,34 @@ async def test_tasks_are_read_once_per_project_from_global(
         asked.append(f"{parent_url}/{collection}?{listing_filter}")
         yield [{"name": "t"}]
 
-    monkeypatch.setattr(resource_searches, "paginated_collection_query", pages)
-    tasks = [
-        task
-        async for batch in resource_searches.list_all_agent_tasks_per_project(
-            SESSION_PROJECT, listing_filter="status=WORKING"
-        )
-        for task in batch
-    ]
+    tasks = await _tasks(monkeypatch, pages)
 
     assert asked == [
-        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/tasks?status=WORKING"
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/agents/a1/tasks?status=WORKING",
+        f"https://aiplatform.googleapis.com/v1beta1/{ENGINES}/global/agents/a2/tasks?status=WORKING",
     ]
-    assert [task["__project"] for task in tasks] == [SESSION_PROJECT]
+    assert [task["__project"] for task in tasks] == [SESSION_PROJECT] * 2
+
+
+@pytest.mark.asyncio
+async def test_a_refused_task_listing_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from gcp_core.errors import MissingPermissionError
+    from gcp_core.overrides import GCPAgentTaskResourceConfig
+    from gcp_core.search import resource_searches
+
+    async def denied(*args: Any) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        raise _forbidden("IAM_PERMISSION_DENIED")
+        yield []
+
+    monkeypatch.setattr(
+        resource_searches,
+        "get_current_resource_config",
+        lambda: GCPAgentTaskResourceConfig,
+    )
+    with pytest.raises(MissingPermissionError, match="aiplatform.tasks.list"):
+        await _tasks(monkeypatch, denied)
 
 
 @pytest.mark.asyncio
