@@ -1,0 +1,56 @@
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+
+
+class SpendMetrics(BaseModel):
+    """The spend and usage totals of one day, or of one model group on that day.
+
+    Only the totals the catalog shows are read. A metric the proxy leaves out
+    counts as zero, as it does in the proxy's own UI.
+    """
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    spend: float = 0.0
+    prompt_tokens: NonNegativeInt = 0
+    completion_tokens: NonNegativeInt = 0
+    total_tokens: NonNegativeInt = 0
+    cache_read_input_tokens: NonNegativeInt = 0
+    cache_creation_input_tokens: NonNegativeInt = 0
+    api_requests: NonNegativeInt = 0
+    successful_requests: NonNegativeInt = 0
+    failed_requests: NonNegativeInt = 0
+
+
+class BreakdownEntry(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    metrics: SpendMetrics
+
+
+class DailyBreakdown(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    model_groups: dict[str, BreakdownEntry] = Field(default_factory=dict)
+
+
+class DailyActivity(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    date: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    breakdown: DailyBreakdown = Field(default_factory=DailyBreakdown)
+
+
+class DailySpendMetadata(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    has_more: bool = False
+    total_api_requests: int = 0
+
+
+class DailyActivityResponse(BaseModel):
+    """GET /user/daily/activity/aggregated: one result per day with activity."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    results: list[DailyActivity]
+    metadata: DailySpendMetadata = Field(default_factory=DailySpendMetadata)

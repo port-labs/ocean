@@ -7,6 +7,7 @@ from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from litellm.config.resources import (
     LitellmAgentResourceConfig,
     LitellmMemoryResourceConfig,
+    LitellmModelCostResourceConfig,
     LitellmSkillResourceConfig,
 )
 from litellm.core.exporters.abstract_exporter import AbstractExporter, BaseOptions
@@ -16,6 +17,8 @@ from litellm.core.exporters.mcp_server.exporter import McpServerExporter
 from litellm.core.exporters.memory.exporter import MemoryExporter
 from litellm.core.exporters.memory.options import ListMemoryOptions
 from litellm.core.exporters.mcp_server.options import ListMcpServerOptions
+from litellm.core.exporters.model_cost.exporter import ModelCostExporter
+from litellm.core.exporters.model_cost.options import ListModelCostOptions
 from litellm.core.exporters.skill.exporter import SkillExporter
 from litellm.core.exporters.skill.options import ListSkillOptions
 from litellm.kinds import ObjectKind
@@ -51,6 +54,14 @@ def _memory_options(resource_config: ResourceConfig) -> ListMemoryOptions:
     return ListMemoryOptions()
 
 
+def _model_cost_options(resource_config: ResourceConfig) -> ListModelCostOptions:
+    if isinstance(resource_config, LitellmModelCostResourceConfig):
+        return ListModelCostOptions(
+            lookback_days=resource_config.selector.lookback_days
+        )
+    return ListModelCostOptions()
+
+
 # Keyed by ObjectKind members, which are strings, so a raw kind looks up directly.
 KIND_REGISTRY: dict[str, KindSpec] = {
     ObjectKind.AGENT: KindSpec(exporter=AgentExporter, build_options=_agent_options),
@@ -59,6 +70,9 @@ KIND_REGISTRY: dict[str, KindSpec] = {
     ),
     ObjectKind.SKILL: KindSpec(exporter=SkillExporter, build_options=_skill_options),
     ObjectKind.MEMORY: KindSpec(exporter=MemoryExporter, build_options=_memory_options),
+    ObjectKind.MODEL_COST: KindSpec(
+        exporter=ModelCostExporter, build_options=_model_cost_options
+    ),
 }
 
 

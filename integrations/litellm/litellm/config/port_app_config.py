@@ -6,6 +6,7 @@ from litellm.config.resources import (
     LitellmAgentResourceConfig,
     LitellmMcpServerResourceConfig,
     LitellmMemoryResourceConfig,
+    LitellmModelCostResourceConfig,
     LitellmSkillResourceConfig,
 )
 
@@ -16,6 +17,7 @@ class LitellmPortAppConfig(PortAppConfig):
         | LitellmMcpServerResourceConfig
         | LitellmSkillResourceConfig
         | LitellmMemoryResourceConfig
+        | LitellmModelCostResourceConfig
     ] = Field(
         title="Resources",
         description="LiteLLM kinds to sync into Port",

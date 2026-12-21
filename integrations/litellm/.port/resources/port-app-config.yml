@@ -83,3 +83,25 @@ resources:
             updatedBy: .updated_by
             createdAt: .created_at
             updatedAt: .updated_at
+  - kind: model-cost
+    selector:
+      query: 'true'
+      lookbackDays: 30
+    port:
+      entity:
+        mappings:
+          identifier: .identifier
+          title: .model_group + " " + .date
+          blueprint: '"litellmModelCost"'
+          properties:
+            date: .date + "T00:00:00Z"
+            modelGroup: .model_group
+            spend: .spend
+            promptTokens: .prompt_tokens
+            completionTokens: .completion_tokens
+            totalTokens: .total_tokens
+            cacheReadInputTokens: .cache_read_input_tokens
+            cacheCreationInputTokens: .cache_creation_input_tokens
+            apiRequests: .api_requests
+            successfulRequests: .successful_requests
+            failedRequests: .failed_requests
