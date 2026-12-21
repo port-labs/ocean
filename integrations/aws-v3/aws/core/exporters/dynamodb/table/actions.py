@@ -92,11 +92,12 @@ class GetTableTimeToLiveAction(Action[DynamoDBTableActionInput]):
 
     async def _fetch_time_to_live(self, table: TableIdentifier) -> dict[str, Any]:
         response = await self.client.describe_time_to_live(TableName=table.table_name)
+        description = response.get("TimeToLiveDescription", {})
         return {
             "TimeToLiveSpecification": {
-                "Enabled": response["TimeToLiveDescription"]["TimeToLiveStatus"]
+                "Enabled": description.get("TimeToLiveStatus")
                 in ("ENABLED", "ENABLING"),
-                "AttributeName": response["TimeToLiveDescription"].get("AttributeName"),
+                "AttributeName": description.get("AttributeName"),
             }
         }
 

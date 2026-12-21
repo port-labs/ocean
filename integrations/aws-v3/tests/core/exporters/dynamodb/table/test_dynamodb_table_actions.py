@@ -112,3 +112,15 @@ class TestGetTableTimeToLiveAction:
             True,
             False,
         ]
+
+    @pytest.mark.asyncio
+    async def test_missing_description_is_treated_as_disabled(
+        self, action: GetTableTimeToLiveAction, mock_client: AsyncMock
+    ) -> None:
+        mock_client.describe_time_to_live.return_value = {}
+
+        result = await action.execute(_input("orphan"))
+
+        assert result == [
+            {"TimeToLiveSpecification": {"Enabled": False, "AttributeName": None}}
+        ]
