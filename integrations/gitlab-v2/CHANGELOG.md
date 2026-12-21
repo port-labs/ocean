@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.21.4 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.21.3 (2026-12-20)
+
+
+### Bug Fixes
+
+- Exclude non-review GitLab system notes from merge request __comments while keeping approval and review-state system notes
+
+
+## 0.21.2 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
 ## 0.21.1 (2026-12-17)
 
 
