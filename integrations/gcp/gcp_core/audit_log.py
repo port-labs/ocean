@@ -25,6 +25,11 @@ ACTIVE_PROJECTS_QUERY = "state:ACTIVE"
 # https://cloud.google.com/logging/quotas
 MAX_PROJECTS_PER_REQUEST = 100
 
+# The `reason` Cloud Logging returns with a 400 when a query resolves more than 200 log
+# views, a limit that cannot be raised. How many views a project resolves depends on its
+# sink routing, so a batch under MAX_PROJECTS_PER_REQUEST can still exceed it.
+TOO_MANY_VIEWS_REASON = "QUERY_TOO_MANY_RESOLVED_LOG_VIEWS"
+
 # The documented default is 50 and no maximum is documented; 1000 and 5000 were both
 # accepted against the live API, so this is a conservative choice rather than a limit.
 ENTRIES_PAGE_SIZE = 1000
@@ -123,7 +128,41 @@ async def _get_logs_entries(
     return ListLogEntriesResponse.parse_obj(response.json())
 
 
+def _exceeds_log_views(rejection: httpx.HTTPStatusError) -> bool:
+    return TOO_MANY_VIEWS_REASON in rejection.response.text
+
+
 async def _get_changed_projects_in_batch(
+    token: str, project_ids: list[str], log_filter: str
+) -> set[str]:
+    """Which of `project_ids` have an audit entry in the window.
+
+    A query may resolve at most 200 log views, and how many a project resolves depends
+    on its sink routing, so a batch Cloud Logging rejects for that is halved and retried.
+    """
+    try:
+        return await _scan_batch(token, project_ids, log_filter)
+    except httpx.HTTPStatusError as rejection:
+        if len(project_ids) == 1 or not _exceeds_log_views(rejection):
+            logger.error(
+                f"Cloud Logging rejected the audit sync of {len(project_ids)} "
+                "project(s), so this run stops and the cursor is not advanced: "
+                f"{rejection.response.text}"
+            )
+            raise
+        middle = len(project_ids) // 2
+        logger.warning(
+            f"{len(project_ids)} project(s) exceed the Cloud Logging log view limit, "
+            f"splitting into {middle} and {len(project_ids) - middle}"
+        )
+        changed: set[str] = set()
+        
+        for half in (project_ids[:middle], project_ids[middle:]):
+            changed |= await _get_changed_projects_in_batch(token, half, log_filter)
+        return changed
+
+
+async def _scan_batch(
     token: str, project_ids: list[str], log_filter: str
 ) -> set[str]:
     """Which of `project_ids` have an audit entry in the window.
@@ -154,22 +193,12 @@ async def _get_changed_projects_in_batch(
 
     while unseen:
         page += 1
-        try:
-            payload = await _get_logs_entries(
-                token,
-                [f"projects/{project_id}" for project_id in sorted(unseen)],
-                log_filter,
-                page_token,
-            )
-        except httpx.HTTPStatusError as rejection:
-            logger.error(
-                f"Cloud Logging rejected the audit sync of {len(unseen)} project(s) and "
-                "returned nothing for any of them, so this incremental run stops here "
-                "for every kind, no cursor is advanced, and the next run covers the "
-                "same window. The response names the project that caused it: "
-                f"{rejection.response.text[:300]}"
-            )
-            raise
+        payload = await _get_logs_entries(
+            token,
+            [f"projects/{project_id}" for project_id in sorted(unseen)],
+            log_filter,
+            page_token,
+        )
 
         newly_seen = {entry.project_id for entry in payload.entries} & unseen
         seen.update(newly_seen)
