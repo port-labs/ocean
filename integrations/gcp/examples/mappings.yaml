@@ -145,6 +145,7 @@ resources:
       query: "true"
       locations:
         - global
+        - us-central1
     port:
       entity:
         mappings:
@@ -235,6 +236,8 @@ resources:
       query: "true"
       locations:
         - global
+        - us-central1
+        - us-east1
     port:
       entity:
         mappings:
