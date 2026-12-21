@@ -5,6 +5,7 @@
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
   "recommendedInstallationMethod": "Saas",
   "formMappingEnabled": true,
+  "actionsProcessingEnabled": true,
   "features": [
     {
       "type": "exporter",
@@ -48,6 +49,171 @@
       "required": true,
       "sensitive": false,
       "description": "Base URL of the LiteLLM proxy, without a path. Example: http://localhost:4000. Set as OCEAN__INTEGRATION__CONFIG__LITELLM_HOST_URL."
+    }
+  ],
+  "actions": [
+    {
+      "name": "create_agent",
+      "icon": "LiteLLM",
+      "description": "Create a LiteLLM agent that fronts an A2A agent server",
+      "inputs": [
+        {
+          "name": "name",
+          "title": "Name",
+          "type": "string",
+          "description": "Unique agent name in LiteLLM",
+          "required": true
+        },
+        {
+          "name": "url",
+          "title": "Agent server URL",
+          "type": "string",
+          "description": "URL of the A2A agent server that LiteLLM forwards messages to. Optional when config sets litellm_params for a provider-backed agent.",
+          "required": false
+        },
+        {
+          "name": "description",
+          "title": "Description",
+          "type": "string",
+          "description": "What the agent does, shown on its agent card",
+          "required": false
+        },
+        {
+          "name": "mcpServers",
+          "title": "MCP servers",
+          "type": "array",
+          "description": "MCP servers the agent may use, by server id, alias, or name. Each must exist in LiteLLM.",
+          "required": false
+        },
+        {
+          "name": "config",
+          "title": "Additional configuration",
+          "type": "jqObject",
+          "description": "Optional AgentConfig fields: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "update_agent",
+      "icon": "LiteLLM",
+      "description": "Update a LiteLLM agent's name, URL, description, MCP servers, or other settings. Only the inputs you set change.",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id to update",
+          "required": true
+        },
+        {
+          "name": "name",
+          "title": "Name",
+          "type": "string",
+          "description": "New unique agent name in LiteLLM. Also renames the agent card.",
+          "required": false
+        },
+        {
+          "name": "url",
+          "title": "Agent server URL",
+          "type": "string",
+          "description": "New URL of the A2A agent server that LiteLLM forwards messages to",
+          "required": false
+        },
+        {
+          "name": "description",
+          "title": "Description",
+          "type": "string",
+          "description": "New description shown on the agent card",
+          "required": false
+        },
+        {
+          "name": "mcpServers",
+          "title": "MCP servers",
+          "type": "array",
+          "description": "The MCP servers the agent may use, by server id, alias, or name. Replaces the agent's current list, so include the servers it should keep. Each must exist in LiteLLM. Leave empty to keep the current servers.",
+          "required": false
+        },
+        {
+          "name": "config",
+          "title": "Additional configuration",
+          "type": "jqObject",
+          "description": "Optional AgentConfig fields to change: litellm_params, agent_card_params, execution_mode, enabled, tpm_limit, rpm_limit, session_tpm_limit, session_rpm_limit. The top-level keys given in litellm_params and agent_card_params replace those keys in the agent's current values; other keys are kept. Other fields, such as object_permission, headers, or access groups, are rejected: set MCP servers with the input above and change access or credentials in LiteLLM. Name, URL, and description above take precedence. Reference the action trigger data with double brackets, for example: {{ .trigger.by.user.email }}.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "trigger_agent",
+      "icon": "LiteLLM",
+      "description": "Send a message to a LiteLLM agent over A2A and report its reply, or start the task without waiting for it",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id to message",
+          "required": true
+        },
+        {
+          "name": "prompt",
+          "title": "Prompt",
+          "type": "string",
+          "description": "The user message sent to the agent",
+          "required": true
+        },
+        {
+          "name": "contextId",
+          "title": "Context ID",
+          "type": "string",
+          "description": "Optional A2A contextId from an earlier reply, to continue that conversation. Whether the conversation continues depends on the agent server.",
+          "required": false
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "Optional A2A taskId from an earlier reply whose state was input-required, to answer that task instead of starting a new one. Send it with the same contextId.",
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout (seconds)",
+          "type": "number",
+          "description": "How long the run waits for the agent, from 1 to 6000 seconds (default 600). When reportCompletion is true and the agent answers with a task it is still working on, the run checks it with tasks/get until it ends or this time runs out. When reportCompletion is false, it only limits how long sending the message may take.",
+          "default": 600,
+          "required": false
+        },
+        {
+          "name": "reportCompletion",
+          "title": "Report completion",
+          "type": "boolean",
+          "description": "Whether the run waits for the agent to finish and reports its reply. When false, the message is sent with A2A blocking set to false and the run completes as soon as the agent accepts it, with the taskId and contextId in its workflow output and completion message; check the task later with get_task. An agent server that ignores the blocking flag still answers in full, and that answer is reported.",
+          "default": false,
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "get_task",
+      "icon": "LiteLLM",
+      "description": "Check an A2A task a LiteLLM agent is working on and report its state and reply",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "The LiteLLM agent_id that is working on the task",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The A2A taskId from a trigger_agent run. The run fails if the task failed, was canceled, or was rejected, and succeeds with the task's state otherwise, so a workflow can check again while it is still working.",
+          "required": true
+        }
+      ]
     }
   ]
 }

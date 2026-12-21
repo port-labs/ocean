@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.0-beta (2026-12-21)
+
+
+### Features
+
+- Add create_agent, update_agent, trigger_agent, and get_task actions. create_agent creates a LiteLLM agent, update_agent changes its name, URL, description, MCP servers, or other settings, trigger_agent sends a message over A2A and, when reportCompletion is true, waits for the agent's reply, and get_task checks a task the agent is working on.
+
+
 ## 0.1.4-beta (2026-12-21)
 
 
