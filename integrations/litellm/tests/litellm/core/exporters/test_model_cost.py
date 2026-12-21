@@ -73,10 +73,9 @@ async def _collect(
 
 
 def test_date_range_counts_today_in_utc() -> None:
-    today = datetime(2026, 12, 21, 23, 30, tzinfo=UTC)
-
-    assert date_range(1, today) == (date(2026, 12, 21), date(2026, 12, 21))
-    assert date_range(30, today) == (date(2026, 11, 22), date(2026, 12, 21))
+    # The fixture puts the clock at 23:30 UTC on 2026-12-21.
+    assert date_range(1) == (date(2026, 12, 21), date(2026, 12, 21))
+    assert date_range(30) == (date(2026, 11, 22), date(2026, 12, 21))
 
 
 async def test_one_record_per_day_and_model_group() -> None:
