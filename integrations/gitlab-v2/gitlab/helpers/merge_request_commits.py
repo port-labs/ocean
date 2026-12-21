@@ -107,24 +107,16 @@ def normalize_merge_request_commit(
     ``co_author_emails`` and never change ``author_role``.
     """
     parsed = GitlabMergeRequestCommit.parse_obj(commit)
-    author_login = (
-        parsed.author.username
-        if parsed.author is not None and parsed.author.username
-        else _commit_author_login(
-            parsed.author_name,
-            parsed.author_email,
-            coding_agent_logins=coding_agent_logins,
-        )
+    identity = _author_identity_for_role(
+        parsed, coding_agent_logins=coding_agent_logins
     )
     return {
         "sha": parsed.id,
         "authored_at": parsed.authored_date,
         "author_name": parsed.author_name,
         "author_email": parsed.author_email,
-        "author_login": author_login,
-        "author_role": _author_identity_for_role(
-            parsed, coding_agent_logins=coding_agent_logins
-        ).author_role(coding_agent_logins=coding_agent_logins),
+        "author_login": identity.username,
+        "author_role": identity.author_role(coding_agent_logins=coding_agent_logins),
         "co_author_emails": parse_co_author_emails(parsed.message),
         "is_merge": len(parsed.parent_ids or []) > 1,
     }
