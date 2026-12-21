@@ -59,7 +59,8 @@ def _select_method(
         if override is None:
             raise AgentNotTriggerableError(
                 f"Agent runtime '{name}' does not carry classMethods on its spec, so no method "
-                "can be chosen for it. Name one with classMethod."
+                "can be chosen for it. Name one with classMethod; naming one the agent does not "
+                "have is answered with the names it does."
             )
         return PublishedMethod(name=override)
     published = {method.name: method for method in methods}

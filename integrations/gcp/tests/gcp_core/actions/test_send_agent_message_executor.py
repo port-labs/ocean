@@ -994,3 +994,4 @@ async def test_nothing_to_choose_from_is_still_refused(
         await run_executor(module, port_client, run, SILENT_ENGINE)
 
     assert "no method can be chosen" in str(error.value)
+    assert "the names it does" in str(error.value)
