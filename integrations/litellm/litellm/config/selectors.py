@@ -65,3 +65,17 @@ class LitellmModelCostSelector(Selector):
             "rewrites these days, and records for older days are deleted."
         ),
     )
+
+
+class LitellmAgentUsageSelector(Selector):
+    lookback_days: int = Field(
+        default=DEFAULT_LOOKBACK_DAYS,
+        alias="lookbackDays",
+        title="Lookback days",
+        ge=1,
+        le=MAX_LOOKBACK_DAYS,
+        description=(
+            "How many UTC days of agent usage to sync, counting today. Each "
+            "resync rewrites these days, and records for older days are deleted."
+        ),
+    )

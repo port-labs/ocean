@@ -2,7 +2,7 @@
 
 Sync a LiteLLM AI gateway proxy into Port.
 
-The proxy base URL and bearer token are `litellmHostUrl` and `litellmAccessToken`. Startup calls `GET /health/readiness`. Agents, MCP servers, skills, memory entries, and daily spend per model are separate sync kinds.
+The proxy base URL and bearer token are `litellmHostUrl` and `litellmAccessToken`. Startup calls `GET /health/readiness`. Agents, MCP servers, skills, memory entries, daily spend per model, and daily usage per agent are separate sync kinds.
 
 API facts for this proxy are in `KNOWLEDGE.md`.
 

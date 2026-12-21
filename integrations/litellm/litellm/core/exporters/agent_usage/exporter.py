@@ -1,0 +1,119 @@
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+
+from loguru import logger
+from pydantic import ValidationError
+
+from port_ocean.core.ocean_types import RAW_ITEM
+
+from litellm.core.exporters.abstract_exporter import AbstractExporter
+from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT, public_agent
+from litellm.core.exporters.agent_usage.models import AgentActivityResponse
+from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
+from litellm.core.exporters.model_cost.exporter import date_range
+from litellm.core.exporters.model_cost.models import DailyActivityParams
+from litellm.helpers.exceptions import LitellmResponseError, MissingScopeError
+
+# Every day of the range in one response, like the model route.
+AGENT_ACTIVITY_ENDPOINT = "agent/daily/activity/aggregated"
+
+
+@dataclass(frozen=True)
+class ListedAgent:
+    name: str | None
+    enabled: bool
+
+
+class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
+    async def get_resources(
+        self, options: ListAgentUsageOptions
+    ) -> AsyncIterator[list[RAW_ITEM]]:
+        """Yield one record per day and agent id that had A2A calls.
+
+        The proxy logs a call under the agent's id, or, when the id or name
+        the caller sent matches no agent, under that raw string. So rows can
+        name agents that never existed or were deleted. `agent_in_catalog`
+        says whether the agent kind syncs the agent, so the mapping relates
+        only to those and Port creates no empty agent entity. The per-API-key
+        breakdown is left out.
+        """
+        start, end = date_range(options.lookback_days)
+        payload = await self.client.send_api_request(
+            AGENT_ACTIVITY_ENDPOINT,
+            # Same query as model cost, but the per-agent breakdown is what is
+            # read here, so the proxy must build it.
+            params=DailyActivityParams.model_validate(
+                {"start_date": start, "end_date": end, "include_entity_breakdown": True}
+            ).model_dump(mode="json"),
+        )
+        try:
+            activity = AgentActivityResponse.model_validate(payload)
+        except ValidationError as error:
+            # Name the failing fields only, as the model cost exporter does.
+            fields = sorted({".".join(map(str, e["loc"])) for e in error.errors()})
+            raise LitellmResponseError(
+                f"LiteLLM returned unexpected agent activity from "
+                f"{AGENT_ACTIVITY_ENDPOINT} at {', '.join(fields[:5])}. "
+                "Check the proxy version."
+            ) from None
+        if activity.metadata.has_more:
+            raise LitellmResponseError(
+                f"LiteLLM returned only part of {AGENT_ACTIVITY_ENDPOINT}. "
+                "Check the proxy version."
+            )
+        if not any(day.breakdown.entities for day in activity.results):
+            if activity.metadata.total_api_requests:
+                # Yielding nothing would delete every agent usage entity in Port.
+                raise LitellmResponseError(
+                    f"LiteLLM reported requests from {AGENT_ACTIVITY_ENDPOINT} but "
+                    "no per-agent breakdown. Check the proxy version."
+                )
+            return
+        agents = await self._agents()
+        records = []
+        for day in activity.results:
+            for agent_id, entry in day.breakdown.entities.items():
+                if not agent_id:
+                    continue
+                listed = agents.get(agent_id)
+                records.append(
+                    {
+                        "date": day.date,
+                        "agent_id": agent_id,
+                        # The proxy's name comes from its database only, so
+                        # agents defined in its config fall back to the list.
+                        "agent_name": entry.metadata.agent_name
+                        or (listed.name if listed else None),
+                        "agent_in_catalog": _in_catalog(listed, options),
+                        **entry.metrics.model_dump(),
+                    }
+                )
+        if records:
+            yield records
+
+    async def _agents(self) -> dict[str, ListedAgent]:
+        """The proxy's agents by id, or none when the key cannot list them."""
+        try:
+            items = await self.client.send_list_request(AGENTS_ENDPOINT)
+        except MissingScopeError:
+            logger.warning(
+                "Skipping LiteLLM agent usage relations: the key cannot list agents"
+            )
+            return {}
+        agents: dict[str, ListedAgent] = {}
+        for item in items:
+            agent = public_agent(item)
+            if agent is None:
+                continue
+            name = agent.get("agent_name")
+            agents[str(agent["agent_id"])] = ListedAgent(
+                name=name if isinstance(name, str) and name else None,
+                enabled=agent.get("enabled") is not False,
+            )
+        return agents
+
+
+def _in_catalog(listed: ListedAgent | None, options: ListAgentUsageOptions) -> bool:
+    if listed is None or not options.relate_agents:
+        return False
+    return listed.enabled or options.relate_disabled_agents
