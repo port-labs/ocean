@@ -1,4 +1,3 @@
-from typing import Any
 from urllib.parse import quote
 
 from loguru import logger
@@ -8,7 +7,13 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from pydantic import ValidationError
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
-from litellm.actions.models import AgentConfig, AgentConfigInput, LiteLLMAgentDetail
+from litellm.actions.models import (
+    AgentConfig,
+    AgentConfigInput,
+    AgentWriteBody,
+    LiteLLMAgentDetail,
+    ObjectPermission,
+)
 from litellm.actions.utils import (
     EntityId,
     EntityIdList,
@@ -55,7 +60,7 @@ def build_patch_body(
     inputs: UpdateAgentInputs,
     agent: LiteLLMAgentDetail,
     mcp_servers: list[str] | None,
-) -> tuple[dict[str, Any], list[str]]:
+) -> tuple[AgentWriteBody, list[str]]:
     """Build the `PATCH /v1/agents/{agent_id}` body and name what it changes.
 
     The proxy replaces `agent_card_params`, `litellm_params`, and
@@ -64,11 +69,13 @@ def build_patch_body(
     are not given are left out of the patch and stay as they are.
     """
     config = inputs.config.fields()
-    body = {key: value for key, value in config.items() if key not in MERGED_FIELDS}
-    changed = sorted(body)
+    body = AgentWriteBody(
+        **{key: value for key, value in config.items() if key not in MERGED_FIELDS}
+    )
+    changed = sorted(body.model_fields_set)
 
     if "litellm_params" in config:
-        body["litellm_params"] = {
+        body.litellm_params = {
             **agent.litellm_params,
             **(inputs.config.litellm_params or {}),
         }
@@ -76,7 +83,7 @@ def build_patch_body(
 
     card_changes = dict(inputs.config.agent_card_params or {})
     if inputs.name:
-        body["agent_name"] = card_changes["name"] = inputs.name
+        body.agent_name = card_changes["name"] = inputs.name
         changed.insert(0, "name")
     if inputs.url:
         card_changes["url"] = inputs.url
@@ -87,10 +94,10 @@ def build_patch_body(
     if "agent_card_params" in config:
         changed.append("agent_card_params")
     if card_changes or "agent_card_params" in config:
-        body["agent_card_params"] = {**agent.agent_card_params, **card_changes}
+        body.agent_card_params = {**agent.agent_card_params, **card_changes}
 
     if mcp_servers is not None:
-        body["object_permission"] = {"mcp_servers": mcp_servers}
+        body.object_permission = ObjectPermission(mcp_servers=mcp_servers)
         changed.append("MCP servers")
     return body, changed
 
@@ -156,7 +163,7 @@ class UpdateAgentExecutor(AbstractLitellmExecutor):
             UPDATE_FAILED_STATUS_LABEL,
         ):
             raw = await self.client.send_api_request(
-                endpoint, method="PATCH", json_data=body
+                endpoint, method="PATCH", json_data=body.payload()
             )
         logger.info(
             "Updated {} of LiteLLM agent {} for run {}",

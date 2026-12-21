@@ -4,7 +4,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun
 
-from litellm.actions.a2a import AbstractA2AExecutor, jsonrpc
+from litellm.actions.a2a import AbstractA2AExecutor, JsonRpcRequest, TaskQueryParams
 from litellm.actions.utils import EntityId, NonEmptyStr
 from litellm.helpers.exceptions import LitellmActionError
 
@@ -43,7 +43,11 @@ class GetTaskExecutor(AbstractA2AExecutor):
         try:
             reply = await self._call(
                 inputs.agentId,
-                jsonrpc(run.id, "tasks/get", {"id": inputs.taskId}),
+                JsonRpcRequest(
+                    id=run.id,
+                    method="tasks/get",
+                    params=TaskQueryParams(id=inputs.taskId),
+                ),
                 GET_TASK_TIMEOUT_SECONDS,
                 "check the task of",
                 CHECK_FAILED_STATUS_LABEL,

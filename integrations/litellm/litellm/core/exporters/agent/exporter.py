@@ -38,9 +38,9 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
         self, options: ListAgentOptions
     ) -> AsyncIterator[list[RAW_ITEM]]:
         server_ids = await self._mcp_server_ids()
-        skill_ids = await self._skill_ids()
+        known_skills = await skill_ids(self.client)
         agents = [
-            resolve_skills(resolve_mcp_servers(agent, server_ids), skill_ids)
+            resolve_skills(resolve_mcp_servers(agent, server_ids), known_skills)
             for item in await self.client.send_list_request(AGENTS_ENDPOINT)
             if (agent := public_agent(item)) is not None
         ]
@@ -63,9 +63,6 @@ class AgentExporter(AbstractExporter[ListAgentOptions]):
                 "Skipping LiteLLM agent MCP relations: the key cannot list MCP servers"
             )
             return None
-
-    async def _skill_ids(self) -> set[str] | None:
-        return await skill_ids(self.client)
 
 
 async def skill_ids(client: LiteLLMClient) -> set[str] | None:

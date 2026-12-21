@@ -1,7 +1,6 @@
 import asyncio
 import time
 from typing import Annotated, Any
-from uuid import uuid4
 
 import httpx
 from loguru import logger
@@ -9,6 +8,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.models import IntegrationRun
 from pydantic import Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from litellm.actions.a2a import (
     FINAL_STATES,
@@ -16,7 +16,12 @@ from litellm.actions.a2a import (
     A2AMessage,
     A2ATask,
     AbstractA2AExecutor,
-    jsonrpc,
+    JsonRpcRequest,
+    MessageSendParams,
+    OutgoingMessage,
+    SendConfiguration,
+    TaskQueryParams,
+    TextPart,
 )
 from litellm.actions.utils import (
     EntityId,
@@ -55,31 +60,35 @@ class TriggerAgentInputs(AbstractActionInput):
     def _task_needs_its_conversation(self) -> "TriggerAgentInputs":
         # A task belongs to one conversation, so the two are sent together.
         if self.taskId and not self.contextId:
-            raise ValueError(
+            raise PydanticCustomError(
+                "task_without_context",
                 "taskId needs the contextId of the same conversation; send both "
-                "from the earlier reply"
+                "from the earlier reply",
             )
         return self
 
 
-def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> dict[str, Any]:
-    message: dict[str, Any] = {
-        "role": "user",
-        "messageId": str(uuid4()),
-        "parts": [{"kind": "text", "text": inputs.prompt}],
-    }
-    if inputs.contextId:
-        message["contextId"] = inputs.contextId
-    if inputs.taskId:
+def build_message_send(inputs: TriggerAgentInputs, request_id: str) -> JsonRpcRequest:
+    message = OutgoingMessage(
+        parts=[TextPart(text=inputs.prompt)],
+        contextId=inputs.contextId,
         # Answers a task that is waiting for input instead of starting a new one.
-        message["taskId"] = inputs.taskId
-    params: dict[str, Any] = {"message": message}
-    if not inputs.reportCompletion:
-        # Asks the agent server to answer with the task as soon as it accepts
-        # the message instead of when the task ends. A server that ignores
-        # the hint still answers in full, and that answer is reported.
-        params["configuration"] = {"blocking": False}
-    return jsonrpc(request_id, "message/send", params)
+        taskId=inputs.taskId,
+    )
+    return JsonRpcRequest(
+        id=request_id,
+        method="message/send",
+        params=MessageSendParams(
+            message=message,
+            # Without reportCompletion, asks the agent server to answer with
+            # the task as soon as it accepts the message instead of when the
+            # task ends. A server that ignores the hint still answers in full,
+            # and that answer is reported.
+            configuration=(
+                None if inputs.reportCompletion else SendConfiguration(blocking=False)
+            ),
+        ),
+    )
 
 
 class TriggerAgentExecutor(AbstractA2AExecutor):
@@ -188,7 +197,11 @@ class TriggerAgentExecutor(AbstractA2AExecutor):
             try:
                 latest = await self._call(
                     inputs.agentId,
-                    jsonrpc(f"{run.id}-{attempt}", "tasks/get", {"id": task_id}),
+                    JsonRpcRequest(
+                        id=f"{run.id}-{attempt}",
+                        method="tasks/get",
+                        params=TaskQueryParams(id=task_id),
+                    ),
                     remaining,
                     "check the task of",
                     TRIGGER_FAILED_STATUS_LABEL,

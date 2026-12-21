@@ -1,5 +1,3 @@
-from typing import Any
-
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
@@ -7,7 +5,13 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from pydantic import ValidationError
 
 from litellm.actions.abstract_executor import AbstractLitellmExecutor, litellm_errors
-from litellm.actions.models import AgentConfig, AgentConfigInput, LiteLLMAgentDetail
+from litellm.actions.models import (
+    AgentConfig,
+    AgentConfigInput,
+    AgentWriteBody,
+    LiteLLMAgentDetail,
+    ObjectPermission,
+)
 from litellm.actions.utils import EntityIdList, NonEmptyStr, OptionalStr
 from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT
 from litellm.helpers.exceptions import LitellmActionError
@@ -27,22 +31,23 @@ class CreateAgentInputs(AbstractActionInput):
 
 def build_agent_body(
     inputs: CreateAgentInputs, mcp_servers: list[str] | None
-) -> dict[str, Any]:
+) -> AgentWriteBody:
     """Build the `POST /v1/agents` body (AgentConfig on 1.113.1).
 
     `config` carries AgentConfig fields such as litellm_params or
     execution_mode. The named inputs win over the same keys in the card. The
     proxy fills in the rest of the agent card (version, protocol, input modes).
     """
-    body = {**inputs.config.fields(), "agent_name": inputs.name}
     card = {**(inputs.config.agent_card_params or {}), "name": inputs.name}
     if inputs.url:
         card["url"] = inputs.url
     if inputs.description:
         card["description"] = inputs.description
-    body["agent_card_params"] = card
+    body = AgentWriteBody(
+        **inputs.config.fields(), agent_name=inputs.name, agent_card_params=card
+    )
     if mcp_servers is not None:
-        body["object_permission"] = {"mcp_servers": mcp_servers}
+        body.object_permission = ObjectPermission(mcp_servers=mcp_servers)
     return body
 
 
@@ -73,7 +78,7 @@ class CreateAgentExecutor(AbstractLitellmExecutor):
             raw = await self.client.send_api_request(
                 AGENTS_ENDPOINT,
                 method="POST",
-                json_data=build_agent_body(inputs, mcp_servers),
+                json_data=build_agent_body(inputs, mcp_servers).payload(),
             )
         try:
             agent = LiteLLMAgentDetail.model_validate(raw)

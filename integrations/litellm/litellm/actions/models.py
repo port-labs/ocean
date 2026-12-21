@@ -67,6 +67,21 @@ class ObjectPermission(BaseModel):
     mcp_servers: Annotated[list[str], default_when_none([])] = []
 
 
+class AgentWriteBody(AgentConfigInput):
+    """The body of `POST /v1/agents` and `PATCH /v1/agents/{agent_id}`.
+
+    AgentConfig on 1.113.1: the config fields, plus the name and MCP servers
+    the action sets from its own inputs. Only the fields set are sent, so a
+    patch leaves the others as they are.
+    """
+
+    agent_name: str | None = None
+    object_permission: ObjectPermission | None = None
+
+    def payload(self) -> dict[str, Any]:
+        return self.model_dump(exclude_unset=True)
+
+
 class LiteLLMAgentDetail(BaseModel):
     """An agent as GET, POST, and PATCH on /v1/agents return it.
 

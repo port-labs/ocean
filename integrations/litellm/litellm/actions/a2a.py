@@ -1,7 +1,8 @@
 """A2A calls through the LiteLLM proxy, shared by trigger_agent and get_task."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 from port_ocean.context.ocean import ocean
@@ -9,6 +10,7 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from pydantic import (
     BaseModel,
     Discriminator,
+    Field,
     Tag,
     ValidationError,
     field_validator,
@@ -57,8 +59,44 @@ def a2a_endpoint(agent_id: str) -> str:
     return f"a2a/{quote(agent_id, safe='')}"
 
 
-def jsonrpc(request_id: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+class TextPart(BaseModel):
+    kind: Literal["text"] = "text"
+    text: str
+
+
+class OutgoingMessage(BaseModel):
+    """The message a run sends to the agent (A2A 0.3 `Message`)."""
+
+    role: Literal["user"] = "user"
+    messageId: str = Field(default_factory=lambda: str(uuid4()))
+    parts: list[TextPart]
+    contextId: str | None = None
+    taskId: str | None = None
+
+
+class SendConfiguration(BaseModel):
+    blocking: bool
+
+
+class MessageSendParams(BaseModel):
+    message: OutgoingMessage
+    configuration: SendConfiguration | None = None
+
+
+class TaskQueryParams(BaseModel):
+    id: str
+
+
+class JsonRpcRequest(BaseModel):
+    """An A2A JSON-RPC request. Unset optional fields are left out."""
+
+    jsonrpc: Literal["2.0"] = "2.0"
+    id: str
+    method: Literal["message/send", "tasks/get"]
+    params: MessageSendParams | TaskQueryParams
+
+    def body(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True)
 
 
 class Part(BaseModel):
@@ -182,7 +220,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
     async def _call(
         self,
         agent_id: str,
-        body: dict[str, Any],
+        request: JsonRpcRequest,
         timeout: float,
         step: str,
         failure_label: str,
@@ -192,7 +230,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
             response = await self.client.send_api_request(
                 a2a_endpoint(agent_id),
                 method="POST",
-                json_data=body,
+                json_data=request.body(),
                 timeout=timeout,
             )
         except httpx.TimeoutException:
