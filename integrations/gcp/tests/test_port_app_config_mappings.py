@@ -911,11 +911,12 @@ def test_an_agents_optional_configuration_is_read_when_set() -> None:
         assert _apply(properties[name], AGENT) is None
 
 
-def test_an_agents_base_environment_is_read_out_of_an_object() -> None:
+@pytest.mark.parametrize("key", ["environmentId", "environment_id"])
+def test_an_agents_base_environment_is_read_out_of_an_object(key: str) -> None:
     expression = _mappings("aiplatform.googleapis.com/Agent")["properties"][
         "baseEnvironment"
     ]
-    agent = {**AGENT, "base_environment": {"environmentId": "env-1"}}
+    agent = {**AGENT, "base_environment": {key: "env-1"}}
     assert _apply(expression, agent) == "env-1"
 
 

@@ -60,7 +60,7 @@ resources:
             observabilityEnabled: .observabilityConfig.observabilityEnabled
             metadata: .metadata
             agentEmail: .agentIdentity.email
-            baseEnvironment: '.base_environment | if type == "object" then .environmentId else . end'
+            baseEnvironment: '.base_environment | if type == "object" then .environmentId // .environment_id else . end'
             environmentSources: '[.base_environment | objects | (.sources // [])[] | select(.source) | "\(.type) \(.source)"]'
             ownerId: .owner.id
             allowedTeammates: 'if .allowedTeammates.teammates then [.allowedTeammates.teammates[] | .email // .gaiaId] else null end'
@@ -292,7 +292,7 @@ resources:
             description: .description
             naturalLanguageConstraint: .naturalLanguageConstraint
             toolCallRule: .toolCallRule.expression
-            tools: "[(.mcpTools // [])[] | (.tools // [])[]]"
+            tools: "[(.mcpTools // [])[] | .tools[]]"
             dryRun: .dryRun == true
             agentIdentity: .agentIdentity
             location: '.name | split("/") | .[3]'
