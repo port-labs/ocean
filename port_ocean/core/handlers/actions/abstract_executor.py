@@ -31,7 +31,8 @@ class AbstractExecutor(ABC):
     Implementation Requirements:
         1. Set ACTION_NAME to match the action name in the integration's `.port/spec.json`.
         2. Set ACTION_INPUTS (with optional ACTION_ICON and ACTION_DESCRIPTION) and list
-           this executor in the integration's `action_executors`.
+           this executor in the integration's `action_executors`. That publishes it in
+           `actions.json` and registers it at runtime; do not also call register_action_executor.
         3. Implement rate limit checking methods to prevent API quota exhaustion.
         4. Implement the execute method to perform the actual action logic.
         5. Optionally set PARTITION_KEY to control concurrent execution.
