@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from unittest.mock import patch
@@ -130,26 +129,18 @@ def test_export_continues_after_a_failed_definition_and_exits_non_zero(
     integration = _integration(tmp_path / "integration")
     out = tmp_path / "out"
 
-    class DateInputs(AbstractActionInput):
-        when: datetime
-
-    class DateExecutor(_Executor):
-        ACTION_NAME = "date"
-        ACTION_INPUTS = DateInputs
-
-    class BrokenIntegration(DemoIntegration):
-        action_executors = [DateExecutor]
-
     # Act
-    result = _invoke(
-        "export",
-        str(integration),
-        "-o",
-        str(out),
-        "--only",
-        "actions,spec",
-        integration_class=BrokenIntegration,
-    )
+    with patch.object(
+        _RunInputs, "model_json_schema", side_effect=RuntimeError("boom")
+    ):
+        result = _invoke(
+            "export",
+            str(integration),
+            "-o",
+            str(out),
+            "--only",
+            "actions,spec",
+        )
 
     # Assert
     assert result.exit_code == 1

@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -53,6 +52,16 @@ def integration_dir(tmp_path: Path) -> Path:
         '[tool.poetry]\nname = "demo"\nversion = "1.2.3"\n'
     )
     return tmp_path
+
+
+def test_spec_builder_requires_a_pyproject(tmp_path: Path) -> None:
+    # Arrange
+    (tmp_path / ".port").mkdir()
+    (tmp_path / ".port" / "spec.json").write_text("{}")
+
+    # Act / Assert
+    with pytest.raises(FileNotFoundError, match="pyproject.toml"):
+        DEFINITIONS["spec"].build(BaseIntegration, tmp_path)
 
 
 def test_select_definitions_defaults_to_all() -> None:
@@ -125,23 +134,6 @@ def test_actions_builder_publishes_declared_executors_with_input_schema(
     assert action["icon"] == "Port"
     assert action["inputs"]["required"] == ["message"]
     assert action["inputs"] == _RunInputs.model_json_schema()
-
-
-def test_actions_builder_rejects_unsupported_input_formats(tmp_path: Path) -> None:
-    # Arrange
-    class DateInputs(AbstractActionInput):
-        when: datetime
-
-    class DateExecutor(_Executor):
-        ACTION_NAME = "date"
-        ACTION_INPUTS = DateInputs
-
-    class Integration(BaseIntegration):
-        action_executors = [DateExecutor]
-
-    # Act / Assert
-    with pytest.raises(ValueError, match="date-time"):
-        DEFINITIONS["actions"].build(Integration, tmp_path)
 
 
 def test_actions_builder_returns_none_without_declared_actions(tmp_path: Path) -> None:
