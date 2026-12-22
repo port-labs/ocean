@@ -53,7 +53,10 @@ def test_report_resync_aborted_signal_registration(
     event_listener_type: str,
     should_register: bool,
 ) -> None:
-    with patch("port_ocean.bootstrap.get_integration_class", return_value=None):
+    with patch(
+        "port_ocean.integration_settings.resolve.get_integration_class",
+        return_value=None,
+    ):
         app = create_default_app(
             str(_FAKE_INTEGRATION),
             config_override={

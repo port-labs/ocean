@@ -7,6 +7,30 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.67.5 (2026-12-21)
+
+
+### Bug Fixes
+
+- Functions registered with on_resync_complete now run after a resync that was handed off to the DSP, as they do after a resync that was reconciled by Ocean. A resync_complete hook that raises is now logged and no longer fails the resync or stops the remaining hooks.
+
+
+## 0.67.4 (2026-12-17)
+
+
+### Improvements
+
+- The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints, derives entities from the raw data posted to the lakehouse, and approximates reconciliation deletes with the threshold, enableDelete and related-entity rules of Ocean's own reconciliation
+
+
+## 0.67.3 (2026-12-17)
+
+
+### Improvements
+
+- Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
+
+
 ## 0.67.2 (2026-12-15)
 
 

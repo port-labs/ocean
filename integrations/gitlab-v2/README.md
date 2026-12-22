@@ -10,6 +10,8 @@ An integration used to import gitlab-v2 resources into Port.
 
 `enrichWithReviewDiscussion` defaults to false and is not part of the default mapping. When enabled on a `merge-request` block, the integration fetches notes once and attaches raw `__notes` plus normalized `__comments` for `itemsToParse`. Add another `merge-request` block for merge requests that should carry comments, and leave the default block unchanged.
 
+`__notes` is the full note list from GitLab. `__comments` omits activity system notes (for example `added 1 commit` or `changed the description`); those stay on `__notes` only. Review-state system notes (approval, unapproval, requested changes, submitted review) still appear under `__comments`.
+
 Limit that block with `states` and `updatedAfter`. The integration applies both before it calls the notes API.
 
 ```yaml
