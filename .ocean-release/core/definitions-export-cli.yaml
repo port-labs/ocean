@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Added the integration definitions registry (spec, port_app_config, port_app_config_ui and actions) and the `ocean definitions export` command to export them as JSON files, so each definition can be published as a versioned artifact
+changelog: Added the integration definitions registry (spec, port-app-config, port-app-config-ui and actions) and the `ocean definitions export` command, which writes each definition as JSON together with a manifest of their sha256 values, so Port can tell whether a running integration matches its release

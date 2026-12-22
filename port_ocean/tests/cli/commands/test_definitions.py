@@ -76,6 +76,14 @@ def _invoke(  # type: ignore[no-untyped-def]
         return CliRunner().invoke(definitions, list(args))
 
 
+def _files(directory: Path) -> list[str]:
+    return sorted(
+        path.relative_to(directory).as_posix()
+        for path in directory.rglob("*")
+        if path.is_file()
+    )
+
+
 def test_export_writes_every_available_definition(tmp_path: Path) -> None:
     # Arrange
     integration = _integration(tmp_path / "integration")
@@ -86,13 +94,43 @@ def test_export_writes_every_available_definition(tmp_path: Path) -> None:
 
     # Assert
     assert result.exit_code == 0, result.output
-    assert sorted(p.name for p in out.iterdir()) == [
-        "actions.json",
-        "port_app_config.json",
-        "port_app_config.ui.json",
-        "spec.json",
+    assert _files(out) == [
+        "actions/default.json",
+        "manifest.json",
+        "port-app-config-ui/default.json",
+        "port-app-config/default.json",
+        "spec/default.json",
     ]
-    assert json.loads((out / "spec.json").read_text())["type"] == "demo"
+    assert json.loads((out / "spec/default.json").read_text())["type"] == "demo"
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert (manifest["type"], manifest["version"]) == ("demo", "1.0.0")
+    assert set(manifest["definitionsSha"]) == {
+        "spec",
+        "port-app-config",
+        "port-app-config-ui",
+        "actions",
+    }
+
+
+def test_manifest_lists_only_the_definitions_the_integration_has(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    class NoActions(DemoIntegration):
+        action_executors = []
+
+    integration = _integration(tmp_path / "integration")
+    out = tmp_path / "out"
+
+    # Act
+    result = _invoke(
+        "export", str(integration), "-o", str(out), integration_class=NoActions
+    )
+
+    # Assert
+    assert result.exit_code == 0, result.output
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert "actions" not in manifest["definitionsSha"]
 
 
 def test_export_only_limits_the_output(tmp_path: Path) -> None:
@@ -105,7 +143,7 @@ def test_export_only_limits_the_output(tmp_path: Path) -> None:
 
     # Assert
     assert result.exit_code == 0, result.output
-    assert [p.name for p in out.iterdir()] == ["actions.json"]
+    assert _files(out) == ["actions/default.json"]
 
 
 def test_export_rejects_unknown_definition(tmp_path: Path) -> None:
@@ -122,27 +160,38 @@ def test_export_rejects_unknown_definition(tmp_path: Path) -> None:
     assert "nope" in result.output
 
 
-def test_export_continues_after_a_failed_definition_and_exits_non_zero(
+def test_failed_export_writes_the_rest_but_no_manifest_and_exits_non_zero(
     tmp_path: Path,
 ) -> None:
     # Arrange
     integration = _integration(tmp_path / "integration")
     out = tmp_path / "out"
+    out.mkdir()
+    (out / "manifest.json").write_text("{}")  # left by an earlier export
 
     # Act
     with patch.object(
         _RunInputs, "model_json_schema", side_effect=RuntimeError("boom")
     ):
-        result = _invoke(
-            "export",
-            str(integration),
-            "-o",
-            str(out),
-            "--only",
-            "actions,spec",
-        )
+        result = _invoke("export", str(integration), "-o", str(out))
 
     # Assert
     assert result.exit_code == 1
-    assert (out / "spec.json").is_file()
-    assert not (out / "actions.json").exists()
+    assert _files(out) == [
+        "port-app-config-ui/default.json",
+        "port-app-config/default.json",
+        "spec/default.json",
+    ]
+
+
+def test_manifest_cannot_be_selected(tmp_path: Path) -> None:
+    # Arrange
+    integration = _integration(tmp_path / "integration")
+
+    # Act
+    result = _invoke(
+        "export", str(integration), "-o", str(tmp_path / "out"), "--only", "manifest"
+    )
+
+    # Assert
+    assert result.exit_code == 2

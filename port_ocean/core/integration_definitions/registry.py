@@ -1,7 +1,7 @@
 """Registry of the versioned definitions an integration publishes.
 
 Adding a definition is one row here plus its model and builder. The CLI export,
-the release workflow and the runtime publisher all iterate this registry, so
+the release workflow and the runtime sync all iterate this registry, so
 none of them needs to change.
 """
 
@@ -26,23 +26,23 @@ class UnknownDefinitionError(ValueError):
 @dataclass(frozen=True)
 class IntegrationDefinitionSpec:
     type: str
-    file_name: str
     build: DefinitionBuilder
+
+    @property
+    def file_name(self) -> str:
+        """Path of the exported file, relative to the definitions directory."""
+        return f"{self.type}/default.json"
 
 
 DEFINITIONS: dict[str, IntegrationDefinitionSpec] = {
     spec.type: spec
     for spec in (
-        IntegrationDefinitionSpec("spec", "spec.json", builders.build_spec),
+        IntegrationDefinitionSpec("spec", builders.build_spec),
+        IntegrationDefinitionSpec("port-app-config", builders.build_port_app_config),
         IntegrationDefinitionSpec(
-            "port_app_config", "port_app_config.json", builders.build_port_app_config
+            "port-app-config-ui", builders.build_port_app_config_ui
         ),
-        IntegrationDefinitionSpec(
-            "port_app_config_ui",
-            "port_app_config.ui.json",
-            builders.build_port_app_config_ui,
-        ),
-        IntegrationDefinitionSpec("actions", "actions.json", builders.build_actions),
+        IntegrationDefinitionSpec("actions", builders.build_actions),
     )
 }
 

@@ -3,12 +3,18 @@
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import click
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
+from port_ocean.core.integration_definitions.manifest import (
+    MANIFEST_FILE_NAME,
+    build_manifest,
+)
 from port_ocean.core.integration_definitions.registry import (
+    DEFINITIONS,
     IntegrationDefinitionSpec,
     UnknownDefinitionError,
     select_definitions,
@@ -31,6 +37,11 @@ def _parse_only(
 def definitions() -> None:
     """Commands related to the integration's versioned definitions"""
     pass
+
+
+def _write_json(target: Path, content: dict[str, Any]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(content, indent=2))
 
 
 @definitions.command("export")
@@ -58,14 +69,21 @@ def definitions_export(
 
     PATH: Path to the integration directory (default: current directory).
 
-    A definition the integration does not have is skipped. A definition that
-    fails to build is reported and the others are still written; the exit code
-    is then non-zero.
+    Each definition is written to <type>/default.json. A definition the
+    integration does not have is skipped. A definition that fails to build is
+    reported and the others are still written; the exit code is then non-zero.
+
+    manifest.json lists the sha of every definition. It is written last, and only
+    when all definitions were exported, so its presence means the export is complete.
     """
     integration_class = _load_integration_class(path)
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
+    manifest_path = output_path / MANIFEST_FILE_NAME
+    # A manifest left by an earlier export no longer describes this directory.
+    manifest_path.unlink(missing_ok=True)
 
+    exported: dict[str, dict[str, Any]] = {}
     failed = False
     for definition in selected:
         try:
@@ -78,8 +96,12 @@ def definitions_export(
             click.echo(f"Skipped '{definition.type}': nothing to publish", err=True)
             continue
         target = output_path / definition.file_name
-        target.write_text(json.dumps(content, indent=2))
+        _write_json(target, content)
+        exported[definition.type] = content
         click.echo(f"Wrote {definition.type} to {target}", err=True)
 
     if failed:
         sys.exit(1)
+    if len(selected) == len(DEFINITIONS):
+        _write_json(manifest_path, build_manifest(Path(path), exported))
+        click.echo(f"Wrote manifest to {manifest_path}", err=True)

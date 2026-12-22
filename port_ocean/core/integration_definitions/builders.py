@@ -4,7 +4,7 @@ Each builder takes the integration class and the integration directory (the one
 that holds ``.port/``) and returns the definition as a JSON-serialisable dict,
 or ``None`` when the integration has nothing to publish for that definition.
 Builders do no network access and write no files: the CLI writes their result
-to disk and the runtime publisher sends it to Port.
+to disk and the runtime sync sends it to Port.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from port_ocean.core.handlers.port_app_config.models import PortAppConfig
 from port_ocean.core.handlers.port_app_config.schema import (
     build_port_app_config_json_schema,
     build_port_app_config_ui_schema,
@@ -32,18 +33,29 @@ def build_spec(
     return {**spec, "type": pyproject["name"], "version": pyproject["version"]}
 
 
+def _declared_config_class(
+    integration_class: type[BaseIntegration],
+) -> type[PortAppConfig] | None:
+    """The integration's own config class, or None when it uses the default one.
+
+    The default class declares no kinds, so there is no schema to publish for it.
+    """
+    config_class = integration_class.AppConfigHandlerClass.CONFIG_CLASS
+    return None if config_class is PortAppConfig else config_class
+
+
 def build_port_app_config(
     integration_class: type[BaseIntegration], path: Path
 ) -> dict[str, Any] | None:
-    config_class = integration_class.AppConfigHandlerClass.CONFIG_CLASS
-    return build_port_app_config_json_schema(config_class)
+    config_class = _declared_config_class(integration_class)
+    return build_port_app_config_json_schema(config_class) if config_class else None
 
 
 def build_port_app_config_ui(
     integration_class: type[BaseIntegration], path: Path
 ) -> dict[str, Any] | None:
-    config_class = integration_class.AppConfigHandlerClass.CONFIG_CLASS
-    return build_port_app_config_ui_schema(config_class)
+    config_class = _declared_config_class(integration_class)
+    return build_port_app_config_ui_schema(config_class) if config_class else None
 
 
 def build_actions(

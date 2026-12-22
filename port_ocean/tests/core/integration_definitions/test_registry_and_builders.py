@@ -148,9 +148,17 @@ def test_actions_builder_returns_none_without_declared_actions(tmp_path: Path) -
 
 def test_port_app_config_builders_return_schemas(tmp_path: Path) -> None:
     # Act
-    schema = DEFINITIONS["port_app_config"].build(DemoIntegration, tmp_path)
-    ui = DEFINITIONS["port_app_config_ui"].build(DemoIntegration, tmp_path)
+    schema = DEFINITIONS["port-app-config"].build(DemoIntegration, tmp_path)
+    ui = DEFINITIONS["port-app-config-ui"].build(DemoIntegration, tmp_path)
 
     # Assert
     assert schema is not None and "properties" in schema
     assert ui is not None and "demo" in ui["kinds"]
+
+
+def test_port_app_config_builders_skip_the_default_config_class(
+    tmp_path: Path,
+) -> None:
+    # Act / Assert
+    assert DEFINITIONS["port-app-config"].build(BaseIntegration, tmp_path) is None
+    assert DEFINITIONS["port-app-config-ui"].build(BaseIntegration, tmp_path) is None
