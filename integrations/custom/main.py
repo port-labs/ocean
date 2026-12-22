@@ -224,4 +224,6 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             yield batch
 
     if failed_endpoints:
-        raise OceanAbortException(_failed_endpoints_abort_message(failed_endpoints, kind))
+        raise OceanAbortException(
+            _failed_endpoints_abort_message(failed_endpoints, kind)
+        )
