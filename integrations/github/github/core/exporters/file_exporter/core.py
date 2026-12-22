@@ -223,13 +223,11 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         if changed_paths is None:
             return matched
         changed = set(changed_paths)
-        return [
-            match
-            for match in matched
-            if file_or_included_files_changed(
-                match["path"], self.included_files, changed
-            )
-        ]
+        return [match for match in matched if self._changed(match["path"], changed)]
+
+    def _changed(self, path: str, changed_paths: set[str]) -> bool:
+        """Whether the file at ``path`` must be re-read for these changed paths."""
+        return file_or_included_files_changed(path, self.included_files, changed_paths)
 
     async def process_rest_api_files(
         self, files: list[dict[str, Any]]
