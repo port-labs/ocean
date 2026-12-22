@@ -2,7 +2,7 @@
 
 import time
 from types import TracebackType
-from typing import Optional, Self
+from typing import Self
 from urllib.parse import urlparse
 
 import httpx
@@ -67,9 +67,9 @@ class SentryRateLimitWrapper(RateLimitWrapper):
 
     async def __aexit__(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         if self._redis_admission_enabled():
             await self._local_release_concurrency(exc_type, exc_val, exc_tb)
@@ -84,17 +84,17 @@ class SentryRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
     async def _local_release_concurrency(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         del exc_type, exc_val, exc_tb
         self._limiter.release_concurrency_slot()
@@ -124,7 +124,7 @@ class SentryRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         if not self._centralized_is_rate_limited(response):
             return None
         headers = response.headers
