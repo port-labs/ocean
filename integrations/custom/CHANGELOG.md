@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.202 (2026-12-22)
+
+
+### Bug Fixes
+
+- Fixed fetch errors (such as 403 or network failures) being treated as empty results, which could cause reconciliation to delete existing entities. Failing endpoints now mark the kind as failed and skip deletion, while data from endpoints that succeeded is still ingested.
+
+
 ## 0.6.201 (2026-12-21)
 
 
