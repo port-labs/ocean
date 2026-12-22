@@ -133,6 +133,29 @@ RUNTIME_FROM_INLINE: dict[str, Any] = {
     "__project": PROJECT,
 }
 
+RUNTIME_FROM_PACKAGE: dict[str, Any] = {
+    "name": "projects/308151239094/locations/us-central1/reasoningEngines/8161465630894063616",
+    "displayName": "ocean-a2a-slow",
+    "spec": {
+        "packageSpec": {
+            "pickleObjectGcsUri": "gs://external-a2a-agents-agent-staging/agent_engine/agent_engine.pkl",
+            "dependencyFilesGcsUri": "gs://external-a2a-agents-agent-staging/agent_engine/dependencies.tar.gz",
+            "requirementsGcsUri": "gs://external-a2a-agents-agent-staging/agent_engine/requirements.txt",
+            "pythonVersion": "3.12",
+        },
+        "deploymentSpec": {
+            "env": [
+                {"name": "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY", "value": "true"}
+            ]
+        },
+        "agentFramework": "a2a",
+        "effectiveIdentity": "service-308151239094@gcp-sa-aiplatform-re.iam.gserviceaccount.com",
+    },
+    "createTime": "2026-12-22T17:56:27.375304Z",
+    "updateTime": "2026-12-22T17:59:04.358296Z",
+    "__project": PROJECT,
+}
+
 SERVICE: dict[str, Any] = {
     "name": "projects/external-a2a-agents/locations/global/services/port-catalogue-sample",
     "displayName": "Port catalogue sample A2A agent",
@@ -409,6 +432,7 @@ PAYLOADS: dict[str, tuple[dict[str, Any], ...]] = {
     "aiplatform.googleapis.com/ReasoningEngine": (
         RUNTIME_FROM_GIT,
         RUNTIME_FROM_INLINE,
+        RUNTIME_FROM_PACKAGE,
     ),
     "agentregistry.googleapis.com/Service": (SERVICE,),
     "gcpRegistryAgent": (
@@ -717,6 +741,12 @@ def test_a_runtimes_repository_is_read_only_when_it_was_deployed_from_one() -> N
     )
     assert _apply(properties["repositoryRevision"], RUNTIME_FROM_GIT) == "main"
     assert _apply(properties["repositoryUrl"], RUNTIME_FROM_INLINE) is None
+
+
+def test_a_runtimes_python_version_is_read_from_source_or_package() -> None:
+    properties = _mappings("aiplatform.googleapis.com/ReasoningEngine")["properties"]
+    assert _apply(properties["pythonVersion"], RUNTIME_FROM_GIT) == "3.12"
+    assert _apply(properties["pythonVersion"], RUNTIME_FROM_PACKAGE) == "3.12"
 
 
 def test_a_runtimes_telemetry_flag_is_found_anywhere_in_its_env() -> None:
