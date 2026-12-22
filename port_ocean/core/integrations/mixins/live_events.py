@@ -130,69 +130,70 @@ class LiveEventsMixin(HandlerMixin):
         Both upserted and deleted items for the same webhook event are batched into a
         single POST request so the lakehouse can correlate them under one event ID.
 
-        This is a best-effort operation - failures are logged but do not
-        block webhook processing.
+        Lakehouse ingest is required on the DSP path: post failures propagate and
+        block webhook processing (same as resync raw delivery).
 
         Note: The caller should check if lakehouse is enabled before calling this method.
 
         Args:
             webhook_events_raw_result: List of WebhookEventRawResults objects to send to lakehouse
         """
-        try:
-            data_entries: list[LakehouseDataEntry] = []
-            for webhook_event_raw_result in webhook_events_raw_result:
-                if not webhook_event_raw_result.has_resource:
-                    continue
-                event_id = webhook_event_raw_result._webhook_trace_id
-                if not event_id:
-                    logger.warning("Skipping lakehouse send - no trace_id available")
-                    continue
-                kind = webhook_event_raw_result.resource.kind
+        data_entries: list[LakehouseDataEntry] = []
+        batch_kind = ""
+        batch_event_id: str | None = None
+        batch_resync_start = None
+        for webhook_event_raw_result in webhook_events_raw_result:
+            if not webhook_event_raw_result.has_resource:
+                continue
+            event_id = webhook_event_raw_result._webhook_trace_id
+            if not event_id:
+                logger.warning("Skipping lakehouse send - no trace_id available")
+                continue
+            kind = webhook_event_raw_result.resource.kind
+            batch_kind = kind
+            batch_event_id = event_id
+            batch_resync_start = webhook_event_raw_result.created_at
 
-                resource_index = (
-                    webhook_event_raw_result.resource_index
-                    if webhook_event_raw_result.resource_index is not None
-                    else 0
+            resource_index = (
+                webhook_event_raw_result.resource_index
+                if webhook_event_raw_result.resource_index is not None
+                else 0
+            )
+
+            if webhook_event_raw_result.updated_raw_results:
+                data_entries.append(
+                    build_live_event_entry(
+                        webhook_event_raw_result.updated_raw_results,
+                        LakehouseOperation.UPSERT,
+                        resource_index,
+                        webhook_event_raw_result.resource,
+                    )
+                )
+            if webhook_event_raw_result.deleted_raw_results:
+                data_entries.append(
+                    build_live_event_entry(
+                        webhook_event_raw_result.deleted_raw_results,
+                        LakehouseOperation.DELETE,
+                        resource_index,
+                        webhook_event_raw_result.resource,
+                    )
                 )
 
-                if webhook_event_raw_result.updated_raw_results:
-                    data_entries.append(
-                        build_live_event_entry(
-                            webhook_event_raw_result.updated_raw_results,
-                            LakehouseOperation.UPSERT,
-                            resource_index,
-                            webhook_event_raw_result.resource,
-                        )
-                    )
-                if webhook_event_raw_result.deleted_raw_results:
-                    data_entries.append(
-                        build_live_event_entry(
-                            webhook_event_raw_result.deleted_raw_results,
-                            LakehouseOperation.DELETE,
-                            resource_index,
-                            webhook_event_raw_result.resource,
-                        )
-                    )
-
-                logger.debug(
-                    f"Sending {len(data_entries)} data entries to lakehouse",
-                    event_id=event_id,
-                    kind=kind,
-                )
-            if not data_entries:
-                return
-            await post_live_event_batch_to_lakehouse(
-                sync_id=event_id or str(uuid.uuid4()),
-                kind=kind,
-                data_entries=data_entries,
-                resync_start_time=webhook_event_raw_result.created_at,
+            logger.debug(
+                f"Sending {len(data_entries)} data entries to lakehouse",
                 event_id=event_id,
-                fatal=False,
+                kind=kind,
             )
-        except Exception as e:
-            logger.error(
-                f"Failed to send webhook raw data to lakehouse (best-effort operation): {e}"
-            )
+        if not data_entries:
+            return
+        await post_live_event_batch_to_lakehouse(
+            sync_id=batch_event_id or str(uuid.uuid4()),
+            kind=batch_kind,
+            data_entries=data_entries,
+            resync_start_time=batch_resync_start,
+            event_id=batch_event_id,
+            fatal=True,
+        )
 
     async def _does_entity_exists(self, entity: Entity) -> bool:
         """Check if this integration is the owner of the given entity.

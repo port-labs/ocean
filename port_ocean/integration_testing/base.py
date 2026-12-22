@@ -18,6 +18,13 @@ from port_ocean.integration_testing.transport import InterceptTransport
 class BaseIntegrationTest:
     """Base class for integration tests.
 
+    Ocean production code always runs resyncs through the DSP path. The
+    ``dsp_enabled`` class attribute configures the harness only: mock org feature
+    flags, the assertion that lifecycle ran when expected, and entity derivation
+    from raw batches when the resync reported to the lifecycle API. Set
+    ``dsp_enabled = False`` on a subclass only when you intentionally test
+    harness behaviour without DSP simulation flags.
+
     Subclass this and override:
       - create_third_party_transport() — define third-party API mock routes
       - create_mapping_config()        — define Port mapping configuration
@@ -51,9 +58,8 @@ class BaseIntegrationTest:
                 assert len(resync.upserted_entities) > 0
     """
 
-    # Set to True to run the resync through the DSP path: Ocean posts raw data
-    # and lifecycle notifications, and the harness derives entities from them.
-    dsp_enabled: bool = False
+    # Harness DSP simulation (see class docstring). Default matches production.
+    dsp_enabled: bool = True
 
     # HTTP status the mocked lakehouse ingest endpoint answers with. Set to an
     # error status (403 fails fast, 5xx is retried with a long backoff) to test

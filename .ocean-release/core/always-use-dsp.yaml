@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: improvement
-changelog: Ocean now always processes through the DSP path. The processing_mode and lakehouse_enabled settings are accepted but ignored, and outbound access to the Port ingest endpoint is required.
+changelog: Ocean now always processes through the DSP path. The processing_mode and lakehouse_enabled settings are accepted but ignored, and outbound access to the Port ingest endpoint is required. Live-event webhook processing fails when lakehouse ingest fails instead of dropping the batch silently.

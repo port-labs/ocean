@@ -298,10 +298,10 @@ async def test_send_webhook_raw_data_to_lakehouse_api_failure(
         webhook_results.resource = one_webhook_event_raw_results_for_creation.resource
         webhook_results._webhook_trace_id = webhook_event.trace_id
 
-        # Should not raise exception — best-effort
-        await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
-            [webhook_results]
-        )
+        with pytest.raises(Exception, match="Lakehouse API error"):
+            await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
+                [webhook_results]
+            )
 
         mock_batch.assert_called_once()
 
@@ -324,11 +324,12 @@ async def test_send_webhook_raw_data_to_lakehouse_unexpected_failure_logs_error(
         ),
         patch("port_ocean.core.integrations.mixins.live_events.logger") as log,
     ):
-        await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
-            [webhook_results]
-        )
+        with pytest.raises(Exception, match="boom"):
+            await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
+                [webhook_results]
+            )
 
-    log.error.assert_called_once()
+    log.error.assert_not_called()
     log.bind.assert_not_called()
     log.warning.assert_not_called()
 

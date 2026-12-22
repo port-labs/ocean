@@ -24,8 +24,6 @@ from test_integration_resync import (
 class TestDspResync(TestFakeIntegrationResync):
     """The entity assertions of the regular resync test, through the DSP path."""
 
-    dsp_enabled = True
-
     @pytest.mark.asyncio
     async def test_raw_batches_describe_each_kind(
         self, harness: IntegrationTestHarness, resync: ResyncResult
@@ -100,13 +98,9 @@ class TestDspResync(TestFakeIntegrationResync):
 class TestDspSelectorFilter(TestFakeIntegrationSelectorFilter):
     """Selector filtering, through the DSP path."""
 
-    dsp_enabled = True
-
 
 class TestDspKindFailure(TestFakeIntegrationErrorHandling):
     """A failing third-party call is reported through the lifecycle API."""
-
-    dsp_enabled = True
 
     @pytest.mark.asyncio
     async def test_no_persons_on_api_error(self, resync: ResyncResult) -> None:
@@ -141,7 +135,6 @@ class TestDspKindFailure(TestFakeIntegrationErrorHandling):
 class TestDspIngestRejectsData(BaseIntegrationTest):
     """A failed delivery of raw data fails the kind instead of being dropped."""
 
-    dsp_enabled = True
     lake_write_status = 403
 
     create_third_party_transport = (

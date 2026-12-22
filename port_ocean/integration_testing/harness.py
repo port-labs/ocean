@@ -84,7 +84,7 @@ class IntegrationTestHarness:
         port_blueprints: dict[str, dict[str, Any]] | None = None,
         config_overrides: dict[str, Any] | None = None,
         port_search_entities_response: list[dict[str, Any]] | None = None,
-        dsp_enabled: bool = False,
+        dsp_enabled: bool = True,
     ) -> None:
         self.integration_path = str(Path(integration_path).resolve())
         self.port_mapping_config = port_mapping_config
