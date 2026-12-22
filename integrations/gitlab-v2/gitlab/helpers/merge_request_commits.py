@@ -18,18 +18,6 @@ _GITLAB_NOREPLY_LOGIN = re.compile(
 _CO_AUTHOR_TRAILER_KEY = "co-authored-by"
 
 
-class GitlabMergeRequestCommitAuthor(BaseModel):
-    """Optional user object when a payload includes embedded GitLab author metadata."""
-
-    username: str | None = None
-    name: str | None = None
-    bot: bool | None = None
-    user_type: str | None = None
-
-    class Config:
-        extra = Extra.allow
-
-
 class GitlabMergeRequestCommit(BaseModel):
     """GitLab MR commit list item (REST)."""
 
