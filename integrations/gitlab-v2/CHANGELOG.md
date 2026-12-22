@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.22.0 (2026-12-22)
+
+
+### Features
+
+- >-
+    Normalize merge request __commits for software factory _pull_request (sha,
+    authored_at, author_role, co_author_emails, is_merge) when enrichWithCommits
+    is enabled. Custom JQ that read raw GitLab fields (for example id or
+    authored_date) on __commits will break; use the normalized field names instead.
+    is_merge follows parent_ids when GitLab returns them.
+
+
 ## 0.21.4 (2026-12-21)
 
 
