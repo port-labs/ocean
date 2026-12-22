@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: New Hosted by Port GitHub installations now use the GitHub App's own OAuth client id and secret for workflow identity propagation.
