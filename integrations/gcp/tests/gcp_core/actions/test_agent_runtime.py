@@ -727,3 +727,20 @@ async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> No
     ):
         with pytest.raises(TimeoutError):
             await read_session_events(ENGINE, "s-1", 1000, None, None, "tok")
+
+
+async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
+    """A close that succeeded and then lost its response, or answered 502, would otherwise be sent
+    again by the shared client, which retries DELETE. The second one answers 404 against a live
+    engine, so the retry turns a close that worked into a reported failure."""
+    delete = AsyncMock(
+        return_value=httpx.Response(
+            200,
+            json={"name": "operations/op-1", "done": True, "response": {}},
+            request=httpx.Request("DELETE", "https://x"),
+        )
+    )
+    with patch("gcp_core.actions.agent_runtime.http_async_client.delete", delete):
+        await delete_session(ENGINE, "s-1", "tok")
+
+    assert delete.call_args.kwargs["extensions"] == {"skip_retry": True}

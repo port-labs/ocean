@@ -99,6 +99,11 @@ class TaskStatus(BaseModel):
     message: TaskMessage | None = None
 
 
+FAILED_TASK_STATES = frozenset(
+    {"TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"}
+)
+
+
 class AgentTask(BaseModel):
     """A task as the A2A endpoints answer with it, on the send that opens it and on the read that
     checks it later."""
@@ -112,6 +117,9 @@ class AgentTask(BaseModel):
     @property
     def state(self) -> str | None:
         return self.status.state if self.status else None
+
+    def failed(self) -> bool:
+        return self.state in FAILED_TASK_STATES
 
     def said(self) -> str:
         """Whatever the agent said about the task, where a failure explains itself. Optional."""

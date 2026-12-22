@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 from loguru import logger
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.actions.exceptions import AgentRuntimeError, error_message
@@ -183,6 +184,7 @@ async def delete_session(name: str, session_id: str, token: str) -> None:
         url,
         headers={"Authorization": f"Bearer {token}"},
         timeout=DEFAULT_REQUEST_TIMEOUT,
+        extensions={SKIP_RETRY_EXTENSION_KEY: True},
     )
     response.raise_for_status()
     await _await_operation(name, dict(response.json()), token, "close the session")

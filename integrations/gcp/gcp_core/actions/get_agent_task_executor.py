@@ -14,9 +14,6 @@ from gcp_core.actions.utils import access_token
 
 # Completed, failed, cancelled and rejected end a task; the other two wait on a person.
 TASK_STATE_COMPLETED = "TASK_STATE_COMPLETED"
-FAILED_TASK_STATES = frozenset(
-    {"TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"}
-)
 INTERRUPTED_TASK_STATES = frozenset(
     {"TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"}
 )
@@ -69,7 +66,7 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
         said = task.said()
         logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {state}")
 
-        if state in FAILED_TASK_STATES:
+        if task.failed():
             raise AgentTaskFailedError(
                 f"Task {inputs.taskId} on agent runtime '{name}' ended as {state}"
                 + (f": {said}" if said else "")

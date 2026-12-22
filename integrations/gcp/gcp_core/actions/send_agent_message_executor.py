@@ -25,6 +25,7 @@ from gcp_core.actions.agent_runtime import (
 from gcp_core.actions.exceptions import (
     AgentNotTriggerableError,
     AgentRuntimeError,
+    AgentTaskFailedError,
     NEVER_SENT,
     SendAgentMessageIndeterminateError,
     SessionNotFoundError,
@@ -310,6 +311,13 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 f"Agent runtime '{name}' answered the message with a task this action cannot "
                 f"read: {error}"
             ) from error
+        if task and task.failed():
+            said = task.said()
+            raise AgentTaskFailedError(
+                f"Agent runtime '{name}' took the message and ended the task as {task.state}"
+                + (f": {said}" if said else "")
+            )
+
         task_id = task.id if task else None
         context_id = (task.contextId if task else None) or inputs.contextId
         answer = _answer(body)
