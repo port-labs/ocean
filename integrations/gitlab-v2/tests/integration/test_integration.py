@@ -358,3 +358,14 @@ def test_merge_request_selector_enrichment_flags_accept_aliases() -> None:
 
     assert selector.enrich_with_commits is True
     assert selector.enrich_with_review_discussion is True
+
+
+def test_merge_request_selector_normalizes_coding_agent_usernames() -> None:
+    selector = GitlabMergeRequestSelector.parse_obj(
+        {
+            "query": "true",
+            "codingAgentUsernames": [" CursorAgent ", "human", "  "],
+        }
+    )
+
+    assert selector.coding_agent_usernames == ["cursoragent", "human"]

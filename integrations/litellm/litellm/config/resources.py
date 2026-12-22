@@ -6,6 +6,7 @@ from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 
 from litellm.config.selectors import (
     LitellmAgentSelector,
+    LitellmDailySpendSelector,
     LitellmMcpServerSelector,
     LitellmMemorySelector,
     LitellmSkillSelector,
@@ -60,4 +61,24 @@ class LitellmMemoryResourceConfig(ResourceConfig):
     probe_description: ClassVar[str | None] = (
         "The proxy master key sees every entry. A virtual key sees only entries "
         "scoped to its own user or team."
+    )
+
+
+class LitellmModelCostResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.MODEL_COST] = Field(
+        title="Model Cost",
+        description="Daily spend and token usage per model on the LiteLLM proxy",
+    )
+    selector: LitellmDailySpendSelector = Field(
+        title="Selector", description="Which days of LiteLLM model spend to sync"
+    )
+
+
+class LitellmAgentUsageResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.AGENT_USAGE] = Field(
+        title="Agent Usage",
+        description="Daily A2A requests, tokens, and spend per agent on the LiteLLM proxy",
+    )
+    selector: LitellmDailySpendSelector = Field(
+        title="Selector", description="Which days of LiteLLM agent usage to sync"
     )

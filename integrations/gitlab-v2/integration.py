@@ -525,15 +525,30 @@ class GitlabMergeRequestSelector(GroupSelector):
         ),
         default=90,
     )
+    coding_agent_usernames: list[str] = Field(
+        default_factory=list,
+        alias="codingAgentUsernames",
+        title="Coding Agent Usernames",
+        description=(
+            "GitLab usernames to mark as coding agents on normalized merge request "
+            "comments (__authorRole) and commits (author_role). GitLab does not expose "
+            "agent identity on notes or commits; "
+            "list accounts your agents use when you need factory autonomy heuristics. "
+            "GitLab bot accounts (including project bots and service accounts) are "
+            "classified as bot before this list is checked. Defaults to empty."
+        ),
+    )
     enrich_with_commits: bool = Field(
         default=False,
         alias="enrichWithCommits",
         title="Enrich With Commits",
         description=(
-            "Fetch and attach the merge request's commits under __commits as returned by "
-            "GitLab. Derive commit fields in mapping JQ. Adds one extra GitLab API call "
-            "per page of commits for each merge request on resync and live events "
-            "(100 commits per page). Defaults to false."
+            "Fetch merge request commits and attach them under __commits normalized for "
+            "software factory _pull_request (sha, authored_at, author_role, "
+            "co_author_emails, is_merge, and related author fields). Uses "
+            "codingAgentUsernames for author_role. Adds one extra GitLab API call per page "
+            "of commits for each merge request on resync and live events (100 commits per "
+            "page). Defaults to false."
         ),
     )
     enrich_with_review_discussion: bool = Field(
@@ -542,7 +557,8 @@ class GitlabMergeRequestSelector(GroupSelector):
         title="Enrich With Review Discussion",
         description=(
             "Fetch merge request notes once: attach raw notes under __notes and "
-            "normalized comments under __comments for itemsToParse. Derive review and "
+            "normalized comments under __comments for itemsToParse (review-state "
+            "system notes only; other system activity notes stay in __notes). Derive review and "
             "approval fields in mapping JQ. Adds one extra GitLab API call per page of "
             "notes for each merge request on resync and live events (100 notes per "
             "page). Defaults to false."
@@ -571,6 +587,10 @@ class GitlabMergeRequestSelector(GroupSelector):
     def updated_after_datetime(self) -> datetime:
         """Convert the created_after days to a timezone-aware datetime object."""
         return datetime.now(UTC) - timedelta(days=self.updated_after)
+
+    @validator("coding_agent_usernames")
+    def _normalize_coding_agent_usernames(cls, value: list[str]) -> list[str]:
+        return [stripped for item in value if (stripped := item.strip().lower())]
 
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):

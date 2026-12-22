@@ -1098,15 +1098,25 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
             logger.info("Resync finished successfully")
 
-            # Execute resync_complete hooks
-            logger.info("Executing resync_complete hooks")
-
-            for resync_complete_fn in self.event_strategy.resync_complete:
-                await resync_complete_fn()
-
-            logger.info("Finished executing resync_complete hooks")
+            await self._run_resync_complete_hooks()
 
             return True
+
+    async def _run_resync_complete_hooks(self) -> None:
+        """Run the functions registered with `on_resync_complete`."""
+        logger.info("Executing resync_complete hooks")
+
+        for resync_complete_fn in self.event_strategy.resync_complete:
+            try:
+                await resync_complete_fn()
+            except Exception:
+                # Hooks run after the resync is done, so a failing hook must not
+                # change the resync result or stop the remaining hooks.
+                logger.exception(
+                    f"resync_complete hook {getattr(resync_complete_fn, '__name__', resync_complete_fn)} failed"
+                )
+
+        logger.info("Finished executing resync_complete hooks")
 
     async def resync_reconciliation(
         self,
@@ -1704,6 +1714,14 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         integration_id=ocean.config.integration.identifier,
                         integration_type=ocean.config.integration.type,
                     )
+                    _, kind_errors = zip_and_sum(creation_results) or ([], [])
+                    if kind_errors:
+                        logger.warning(
+                            "Skipping resync_complete hooks, "
+                            f"{len(kind_errors)} kind errors were reported during the resync"
+                        )
+                    else:
+                        await self._run_resync_complete_hooks()
                     return True
 
                 success = await self.resync_reconciliation(

@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.36.0 (2026-12-22)
+
+
+### Features
+
+- `ci-agent` kind now also detects agent CLIs run headless in `run:` steps (Claude, Codex, Gemini, Copilot, Cursor), compiled GitHub Agentic Workflows (`.lock.yml`) and jobs that assign the Copilot coding agent, and records `workflow_dispatch` inputs and `repository_dispatch` types
+- `ci-agent` kind now also detects repository scripts that import an agent SDK (Claude Agent SDK, Vercel AI SDK, Pydantic AI) and local composite actions wrapping an agent, and enriches GitHub Agentic Workflows from their `.md` source. These files are fetched on demand from the synced branch, and a change to one of them re-reads the repository's workflows on incremental resync
+
+
+## 6.35.0 (2026-12-22)
+
+
+### Features
+
+- New Hosted by Port GitHub installations now use the GitHub App's own OAuth client id and secret for workflow identity propagation.
+
+
+## 6.34.1 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 6.34.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.33.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 6.33.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.32.0 (2026-12-17)
+
+
+### Features
+
+- Added a create_repository action that creates a repository in a GitHub organization (private by default) and returns its id, full name and URL
+
+
+## 6.31.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 6.31.0 (2026-12-17)
+
+
+### Features
+
+- Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
+
+
+## 6.30.0 (2026-12-16)
+
+
+### Features
+
+- Add includeReviewAndCheckStatus to attach pull request reviewDecision and checksStatus for detecting changes requested and CI failures
+
+
 ## 6.29.4 (2026-12-15)
 
 

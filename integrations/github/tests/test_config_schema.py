@@ -3,11 +3,13 @@ from pydantic.v1 import ValidationError
 
 from github.core.exporters.skill_exporter.utils import DEFAULT_SKILL_PATHS
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
+from github.core.exporters.ci_agent_exporter.constants import DEFAULT_CI_AGENT_PATHS
 from github.helpers.pull_request_comments import (
     ALL_PULL_REQUEST_COMMENT_TYPES,
     DEFAULT_PULL_REQUEST_COMMENT_TYPES,
 )
 from integration import (
+    GithubCiAgentSelector,
     GithubIncludeCommentsSelector,
     GithubMcpSelector,
     GithubPullRequestSelector,
@@ -36,6 +38,12 @@ def test_mcp_path_defaults_omit_unset_repository_filters() -> None:
     defaults = GithubMcpSelector.schema()["properties"]["paths"]["default"]
 
     assert defaults == [{"path": path} for path in DEFAULT_MCP_PATHS]
+
+
+def test_ci_agent_path_defaults_omit_unset_repository_filters() -> None:
+    defaults = GithubCiAgentSelector.schema()["properties"]["paths"]["default"]
+
+    assert defaults == [{"path": path} for path in DEFAULT_CI_AGENT_PATHS]
 
 
 def test_include_comments_defaults_disabled() -> None:

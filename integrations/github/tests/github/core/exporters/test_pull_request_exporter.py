@@ -1388,7 +1388,9 @@ class TestGraphQLPullRequestExporterInternals:
     ) -> None:
         exporter = GraphQLPullRequestExporter(graphql_client)
         _, fallbacks = exporter._build_pr_queries(
-            "org", "repo1", PullRequestGraphQLOptions()
+            "org",
+            "repo1",
+            PullRequestGraphQLOptions(include_review_and_check_status=True),
         )
 
         fetch = AsyncMock(return_value="v")
@@ -1494,6 +1496,8 @@ class TestGraphQLPullRequestExporterInternals:
             "labels": {"nodes": []},
             "mergeStateStatus": "CLEAN",
             "mergeable": "MERGEABLE",
+            "reviewDecision": "CHANGES_REQUESTED",
+            "statusCheckRollup": {"state": "FAILURE"},
         }
 
         repo = {"name": "repo1"}
@@ -1501,7 +1505,10 @@ class TestGraphQLPullRequestExporterInternals:
             pr_node,
             repo,
             "test-org",
-            gql_options=PullRequestGraphQLOptions(enrich_with_first_commit=True),
+            gql_options=PullRequestGraphQLOptions(
+                enrich_with_first_commit=True,
+                include_review_and_check_status=True,
+            ),
         )
 
         assert normalized["assignees"] == [{"login": "assignee"}]
@@ -1512,6 +1519,8 @@ class TestGraphQLPullRequestExporterInternals:
         assert normalized["firstCommit"]["oid"] == "firstsha"
         assert normalized["firstCommit"]["committedDate"] == "2025-03-01T08:30:00Z"
         assert normalized["state"] == "open"
+        assert normalized["review_decision"] == "changes_requested"
+        assert normalized["checks_status"] == "failure"
         assert normalized["__repository"] == "repo1"
         assert normalized["__organization"] == "test-org"
 

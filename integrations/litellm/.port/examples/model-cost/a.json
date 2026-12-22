@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-21",
+  "model_group": "gpt-4.1-mini",
+  "spend": 0.25,
+  "prompt_tokens": 50000,
+  "completion_tokens": 12000,
+  "total_tokens": 62000,
+  "cache_read_input_tokens": 1000,
+  "cache_creation_input_tokens": 500,
+  "api_requests": 101,
+  "successful_requests": 99,
+  "failed_requests": 2
+}

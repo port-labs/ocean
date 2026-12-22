@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-21",
+  "agent_id": "28bae9c6-f830-4ec5-b351-c4c27070c559",
+  "agent_name": "helpdesk-agent",
+  "agent_in_catalog": true,
+  "spend": 0.0,
+  "prompt_tokens": 1200,
+  "completion_tokens": 300,
+  "total_tokens": 1500,
+  "cache_read_input_tokens": 0,
+  "cache_creation_input_tokens": 0,
+  "api_requests": 4,
+  "successful_requests": 3,
+  "failed_requests": 1
+}

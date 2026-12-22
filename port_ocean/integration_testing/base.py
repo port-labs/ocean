@@ -51,6 +51,10 @@ class BaseIntegrationTest:
                 assert len(resync.upserted_entities) > 0
     """
 
+    # Set to True to run the resync through the DSP path: Ocean posts raw data
+    # and lifecycle notifications, and the harness derives entities from them.
+    dsp_enabled: bool = False
+
     @property
     def integration_path(self) -> str:
         """Path to the integration directory.
@@ -101,6 +105,7 @@ class BaseIntegrationTest:
             third_party_transport=self.create_third_party_transport(),
             config_overrides=self.create_integration_config(),
             port_search_entities_response=self.get_port_search_entities_response(),
+            dsp_enabled=self.dsp_enabled,
         )
         try:
             await h.start()

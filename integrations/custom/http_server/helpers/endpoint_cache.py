@@ -1,7 +1,9 @@
 import hashlib
 import json
+import os
 from loguru import logger
 from collections import Counter
+from contextlib import aclosing
 from pathlib import Path
 from typing import Any
 from collections.abc import AsyncGenerator, Callable
@@ -120,6 +122,9 @@ class EndpointCache:
     def _cache_path(self, key: str) -> Path:
         return self._cache_dir / f"{key}.ndjson"
 
+    def _partial_cache_path(self, key: str) -> Path:
+        return self._cache_dir / f"{key}.partial.ndjson"
+
     def is_cacheable(self, key: str) -> bool:
         return key in self._cacheable_keys
 
@@ -131,13 +136,27 @@ class EndpointCache:
         key: str,
         source: AsyncGenerator[list[dict[str, Any]], None],
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Iterate *source*, persist each batch to an NDJSON file, and yield it."""
+        """Iterate *source*, persist each batch to an NDJSON file, and yield it.
+
+        Batches go to a partial file that only replaces the cache file once
+        *source* is fully read. A failed or interrupted fetch leaves no cache
+        file behind, so later readers refetch instead of reading a truncated
+        response as a successful (possibly empty) result.
+        """
         path = self._cache_path(key)
-        async with aiofiles.open(str(path), mode="w") as fh:
-            async for batch in source:
-                line = json.dumps(batch, separators=(",", ":"))
-                await fh.write(line + "\n")
-                yield batch
+        partial_path = self._partial_cache_path(key)
+        completed = False
+        try:
+            async with aiofiles.open(str(partial_path), mode="w") as fh:
+                async for batch in source:
+                    line = json.dumps(batch, separators=(",", ":"))
+                    await fh.write(line + "\n")
+                    yield batch
+            os.replace(partial_path, path)
+            completed = True
+        finally:
+            if not completed:
+                partial_path.unlink(missing_ok=True)
 
     async def read_stream(
         self,
@@ -178,8 +197,9 @@ class EndpointCache:
         logger.info(
             f"Cache miss for '{method} {endpoint}', fetching and caching response"
         )
-        async for batch in self.write_through(key, fetch_fn()):
-            yield batch
+        async with aclosing(self.write_through(key, fetch_fn())) as stream:
+            async for batch in stream:
+                yield batch
         logger.info(f"Cached response for '{method} {endpoint}' written to disk")
 
     def clear(self) -> None:
