@@ -2,7 +2,7 @@
   "title": "Factory.ai",
   "description": "Factory.ai (Droid / Software Factory) integration for Port Ocean",
   "icon": "FactoryAi",
-  "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/",
+  "docs": "https://docs.port.io/agent-management/external-agents/factory-ai/",
   "recommendedInstallationMethod": "Saas",
   "formMappingEnabled": true,
   "features": [
@@ -137,5 +137,29 @@
         }
       ]
     }
-  ]
+  ],
+  "installationDocs": {
+    "saas": [
+      {
+        "name": "Saas",
+        "enabled": true,
+        "docs": "agent-management/external-agents/factory-ai/?method=hosted#setup"
+      }
+    ],
+    "githubWorkflow": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/factory-ai/?method=ci&cicd-method=github#setup"
+    },
+    "gitlabCI": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/factory-ai/?method=ci&cicd-method=gitlab#setup"
+    },
+    "helm": {
+      "enabled": true,
+      "docs": "agent-management/external-agents/factory-ai/?method=self-hosted#setup"
+    },
+    "docker": {
+      "enabled": false
+    }
+  }
 }

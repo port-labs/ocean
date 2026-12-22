@@ -1,8 +1,8 @@
-from typing import Any, Optional
+from typing import Any
 from port_ocean.context.ocean import ocean
 from .github_client import GitHubClient
 
-_github_client: Optional[GitHubClient] = None
+_github_client: GitHubClient | None = None
 
 
 def create_github_client() -> GitHubClient:

@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
@@ -16,13 +17,13 @@ from wiz.pagination import PaginationPartition, VulnerabilityFindingPartitionStr
 
 
 def mock_paginated_generator(
-    *pages: List[Any],
-) -> AsyncGenerator[List[Any], None]:
+    *pages: list[Any],
+) -> AsyncGenerator[list[Any], None]:
     """
     Returns a generator that yields each page in sequence.
     """
 
-    async def _gen() -> AsyncGenerator[List[Any], None]:
+    async def _gen() -> AsyncGenerator[list[Any], None]:
         for page in pages:
             yield page
 
@@ -30,13 +31,13 @@ def mock_paginated_generator(
 
 
 def _mock_ready_partition_crawl_stream(
-    generator: AsyncGenerator[List[Any], None],
+    generator: AsyncGenerator[list[Any], None],
 ) -> type:
     class MockReadyPartitionCrawlStream:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             pass
 
-        def __aiter__(self) -> AsyncGenerator[List[Any], None]:
+        def __aiter__(self) -> AsyncGenerator[list[Any], None]:
             return generator
 
     return MockReadyPartitionCrawlStream

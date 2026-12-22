@@ -4,11 +4,9 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.integration import ObjectKind
 
@@ -17,7 +15,9 @@ UPDATE_FAILED_STATUS_LABEL = "Update failed"
 ENVIRONMENT_UPDATED_STATUS_LABEL = "Environment updated"
 
 
-class UpdateEnvironmentInputs(AbstractAnthropicActionInput):
+class UpdateEnvironmentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     environmentId: str = Field(min_length=1)
     name: str | None = None
     description: str | None = None

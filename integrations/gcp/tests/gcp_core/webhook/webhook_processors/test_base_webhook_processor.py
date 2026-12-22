@@ -1,6 +1,7 @@
 import base64
 import json
-from typing import Any, Generator, cast
+from typing import Any, cast
+from collections.abc import Generator
 from unittest.mock import MagicMock
 
 import port_ocean.context.ocean as ocean_context_module

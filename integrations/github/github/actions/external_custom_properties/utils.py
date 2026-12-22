@@ -11,7 +11,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from github.clients.rate_limiter.utils import is_rest_rate_limit_response
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 REPOSITORY_VALUES_BATCH_SIZE = 100
 MAX_CONCURRENT_BULK_REQUESTS = 5
@@ -118,7 +118,7 @@ class RepositoryValuesInput(BaseModel):
         for value in self.repository_values:
             organization: str | None = value.org or self.org
             if not organization:
-                raise InvalidActionParametersException(
+                raise InvalidActionParametersError(
                     f"No org provided for repository {value.repository_name}"
                 )
             grouped[organization].append(

@@ -1,0 +1,1 @@
+from probe.probe import PagerDutyPermissionProbe as PagerDutyPermissionProbe

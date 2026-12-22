@@ -1,5 +1,6 @@
 from enum import StrEnum, IntEnum
-from typing import List, Tuple, Dict, Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from uuid import uuid4
 
 from port_ocean.utils import http_async_client
@@ -27,7 +28,7 @@ class FakeIntegrationConfigKeys(StrEnum):
     SINGLE_PERF_RUN = "single_department_run"
 
 
-def get_config() -> Tuple[List[int], int, int]:
+def get_config() -> tuple[list[int], int, int]:
     entity_amount = ocean.integration_config.get(
         FakeIntegrationConfigKeys.ENTITY_AMOUNT,
         FakeIntegrationDefaults.ENTITY_AMOUNT,
@@ -66,7 +67,7 @@ def get_config() -> Tuple[List[int], int, int]:
     return batches, entity_kb_size_factor, latency_ms
 
 
-async def _fetch_integration_results(path: str) -> List[Dict[Any, Any]]:
+async def _fetch_integration_results(path: str) -> list[dict[Any, Any]]:
     url = f"{API_URL}{path}"
     response = await http_async_client.get(
         url,
@@ -81,7 +82,7 @@ async def _fetch_integration_results(path: str) -> List[Dict[Any, Any]]:
 
 async def get_fake_persons_batch(
     department_id: str, limit: int, entity_kb_size: int, latency_ms: int
-) -> List[Dict[Any, Any]]:
+) -> list[dict[Any, Any]]:
     url = f"{API_URL}/department/{department_id}/employees?limit={limit}&entity_kb_size={entity_kb_size}&latency={latency_ms}"
     response = await http_async_client.get(
         url,
@@ -110,7 +111,7 @@ async def get_fake_persons_batch(
     ]
 
 
-async def get_fake_persons() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def get_fake_persons() -> AsyncGenerator[list[dict[Any, Any]], None]:
     batches, entity_kb_size, latency_ms = get_config()
     async for departments_batch in get_departments():
         for department in departments_batch:
@@ -121,13 +122,13 @@ async def get_fake_persons() -> AsyncGenerator[List[Dict[Any, Any]], None]:
                 yield current_result
 
 
-async def get_random_person_from_batch() -> Dict[Any, Any]:
+async def get_random_person_from_batch() -> dict[Any, Any]:
     async for persons_batch in get_fake_persons():
         return persons_batch[0]
     return {}
 
 
-async def get_departments() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def get_departments() -> AsyncGenerator[list[dict[Any, Any]], None]:
     single_department_run = ocean.integration_config.get(
         FakeIntegrationConfigKeys.SINGLE_PERF_RUN, False
     )
@@ -139,19 +140,19 @@ async def get_departments() -> AsyncGenerator[List[Dict[Any, Any]], None]:
     yield [department.dict() for department in departments]
 
 
-async def get_offices() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def get_offices() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield await _fetch_integration_results("/offices")
 
 
-async def get_teams() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def get_teams() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield await _fetch_integration_results("/teams")
 
 
-async def get_projects() -> AsyncGenerator[List[Dict[Any, Any]], None]:
+async def get_projects() -> AsyncGenerator[list[dict[Any, Any]], None]:
     yield await _fetch_integration_results("/projects")
 
 
-async def trigger_fake_task(task_name: str) -> Dict[str, Any]:
+async def trigger_fake_task(task_name: str) -> dict[str, Any]:
     task_id = str(uuid4())
     return {
         "id": task_id,

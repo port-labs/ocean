@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 
 from port_ocean.context.ocean import ocean
 
@@ -15,7 +15,7 @@ def initialize_fake_routes() -> None:
         limit: int = -1,
         entity_kb_size: int = -1,
         latency: int = -1,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Get Employees per Department
 
         Since we grab these numbers from the config,
@@ -31,13 +31,13 @@ def initialize_fake_routes() -> None:
         return result
 
     @ocean.router.get("/offices")
-    async def get_offices() -> Dict[str, Any]:
+    async def get_offices() -> dict[str, Any]:
         return {"results": [office.dict() for office in FAKE_OFFICES]}
 
     @ocean.router.get("/teams")
-    async def get_teams() -> Dict[str, Any]:
+    async def get_teams() -> dict[str, Any]:
         return {"results": [team.dict() for team in FAKE_TEAMS]}
 
     @ocean.router.get("/projects")
-    async def get_projects() -> Dict[str, Any]:
+    async def get_projects() -> dict[str, Any]:
         return await generate_fake_projects()

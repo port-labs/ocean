@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from typing import Any
 
@@ -17,8 +17,8 @@ from github.core.options import SingleRepositoryOptions, SingleWorkflowRunOption
 from github.webhook.registry import (
     WEBHOOK_PATH as DISPATCH_WEBHOOK_PATH,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from github.helpers.exceptions import (
-    InvalidActionParametersException,
     NoWorkflowRunsFoundException,
     RepositoryDefaultBranchNotFoundException,
 )
@@ -127,7 +127,7 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
     @staticmethod
     def _legacy_dispatch_created_filter(now: datetime | None = None) -> str:
         """GitHub's created search compares timestamps at whole-second precision."""
-        timestamp = now or datetime.now(timezone.utc)
+        timestamp = now or datetime.now(UTC)
         # GitHub stores `created_at` as UTC whole seconds (…Z). isoformat() emits
         # microseconds, and a run at 14:39:36Z does not match created>=14:39:36.001.
         return timestamp.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -317,7 +317,7 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
         workflow = run.execution_properties.get("workflow")
 
         if not (organization and repo and workflow):
-            raise InvalidActionParametersException(
+            raise InvalidActionParametersError(
                 "organization, repo and workflow are required"
             )
 

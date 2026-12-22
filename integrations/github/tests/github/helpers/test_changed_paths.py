@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncIterator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -12,7 +13,7 @@ from github.helpers.changed_paths import (
     changed_paths_since,
 )
 
-SINCE = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 # Skip the per-event cache so each test sees its own responses.
 _changed_paths_since = changed_paths_since.__wrapped__  # type: ignore[attr-defined]
 

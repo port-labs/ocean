@@ -10,8 +10,8 @@ from azure_devops.actions.create_pull_request_executor import (
 )
 from azure_devops.actions.exceptions import (
     CreatePullRequestError,
-    InvalidActionParametersError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.client.azure_devops_client import CreatePullRequestOptions
 from port_ocean.core.models import (
     ActionRun,

@@ -147,7 +147,7 @@ async def test_get_my_permissions_returns_granted_map() -> None:
             json={
                 "data": {
                     "myPermissions": {
-                        "permissions": ["company:read", "thread:read", ""]
+                        "permissions": ["machineUser:read", "thread:read", ""]
                     }
                 }
             },
@@ -157,7 +157,7 @@ async def test_get_my_permissions_returns_granted_map() -> None:
     async with http_client:
         permissions = await client.get_my_permissions()
 
-    assert permissions == {"company:read": True, "thread:read": True}
+    assert permissions == {"machineUser:read": True, "thread:read": True}
 
 
 @pytest.mark.asyncio

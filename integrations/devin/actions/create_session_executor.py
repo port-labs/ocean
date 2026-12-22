@@ -7,20 +7,20 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 from pydantic import Field
 
-from actions.abstract_action_input import AbstractDevinActionInput
 from actions.abstract_executor import AbstractDevinExecutor, DevinApiError
 from actions.port_mcp_utils import apply_port_mcp_session_secrets
 from actions.utils import ensure_no_reserved_tags, merge_config, upsert_raw_best_effort
 from core.tracking.run_output import started_output
 from core.tracking.tags import MANAGED_TAG, build_external_id, tracking_tags
 from integration import ObjectKind
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 CREATING_STATUS_LABEL = "Creating session"
 SESSION_RUNNING_STATUS_LABEL = "Session running"
 SESSION_CREATED_STATUS_LABEL = "Session created"
 
 
-class CreateSessionInputs(AbstractDevinActionInput):
+class CreateSessionInputs(AbstractActionInput):
     prompt: str = Field(min_length=1)
     playbookId: str | None = None
     repos: list[str] | None = None

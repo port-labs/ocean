@@ -11,7 +11,8 @@ from gitlab.enrichments.included_files import (
 from gitlab.helpers.utils import ObjectKind
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 
 @pytest.mark.asyncio

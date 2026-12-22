@@ -5,9 +5,9 @@ import httpx
 import pytest
 
 from azure_devops.actions.exceptions import (
-    InvalidActionParametersError,
     TriggerPipelineError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.trigger_pipeline_executor import TriggerPipelineExecutor
 from azure_devops.client.azure_devops_client import RunPipelineOptions
 from port_ocean.core.models import (

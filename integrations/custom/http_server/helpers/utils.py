@@ -7,13 +7,9 @@ Provides utility functions for the HTTP Server integration.
 import asyncio
 import functools
 from typing import (
-    AsyncGenerator,
-    Callable,
-    Dict,
-    List,
     Any,
-    Tuple,
 )
+from collections.abc import AsyncGenerator, Callable
 from urllib.parse import urlparse
 
 from loguru import logger
@@ -73,8 +69,8 @@ def resolve_next_link_url(
 
 
 def inject_path_params(
-    data: Dict[str, Any], path_params: Dict[str, str]
-) -> Dict[str, Any]:
+    data: dict[str, Any], path_params: dict[str, str]
+) -> dict[str, Any]:
     """Inject path parameters into entity data"""
     if isinstance(data, dict) and path_params:
         for param_name, param_value in path_params.items():
@@ -83,11 +79,11 @@ def inject_path_params(
 
 
 def extract_and_enrich_batch(
-    batch: List[Dict[str, Any]],
+    batch: list[dict[str, Any]],
     data_path: str,
-    path_params: Dict[str, str],
+    path_params: dict[str, str],
     endpoint: str,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Extract data using JQ path and inject path parameters
 
     Args:
@@ -99,7 +95,7 @@ def extract_and_enrich_batch(
     Returns:
         Processed and enriched batch
     """
-    processed_items: List[Dict[str, Any]] = []
+    processed_items: list[dict[str, Any]] = []
 
     for item in batch:
         try:
@@ -123,12 +119,12 @@ def extract_and_enrich_batch(
 
 
 async def process_endpoints_concurrently(
-    endpoints: List[Tuple[str, Dict[str, str]]],
+    endpoints: list[tuple[str, dict[str, str]]],
     fetch_fn: Callable[
-        [str, Dict[str, str]], AsyncGenerator[List[Dict[str, Any]], None]
+        [str, dict[str, str]], AsyncGenerator[list[dict[str, Any]], None]
     ],
     concurrency_limit: int = DEFAULT_CONCURRENCY_LIMIT,
-) -> AsyncGenerator[List[Dict[str, Any]], None]:
+) -> AsyncGenerator[list[dict[str, Any]], None]:
     """Process multiple endpoints concurrently with bounded concurrency
 
     Args:

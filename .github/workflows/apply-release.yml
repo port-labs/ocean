@@ -31,6 +31,9 @@ jobs:
       - name: Install Poetry
         run: pipx install 'poetry>=2.0.0,<3.0.0'
 
+      - name: Install towncrier
+        run: pipx install 'towncrier>=23.6,<24'
+
       - name: Resolve package version
         id: version
         run: |
@@ -114,7 +117,7 @@ jobs:
         id: open_pr
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ secrets.PORT_MACHINE_USER_GITHUB_TOKEN }}
+          token: ${{ secrets.PORT_OCEAN_CI_TOKEN }}
           title: ${{ steps.version.outputs.pr_name }}
           branch: ${{ steps.version.outputs.branch_name }}
           base: main

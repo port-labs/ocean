@@ -1,5 +1,6 @@
 from abc import ABC
-from typing import Any, Dict, Optional, AsyncGenerator, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from httpx import HTTPStatusError, AsyncClient
 import httpx
 from loguru import logger
@@ -14,7 +15,7 @@ PAGE_SIZE = 100
 class BaseArmorcodeClient(ABC):
     """Base client for ArmorCode API interactions."""
 
-    DEFAULT_PARAMS: Dict[str, Any] = {
+    DEFAULT_PARAMS: dict[str, Any] = {
         "tags": "",
         "sortBy": "NAME",
         "direction": "ASC",
@@ -41,7 +42,7 @@ class BaseArmorcodeClient(ABC):
         self.http_client: AsyncClient = http_async_client
 
     @property
-    async def headers(self) -> Dict[str, str]:
+    async def headers(self) -> dict[str, str]:
         """Build and return headers for ArmorCode API requests."""
         return (await self.authenticator.get_headers()).as_dict()
 
@@ -49,7 +50,7 @@ class BaseArmorcodeClient(ABC):
         self,
         error: HTTPStatusError,
         endpoint: str,
-        ignored_errors: Optional[List[IgnoredError]] = None,
+        ignored_errors: list[IgnoredError] | None = None,
     ) -> bool:
         """Check if an error should be ignored based on the provided ignored errors list."""
         ignored_errors = (ignored_errors or []) + self._DEFAULT_IGNORED_ERRORS
@@ -78,10 +79,10 @@ class BaseArmorcodeClient(ABC):
         self,
         endpoint: str,
         method: str = "GET",
-        params: Optional[Dict[str, Any]] = None,
-        json_data: Optional[Dict[str, Any]] = None,
-        ignored_errors: Optional[List[IgnoredError]] = None,
-    ) -> Dict[str, Any]:
+        params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
+        ignored_errors: list[IgnoredError] | None = None,
+    ) -> dict[str, Any]:
         """Send an authenticated API request to the ArmorCode API."""
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
 
@@ -113,9 +114,9 @@ class BaseArmorcodeClient(ABC):
         self,
         endpoint: str,
         method: str,
-        json_data: Optional[Dict[str, Any]],
-        ignored_errors: Optional[List[IgnoredError]],
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        json_data: dict[str, Any] | None,
+        ignored_errors: list[IgnoredError] | None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Send offset-based paginated API requests to the ArmorCode API."""
         page_number = 0
 
@@ -162,9 +163,9 @@ class BaseArmorcodeClient(ABC):
         self,
         endpoint: str,
         method: str,
-        json_data: Optional[Dict[str, Any]],
-        ignored_errors: Optional[List[IgnoredError]],
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        json_data: dict[str, Any] | None,
+        ignored_errors: list[IgnoredError] | None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Send cursor-based paginated API requests to the ArmorCode API."""
 
         params = {**self.DEFAULT_PARAMS, "size": PAGE_SIZE}
@@ -181,7 +182,7 @@ class BaseArmorcodeClient(ABC):
             if not response:
                 break
 
-            container: Dict[str, Any] = response["data"]
+            container: dict[str, Any] = response["data"]
             items = container["findings"]
             if not isinstance(items, list):
                 logger.error(f"Unexpected response format for {endpoint}")
@@ -206,10 +207,10 @@ class BaseArmorcodeClient(ABC):
         self,
         endpoint: str,
         method: str = "GET",
-        json_data: Optional[Dict[str, Any]] = None,
+        json_data: dict[str, Any] | None = None,
         use_offset_pagination: bool = True,
-        ignored_errors: Optional[List[IgnoredError]] = None,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ignored_errors: list[IgnoredError] | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Send paginated API requests to the ArmorCode API."""
         if use_offset_pagination:
             async for items in self._send_offset_paginated_request(

@@ -6,22 +6,19 @@ import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
-from pydantic import field_validator
+from pydantic import ConfigDict, Field, field_validator
 
-from actions.abstract_action_input import AbstractPagerDutyActionInput
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from actions.abstract_pagerduty_executor import AbstractPagerDutyExecutor
 from actions.exceptions import UpdateIncidentError
 
 
-class ResolveIncidentInput(AbstractPagerDutyActionInput):
-    incidentId: str
-    fromEmail: str
-    resolution: str | None = None
+class ResolveIncidentInput(AbstractActionInput):
+    model_config = ConfigDict(str_strip_whitespace=True)
 
-    @field_validator("incidentId", "fromEmail")
-    @classmethod
-    def non_empty(cls, value: str) -> str:
-        return cls.non_empty_str(value)
+    incidentId: str = Field(min_length=1)
+    fromEmail: str = Field(min_length=1)
+    resolution: str | None = None
 
     @field_validator("resolution", mode="before")
     @classmethod

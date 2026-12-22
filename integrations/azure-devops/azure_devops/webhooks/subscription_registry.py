@@ -5,8 +5,6 @@ event-handling time by handle_event() to resolve which client (org)
 a webhook event belongs to — without parsing URLs from the payload.
 """
 
-from typing import Optional
-
 from azure_devops.client.azure_devops_client import AzureDevopsClient
 
 _registry: dict[str, AzureDevopsClient] = {}
@@ -23,7 +21,7 @@ def register_many(subscription_ids: list[str], client: AzureDevopsClient) -> Non
         _registry[sub_id] = client
 
 
-def get_client(subscription_id: str) -> Optional[AzureDevopsClient]:
+def get_client(subscription_id: str) -> AzureDevopsClient | None:
     """Look up the client for a given subscription ID."""
     return _registry.get(subscription_id)
 

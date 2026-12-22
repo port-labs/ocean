@@ -1,6 +1,7 @@
 """Tests for bulk external custom property values executors."""
 
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -16,7 +17,7 @@ from github.actions.external_custom_properties.bulk_update_external_custom_prope
 from github.actions.external_custom_properties.utils import (
     REPOSITORY_VALUES_BATCH_SIZE,
 )
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -407,7 +408,7 @@ class TestBulkDeleteExternalCustomPropertyValuesExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="orgs is required",
         ):
             with patch(
@@ -430,7 +431,7 @@ class TestBulkDeleteExternalCustomPropertyValuesExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException, match="propertyName is required"
+            InvalidActionParametersError, match="propertyName is required"
         ):
             with patch(
                 "github.actions.external_custom_properties.utils.ocean"

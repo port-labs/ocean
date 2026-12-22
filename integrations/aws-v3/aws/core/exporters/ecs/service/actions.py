@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Type
+from typing import Any
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.exporters.ecs.utils import get_cluster_arn_from_service_arn
 from loguru import logger
@@ -7,7 +7,7 @@ from loguru import logger
 class ListServicesAction(Action[list[str]]):
     """List services as a pass-through function."""
 
-    async def _execute(self, service_arns: List[str]) -> List[Dict[str, Any]]:
+    async def _execute(self, service_arns: list[str]) -> list[dict[str, Any]]:
         """Return service ARNs as dictionaries"""
         return [{"serviceArn": arn} for arn in service_arns]
 
@@ -15,7 +15,7 @@ class ListServicesAction(Action[list[str]]):
 class DescribeServicesAction(Action[list[str]]):
     """Describes services with cluster context."""
 
-    async def _execute(self, service_arns: List[str]) -> List[Dict[str, Any]]:
+    async def _execute(self, service_arns: list[str]) -> list[dict[str, Any]]:
         cluster_arn = get_cluster_arn_from_service_arn(service_arns[0])
 
         response = await self.client.describe_services(
@@ -28,8 +28,8 @@ class DescribeServicesAction(Action[list[str]]):
 
 
 class EcsServiceActionsMap(ActionMap[list[str]]):
-    defaults: List[Type[Action[list[str]]]] = [
+    defaults: list[type[Action[list[str]]]] = [
         ListServicesAction,
         DescribeServicesAction,
     ]
-    options: List[Type[Action[list[str]]]] = []
+    options: list[type[Action[list[str]]]] = []

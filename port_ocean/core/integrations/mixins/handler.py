@@ -1,4 +1,3 @@
-from typing import Type
 
 from loguru import logger
 
@@ -27,11 +26,11 @@ class HandlerMixin:
         EntitiesStateApplierClass (Type[BaseEntitiesStateApplier]): The class representing the EntitiesStateApplier.
     """
 
-    EntityProcessorClass: Type[BaseEntityProcessor] = JQEntityProcessor
+    EntityProcessorClass: type[BaseEntityProcessor] = JQEntityProcessor
 
-    AppConfigHandlerClass: Type[BasePortAppConfig] = APIPortAppConfig
+    AppConfigHandlerClass: type[BasePortAppConfig] = APIPortAppConfig
 
-    EntitiesStateApplierClass: Type[BaseEntitiesStateApplier] = HttpEntitiesStateApplier
+    EntitiesStateApplierClass: type[BaseEntitiesStateApplier] = HttpEntitiesStateApplier
 
     def __init__(self) -> None:
         self._entity_processor: BaseEntityProcessor | None = None

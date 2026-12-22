@@ -1,7 +1,8 @@
 import base64
 import json
 from contextlib import contextmanager
-from typing import Any, AsyncIterator, Generator, Iterator
+from typing import Any
+from collections.abc import AsyncIterator, Generator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import port_ocean.context.ocean as ocean_context_module

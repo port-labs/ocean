@@ -8,7 +8,7 @@ from claude_managed_agents.actions.delete_environment_executor import (
     ENVIRONMENT_DELETED_STATUS_LABEL,
     DeleteEnvironmentExecutor,
 )
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 
@@ -139,7 +139,7 @@ async def test_delete_environment_executor_requires_environment_id() -> None:
     executor = build_executor(DeleteEnvironmentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)
 
 

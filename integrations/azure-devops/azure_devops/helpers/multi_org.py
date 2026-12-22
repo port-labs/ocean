@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, AsyncGenerator, Callable
+from typing import Any
+from collections.abc import AsyncGenerator, Callable
 
 from loguru import logger
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks

@@ -1,6 +1,7 @@
 import re
-from datetime import datetime, timezone
-from typing import Any, AsyncGenerator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import patch
 import pytest
 from github.clients.http.rest_client import GithubRestClient
@@ -141,7 +142,7 @@ async def test_get_paginated_resources_with_filters(
 async def test_get_paginated_resources_with_incremental_cursor(
     rest_client: GithubRestClient,
 ) -> None:
-    cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+    cursor = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
     options: ListWorkflowRunOptions = {
         "organization": "test-org",
         "repo_name": "test",

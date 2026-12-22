@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
 
@@ -43,7 +43,7 @@ def build_project_list_params(
 
 def build_issue_params(
     options: IssueOptions,
-    updated_after: Optional[datetime],
+    updated_after: datetime | None,
 ) -> dict[str, Any]:
     """Query params for ``GET /groups/{id}/issues``."""
     params = {

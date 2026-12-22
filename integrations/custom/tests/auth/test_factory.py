@@ -1,4 +1,4 @@
-from typing import Dict, Any
+from typing import Any
 import pytest
 import httpx
 from http_server.auth.factory import get_auth_handler
@@ -19,7 +19,7 @@ class TestFactory:
         return httpx.AsyncClient()
 
     @pytest.fixture
-    def config(self) -> Dict[str, Any]:
+    def config(self) -> dict[str, Any]:
         """Mock config"""
         return {
             "custom_auth_request": {
@@ -33,35 +33,35 @@ class TestFactory:
         }
 
     def test_get_auth_handler_custom(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test getting custom authentication handler"""
         handler = get_auth_handler("custom", mock_client, config)
         assert isinstance(handler, CustomAuth)
 
     def test_get_auth_handler_bearer_token(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test getting bearer token authentication handler"""
         handler = get_auth_handler("bearer_token", mock_client, {})
         assert isinstance(handler, BearerTokenAuth)
 
     def test_get_auth_handler_api_key(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test getting API key authentication handler"""
         handler = get_auth_handler("api_key", mock_client, {})
         assert isinstance(handler, ApiKeyAuth)
 
     def test_get_auth_handler_basic(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test getting basic authentication handler"""
         handler = get_auth_handler("basic", mock_client, {})
         assert isinstance(handler, BasicAuth)
 
     def test_get_auth_handler_none(
-        self, mock_client: httpx.AsyncClient, config: Dict[str, Any]
+        self, mock_client: httpx.AsyncClient, config: dict[str, Any]
     ) -> None:
         """Test getting none authentication handler"""
         handler = get_auth_handler("none", mock_client, {})

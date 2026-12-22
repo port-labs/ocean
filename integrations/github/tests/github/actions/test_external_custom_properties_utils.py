@@ -2,7 +2,7 @@ import pytest
 from pydantic.v1 import ValidationError
 
 from github.actions.external_custom_properties.utils import RepositoryValuesInput
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
 class TestRepositoryValuesInput:
@@ -49,7 +49,7 @@ class TestRepositoryValuesInput:
 
     def test_missing_org_fails(self) -> None:
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="No org provided for repository ocean",
         ):
             RepositoryValuesInput.parse_obj(

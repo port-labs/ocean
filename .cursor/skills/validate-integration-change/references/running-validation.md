@@ -1,8 +1,7 @@
 # Running integration validation
 
-How to run an integration's validation scenarios end to end. This loop needs an existing
-`validation/`; if there isn't one, follow [bootstrapping-validation.md](bootstrapping-validation.md)
-first.
+How to run an integration's validation scenarios end to end. Needs an existing `validation/`; if
+there isn't one, follow [bootstrapping-validation.md](bootstrapping-validation.md) first.
 
 Source of truth for formats and behavior:
 - `tools/integration_validation/runner/README.md` (scenarios, expected entities, report, exit codes)
@@ -17,6 +16,21 @@ Source of truth for formats and behavior:
   its `ocean`.
 
 Never ask for 3rd-party vendor credentials for validation runs.
+
+## One run, honest outcomes
+
+Run each scenario **once** per validation request unless the developer asks to retry after
+you change fixtures or they ask to re-verify ([Boundaries](../SKILL.md#boundaries)).
+
+Do **not** re-run to obtain `comparison.status: matched` when sail logs show **4xx** from the
+mock and **0 raw results** (skill step *Report*), or when the only change is hoping DSP will
+materialize catalog entities.
+
+If resync completed, mocks matched, sail log shows **DSP mode** and **0 entities** with no
+4xx, entity comparison may be inconclusive on DSP orgs. Report that once. Use
+`OCEAN__PROCESSING_MODE=ocean-core` and `OCEAN__LAKEHOUSE_ENABLED=false` in the subprocess
+environment only when the developer explicitly wants catalog assertions — not to hide 4xx
+fetch failures.
 
 ## Mock port selection
 
@@ -53,7 +67,7 @@ app). The agent must pick a working port before loading scenarios and running `m
 
 Tell the developer which port was used if it was not 9000.
 
-## The loop
+## End-to-end run (per scenario)
 
 All `make` commands run from `integrations/<name>/`. Complete **Mock port selection** first.
 
@@ -79,6 +93,8 @@ All `make` commands run from `integrations/<name>/`. Complete **Mock port select
       make run-mock-validation ARGS="--scenario happy_path --mock-base-url $MOCK_BASE_URL --report /tmp/validate-<name>-happy_path.json"
       ```
 
+      `--update-expected`: [expected-entities.md](expected-entities.md) *Expectations and `--update-expected`*.
+
 3. **Stop the mock** you started when done, also after a failure.
 
 Exit codes: `0` passed, `1` validation failed, `2` setup error (the report's `error` says why).
@@ -101,14 +117,10 @@ The report is written on every exit, including setup errors.
 | `scenarios[].unverified_routes` | Routes marked `verified: false` |
 | `scenarios[].port.cleanup_leftovers` | Port resources the run could not delete |
 
-When `validation/expected/<scenario>/` is missing and the resync completes, the runner writes snapshots from the collected entities, then compares—so the first successful run usually shows `comparison.status: matched`, not a separate “new” status. That is only acceptable right after bootstrapping; for regression checks the baseline must exist before the run, and for intended changes the agent writes it by hand ([expected-entities.md](expected-entities.md)). With `--update-expected`, snapshots are overwritten the same way before the diff.
-
 ## Known limits
 
 - Response bodies are returned as written: there is no `{{base_url}}` templating, only
   `{param}` path parameters in `body_file` names. An integration that follows absolute
   "next page" URLs from the response cannot be paginated against the mock yet. Say so
   instead of working around it.
-- `--update-expected` overwrites `validation/expected/<scenario>/` with what the run
-  produced, so it can't catch a wrong mapping. Only run it when the developer explicitly asks
-  for it, never as a way to make an intended change or a regression check pass.
+- Runner may auto-seed empty `expected/` on success; [expected-entities.md](expected-entities.md) forbids treating that as validation.

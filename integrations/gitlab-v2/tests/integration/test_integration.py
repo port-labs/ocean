@@ -120,6 +120,7 @@ def test_gitlab_port_app_config_schema_generation_includes_all_resource_kinds() 
     assert not missing_kinds, f"Missing resource kinds in schema: {missing_kinds}"
     assert "enrichWithCommits" in schema_str
     assert "enrichWithReviewDiscussion" in schema_str
+    assert "enrichWithHeadChecks" in schema_str
 
 
 def test_files_selector_defaults_to_repository_tree_strategy() -> None:

@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Any, Optional, cast
+from typing import Any, cast
 from github.webhook.events import COLLABORATOR_EVENTS, TEAM_COLLABORATOR_EVENTS
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.webhook_event import EventPayload, WebhookEvent
@@ -49,7 +49,7 @@ class BaseRepositoryWebhookProcessor(_GithubAbstractWebhookProcessor):
 
     async def repo_in_search(
         self, payload: EventPayload, config: ResourceConfig
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         configured_visibility = cast(
             GithubPortAppConfig, event.port_app_config
         ).repository_type
@@ -73,7 +73,7 @@ class BaseRepositoryWebhookProcessor(_GithubAbstractWebhookProcessor):
         repo: dict[str, Any],
         organization_login: str,
         configured_visibility: str,
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         # This search is designed to match exactly one repo and would not paginate through many
         targeted_query = f"{query} {repo['name']} in:name"
 

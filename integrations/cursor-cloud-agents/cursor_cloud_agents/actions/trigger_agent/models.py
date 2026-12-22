@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
-from cursor_cloud_agents.actions.abstract_action_input import AbstractCursorActionInput
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from cursor_cloud_agents.actions.cursor_models import V1AgentRun
 
 
-class TriggerAgentInputs(AbstractCursorActionInput):
+class TriggerAgentInputs(AbstractActionInput):
     """Port inputs for ``trigger_agent`` (launch when ``agentId`` is blank, else follow-up)."""
+
+    model_config = ConfigDict(strict=True)
 
     agentId: str = ""
     apiVersion: str = "v1"
@@ -20,7 +22,13 @@ class TriggerAgentInputs(AbstractCursorActionInput):
     model: object | None = None
     autoCreatePr: bool | None = None
     reportCompletion: bool = False
+    enablePortMcp: bool = False
     config: dict[str, Any] | None = None
+
+    @field_validator("agentId", mode="before")
+    @classmethod
+    def stringify_id(cls, value: str | None) -> str:
+        return value or ""
 
 
 class TriggerAgentResponse(BaseModel):

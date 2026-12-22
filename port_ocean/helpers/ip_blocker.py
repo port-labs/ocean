@@ -6,6 +6,7 @@ and other non-public IP ranges. Resolve host from URL to IP(s), block if any fal
 import asyncio
 import ipaddress
 import socket
+from collections.abc import Iterable
 
 import httpx
 from loguru import logger
@@ -57,11 +58,15 @@ _BLOCKED_IPV6 = [
 _NETS_V4 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV4)
 _NETS_V6 = frozenset(ipaddress.ip_network(c, strict=False) for c in _BLOCKED_IPV6)
 
+_GLOBAL_UNICAST_IPV6 = ipaddress.ip_network("2000::/3", strict=False)
+_EXCLUDED_GLOBAL_UNICAST_IPV6 = frozenset(
+    ipaddress.ip_network(c, strict=False)
+    for c in ("2001::/23", "2001:db8::/32", "2002::/16")
+)
+
 _TRUSTED_SUBDOMAINS = (
-    # Port domains
-    ".getport.io",
-    ".port.io",
-    # Third-party API domains
+    # Third-party API domains. These skip the IP check so the hostname is not
+    # rewritten, which breaks TLS for these APIs.
     ".aikido.dev",
     ".amplication.com",
     "api.anthropic.com",
@@ -100,6 +105,14 @@ _TRUSTED_SUBDOMAINS = (
 )
 
 
+def _ipv6_global_unicast_allowed(ip: ipaddress.IPv6Address) -> bool:
+    if ip.ipv4_mapped is not None:
+        return False
+    if ip not in _GLOBAL_UNICAST_IPV6:
+        return False
+    return not any(ip in network for network in _EXCLUDED_GLOBAL_UNICAST_IPV6)
+
+
 async def _resolve_to_ip_addresses(hostname: str) -> list[str]:
     if not hostname:
         return []
@@ -123,20 +136,34 @@ def _is_blocked(ip_str: str) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
-        return False
-    nets = _NETS_V4 if isinstance(ip, ipaddress.IPv4Address) else _NETS_V6
-    return any(ip in n for n in nets)
+        return True
+    if ip.is_multicast or not ip.is_global:
+        return True
+    if isinstance(ip, ipaddress.IPv6Address):
+        if not _ipv6_global_unicast_allowed(ip):
+            return True
+        return any(ip in network for network in _NETS_V6)
+    return any(ip in network for network in _NETS_V4)
 
 
 class IPBlockerTransport(httpx.AsyncBaseTransport):
     """Blocks requests whose host resolves to a private/loopback/link-local/etc IP."""
 
-    def __init__(self, wrapped: httpx.AsyncBaseTransport) -> None:
+    def __init__(
+        self,
+        wrapped: httpx.AsyncBaseTransport,
+        trusted_hosts: Iterable[str] = (),
+    ) -> None:
         self._wrapped = wrapped
+        self._trusted_hosts = frozenset(
+            host.strip().lower() for host in trusted_hosts if host.strip()
+        )
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         hostname: str = request.url.host
-        if any(hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS):
+        if hostname in self._trusted_hosts or any(
+            hostname.endswith(subdomain) for subdomain in _TRUSTED_SUBDOMAINS
+        ):
             return await self._wrapped.handle_async_request(request)
 
         ip_addresses: list[str] = await _resolve_to_ip_addresses(hostname)

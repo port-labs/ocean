@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict, Generator, List, Optional
+from typing import Any
+from collections.abc import AsyncGenerator, Generator
 from unittest.mock import MagicMock, patch, AsyncMock
 
 import asyncio
@@ -586,7 +587,7 @@ EXPECTED_TEST_RESULTS = [
 ]
 
 
-async def async_generator(items: List[Any]) -> AsyncGenerator[Any, None]:
+async def async_generator(items: list[Any]) -> AsyncGenerator[Any, None]:
     for item in items:
         yield item
 
@@ -648,7 +649,7 @@ def test_centralized_pool_follows_azure_organization() -> None:
 
 
 @pytest.fixture
-def sample_folder_patterns() -> List[FolderPattern]:
+def sample_folder_patterns() -> list[FolderPattern]:
     return [
         FolderPattern(
             path="/src/main",
@@ -756,7 +757,7 @@ def sample_folder_patterns() -> List[FolderPattern]:
         ),
     ],
 )
-def test_repository_is_healthy(repository: Dict[str, Any], is_healthy: bool) -> None:
+def test_repository_is_healthy(repository: dict[str, Any], is_healthy: bool) -> None:
     assert AzureDevopsClient._repository_is_healthy(repository) == is_healthy
 
 
@@ -827,7 +828,7 @@ async def test_filter_projects_by_excluded_tags_excludes_tagged_projects() -> No
         {"id": "proj2", "name": "Project Two"},
     ]
 
-    async def mock_get_project_tags(project_id: str) -> List[Dict[str, Any]]:
+    async def mock_get_project_tags(project_id: str) -> list[dict[str, Any]]:
         if project_id == "proj1":
             return [
                 {
@@ -873,7 +874,7 @@ async def test_filter_projects_by_excluded_tags_includes_project_on_fetch_error(
         {"id": "proj2", "name": "Project Two"},
     ]
 
-    async def mock_get_project_tags(project_id: str) -> List[Dict[str, Any]]:
+    async def mock_get_project_tags(project_id: str) -> list[dict[str, Any]]:
         if project_id == "proj1":
             raise Exception("rate limit exceeded")
         return [
@@ -898,7 +899,7 @@ async def test_generate_projects(mock_event_context: MagicMock) -> None:
     # MOCK
     async def mock_get_paginated_by_top_and_continuation_token(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [EXPECTED_PROJECTS[0]]
         yield [EXPECTED_PROJECTS[1]]
 
@@ -909,7 +910,7 @@ async def test_generate_projects(mock_event_context: MagicMock) -> None:
     ):
         async with event_context("test_event"):
             # ACT
-            projects: List[Dict[str, Any]] = []
+            projects: list[dict[str, Any]] = []
             async for project_batch in client.generate_projects():
                 projects.extend(project_batch)
 
@@ -924,7 +925,7 @@ async def test_generate_teams(mock_event_context: MagicMock) -> None:
     # MOCK
     async def mock_get_paginated_by_top_and_skip(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [EXPECTED_TEAMS[0]]
         yield [EXPECTED_TEAMS[1]]
 
@@ -935,7 +936,7 @@ async def test_generate_teams(mock_event_context: MagicMock) -> None:
     ):
         async with event_context("test_event"):
             # ACT
-            teams: List[Dict[str, Any]] = []
+            teams: list[dict[str, Any]] = []
             async for team_batch in client.generate_teams():
                 teams.extend(team_batch)
 
@@ -956,7 +957,7 @@ async def test_get_team_members() -> None:
 
     async def mock_get_paginated_by_top_and_skip(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         assert (
             f"projects/{test_team['projectId']}/teams/{test_team['id']}/members" in url
         )
@@ -986,7 +987,7 @@ async def test_enrich_teams_with_members() -> None:
     team1_members = [{"id": "member1", "displayName": "Member One"}]
     team2_members = [{"id": "member2", "displayName": "Member Two"}]
 
-    async def mock_get_team_members(team: Dict[str, Any]) -> List[Dict[str, Any]]:
+    async def mock_get_team_members(team: dict[str, Any]) -> list[dict[str, Any]]:
         return team1_members if team["id"] == "team1" else team2_members
 
     with patch.object(
@@ -1008,7 +1009,7 @@ async def test_generate_repositories(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     with patch.object(client, "generate_projects", side_effect=mock_generate_projects):
@@ -1020,7 +1021,7 @@ async def test_generate_repositories(mock_event_context: MagicMock) -> None:
 
             async with event_context("test_event"):
                 # ACT
-                repositories: List[Dict[str, Any]] = []
+                repositories: list[dict[str, Any]] = []
                 async for repo_batch in client.generate_repositories(
                     include_disabled_repositories=False
                 ):
@@ -1037,7 +1038,7 @@ async def test_generate_repositories_multiple_projects(
     """Verify concurrent fetch across multiple projects, including a 404 project."""
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {"id": "proj1", "name": "Project One"},
             {"id": "proj2", "name": "Project Two"},
@@ -1046,7 +1047,7 @@ async def test_generate_repositories_multiple_projects(
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "proj_404" in url:
             return None
         if "proj1" in url:
@@ -1081,7 +1082,7 @@ async def test_generate_repositories_multiple_projects(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            repositories: List[Dict[str, Any]] = []
+            repositories: list[dict[str, Any]] = []
             async for batch in client.generate_repositories():
                 repositories.extend(batch)
 
@@ -1096,7 +1097,7 @@ async def test_generate_pull_requests(mock_event_context: MagicMock) -> None:
     # MOCK
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -1107,10 +1108,10 @@ async def test_generate_pull_requests(mock_event_context: MagicMock) -> None:
 
     async def mock_get_paginated_by_top_and_skip(
         url: str,
-        additional_params: Optional[Dict[str, Any]] = None,
-        max_results: Optional[int] = None,
+        additional_params: dict[str, Any] | None = None,
+        max_results: int | None = None,
         **kwargs: Any,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "pullrequests" in url:
             yield EXPECTED_PULL_REQUESTS
         else:
@@ -1125,7 +1126,7 @@ async def test_generate_pull_requests(mock_event_context: MagicMock) -> None:
                 "_get_paginated_by_top_and_skip",
                 side_effect=mock_get_paginated_by_top_and_skip,
             ):
-                pull_requests: List[Dict[str, Any]] = []
+                pull_requests: list[dict[str, Any]] = []
                 async for pr_batch in client.generate_pull_requests():
                     pull_requests.extend(pr_batch)
                 assert pull_requests == EXPECTED_PULL_REQUESTS
@@ -1142,7 +1143,7 @@ async def test_generate_projects_will_skip_404(
 
     async with event_context("test_event"):
         with patch.object(client._client, "request", side_effect=mock_make_request):
-            projects: List[Dict[str, Any]] = []
+            projects: list[dict[str, Any]] = []
             async for project_batch in client.generate_projects():
                 projects.extend(project_batch)
             assert not projects
@@ -1159,7 +1160,7 @@ async def test_generate_teams_will_skip_404(
 
     async with event_context("test_event"):
         with patch.object(client._client, "request", side_effect=mock_make_request):
-            teams: List[Dict[str, Any]] = []
+            teams: list[dict[str, Any]] = []
             async for team_batch in client.generate_teams():
                 teams.extend(team_batch)
 
@@ -1172,7 +1173,7 @@ async def test_generate_repositories_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -1183,7 +1184,7 @@ async def test_generate_repositories_will_skip_404(
             client, "generate_projects", side_effect=mock_generate_projects
         ):
             with patch.object(client._client, "request", side_effect=mock_make_request):
-                repositories: List[Dict[str, Any]] = []
+                repositories: list[dict[str, Any]] = []
                 async for repo_batch in client.generate_repositories():
                     repositories.extend(repo_batch)
                 assert not repositories
@@ -1200,7 +1201,7 @@ async def test_generate_members_will_skip_404(
 
     async def mock_get_teams(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         for team in EXPECTED_TEAMS:
             yield [team]
 
@@ -1209,7 +1210,7 @@ async def test_generate_members_will_skip_404(
             patch.object(client, "generate_teams", side_effect=mock_get_teams),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            members: List[Dict[str, Any]] = []
+            members: list[dict[str, Any]] = []
             async for member_batch in client.generate_members():
                 members.extend(member_batch)
             assert not members
@@ -1226,7 +1227,7 @@ async def test_generate_graph_users_will_skip_404(
 
     async with event_context("test_event"):
         with patch.object(client._client, "request", side_effect=mock_make_request):
-            users: List[Dict[str, Any]] = []
+            users: list[dict[str, Any]] = []
             async for user_batch in client.generate_graph_users():
                 users.extend(user_batch)
             assert not users
@@ -1244,7 +1245,7 @@ async def test_generate_graph_users(
 
     async def mock_get_paginated(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield expected_users
 
     with patch.object(
@@ -1253,7 +1254,7 @@ async def test_generate_graph_users(
         side_effect=mock_get_paginated,
     ) as mock_paginate:
         async with event_context("test_event"):
-            users: List[Dict[str, Any]] = []
+            users: list[dict[str, Any]] = []
             async for user_batch in client.generate_graph_users():
                 users.extend(user_batch)
 
@@ -1276,7 +1277,7 @@ async def test_generate_entitlement_users(
 
     async def mock_get_paginated(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield expected_users
 
     with patch.object(
@@ -1285,7 +1286,7 @@ async def test_generate_entitlement_users(
         side_effect=mock_get_paginated,
     ) as mock_paginate:
         async with event_context("test_event"):
-            users: List[Dict[str, Any]] = []
+            users: list[dict[str, Any]] = []
             async for user_batch in client.generate_entitlement_users(
                 additional_params={"api-version": "7.1"}
             ):
@@ -1307,7 +1308,7 @@ async def test_generate_entitlement_users_legacy_uses_top_skip(
 
     async def mock_get_paginated(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield expected_users
 
     with patch.object(
@@ -1316,7 +1317,7 @@ async def test_generate_entitlement_users_legacy_uses_top_skip(
         side_effect=mock_get_paginated,
     ) as mock_paginate:
         async with event_context("test_event"):
-            users: List[Dict[str, Any]] = []
+            users: list[dict[str, Any]] = []
             async for user_batch in client.generate_entitlement_users(
                 additional_params={"api-version": "6.0"}
             ):
@@ -1349,7 +1350,7 @@ async def test_generate_groups(mock_event_context: MagicMock) -> None:
 
     async def mock_get_paginated(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield expected_groups
 
     with patch.object(
@@ -1358,7 +1359,7 @@ async def test_generate_groups(mock_event_context: MagicMock) -> None:
         side_effect=mock_get_paginated,
     ):
         async with event_context("test_event"):
-            groups: List[Dict[str, Any]] = []
+            groups: list[dict[str, Any]] = []
             async for group_batch in client.generate_groups():
                 groups.extend(group_batch)
 
@@ -1477,7 +1478,7 @@ async def test_generate_group_members(mock_event_context: MagicMock) -> None:
         },
     }
 
-    async def mock_generate_groups() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_groups() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield mock_groups
 
     with (
@@ -1488,7 +1489,7 @@ async def test_generate_group_members(mock_event_context: MagicMock) -> None:
         patch.object(client, "_lookup_subjects", return_value=mock_subjects),
     ):
         async with event_context("test_event"):
-            members: List[Dict[str, Any]] = []
+            members: list[dict[str, Any]] = []
             async for member_batch in client.generate_group_members():
                 members.extend(member_batch)
 
@@ -1511,7 +1512,7 @@ async def test_generate_group_members_skips_empty_memberships(
         {"descriptor": "vssgp.empty_group", "displayName": "Empty Group"},
     ]
 
-    async def mock_generate_groups() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_groups() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield mock_groups
 
     with (
@@ -1519,7 +1520,7 @@ async def test_generate_group_members_skips_empty_memberships(
         patch.object(client, "_get_group_direct_members", return_value=None),
     ):
         async with event_context("test_event"):
-            members: List[Dict[str, Any]] = []
+            members: list[dict[str, Any]] = []
             async for member_batch in client.generate_group_members():
                 members.extend(member_batch)
 
@@ -1541,7 +1542,7 @@ async def test_generate_group_members_skips_unresolved_subjects(
         {"memberDescriptor": "msa.user1", "containerDescriptor": "vssgp.group1"},
     ]
 
-    async def mock_generate_groups() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_groups() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield mock_groups
 
     with (
@@ -1552,7 +1553,7 @@ async def test_generate_group_members_skips_unresolved_subjects(
         patch.object(client, "_lookup_subjects", return_value={}),
     ):
         async with event_context("test_event"):
-            members: List[Dict[str, Any]] = []
+            members: list[dict[str, Any]] = []
             async for member_batch in client.generate_group_members():
                 members.extend(member_batch)
 
@@ -1613,7 +1614,7 @@ async def test_enrich_users_with_group_memberships() -> None:
 
     async def mock_get_memberships(
         descriptor: str, direction: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         return memberships_by_user[descriptor]
 
     with (
@@ -1644,7 +1645,7 @@ async def test_enrich_users_with_group_memberships_handles_failure() -> None:
 
     async def mock_get_memberships(
         descriptor: str, direction: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         if descriptor == "aad.user1":
             raise RuntimeError("boom")
         return [{"containerDescriptor": "vssgp.projectA_contrib"}]
@@ -1681,7 +1682,7 @@ async def test_generate_groups_will_skip_404(
 
     async with event_context("test_event"):
         with patch.object(client._client, "request", side_effect=mock_make_request):
-            groups: List[Dict[str, Any]] = []
+            groups: list[dict[str, Any]] = []
             async for group_batch in client.generate_groups():
                 groups.extend(group_batch)
             assert not groups
@@ -1695,7 +1696,7 @@ async def test_generate_pull_requests_will_skip_404(
 
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -1714,7 +1715,7 @@ async def test_generate_pull_requests_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            pull_requests: List[Dict[str, Any]] = []
+            pull_requests: list[dict[str, Any]] = []
             async for pr_batch in client.generate_pull_requests():
                 pull_requests.extend(pr_batch)
 
@@ -1727,7 +1728,7 @@ async def test_generate_pipelines_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -1740,7 +1741,7 @@ async def test_generate_pipelines_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            pipelines: List[Dict[str, Any]] = []
+            pipelines: list[dict[str, Any]] = []
             async for pipeline_batch in client.generate_pipelines():
                 pipelines.extend(pipeline_batch)
 
@@ -1755,7 +1756,7 @@ async def test_generate_repository_policies_will_skip_404(
 
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -1774,7 +1775,7 @@ async def test_generate_repository_policies_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            policies: List[Dict[str, Any]] = []
+            policies: list[dict[str, Any]] = []
             async for policy_batch in client.generate_repository_policies():
                 policies.extend(policy_batch)
 
@@ -1787,7 +1788,7 @@ async def test_generate_releases_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -1800,7 +1801,7 @@ async def test_generate_releases_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            releases: List[Dict[str, Any]] = []
+            releases: list[dict[str, Any]] = []
             async for release_batch in client.generate_releases():
                 releases.extend(release_batch)
 
@@ -1855,7 +1856,7 @@ async def test_generate_work_items_will_skip_404(mock_event_context: MagicMock) 
 
     async with event_context("test_event"):
         with patch.object(client._client, "request", side_effect=mock_make_request):
-            collected_items: List[Dict[str, Any]] = []
+            collected_items: list[dict[str, Any]] = []
             async for item_batch in client.generate_work_items(wiql=None, expand="all"):
                 collected_items.extend(item_batch)
             assert not collected_items
@@ -1897,12 +1898,12 @@ async def test_generate_work_items_paginates_when_exceeding_20k_limit(
     ]
     wiql_call_count = 0
 
-    def create_work_item(wi_id: int) -> Dict[str, Any]:
+    def create_work_item(wi_id: int) -> dict[str, Any]:
         return {"id": wi_id, "fields": {"System.Title": f"Work Item {wi_id}"}}
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         nonlocal wiql_call_count
         if "wit/wiql" in url:
             response_data = wiql_responses[wiql_call_count]
@@ -1924,7 +1925,7 @@ async def test_generate_work_items_paginates_when_exceeding_20k_limit(
             )
         return Response(status_code=404, request=Request(method, url))
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [test_project]
 
     async with event_context("test_event"):
@@ -1934,7 +1935,7 @@ async def test_generate_work_items_paginates_when_exceeding_20k_limit(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            collected_items: List[Dict[str, Any]] = []
+            collected_items: list[dict[str, Any]] = []
             async for item_batch in client.generate_work_items(wiql=None, expand="All"):
                 collected_items.extend(item_batch)
 
@@ -1959,12 +1960,12 @@ async def test_generate_work_items_with_user_order_by_skips_pagination(
 
     wiql_call_count = 0
 
-    def create_work_item(wi_id: int) -> Dict[str, Any]:
+    def create_work_item(wi_id: int) -> dict[str, Any]:
         return {"id": wi_id, "fields": {"System.Title": f"Work Item {wi_id}"}}
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         nonlocal wiql_call_count
         if "wit/wiql" in url:
             wiql_call_count += 1
@@ -1986,7 +1987,7 @@ async def test_generate_work_items_with_user_order_by_skips_pagination(
             )
         return Response(status_code=404, request=Request(method, url))
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [test_project]
 
     async with event_context("test_event"):
@@ -1996,7 +1997,7 @@ async def test_generate_work_items_with_user_order_by_skips_pagination(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            collected_items: List[Dict[str, Any]] = []
+            collected_items: list[dict[str, Any]] = []
             async for item_batch in client.generate_work_items(
                 wiql="[System.State] = 'Active' ORDER BY [System.ChangedDate] Desc",
                 expand="All",
@@ -2028,7 +2029,7 @@ async def test_generate_work_items_raises_on_malformed_batch(
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         nonlocal batch_call_count
         if "wit/wiql" in url:
             # Return 400 IDs — two batches of 200
@@ -2060,7 +2061,7 @@ async def test_generate_work_items_raises_on_malformed_batch(
             )
         return Response(status_code=404, request=Request(method, url))
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [test_project]
 
     async with event_context("test_event"):
@@ -2070,7 +2071,7 @@ async def test_generate_work_items_raises_on_malformed_batch(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            collected_items: List[Dict[str, Any]] = []
+            collected_items: list[dict[str, Any]] = []
             with pytest.raises(json.decoder.JSONDecodeError):
                 async for item_batch in client.generate_work_items(
                     wiql=None, expand="All"
@@ -2094,12 +2095,12 @@ async def test_generate_work_items_multiple_projects_concurrent(
     )
     projects = [{"id": f"proj{i}", "name": f"Project {i}"} for i in range(1, 4)]
 
-    def create_work_item(wi_id: int, proj_id: str) -> Dict[str, Any]:
+    def create_work_item(wi_id: int, proj_id: str) -> dict[str, Any]:
         return {"id": wi_id, "fields": {"System.TeamProject": proj_id}}
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         proj_id = next((p["id"] for p in projects if p["id"] in url), None)
         if "wit/wiql" in url and proj_id:
             return Response(
@@ -2121,7 +2122,7 @@ async def test_generate_work_items_multiple_projects_concurrent(
             )
         return Response(status_code=404, request=Request(method, url))
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield projects
 
     async with event_context("test_event"):
@@ -2131,7 +2132,7 @@ async def test_generate_work_items_multiple_projects_concurrent(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            collected_items: List[Dict[str, Any]] = []
+            collected_items: list[dict[str, Any]] = []
             async for item_batch in client.generate_work_items(wiql=None, expand="All"):
                 collected_items.extend(item_batch)
 
@@ -2219,12 +2220,12 @@ async def test_generate_pipelines() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {"id": "pipeline1", "name": "Pipeline One"},
             {"id": "pipeline2", "name": "Pipeline Two"},
@@ -2237,7 +2238,7 @@ async def test_generate_pipelines() -> None:
             side_effect=mock_get_paginated_by_top_and_continuation_token,
         ):
             # ACT
-            pipelines: List[Dict[str, Any]] = []
+            pipelines: list[dict[str, Any]] = []
             async for pipeline_batch in client.generate_pipelines():
                 for pipeline in pipeline_batch:
                     pipeline["__projectId"] = "proj1"
@@ -2254,7 +2255,7 @@ async def test_generate_repository_policies() -> None:
     # MOCK
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -2279,7 +2280,7 @@ async def test_generate_repository_policies() -> None:
             )
 
             # ACT
-            policies: List[Dict[str, Any]] = []
+            policies: list[dict[str, Any]] = []
             async for policy_batch in client.generate_repository_policies():
                 for policy in policy_batch:
                     policy["__repository"] = {"id": "repo1"}
@@ -2353,7 +2354,7 @@ async def test_generate_security_alerts() -> None:
     # MOCK
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "alerts" in url:
             yield EXPECTED_SECURITY_ALERTS
         else:
@@ -2365,7 +2366,7 @@ async def test_generate_security_alerts() -> None:
         side_effect=mock_get_paginated_by_top_and_continuation_token,
     ):
         # ACT
-        alerts: List[Dict[str, Any]] = []
+        alerts: list[dict[str, Any]] = []
         async for alert_batch in client.generate_advanced_security_alerts(repository):
             alerts.extend(alert_batch)
 
@@ -2383,12 +2384,12 @@ async def test_generate_releases(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "releases" in url:
             yield EXPECTED_RELEASES
         else:
@@ -2404,7 +2405,7 @@ async def test_generate_releases(mock_event_context: MagicMock) -> None:
                 side_effect=mock_get_paginated_by_top_and_continuation_token,
             ):
                 # ACT
-                releases: List[Dict[str, Any]] = []
+                releases: list[dict[str, Any]] = []
                 async for release_batch in client.generate_releases():
                     releases.extend(release_batch)
 
@@ -2417,17 +2418,17 @@ async def test_generate_pipeline_stages(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_generate_builds_for_project(
-        project: Dict[str, Any],
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        project: dict[str, Any],
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "build123", "name": "Build 123"}]
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "timeline" in url:
             timeline_data = {
                 "records": [
@@ -2466,7 +2467,7 @@ async def test_generate_pipeline_stages(mock_event_context: MagicMock) -> None:
                     side_effect=mock_send_request,
                 ):
                     # ACT
-                    stages: List[Dict[str, Any]] = []
+                    stages: list[dict[str, Any]] = []
                     async for stage_batch in client.generate_pipeline_stages():
                         stages.extend(stage_batch)
 
@@ -2485,12 +2486,12 @@ async def test_generate_pipeline_runs(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated(
         url: str, *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "/_apis/pipelines" in url and "/runs" not in url:
             # pipelines list
             yield [{"id": 7, "name": "Pipeline One"}]
@@ -2525,7 +2526,7 @@ async def test_generate_pipeline_runs(mock_event_context: MagicMock) -> None:
                 side_effect=mock_get_paginated,
             ):
                 # ACT
-                runs: List[Dict[str, Any]] = []
+                runs: list[dict[str, Any]] = []
                 async for run_batch in client.generate_pipeline_runs():
                     runs.extend(run_batch)
 
@@ -2553,8 +2554,8 @@ async def test_generate_pipeline_runs_bounded_concurrency(
     peak_active = 0
 
     async def mock_runs_for_project(
-        project: Dict[str, Any],
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        project: dict[str, Any],
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         nonlocal active, peak_active
         active += 1
         peak_active = max(peak_active, active)
@@ -2562,7 +2563,7 @@ async def test_generate_pipeline_runs_bounded_concurrency(
         yield [{"id": 1, "__project": project, "__pipeline": {"id": 1}}]
         active -= 1
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield projects
 
     async with event_context("test_event"):
@@ -2572,7 +2573,7 @@ async def test_generate_pipeline_runs_bounded_concurrency(
             with patch.object(
                 client, "_runs_for_project", side_effect=mock_runs_for_project
             ):
-                runs: List[Dict[str, Any]] = []
+                runs: list[dict[str, Any]] = []
                 async for batch in client.generate_pipeline_runs():
                     runs.extend(batch)
 
@@ -2596,8 +2597,8 @@ async def test_runs_for_project_bounded_concurrency(
     peak_active = 0
 
     async def mock_paginate_pipeline_runs(
-        proj: Dict[str, Any], pipeline: Dict[str, Any]
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        proj: dict[str, Any], pipeline: dict[str, Any]
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         nonlocal active, peak_active
         active += 1
         peak_active = max(peak_active, active)
@@ -2607,7 +2608,7 @@ async def test_runs_for_project_bounded_concurrency(
 
     async def mock_paginate_pipelines(
         project_id: str,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield pipelines
 
     async with event_context("test_event"):
@@ -2619,7 +2620,7 @@ async def test_runs_for_project_bounded_concurrency(
                 "_paginate_pipeline_runs",
                 side_effect=mock_paginate_pipeline_runs,
             ):
-                runs: List[Dict[str, Any]] = []
+                runs: list[dict[str, Any]] = []
                 async for batch in client._runs_for_project(project):
                     runs.extend(batch)
 
@@ -2730,7 +2731,7 @@ async def test_get_columns() -> None:
 
     # MOCK
     async def mock_get_boards_in_organization() -> (
-        AsyncGenerator[List[Dict[str, Any]], None]
+        AsyncGenerator[list[dict[str, Any]], None]
     ):
         yield EXPECTED_BOARDS
 
@@ -2740,7 +2741,7 @@ async def test_get_columns() -> None:
         side_effect=mock_get_boards_in_organization,
     ):
         # ACT
-        columns: List[Dict[str, Any]] = []
+        columns: list[dict[str, Any]] = []
         async for column_batch in client.get_columns():
             columns.extend(column_batch)
 
@@ -2770,7 +2771,7 @@ async def test_get_boards_skips_team_on_500_error(
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "team1" in url and "boards" in url:
             return Response(status_code=200, json={"value": boards_for_team1})
         if "team2" in url and "boards" in url:
@@ -2814,12 +2815,12 @@ async def test_get_boards_in_organization(mock_event_context: MagicMock) -> None
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_boards(
         project_id: str,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {"id": "board1", "name": "Board One"},
             {"id": "board2", "name": "Board Two"},
@@ -2831,7 +2832,7 @@ async def test_get_boards_in_organization(mock_event_context: MagicMock) -> None
         ):
             with patch.object(client, "_get_boards", side_effect=mock_get_boards):
                 # ACT
-                boards: List[Dict[str, Any]] = []
+                boards: list[dict[str, Any]] = []
                 async for board_batch in client.get_boards_in_organization():
                     boards.extend(board_batch)
 
@@ -2954,7 +2955,7 @@ async def test_get_filtered_webhook_subscriptions_bounded_concurrency() -> None:
 
     async def mock_fetch(
         publisher_id: str, event_type: str
-    ) -> List[WebhookSubscription]:
+    ) -> list[WebhookSubscription]:
         nonlocal active, peak_active
         active += 1
         peak_active = max(peak_active, active)
@@ -2981,7 +2982,7 @@ async def test_get_filtered_webhook_subscriptions_aborts_on_failure() -> None:
 
     async def mock_fetch(
         publisher_id: str, event_type: str
-    ) -> List[WebhookSubscription]:
+    ) -> list[WebhookSubscription]:
         if event_type == PushEvents.PUSH:
             return [WebhookSubscription(publisherId="tfs", eventType=PushEvents.PUSH)]
         raise Exception("429 rate limited")
@@ -3404,8 +3405,8 @@ async def test_get_repository_tree() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_continuation_token(
-        url: str, additional_params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, additional_params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         assert url.endswith(f"/_apis/git/repositories/{MOCK_REPOSITORY_ID}/items")
         assert additional_params is not None
         assert additional_params["recursionLevel"] == "none"
@@ -3457,8 +3458,8 @@ async def test_get_repository_tree_with_recursion() -> None:
     call_count = 0
 
     async def mock_get_paginated_by_top_and_continuation_token(
-        url: str, additional_params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, additional_params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         nonlocal call_count
         assert url.endswith(f"/_apis/git/repositories/{MOCK_REPOSITORY_ID}/items")
         assert additional_params is not None
@@ -3504,8 +3505,8 @@ async def test_get_repository_tree_will_skip_404(mock_event_context: MagicMock) 
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_continuation_token(
-        url: str, additional_params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, additional_params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield []
 
     with patch.object(
@@ -3528,8 +3529,8 @@ async def test_get_repository_tree_with_deep_path() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_continuation_token(
-        url: str, additional_params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, additional_params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         assert url.endswith(f"/_apis/git/repositories/{MOCK_REPOSITORY_ID}/items")
         assert additional_params is not None
         assert additional_params["recursionLevel"] == "full"
@@ -3665,11 +3666,11 @@ async def test_get_repository_tree_normalizes_scope_path_across_pages() -> None:
 
 @pytest.mark.asyncio
 async def test_process_folder_patterns(
-    sample_folder_patterns: List[FolderPattern],
+    sample_folder_patterns: list[FolderPattern],
     mock_azure_client: AzureDevopsClient,
 ) -> None:
     async def mock_generate_repositories() -> (
-        AsyncGenerator[List[Dict[str, Any]], None]
+        AsyncGenerator[list[dict[str, Any]], None]
     ):
         repos_data = [
             {
@@ -3691,8 +3692,8 @@ async def test_process_folder_patterns(
         yield repos_data
 
     async def mock_get_repository_folders(
-        repo_id: str, paths: List[str], **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        repo_id: str, paths: list[str], **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         folders_data = []
         if repo_id == "repo1-id" and any(p.strip("/") == "src/main" for p in paths):
             folders_data = [
@@ -3757,7 +3758,7 @@ async def test_process_folder_patterns(
 
     async def mock_get_repository_by_name(
         project_name: str, repo_name: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {
             "name": repo_name,
             "id": f"{repo_name}-id",
@@ -3766,7 +3767,7 @@ async def test_process_folder_patterns(
 
     async def mock_get_repositories_for_project(
         project_name: str,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         repos_data = [
             {
                 "name": "repo1",
@@ -3811,7 +3812,7 @@ async def test_process_folder_patterns(
             side_effect=mock_get_repository_by_name,
         ),
     ):
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         async for folders in mock_azure_client.process_folder_patterns(
             sample_folder_patterns,
             project_name="test-project",
@@ -3849,7 +3850,7 @@ async def test_process_folder_patterns_no_matching_repos() -> None:
     mock_client = AsyncMock(spec=AzureDevopsClient)
 
     async def mock_generate_repositories() -> (
-        AsyncGenerator[List[Dict[str, Any]], None]
+        AsyncGenerator[list[dict[str, Any]], None]
     ):
         yield []
 
@@ -3873,13 +3874,13 @@ async def test_process_folder_patterns_no_matching_folders() -> None:
     mock_client = AsyncMock(spec=AzureDevopsClient)
 
     async def mock_generate_repositories() -> (
-        AsyncGenerator[List[Dict[str, Any]], None]
+        AsyncGenerator[list[dict[str, Any]], None]
     ):
         yield [{"name": "repo1", "id": "repo1-id"}]
 
     async def mock_get_repository_folders(
-        repo_id: str, paths: List[str]
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        repo_id: str, paths: list[str]
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield []
 
     mock_client.generate_repositories = mock_generate_repositories
@@ -3916,7 +3917,7 @@ async def test_generate_files_with_glob_patterns() -> None:
 
     # Mock: yield one file result directly from generate_files
     async def mock_generate_files(
-        path: str | list[str], repos: Optional[list[str]] = None
+        path: str | list[str], repos: list[str] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [file_result]
 
@@ -4469,10 +4470,10 @@ async def test_enrich_pipelines_with_repository(
 
     # Mock the send_request method to return Response objects with json method
     class MockResponse:
-        def __init__(self, data: Dict[str, Any]):
+        def __init__(self, data: dict[str, Any]):
             self._data = data
 
-        def json(self) -> Dict[str, Any]:
+        def json(self) -> dict[str, Any]:
             return self._data
 
     async def mock_send_request(method: str, url: str, **kwargs: Any) -> MockResponse:
@@ -4521,12 +4522,12 @@ async def test_generate_builds() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # Arrange
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": 101,
@@ -4568,7 +4569,7 @@ async def test_generate_builds() -> None:
             side_effect=mock_get_paginated_by_top_and_continuation_token,
         ):
             # Act
-            builds: List[Dict[str, Any]] = []
+            builds: list[dict[str, Any]] = []
             async for build_batch in client.generate_builds():
                 for b in build_batch:
                     b.setdefault("__projectId", "proj1")
@@ -4583,12 +4584,12 @@ async def test_generate_builds() -> None:
 async def test_generate_builds_enriches_first_commit() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if url.endswith("/changes"):
             yield [
                 {"id": "sha-late", "timestamp": "2023-01-01T10:00:00Z"},
@@ -4603,7 +4604,7 @@ async def test_generate_builds_enriches_first_commit() -> None:
             "_get_paginated_by_top_and_continuation_token",
             side_effect=mock_paginated,
         ):
-            builds: List[Dict[str, Any]] = []
+            builds: list[dict[str, Any]] = []
             async for batch in client.generate_builds(enrich_with_first_commit=True):
                 builds.extend(batch)
 
@@ -4617,12 +4618,12 @@ async def test_generate_builds_enriches_first_commit() -> None:
 async def test_generate_builds_first_commit_orders_by_time_not_string() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if url.endswith("/changes"):
             # Lexically "...00.5Z" < "...00Z", but 08:00:00 is the chronological earliest.
             yield [
@@ -4638,7 +4639,7 @@ async def test_generate_builds_first_commit_orders_by_time_not_string() -> None:
             "_get_paginated_by_top_and_continuation_token",
             side_effect=mock_paginated,
         ):
-            builds: List[Dict[str, Any]] = []
+            builds: list[dict[str, Any]] = []
             async for batch in client.generate_builds(enrich_with_first_commit=True):
                 builds.extend(batch)
 
@@ -4651,12 +4652,12 @@ async def test_generate_builds_first_commit_orders_by_time_not_string() -> None:
 async def test_generate_builds_first_commit_falls_back_to_source_version() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if url.endswith("/changes"):
             yield []
         else:
@@ -4678,7 +4679,7 @@ async def test_generate_builds_first_commit_falls_back_to_source_version() -> No
             side_effect=mock_paginated,
         ):
             with patch.object(client, "get_commit", get_commit_mock):
-                builds: List[Dict[str, Any]] = []
+                builds: list[dict[str, Any]] = []
                 async for batch in client.generate_builds(
                     enrich_with_first_commit=True
                 ):
@@ -4695,12 +4696,12 @@ async def test_generate_builds_first_commit_falls_back_to_source_version() -> No
 async def test_generate_builds_first_commit_skips_without_fallback_data() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if url.endswith("/changes"):
             yield []
         else:
@@ -4715,7 +4716,7 @@ async def test_generate_builds_first_commit_skips_without_fallback_data() -> Non
             side_effect=mock_paginated,
         ):
             with patch.object(client, "get_commit", get_commit_mock):
-                builds: List[Dict[str, Any]] = []
+                builds: list[dict[str, Any]] = []
                 async for batch in client.generate_builds(
                     enrich_with_first_commit=True
                 ):
@@ -4729,12 +4730,12 @@ async def test_generate_builds_first_commit_skips_without_fallback_data() -> Non
 async def test_generate_builds_first_commit_resilient_to_failure() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if url.endswith("/changes"):
             if "/builds/102/" in url:
                 raise RuntimeError("changes fetch failed")
@@ -4748,7 +4749,7 @@ async def test_generate_builds_first_commit_resilient_to_failure() -> None:
             "_get_paginated_by_top_and_continuation_token",
             side_effect=mock_paginated,
         ):
-            builds: List[Dict[str, Any]] = []
+            builds: list[dict[str, Any]] = []
             async for batch in client.generate_builds(enrich_with_first_commit=True):
                 builds.extend(batch)
 
@@ -4760,14 +4761,14 @@ async def test_generate_builds_first_commit_resilient_to_failure() -> None:
 @pytest.mark.asyncio
 async def test_generate_builds_without_first_commit_skips_changes() -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
-    requested_urls: List[str] = []
+    requested_urls: list[str] = []
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         requested_urls.append(url)
         yield [{"id": 101, "buildNumber": "b1"}]
 
@@ -4777,7 +4778,7 @@ async def test_generate_builds_without_first_commit_skips_changes() -> None:
             "_get_paginated_by_top_and_continuation_token",
             side_effect=mock_paginated,
         ):
-            builds: List[Dict[str, Any]] = []
+            builds: list[dict[str, Any]] = []
             async for batch in client.generate_builds():
                 builds.extend(batch)
 
@@ -4790,12 +4791,12 @@ async def test_generate_environments(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "environments" in url:
             yield EXPECTED_ENVIRONMENTS
         else:
@@ -4811,7 +4812,7 @@ async def test_generate_environments(mock_event_context: MagicMock) -> None:
                 side_effect=mock_get_paginated_by_top_and_continuation_token,
             ):
                 # ACT
-                environments: List[Dict[str, Any]] = []
+                environments: list[dict[str, Any]] = []
                 async for environment_batch in client.generate_environments():
                     environments.extend(environment_batch)
 
@@ -4825,7 +4826,7 @@ async def test_generate_environments_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -4838,7 +4839,7 @@ async def test_generate_environments_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            environments: List[Dict[str, Any]] = []
+            environments: list[dict[str, Any]] = []
             async for environment_batch in client.generate_environments():
                 environments.extend(environment_batch)
 
@@ -4850,12 +4851,12 @@ async def test_generate_release_deployments(mock_event_context: MagicMock) -> No
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "deployments" in url:
             yield EXPECTED_RELEASE_DEPLOYMENTS
         else:
@@ -4871,7 +4872,7 @@ async def test_generate_release_deployments(mock_event_context: MagicMock) -> No
                 side_effect=mock_get_paginated_by_top_and_continuation_token,
             ):
                 # ACT
-                deployments: List[Dict[str, Any]] = []
+                deployments: list[dict[str, Any]] = []
                 async for deployment_batch in client.generate_release_deployments():
                     deployments.extend(deployment_batch)
 
@@ -4885,7 +4886,7 @@ async def test_generate_release_deployments_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -4898,7 +4899,7 @@ async def test_generate_release_deployments_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            deployments: List[Dict[str, Any]] = []
+            deployments: list[dict[str, Any]] = []
             async for deployment_batch in client.generate_release_deployments():
                 deployments.extend(deployment_batch)
 
@@ -4912,7 +4913,7 @@ async def test_generate_pipeline_deployments() -> None:
     # MOCK
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "environmentdeploymentrecords" in url:
             yield EXPECTED_PIPELINE_DEPLOYMENTS
         else:
@@ -4924,7 +4925,7 @@ async def test_generate_pipeline_deployments() -> None:
         side_effect=mock_get_paginated_by_top_and_continuation_token,
     ):
         # ACT
-        deployments: List[Dict[str, Any]] = []
+        deployments: list[dict[str, Any]] = []
         async for deployment_batch in client.generate_pipeline_deployments(
             1, {"id": "proj1", "name": "Project One"}
         ):
@@ -4942,7 +4943,7 @@ async def test_generate_pipeline_deployments_will_skip_404() -> None:
         return Response(status_code=404, request=Request("GET", "https://google.com"))
 
     with patch.object(client._client, "request", side_effect=mock_make_request):
-        deployments: List[Dict[str, Any]] = []
+        deployments: list[dict[str, Any]] = []
         async for deployment_batch in client.generate_pipeline_deployments(
             1, {"id": "proj1", "name": "Project One"}
         ):
@@ -4959,7 +4960,7 @@ async def test_generate_pipeline_deployments_with_multiple_environments() -> Non
     # MOCK
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "environmentdeploymentrecords" in url:
             if "environments/1" in url:
                 yield [EXPECTED_PIPELINE_DEPLOYMENTS[0]]
@@ -4976,14 +4977,14 @@ async def test_generate_pipeline_deployments_with_multiple_environments() -> Non
         side_effect=mock_get_paginated_by_top_and_continuation_token,
     ):
         # Test environment 1
-        deployments_env1: List[Dict[str, Any]] = []
+        deployments_env1: list[dict[str, Any]] = []
         async for deployment_batch in client.generate_pipeline_deployments(
             1, {"id": "proj1", "name": "Project One"}
         ):
             deployments_env1.extend(deployment_batch)
 
         # Test environment 2
-        deployments_env2: List[Dict[str, Any]] = []
+        deployments_env2: list[dict[str, Any]] = []
         async for deployment_batch in client.generate_pipeline_deployments(
             2, {"id": "proj1", "name": "Project One"}
         ):
@@ -5004,12 +5005,12 @@ async def test_fetch_test_runs(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_skip(
-        url: str, params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "test/runs" in url and "/results" not in url:
             # Verify that includeRunDetails is set to True
             assert params is not None
@@ -5028,7 +5029,7 @@ async def test_fetch_test_runs(mock_event_context: MagicMock) -> None:
                 side_effect=mock_get_paginated_by_top_and_skip,
             ):
                 # ACT
-                test_runs: List[Dict[str, Any]] = []
+                test_runs: list[dict[str, Any]] = []
                 async for test_run_batch in client.fetch_test_runs(
                     include_results=False
                 ):
@@ -5049,12 +5050,12 @@ async def test_fetch_test_runs_with_results(mock_event_context: MagicMock) -> No
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated_by_top_and_continuation_token(
-        url: str, additional_params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, additional_params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "test/runs" in url and "/results" not in url:
             # Verify that includeRunDetails is set to True
             assert additional_params is not None
@@ -5073,8 +5074,8 @@ async def test_fetch_test_runs_with_results(mock_event_context: MagicMock) -> No
         ):
 
             async def mock_get_paginated_by_top_and_skip(
-                url: str, params: Optional[Dict[str, Any]] = None, **kwargs: Any
-            ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+                url: str, params: dict[str, Any] | None = None, **kwargs: Any
+            ) -> AsyncGenerator[list[dict[str, Any]], None]:
                 if "test/runs" in url and "/results" not in url:
                     # Verify that includeRunDetails is set to True
                     assert params is not None
@@ -5094,7 +5095,7 @@ async def test_fetch_test_runs_with_results(mock_event_context: MagicMock) -> No
                     side_effect=mock_get_paginated_by_top_and_skip,
                 ):
                     # ACT
-                    test_runs: List[Dict[str, Any]] = []
+                    test_runs: list[dict[str, Any]] = []
                     async for test_run_batch in client.fetch_test_runs(
                         include_results=True
                     ):
@@ -5123,7 +5124,7 @@ async def test_fetch_test_runs_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -5136,7 +5137,7 @@ async def test_fetch_test_runs_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            test_runs: List[Dict[str, Any]] = []
+            test_runs: list[dict[str, Any]] = []
             async for test_run_batch in client.fetch_test_runs(include_results=False):
                 test_runs.extend(test_run_batch)
 
@@ -5164,7 +5165,7 @@ async def test_enrich_test_runs() -> None:
 
     async def mock_fetch_test_results(
         project_id: str, run_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         if run_id == 1 or run_id == "1":
             return [EXPECTED_TEST_RESULTS[0]]
         elif run_id == 2 or run_id == "2":
@@ -5260,7 +5261,7 @@ async def test_enrich_test_runs_with_coverage() -> None:
 
     async def mock_fetch_code_coverage(
         project_id: str, build_id: int, config: CodeCoverageConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if build_id == 123:
             return {"coverageData": {"linesCovered": 100, "linesNotCovered": 50}}
         elif build_id == 124:
@@ -5321,7 +5322,7 @@ async def test_enrich_test_runs_with_results_and_coverage() -> None:
 
     async def mock_fetch_test_results(
         project_id: str, run_id: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         if run_id == 1 or run_id == "1":
             return [EXPECTED_TEST_RESULTS[0]]
         elif run_id == 2 or run_id == "2":
@@ -5330,7 +5331,7 @@ async def test_enrich_test_runs_with_results_and_coverage() -> None:
 
     async def mock_fetch_code_coverage(
         project_id: str, build_id: int, config: CodeCoverageConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if build_id == 123:
             return {"coverageData": {"linesCovered": 100, "linesNotCovered": 50}}
         elif build_id == 124:
@@ -5402,7 +5403,7 @@ async def test_enrich_test_runs_without_build() -> None:
 
     async def mock_fetch_code_coverage(
         project_id: str, build_id: int, config: CodeCoverageConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {"coverageData": {"linesCovered": 100, "linesNotCovered": 50}}
 
     with patch.object(
@@ -5462,7 +5463,7 @@ async def test_enrich_test_runs_with_missing_or_null_build() -> None:
 
     async def mock_fetch_code_coverage(
         project_id: str, build_id: int, config: CodeCoverageConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {"coverageData": {"linesCovered": 100, "linesNotCovered": 50}}
 
     with patch.object(
@@ -5515,10 +5516,10 @@ async def test_enrich_test_runs_logs_coverage_summary() -> None:
 
     async def mock_fetch_code_coverage(
         project_id: str, build_id: int, config: CodeCoverageConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return {"coverageData": {"linesCovered": 100, "linesNotCovered": 50}}
 
-    messages: List[str] = []
+    messages: list[str] = []
     sink_id = logger.add(messages.append, level="INFO")
     try:
         with patch.object(
@@ -5601,7 +5602,7 @@ async def test_fetch_test_results() -> None:
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "test/runs/1/results" in url:
             yield [EXPECTED_TEST_RESULTS[0]]
         else:
@@ -5626,12 +5627,12 @@ async def test_generate_iterations(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "projects" in url and "teams" in url:
             # Mock teams response
             teams_data = {
@@ -5682,7 +5683,7 @@ async def test_generate_iterations(mock_event_context: MagicMock) -> None:
                 side_effect=mock_send_request,
             ):
                 # ACT
-                iterations: List[Dict[str, Any]] = []
+                iterations: list[dict[str, Any]] = []
                 async for iteration_batch in client.generate_iterations():
                     iterations.extend(iteration_batch)
 
@@ -5728,12 +5729,12 @@ async def test_generate_iterations_will_skip_404(
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     # MOCK
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "projects" in url and "teams" in url:
             return None  # Simulate 404 for teams
         elif "work/teamsettings/iterations" in url:
@@ -5750,7 +5751,7 @@ async def test_generate_iterations_will_skip_404(
                 side_effect=mock_send_request,
             ):
                 # ACT
-                iterations: List[Dict[str, Any]] = []
+                iterations: list[dict[str, Any]] = []
                 async for iteration_batch in client.generate_iterations():
                     iterations.extend(iteration_batch)
 
@@ -5766,7 +5767,7 @@ async def test_iterations_for_project() -> None:
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         if "projects" in url and "teams" in url:
             # Mock teams response
             teams_data = {"value": [{"id": "team1", "name": "Team One"}]}
@@ -5793,7 +5794,7 @@ async def test_iterations_for_project() -> None:
 
     with patch.object(client, "send_request", side_effect=mock_send_request):
         # ACT
-        iterations: List[Dict[str, Any]] = []
+        iterations: list[dict[str, Any]] = []
         async for iteration_batch in client._iterations_for_project(project):
             iterations.extend(iteration_batch)
 
@@ -5817,7 +5818,7 @@ async def test_generate_branches(mock_event_context: MagicMock) -> None:
     # MOCK
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -5827,8 +5828,8 @@ async def test_generate_branches(mock_event_context: MagicMock) -> None:
         ]
 
     async def mock_get_branches_for_repository(
-        repository: Dict[str, Any],
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        repository: dict[str, Any],
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield EXPECTED_BRANCHES
 
     async with event_context("test_event"):
@@ -5841,7 +5842,7 @@ async def test_generate_branches(mock_event_context: MagicMock) -> None:
                 side_effect=mock_get_branches_for_repository,
             ):
                 # ACT
-                branches: List[Dict[str, Any]] = []
+                branches: list[dict[str, Any]] = []
                 async for branch_batch in client.generate_branches():
                     branches.extend(branch_batch)
 
@@ -6046,7 +6047,7 @@ async def test_generate_repository_policies_multiple_repos(
 
     async def mock_generate_repositories(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [
             {
                 "id": "repo1",
@@ -6070,7 +6071,7 @@ async def test_generate_repository_policies_multiple_repos(
 
     async def mock_send_request(
         method: str, url: str, **kwargs: Any
-    ) -> Optional[Response]:
+    ) -> Response | None:
         params = kwargs.get("params", {})
         repo_id = params.get("repositoryId", "")
         return Response(
@@ -6087,7 +6088,7 @@ async def test_generate_repository_policies_multiple_repos(
             ),
             patch.object(client, "send_request", side_effect=mock_send_request),
         ):
-            policies: List[Dict[str, Any]] = []
+            policies: list[dict[str, Any]] = []
             async for batch in client.generate_repository_policies():
                 policies.extend(batch)
 
@@ -6167,12 +6168,12 @@ async def test_generate_release_definitions(mock_event_context: MagicMock) -> No
 
     mock_project = {"id": "proj1", "name": "Project One"}
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [mock_project]
 
     async def mock_get_paginated_by_top_and_continuation_token(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if "definitions" in url:
             yield EXPECTED_RELEASE_DEFINITIONS
         else:
@@ -6187,7 +6188,7 @@ async def test_generate_release_definitions(mock_event_context: MagicMock) -> No
                 "_get_paginated_by_top_and_continuation_token",
                 side_effect=mock_get_paginated_by_top_and_continuation_token,
             ):
-                definitions: List[Dict[str, Any]] = []
+                definitions: list[dict[str, Any]] = []
                 async for batch in client.generate_release_definitions():
                     definitions.extend(batch)
 
@@ -6204,7 +6205,7 @@ async def test_generate_release_definitions_will_skip_404(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_make_request(**kwargs: Any) -> Response:
@@ -6217,7 +6218,7 @@ async def test_generate_release_definitions_will_skip_404(
             ),
             patch.object(client._client, "request", side_effect=mock_make_request),
         ):
-            definitions: List[Dict[str, Any]] = []
+            definitions: list[dict[str, Any]] = []
             async for batch in client.generate_release_definitions():
                 definitions.extend(batch)
 
@@ -6311,8 +6312,8 @@ async def test_get_test_runs_by_build(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_skip(
-        url: str, params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         assert "proj1/_apis/test/runs" in url
         assert params is not None
         assert params["buildUri"] == "vstfs:///Build/Build/456"
@@ -6339,14 +6340,14 @@ async def test_get_test_runs_by_build_with_enrichment(
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_skip(
-        url: str, params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         assert params is not None
         assert params["buildUri"] == "vstfs:///Build/Build/789"
         yield EXPECTED_TEST_RUNS
 
     async def mock_enrich_test_runs(
-        test_runs: List[Dict[str, Any]],
+        test_runs: list[dict[str, Any]],
         project_id: str,
         include_results: bool = False,
         coverage_config: Any = None,
@@ -6383,8 +6384,8 @@ async def test_get_test_runs_by_build_empty(
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
     async def mock_get_paginated_by_top_and_skip(
-        url: str, params: Optional[Dict[str, Any]] = None, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        url: str, params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield []
 
     async with event_context("test_event"):
@@ -6404,7 +6405,7 @@ async def test_get_test_runs_by_build_empty(
 # Area paths (Classification Nodes) and team field values
 # ---------------------------------------------------------------------------
 
-MOCK_AREA_TREE: Dict[str, Any] = {
+MOCK_AREA_TREE: dict[str, Any] = {
     "id": 1,
     "identifier": "root-guid",
     "name": "My Project",
@@ -6441,7 +6442,7 @@ MOCK_AREA_TREE: Dict[str, Any] = {
     ],
 }
 
-MOCK_TEAM_FIELD_VALUES: Dict[str, Any] = {
+MOCK_TEAM_FIELD_VALUES: dict[str, Any] = {
     "field": {"referenceName": "System.AreaPath"},
     "defaultValue": "My Project\\Backend",
     "values": [
@@ -6517,7 +6518,7 @@ async def test_generate_area_paths(mock_event_context: MagicMock) -> None:
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": MOCK_PROJECT_ID, "name": MOCK_PROJECT_NAME}]
 
     with patch.object(client, "generate_projects", side_effect=mock_generate_projects):
@@ -6526,7 +6527,7 @@ async def test_generate_area_paths(mock_event_context: MagicMock) -> None:
                 status_code=200, json=MOCK_AREA_TREE
             )
             async with event_context("test_event"):
-                area_paths: List[Dict[str, Any]] = []
+                area_paths: list[dict[str, Any]] = []
                 async for batch in client.generate_area_paths(depth=5):
                     area_paths.extend(batch)
 
@@ -6550,7 +6551,7 @@ async def test_generate_area_paths_without_depth_omits_depth_param(
 
     async def mock_generate_projects(
         *args: Any, **kwargs: Any
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": MOCK_PROJECT_ID, "name": MOCK_PROJECT_NAME}]
 
     with patch.object(client, "generate_projects", side_effect=mock_generate_projects):
@@ -6610,7 +6611,7 @@ async def test_enrich_teams_with_area_paths() -> None:
         {"id": "team2", "projectId": "proj1", "name": "Team Two"},
     ]
 
-    async def mock_get_team_field_values(team: Dict[str, Any]) -> Dict[str, Any]:
+    async def mock_get_team_field_values(team: dict[str, Any]) -> dict[str, Any]:
         if team["id"] == "team2":
             raise HTTPStatusError(
                 "boom",
@@ -6862,7 +6863,7 @@ async def test_get_wiki_pages_batch_no_response() -> None:
 async def test_generate_wiki_pages(mock_event_context: MagicMock) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [MOCK_WIKI_PROJECT]
 
     mock_wikis_response = MagicMock()
@@ -6887,7 +6888,7 @@ async def test_generate_wiki_pages(mock_event_context: MagicMock) -> None:
                 side_effect=[mock_wikis_response, mock_pages_response],
             ),
         ):
-            pages: List[Dict[str, Any]] = []
+            pages: list[dict[str, Any]] = []
             async for batch in client.generate_wiki_pages():
                 pages.extend(batch)
 
@@ -6903,7 +6904,7 @@ async def test_generate_wiki_pages_filters_by_type(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [MOCK_WIKI_PROJECT]
 
     mock_wikis_response = MagicMock()
@@ -6931,7 +6932,7 @@ async def test_generate_wiki_pages_filters_by_type(
                 side_effect=[mock_wikis_response, mock_pages_response],
             ),
         ):
-            pages: List[Dict[str, Any]] = []
+            pages: list[dict[str, Any]] = []
             async for batch in client.generate_wiki_pages(wiki_type="projectWiki"):
                 pages.extend(batch)
 
@@ -6945,7 +6946,7 @@ async def test_generate_wiki_pages_with_content_enrichment(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [MOCK_WIKI_PROJECT]
 
     mock_wikis_response = MagicMock()
@@ -6983,7 +6984,7 @@ async def test_generate_wiki_pages_with_content_enrichment(
                 ],
             ),
         ):
-            pages: List[Dict[str, Any]] = []
+            pages: list[dict[str, Any]] = []
             async for batch in client.generate_wiki_pages(include_content=True):
                 pages.extend(batch)
 
@@ -7024,7 +7025,7 @@ async def test_generate_wiki_pages_passes_api_version(
 ) -> None:
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, MOCK_AUTH_USERNAME)
 
-    async def mock_generate_projects() -> AsyncGenerator[List[Dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [MOCK_WIKI_PROJECT]
 
     mock_wikis_response = MagicMock()

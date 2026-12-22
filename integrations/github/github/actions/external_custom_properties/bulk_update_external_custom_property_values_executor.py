@@ -19,7 +19,7 @@ from github.actions.external_custom_properties.utils import (
     report_bulk_operation_results,
 )
 from github.clients.http.base_client import AbstractGithubClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import IntegrationRun
 from port_ocean.utils.async_iterators import throttle_batch_operation
 
@@ -81,7 +81,7 @@ class BulkUpdateExternalCustomPropertyValuesExecutor(
     async def execute(self, run: IntegrationRun) -> None:
         property_name = run.execution_properties.get("propertyName")
         if not property_name:
-            raise InvalidActionParametersException("propertyName is required")
+            raise InvalidActionParametersError("propertyName is required")
 
         grouped_repository_values = RepositoryValuesInput.from_execution_properties(
             run.execution_properties

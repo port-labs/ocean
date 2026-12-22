@@ -1,4 +1,5 @@
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -7,7 +8,7 @@ import pytest
 from github.actions.close_issue_executor import CloseIssueExecutor
 from github.actions.exceptions import CloseIssueError
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -171,7 +172,7 @@ class TestCloseIssueExecutor:
             }
         )
 
-        with pytest.raises(InvalidActionParametersException):
+        with pytest.raises(InvalidActionParametersError):
             with patch("github.actions.close_issue_executor.ocean") as mock_ocean:
                 mock_ocean.port_client = mock_port_client
                 await executor.execute(run)
@@ -188,7 +189,7 @@ class TestCloseIssueExecutor:
             }
             del props[missing]
             run = make_run(props)
-            with pytest.raises(InvalidActionParametersException):
+            with pytest.raises(InvalidActionParametersError):
                 with patch("github.actions.close_issue_executor.ocean"):
                     await executor.execute(run)
 
@@ -298,7 +299,7 @@ class TestCloseIssueExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException, match="duplicateIssueId is required"
+            InvalidActionParametersError, match="duplicateIssueId is required"
         ):
             with patch("github.actions.close_issue_executor.ocean") as mock_ocean:
                 mock_ocean.port_client = mock_port_client

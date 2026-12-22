@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch, AsyncMock
@@ -583,7 +583,7 @@ async def test_post_integration_raw_data_batch_serializes_datetime_values(
     lakehouse_integration_client: IntegrationClientMixin,
 ) -> None:
     """Datetime values in items/request/response are ISO-formatted in the POST body."""
-    created_at = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    created_at = datetime(2024, 1, 1, tzinfo=UTC)
     raw_data = [{"id": "1", "created_at": created_at}]
     sync_id = "test-sync-123"
     kind = "file"

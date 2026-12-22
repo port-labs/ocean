@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from loguru import logger
 
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -9,8 +9,8 @@ from checkmarx_one.core.options import ListKicsOptions
 class CheckmarxKicsExporter(AbstractCheckmarxExporter):
     """Exporter for Checkmarx One KICS (IaC Security) scan results."""
 
-    def _build_params(self, options: ListKicsOptions) -> Dict[str, Any]:
-        params: Dict[str, Any] = {
+    def _build_params(self, options: ListKicsOptions) -> dict[str, Any]:
+        params: dict[str, Any] = {
             "scan-id": options["scan_id"],
         }
 
@@ -29,7 +29,7 @@ class CheckmarxKicsExporter(AbstractCheckmarxExporter):
 
     def _enrich_kics_result_with_scan_info(
         self,
-        result: Dict[str, Any],
+        result: dict[str, Any],
         scan_id: str,
         project_id: str,
     ) -> dict[str, Any]:

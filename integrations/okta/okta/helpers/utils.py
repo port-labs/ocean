@@ -1,6 +1,6 @@
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 
 class IgnoredError(NamedTuple):
     status: int | str
-    message: Optional[str] = None
+    message: str | None = None

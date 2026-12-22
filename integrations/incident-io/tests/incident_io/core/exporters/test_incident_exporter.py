@@ -78,7 +78,7 @@ async def test_lists_incidents_with_the_window() -> None:
         IncidentExporter(client).get_paginated_resources(IncidentOptions(days_back=30))
     )
     assert incidents == [INCIDENT]
-    (args, kwargs) = client.paginated_calls[0]
+    args, kwargs = client.paginated_calls[0]
     assert args[0] == "v2/incidents"
     assert kwargs["data_key"] == "incidents"
     assert "created_at[gte]" in kwargs["params"]

@@ -1,15 +1,17 @@
+from pydantic import ConfigDict
 import httpx
 from loguru import logger
 
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
-from github.actions.abstract_github_action_input import AbstractGithubActionInput
 from github.actions.abstract_github_executor import AbstractGithubExecutor
 from github.actions.exceptions import ClosePullRequestError
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 
-class ClosePullRequestInputs(AbstractGithubActionInput):
+class ClosePullRequestInputs(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
     org: str
     repo: str
     prNumber: int

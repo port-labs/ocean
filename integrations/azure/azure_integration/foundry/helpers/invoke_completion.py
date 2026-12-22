@@ -24,6 +24,9 @@ from azure_integration.foundry.core.options import (
     SingleResponseOptions,
 )
 from azure_integration.foundry.actions.utils import invoke_scope_from_run
+from azure_integration.foundry.helpers.conversation_enrichment import (
+    enrich_with_latest_response,
+)
 from azure_integration.foundry.helpers.utils import enrich_with_project
 from azure_integration.foundry.kinds import ObjectKind
 from azure_integration.foundry.models.responses import (
@@ -78,6 +81,9 @@ async def sync_invoke_catalog_for_run(
                 )
             )
             if isinstance(body, dict):
+                enrich_with_latest_response(
+                    body, Response.from_invoke(response_body, response_id)
+                )
                 await _upsert(ObjectKind.FOUNDRY_CONVERSATION, body)
         if response_id:
             raw = (

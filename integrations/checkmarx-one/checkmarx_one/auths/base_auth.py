@@ -1,6 +1,6 @@
 import time
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 import asyncio
 
 from loguru import logger
@@ -11,9 +11,11 @@ from port_ocean.cache.errors import FailedToReadCacheError, FailedToWriteCacheEr
 from checkmarx_one.exceptions import CheckmarxAuthenticationError
 from typing import TypedDict
 
-TokenResponse = TypedDict(
-    "TokenResponse", {"access_token": str, "refresh_token": str, "expires_in": int}
-)
+
+class TokenResponse(TypedDict):
+    access_token: str
+    refresh_token: str
+    expires_in: int
 
 
 class BaseCheckmarxAuthenticator(ABC):
@@ -39,9 +41,9 @@ class BaseCheckmarxAuthenticator(ABC):
         self.http_client = http_async_client
 
         # Token management
-        self._access_token: Optional[str] = None
-        self._refresh_token: Optional[str] = None
-        self._token_expires_at: Optional[float] = None
+        self._access_token: str | None = None
+        self._refresh_token: str | None = None
+        self._token_expires_at: float | None = None
         self._refresh_lock = asyncio.Lock()
 
     @property
@@ -65,7 +67,7 @@ class BaseCheckmarxAuthenticator(ABC):
             .replace(".", "_")
         )
 
-    async def _get_cached_token(self) -> Optional[dict[str, Any]]:
+    async def _get_cached_token(self) -> dict[str, Any] | None:
         """Get the cached token if it exists and is not expired."""
         try:
             cache_key = self._get_cache_key()

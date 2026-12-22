@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, List
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,7 +14,7 @@ from integration import RepositorySourceModel
 
 
 def _make_paginated_resources_mock(
-    batches: List[List[Dict[str, Any]]],
+    batches: list[list[dict[str, Any]]],
 ) -> MagicMock:
     """Build a `get_paginated_resources`-shaped mock that yields the given batches."""
 
@@ -122,7 +123,7 @@ class TestExactRepositorySelector:
         assert results == []
 
 
-PUSHED_SINCE = datetime(2026, 6, 1, tzinfo=timezone.utc)
+PUSHED_SINCE = datetime(2026, 6, 1, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
@@ -183,7 +184,7 @@ class TestPushedSinceSelection:
             "no-push-time": {"name": "no-push-time", "default_branch": "main"},
         }
 
-        async def _get_metadata(client: Any, org: str, name: str) -> Dict[str, Any]:
+        async def _get_metadata(client: Any, org: str, name: str) -> dict[str, Any]:
             return metadata[name]
 
         with patch(

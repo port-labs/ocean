@@ -5,7 +5,7 @@ from checkmarx_one.exporter_factory import (
 )
 from checkmarx_one.core.options import ListDastScanOptions, ListDastScanResultOptions
 from loguru import logger
-from typing import TYPE_CHECKING, Dict, Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from integration import CheckmarxOneDastScanResultSelector
@@ -19,7 +19,7 @@ async def fetch_dast_scan_results(
     dast_project_id: str,
     selector: "CheckmarxOneDastScanResultSelector",
     dast_scan_result_exporter: "CheckmarxDastScanResultExporter",
-) -> list[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Fetch all paginated DAST results for a single scan."""
     options = ListDastScanResultOptions(
         dast_scan_id=dast_scan_id,
@@ -29,7 +29,7 @@ async def fetch_dast_scan_results(
         state=selector.filter.state,
     )
 
-    all_results: list[Dict[str, Any]] = []
+    all_results: list[dict[str, Any]] = []
     async for results_batch in dast_scan_result_exporter.get_paginated_resources(
         options
     ):
@@ -40,9 +40,9 @@ async def fetch_dast_scan_results(
 
 
 async def fetch_dast_scan_results_for_environment(
-    dast_scan_environment: Dict[str, Any],
+    dast_scan_environment: dict[str, Any],
     selector: "CheckmarxOneDastScanResultSelector",
-) -> list[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Fetch all scans and their results for a given DAST environment."""
 
     dast_scan_exporter = create_dast_scan_exporter()
@@ -78,12 +78,12 @@ async def fetch_dast_scan_results_for_environment(
 
     results_batches = await asyncio.gather(*tasks, return_exceptions=True)
 
-    merged: list[Dict[str, Any]] = []
+    merged: list[dict[str, Any]] = []
     for result in results_batches:
         if isinstance(result, Exception):
             logger.warning(f"Error fetching DAST scan results: {result}")
             continue
-        merged.extend(cast(list[Dict[str, Any]], result))
+        merged.extend(cast(list[dict[str, Any]], result))
 
     logger.info(f"Environment {env_id}: {len(merged)} total results")
     return merged

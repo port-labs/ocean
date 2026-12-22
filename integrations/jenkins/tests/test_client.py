@@ -1,7 +1,8 @@
 import pytest
 from unittest.mock import AsyncMock, patch
 from client import JenkinsClient
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 
 
 @pytest.mark.asyncio
@@ -57,7 +58,7 @@ async def test_get_stages(
     # Mock the necessary methods
     async def mock_get_job_builds(
         job_url: str,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"url": build_url}]
 
     with (
@@ -127,7 +128,7 @@ async def test_get_stages_nested_jobs(
         client = JenkinsClient("http://jenkins.example.com", "user", "token")
 
     # Mock the necessary methods
-    async def mock_get_single_resource(resource_url: str) -> Dict[str, Any]:
+    async def mock_get_single_resource(resource_url: str) -> dict[str, Any]:
         if resource_url == parent_job_url:
             return {"buildable": False, "jobs": [{"url": child_job_url}]}
         elif resource_url == child_job_url:
@@ -137,7 +138,7 @@ async def test_get_stages_nested_jobs(
 
     async def mock_get_paginated_resources(
         resource: str, parent_job: str | None = None
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if parent_job is None:
             yield [
                 {

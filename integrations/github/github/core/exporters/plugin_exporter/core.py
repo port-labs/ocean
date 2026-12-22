@@ -1,7 +1,7 @@
 import asyncio
 import json
 from functools import partial
-from typing import Any, List, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -38,8 +38,8 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
     def __init__(
         self,
         client: GithubRestClient,
-        providers: List[PluginProvider],
-        max_depth: Optional[int] = None,
+        providers: list[PluginProvider],
+        max_depth: int | None = None,
     ) -> None:
         super().__init__(client)
         self.providers = providers
@@ -100,8 +100,8 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
         options: PluginRepositoryOptions,
         root: str,
         paths: dict[PluginProvider, set[str]],
-        ref: Optional[str] = None,
-    ) -> Optional[RAW_ITEM]:
+        ref: str | None = None,
+    ) -> RAW_ITEM | None:
         """Raw item for one plugin root, or None when it does not describe a plugin.
 
         `ref` reads the manifests at another commit (used to rebuild a removed
@@ -185,7 +185,7 @@ class PluginExporter(AbstractGithubExporter[GithubRestClient]):
         repo_name: str,
         branch: str,
         root: str,
-        paths: List[str],
+        paths: list[str],
     ) -> dict[str, Any]:
         """Parsed manifests keyed by marker path relative to the plugin root."""
         manifests: dict[str, Any] = {}

@@ -10,9 +10,9 @@ from port_ocean.core.models import (
 )
 
 from azure_devops.actions.exceptions import (
-    InvalidActionParametersError,
     UpdatePullRequestError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.update_pull_request_executor import (
     UpdatePullRequestExecutor,
     UpdatePullRequestInputs,

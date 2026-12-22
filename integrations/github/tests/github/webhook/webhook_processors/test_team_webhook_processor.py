@@ -1,4 +1,3 @@
-from typing import Dict
 from port_ocean.core.handlers.port_app_config.models import (
     EntityMapping,
     MappingsConfig,
@@ -438,7 +437,7 @@ class TestTeamWebhookProcessor:
     async def test_validate_payload(
         self,
         team_webhook_processor: TeamWebhookProcessor,
-        payload: Dict[str, str],
+        payload: dict[str, str],
         expected: bool,
     ) -> None:
         result = await team_webhook_processor.validate_payload(payload)

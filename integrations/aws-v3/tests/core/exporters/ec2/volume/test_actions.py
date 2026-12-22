@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from botocore.exceptions import ClientError
@@ -61,7 +61,7 @@ class TestDescribeVolumeAttributeAction:
 
         def mock_describe_volume_attribute(
             VolumeId: str, Attribute: str, **kwargs: Any
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             return {"AutoEnableIO": {"Value": VolumeId == "vol-111"}}
 
         action.client.describe_volume_attribute.side_effect = (
@@ -102,7 +102,7 @@ class TestDescribeVolumeAttributeAction:
 
         def mock_describe_volume_attribute(
             VolumeId: str, Attribute: str, **kwargs: Any
-        ) -> Dict[str, Any]:
+        ) -> dict[str, Any]:
             if VolumeId == "vol-2":
                 raise ClientError(
                     error_response={

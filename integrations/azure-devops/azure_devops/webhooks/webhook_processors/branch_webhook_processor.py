@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 from loguru import logger
 from azure_devops.misc import Kind
@@ -70,10 +70,10 @@ class BranchWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
 
     @staticmethod
     def _extract_branch_changes(
-        ref_updates: List[Dict[str, Any]], repository: Dict[str, Any]
-    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-        updated: List[Dict[str, Any]] = []
-        deleted: List[Dict[str, Any]] = []
+        ref_updates: list[dict[str, Any]], repository: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        updated: list[dict[str, Any]] = []
+        deleted: list[dict[str, Any]] = []
 
         for ref in ref_updates:
             ref_name = ref.get("name") or ""

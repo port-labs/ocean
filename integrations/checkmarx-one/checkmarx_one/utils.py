@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import NamedTuple, Optional, List
+from typing import NamedTuple
 
 
 class ObjectKind(StrEnum):
@@ -25,11 +25,11 @@ class ScanResultObjectKind(StrEnum):
 
 class IgnoredError(NamedTuple):
     status: int | str
-    message: Optional[str] = None
-    type: Optional[str] = None
+    message: str | None = None
+    type: str | None = None
 
 
-def sast_visible_columns() -> List[str]:
+def sast_visible_columns() -> list[str]:
     """Columns to request for SAST results (API hyphenated keys) including scan-id."""
     return [
         "scan-id",

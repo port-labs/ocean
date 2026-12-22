@@ -1,4 +1,4 @@
-from typing import Dict, Type, Any
+from typing import Any
 from loguru import logger
 from enum import StrEnum
 
@@ -18,14 +18,14 @@ class ArmorcodeClientFactory:
     """Factory for creating ArmorCode clients."""
 
     _instance = None
-    _clients: Dict[ArmorcodeClientType, Type[ArmorcodeClient]] = {
+    _clients: dict[ArmorcodeClientType, type[ArmorcodeClient]] = {
         ArmorcodeClientType.REST: ArmorcodeClient
     }
-    _instances: Dict[ArmorcodeClientType, ArmorcodeClient] = {}
+    _instances: dict[ArmorcodeClientType, ArmorcodeClient] = {}
 
     def __new__(cls) -> "ArmorcodeClientFactory":
         if cls._instance is None:
-            cls._instance = super(ArmorcodeClientFactory, cls).__new__(cls)
+            cls._instance = super().__new__(cls)
         return cls._instance
 
     def get_client(self, client_type: ArmorcodeClientType) -> ArmorcodeClient:
@@ -47,7 +47,7 @@ class ArmorcodeClientFactory:
         return self._instances[client_type]
 
 
-def integration_config(authenticator: AbstractArmorcodeAuthenticator) -> Dict[str, Any]:
+def integration_config(authenticator: AbstractArmorcodeAuthenticator) -> dict[str, Any]:
     return {
         "authenticator": authenticator,
         "base_url": ocean.integration_config["armorcode_api_base_url"],

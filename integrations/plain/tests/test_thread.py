@@ -21,7 +21,7 @@ def test_list_threads_query_includes_relations_labels_and_fields() -> None:
     selection = node_selection(LIST_THREADS)
 
     assert "customer" in selection
-    assert "tenant" in selection
+    assert "account" in selection
     assert "tier" in selection
     assert "assignedTo" in selection
     assert "__typename" in selection

@@ -70,6 +70,7 @@ class ResourceSelector(Selector):
 
 
 class IncidentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.INCIDENT,)
     selector: ResourceSelector = Field(
         title="Incident Selector",
         description="Selector for filtering ServiceNow incident records",
@@ -81,6 +82,7 @@ class IncidentResourceConfig(ResourceConfig):
 
 
 class UserGroupResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.USER_GROUP,)
     selector: ResourceSelector = Field(
         title="User Group Selector",
         description="Selector for filtering ServiceNow user group records",
@@ -92,6 +94,7 @@ class UserGroupResourceConfig(ResourceConfig):
 
 
 class ServiceCatalogResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.SERVICE_CATALOG,)
     selector: ResourceSelector = Field(
         title="Service Catalog Selector",
         description="Selector for filtering ServiceNow service catalog records",
@@ -103,6 +106,7 @@ class ServiceCatalogResourceConfig(ResourceConfig):
 
 
 class VulnerabilityResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.VULNERABILITY,)
     selector: ResourceSelector = Field(
         title="Vulnerability Selector",
         description="Selector for filtering ServiceNow vulnerable item records",
@@ -114,6 +118,7 @@ class VulnerabilityResourceConfig(ResourceConfig):
 
 
 class ReleaseProjectResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = (ObjectKind.RELEASE_PROJECT,)
     selector: ResourceSelector = Field(
         title="Release Project Selector",
         description="Selector for filtering ServiceNow release project records",

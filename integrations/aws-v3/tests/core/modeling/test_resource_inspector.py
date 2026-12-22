@@ -8,7 +8,7 @@ silently drops items (the bug class that caused enrichment data to attach to
 the wrong AWS resource).
 """
 
-from typing import Any, Dict, List, Type
+from typing import Any
 
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -18,7 +18,7 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 from aws.core.modeling.resource_models import ResourceModel, BaseAWSPropertiesModel
 from pydantic import ConfigDict
 
-_FakeActionInput = List[str]
+_FakeActionInput = list[str]
 patch_prefix = "aws.core.modeling.resource_inspector"
 
 
@@ -32,13 +32,13 @@ class _FakeResource(ResourceModel[_FakeProperties]):
 
 
 def _make_action_class(
-    name: str, payloads: List[Dict[str, Any]]
-) -> Type[Action[_FakeActionInput]]:
+    name: str, payloads: list[dict[str, Any]]
+) -> type[Action[_FakeActionInput]]:
     """Build a one-off Action subclass that returns a canned payload list."""
 
     async def _execute(
         self: Action[_FakeActionInput], identifiers: _FakeActionInput
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         return payloads
 
     return type(name, (Action,), {"_execute": _execute})
@@ -47,11 +47,11 @@ def _make_action_class(
 class _FakeActionMap:
     """Minimal ActionMap that returns the supplied action classes verbatim."""
 
-    def __init__(self, actions: List[Type[Action[_FakeActionInput]]]) -> None:
-        self.defaults: List[Type[Action[_FakeActionInput]]] = actions
-        self.options: List[Type[Action[_FakeActionInput]]] = []
+    def __init__(self, actions: list[type[Action[_FakeActionInput]]]) -> None:
+        self.defaults: list[type[Action[_FakeActionInput]]] = actions
+        self.options: list[type[Action[_FakeActionInput]]] = []
 
-    def merge(self, include: List[str]) -> List[Type[Action[_FakeActionInput]]]:
+    def merge(self, include: list[str]) -> list[type[Action[_FakeActionInput]]]:
         return list(self.defaults)
 
 

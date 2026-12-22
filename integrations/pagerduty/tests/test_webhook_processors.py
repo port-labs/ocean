@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
-from typing import Generator
+from collections.abc import Generator
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.core.handlers.port_app_config.models import (
     ResourceConfig,

@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pydantic import ValidationError
 
 from aws.core.exporters.msk.serverless_cluster.models import (
@@ -62,7 +62,7 @@ class TestMskServerlessClusterModels:
         assert props.stateInfo["Code"] == "CLUSTER_NOT_IN_ACTIVE_STATE"
 
     def test_creation_time_field(self) -> None:
-        ts = datetime(2024, 3, 15, 10, 30, 0, tzinfo=timezone.utc)
+        ts = datetime(2024, 3, 15, 10, 30, 0, tzinfo=UTC)
         props = MskServerlessClusterProperties(
             clusterArn="arn:test",
             clusterName="test",

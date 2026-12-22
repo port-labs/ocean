@@ -10,8 +10,8 @@ from azure_devops.actions.close_pull_request_executor import (
 )
 from azure_devops.actions.exceptions import (
     ClosePullRequestError,
-    InvalidActionParametersError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,

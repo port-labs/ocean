@@ -1,11 +1,9 @@
-from typing import Optional, Type
-
 from github.clients.auth.personal_access_token_authenticator import (
     PersonalTokenAuthenticator,
 )
 from github.clients.client_factory import create_github_client_for_org
 from github.clients.http.rest_client import GithubRestClient
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
@@ -18,12 +16,12 @@ MIN_REMAINING_RATE_LIMIT_FOR_ACTIONS = 20
 
 
 class AbstractGithubExecutor(AbstractExecutor):
-    WEBHOOK_PROCESSOR_CLASS: Optional[Type[AbstractWebhookProcessor]] = None
+    WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
     async def _get_rest_client(self, run: IntegrationRun) -> GithubRestClient:
         organization = run.execution_properties.get("org")
         if not isinstance(organization, str):
-            raise InvalidActionParametersException("org is required")
+            raise InvalidActionParametersError("org is required")
         return await self._rest_client_for_org(run, organization)
 
     async def _rest_client_for_org(

@@ -7,7 +7,8 @@ lives in ``required_checks``.
 
 import asyncio
 from itertools import batched
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 import httpx
 from loguru import logger
@@ -17,6 +18,7 @@ from github.core.exporters.pull_request_exporter.required_checks import (
     PullRequestChecks,
     RequiredChecksSummary,
     apply_required_checks,
+    is_eligible_for_required_checks_enrichment,
     parse_pull_request_node,
     summarize_required_checks,
 )
@@ -91,26 +93,27 @@ class GraphQLRequiredChecksEnricher:
 
     async def enrich(self, pull_requests: list[dict[str, Any]]) -> None:
         """Set the required checks fields on each pull request, in place."""
-        numbers = [pr["number"] for pr in pull_requests if pr.get("number")]
-        if not numbers:
+        eligible = {
+            pr["number"]: pr
+            for pr in pull_requests
+            if pr.get("number") and is_eligible_for_required_checks_enrichment(pr)
+        }
+        if not eligible:
             return
 
-        chunks = [list(chunk) for chunk in batched(numbers, GRAPHQL_PRS_PER_QUERY)]
-        summaries: dict[int, Optional[RequiredChecksSummary]] = {}
+        chunks = [list(chunk) for chunk in batched(eligible, GRAPHQL_PRS_PER_QUERY)]
+        summaries: dict[int, RequiredChecksSummary | None] = {}
         for chunk_summaries in await asyncio.gather(
             *(self._summarize_chunk(chunk) for chunk in chunks)
         ):
             summaries.update(chunk_summaries)
 
-        for pull_request in pull_requests:
-            number = pull_request.get("number")
-            apply_required_checks(
-                pull_request, summaries.get(number) if number else None
-            )
+        for number, pull_request in eligible.items():
+            apply_required_checks(pull_request, summaries.get(number))
 
     async def _summarize_chunk(
         self, numbers: list[int]
-    ) -> dict[int, Optional[RequiredChecksSummary]]:
+    ) -> dict[int, RequiredChecksSummary | None]:
         try:
             checks = await self._fetch_chunk(numbers)
         except _FETCH_ERRORS as error:
@@ -133,7 +136,7 @@ class GraphQLRequiredChecksEnricher:
             )
             return {number: None for number in numbers}
 
-        summaries: dict[int, Optional[RequiredChecksSummary]] = {}
+        summaries: dict[int, RequiredChecksSummary | None] = {}
         for number in numbers:
             pr_checks = checks.get(number)
             if pr_checks is None or not pr_checks.complete:
@@ -155,12 +158,12 @@ class GraphQLRequiredChecksEnricher:
 
     async def _fetch_chunk(self, numbers: list[int]) -> dict[int, PullRequestChecks]:
         checks: dict[int, PullRequestChecks] = {}
-        cursors: dict[int, Optional[str]] = {number: None for number in numbers}
+        cursors: dict[int, str | None] = {number: None for number in numbers}
         pages_read = {number: 0 for number in numbers}
 
         while cursors:
             repository = await self._query(cursors)
-            next_cursors: dict[int, Optional[str]] = {}
+            next_cursors: dict[int, str | None] = {}
             for number, cursor in cursors.items():
                 pr_node = repository.get(required_checks_alias(number))
                 # Anything but an open PR (it may have closed since it was listed) has
@@ -193,7 +196,7 @@ class GraphQLRequiredChecksEnricher:
             cursors = next_cursors
         return checks
 
-    async def _query(self, cursors: Mapping[int, Optional[str]]) -> dict[str, Any]:
+    async def _query(self, cursors: Mapping[int, str | None]) -> dict[str, Any]:
         """One query. A single pull request is retried with smaller pages of checks when
         GitHub rejects it as too heavy.
 
@@ -217,7 +220,7 @@ class GraphQLRequiredChecksEnricher:
         return await self._send(query, cursors, page_sizes[-1])
 
     async def _send(
-        self, query: str, cursors: Mapping[int, Optional[str]], page_size: int
+        self, query: str, cursors: Mapping[int, str | None], page_size: int
     ) -> dict[str, Any]:
         variables = {"organization": self._organization, "repo": self._repo_name}
         payload = self._client.build_graphql_payload(

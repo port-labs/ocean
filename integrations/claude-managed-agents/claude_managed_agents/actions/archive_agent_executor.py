@@ -2,11 +2,9 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
 from claude_managed_agents.integration import AgentResourceConfig, ObjectKind
 
@@ -15,7 +13,9 @@ ARCHIVE_FAILED_STATUS_LABEL = "Archive failed"
 AGENT_ARCHIVED_STATUS_LABEL = "Agent archived"
 
 
-class ArchiveAgentInputs(AbstractAnthropicActionInput):
+class ArchiveAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     agentId: str = Field(min_length=1)
 
 

@@ -1,6 +1,7 @@
 """Tests for UpdateRepoExternalCustomPropertiesExecutor."""
 
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -10,7 +11,7 @@ from github.actions.external_custom_properties.update_repo_external_custom_prope
     UpdateRepoExternalCustomPropertiesExecutor,
 )
 from github.actions.external_custom_properties.utils import ExternalPropertyGithubValue
-from github.helpers.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 from port_ocean.core.models import (
     ActionRun,
@@ -148,7 +149,7 @@ class TestUpdateRepoExternalCustomPropertiesExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="externalPropertiesMapping is required and must not be empty",
         ):
             with patch(
@@ -170,7 +171,7 @@ class TestUpdateRepoExternalCustomPropertiesExecutor:
         run = make_run({"org": "port-labs", "repo": "ocean"})
 
         with pytest.raises(
-            InvalidActionParametersException,
+            InvalidActionParametersError,
             match="externalPropertiesMapping is required and must not be empty",
         ):
             with patch(
@@ -197,7 +198,7 @@ class TestUpdateRepoExternalCustomPropertiesExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException, match="org and repo are required"
+            InvalidActionParametersError, match="org and repo are required"
         ):
             with patch(
                 "github.actions.external_custom_properties.update_repo_external_custom_properties_executor.ocean"
@@ -223,7 +224,7 @@ class TestUpdateRepoExternalCustomPropertiesExecutor:
         )
 
         with pytest.raises(
-            InvalidActionParametersException, match="org and repo are required"
+            InvalidActionParametersError, match="org and repo are required"
         ):
             with patch(
                 "github.actions.external_custom_properties.update_repo_external_custom_properties_executor.ocean"

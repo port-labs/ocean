@@ -4,15 +4,10 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from claude_managed_agents.actions.abstract_action_input import (
-    AbstractAnthropicActionInput,
-)
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from claude_managed_agents.actions.abstract_executor import AbstractAnthropicExecutor
-from claude_managed_agents.actions.port_mcp_utils import (
-    attach_port_mcp_settings_to_agent_config,
-)
 from claude_managed_agents.integration import ObjectKind
 
 CREATING_STATUS_LABEL = "Creating agent"
@@ -20,13 +15,13 @@ CREATE_FAILED_STATUS_LABEL = "Creation failed"
 AGENT_CREATED_STATUS_LABEL = "Agent created"
 
 
-class CreateAgentInputs(AbstractAnthropicActionInput):
+class CreateAgentInputs(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
+
     name: str = Field(min_length=1)
     model: str = Field(min_length=1)
     systemPrompt: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
-    enablePortMcp: bool = True
-    virtualMcpServerIds: list[str] = Field(default_factory=list)
 
 
 class CreateAgentExecutor(AbstractAnthropicExecutor):
@@ -41,13 +36,6 @@ class CreateAgentExecutor(AbstractAnthropicExecutor):
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = CreateAgentInputs.from_execution_properties(run.execution_properties)
-        extra = inputs.config
-        if inputs.enablePortMcp or inputs.virtualMcpServerIds:
-            extra, _ = attach_port_mcp_settings_to_agent_config(
-                inputs.config,
-                enable_port_mcp=inputs.enablePortMcp,
-                virtual_mcp_server_ids=inputs.virtualMcpServerIds,
-            )
 
         await ocean.port_client.post_run_log(
             run,
@@ -61,7 +49,7 @@ class CreateAgentExecutor(AbstractAnthropicExecutor):
                 name=inputs.name,
                 model=inputs.model,
                 system=inputs.systemPrompt,
-                extra=extra,
+                extra=inputs.config,
             )
         except Exception as error:
             raise ActionExecutionError(

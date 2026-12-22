@@ -1,7 +1,8 @@
 # Validation file examples
 
 Made-up examples for an imaginary `acme` integration with `team` and `user` kinds. Copy
-the shape, not the content.
+the shape, not the content. Define real mocks from vendor docs first
+([vendor-route-checklist.md](vendor-route-checklist.md)).
 
 ## Layout
 

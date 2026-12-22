@@ -1,3 +1,4 @@
+from pydantic import ConfigDict
 from typing import Any
 
 import httpx
@@ -6,13 +7,14 @@ from pydantic import Field, ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
-from jira.actions.abstract_jira_action_input import AbstractJiraActionInput
 from jira.actions.abstract_jira_executor import AbstractJiraExecutor
 from jira.actions.exceptions import ChangeIssueStatusError
 from jira.api_models import JiraIssueTransition, JiraIssueTransitionsResponse
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 
 
-class ChangeIssueStatusInput(AbstractJiraActionInput):
+class ChangeIssueStatusInput(AbstractActionInput):
+    model_config = ConfigDict(populate_by_name=True)
     issue_key: str = Field(..., alias="issueKey", min_length=1)
     status: str = Field(..., min_length=1)
 

@@ -1,4 +1,4 @@
-from typing import List, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
@@ -23,7 +23,7 @@ class GraphQLClientError(Exception):
 
 
 class GraphQLErrorGroup(Exception):
-    def __init__(self, errors: List[GraphQLClientError]):
+    def __init__(self, errors: list[GraphQLClientError]):
         self.errors = errors
         super().__init__(self._format_message())
 
@@ -51,12 +51,6 @@ class RepositoryDefaultBranchNotFoundException(ActionExecutionError):
     """Exception for default branch not found."""
 
     DEFAULT_STATUS_LABEL = "Branch missing"
-
-
-class InvalidActionParametersException(ActionExecutionError):
-    """Exception for invalid action parameters."""
-
-    DEFAULT_STATUS_LABEL = "Invalid inputs"
 
 
 class NoWorkflowRunsFoundException(ActionExecutionError):

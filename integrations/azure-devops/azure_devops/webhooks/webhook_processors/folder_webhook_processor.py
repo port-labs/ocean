@@ -1,4 +1,4 @@
-from typing import List, cast
+from typing import cast
 from loguru import logger
 from port_ocean.core.handlers.webhook.webhook_event import (
     EventPayload,
@@ -42,7 +42,7 @@ class FolderWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
             return False
 
     def _matches_folder_pattern(
-        self, folder_path: str, folder_patterns: List[str]
+        self, folder_path: str, folder_patterns: list[str]
     ) -> bool:
         """Check if a folder path matches any of the configured patterns."""
         folder_path = folder_path.strip("/")

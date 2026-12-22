@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -222,7 +222,7 @@ async def test_runs_exporter_skips_usage_when_disabled() -> None:
 @pytest.mark.asyncio
 async def test_runs_exporter_stops_at_oldest_run_date() -> None:
     client_mock = MagicMock()
-    cutoff = datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc)
+    cutoff = datetime(2025, 6, 1, 12, 0, tzinfo=UTC)
 
     def _paginate(
         path: str, items_key: str, params: dict[str, Any] | None = None, **_: Any

@@ -5,9 +5,9 @@ import httpx
 import pytest
 
 from azure_devops.actions.exceptions import (
-    InvalidActionParametersError,
     UpdatePullRequestLabelsError,
 )
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.update_pull_request_labels_executor import (
     UpdatePullRequestLabelsExecutor,
     UpdatePullRequestLabelsInputs,

@@ -1,9 +1,10 @@
-from typing import Iterator, Tuple, Dict, Any
+from typing import Any
+from collections.abc import Iterator
 
 from port_ocean.core.handlers.webhook.webhook_event import EventPayload
 
 
-def iter_event_targets(payload: EventPayload) -> Iterator[Tuple[str, Dict[str, Any]]]:
+def iter_event_targets(payload: EventPayload) -> Iterator[tuple[str, dict[str, Any]]]:
     """Yield (event_type, target) for each target in each event."""
     for event_object in payload["data"]["events"]:
         event_type = event_object["eventType"]

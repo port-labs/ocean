@@ -1,0 +1,85 @@
+deleteDependentEntities: true
+createMissingRelatedEntities: true
+resources:
+  - kind: mcp-server
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .server_id
+          title: .alias // .server_name // .server_id
+          blueprint: '"litellmMcpServer"'
+          properties:
+            serverName: .server_name
+            description: .description
+            transport: .transport
+            authType: .auth_type
+            url: >-
+              .url | if type == "string" and test("^https?://") then . else null end
+            approvalStatus: .approval_status
+            healthStatus: .status
+            createdAt: .created_at
+            updatedAt: .updated_at
+  - kind: skill
+    selector:
+      query: 'true'
+      pageSize: 1000
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: .display_title // .id
+          blueprint: '"litellmSkill"'
+          properties:
+            description: .description
+            source: .source
+            type: .type
+            createdAt: .created_at
+            updatedAt: .updated_at
+  - kind: agent
+    selector:
+      query: 'true'
+      includeDisabled: true
+    port:
+      entity:
+        mappings:
+          identifier: .agent_id
+          title: .agent_name // .agent_id
+          blueprint: '"litellmAgent"'
+          properties:
+            enabled: .enabled
+            executionMode: .execution_mode
+            description: .agent_card_params.description
+            model: .litellm_params.model
+            team: .litellm_params.owner_team
+            environment: .litellm_params.environment
+            url: >-
+              .agent_card_params.url
+              | if type == "string" and test("^https?://") then . else null end
+            createdAt: .created_at
+            updatedAt: .updated_at
+          relations:
+            # Agent-card skill ids are A2A capability names, not LiteLLM skill ids.
+            skills: .litellm_params.skill_ids // []
+            mcpServers: .object_permission.mcp_servers // []
+  - kind: memory
+    selector:
+      query: 'true'
+      includeValue: false
+    port:
+      entity:
+        mappings:
+          identifier: .memory_id
+          title: .key
+          blueprint: '"litellmMemory"'
+          properties:
+            key: .key
+            value: .value
+            userId: .user_id
+            teamId: .team_id
+            metadata: .metadata
+            createdBy: .created_by
+            updatedBy: .updated_by
+            createdAt: .created_at
+            updatedAt: .updated_at

@@ -8,7 +8,7 @@ from claude_managed_agents.actions.create_environment_executor import (
     ENVIRONMENT_CREATED_STATUS_LABEL,
     CreateEnvironmentExecutor,
 )
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import ActionRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
@@ -162,7 +162,7 @@ async def test_create_environment_executor_requires_name() -> None:
     executor = build_executor(CreateEnvironmentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)
 
 

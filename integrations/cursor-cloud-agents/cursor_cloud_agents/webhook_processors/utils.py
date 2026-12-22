@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from loguru import logger
@@ -17,7 +17,7 @@ def _parse_iso8601(value: object) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
+        return parsed.replace(tzinfo=UTC)
     return parsed
 
 
@@ -28,7 +28,7 @@ def parse_webhook_timestamp(payload: dict[str, Any]) -> datetime:
         return parsed
     if isinstance(raw_timestamp, str) and raw_timestamp:
         logger.warning(f"Invalid Cursor webhook timestamp {raw_timestamp!r}, using now")
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _pick_newest_run_id_at_or_before(

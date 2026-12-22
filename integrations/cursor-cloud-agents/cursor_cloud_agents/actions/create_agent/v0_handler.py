@@ -6,13 +6,14 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 from cursor_cloud_agents.actions.abstract_executor import AbstractCursorExecutor
 from cursor_cloud_agents.actions.create_agent.context import CreateAgentContext
 from cursor_cloud_agents.actions.create_agent.handlers import CreateAgentHandler
-from cursor_cloud_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from cursor_cloud_agents.actions.request_bodies import parse_v0_create_body
 from cursor_cloud_agents.actions.utils import (
     build_agent_link,
     build_v0_launch_body,
     build_webhook_config,
     build_webhook_url,
+    merge_port_mcp_into_config,
 )
 from cursor_cloud_agents.clients.endpoints import V0_AGENTS
 from cursor_cloud_agents.core.webhook_signing import get_webhook_signing_secret
@@ -30,6 +31,11 @@ class CreateAgentV0Handler(CreateAgentHandler):
         self, executor: AbstractCursorExecutor, ctx: CreateAgentContext
     ) -> None:
         run = ctx.run
+        config = merge_port_mcp_into_config(
+            dict(ctx.config),
+            run,
+            enable_port_mcp=ctx.enable_port_mcp,
+        )
         body = build_v0_launch_body(
             prompt=ctx.prompt,
             repository=ctx.repository,
@@ -38,14 +44,14 @@ class CreateAgentV0Handler(CreateAgentHandler):
             model=ctx.model,
             auto_create_pr=ctx.auto_create_pr,
             webhook=None,
-            config=ctx.config,
+            config=config,
         )
         parse_v0_create_body(body, report_completion=ctx.report_completion)
 
         if ctx.report_completion:
             webhook_url = build_webhook_url()
             if webhook_url is None:
-                raise InvalidActionParametersException(
+                raise InvalidActionParametersError(
                     "reportCompletion requires a reachable public URL (OCEAN__BASE_URL)"
                 )
             body["webhook"] = build_webhook_config(

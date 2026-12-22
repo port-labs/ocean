@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 from tools.integration_validation.runner.results.evaluate import ScenarioComparison
 from tools.integration_validation.runner.core.errors import ValidationCliError

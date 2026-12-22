@@ -2,6 +2,7 @@
   "title": "Azure Resource Graph",
   "description": "Azure integration for Port Ocean based on ARG",
   "icon": "Azure",
+  "docs": "https://docs.port.io/context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/cloud-providers/azure/azure-resource-graph/",
   "formMappingEnabled": true,
   "features": [
     {
@@ -53,5 +54,27 @@
       "default": 100,
       "description": "The number of subscriptions to query in a single batch. Reduce if experiencing inconsistent results."
     }
-  ]
+  ],
+  "installationDocs": {
+    "saas": [
+      {
+        "name": "Saas",
+        "enabled": true,
+        "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/cloud-providers/azure/azure-resource-graph/?method=client-credentials&deploy=hosted-by-port#setup"
+      }
+    ],
+    "githubWorkflow": {
+      "enabled": false
+    },
+    "gitlabCI": {
+      "enabled": false
+    },
+    "helm": {
+      "enabled": true,
+      "docs": "context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/cloud-providers/azure/azure-resource-graph/?method=client-credentials&deploy=helm#setup"
+    },
+    "docker": {
+      "enabled": false
+    }
+  }
 }

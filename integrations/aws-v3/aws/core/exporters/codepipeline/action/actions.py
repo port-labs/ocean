@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Type
+from typing import Any
 
 from aws.core.exporters.codepipeline.utils.base_pipeline_action import PipelineAction
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
@@ -77,7 +77,7 @@ class GetPipelineActionsDetails(PipelineAction[CodePipelinePipelineActionInput])
 class CodePipelineActionActionsMap(ActionMap[CodePipelinePipelineActionInput]):
     """Groups all actions for CodePipeline actions."""
 
-    defaults: list[Type[Action[CodePipelinePipelineActionInput]]] = [
+    defaults: list[type[Action[CodePipelinePipelineActionInput]]] = [
         GetPipelineActionsDetails,
     ]
-    options: list[Type[Action[CodePipelinePipelineActionInput]]] = []
+    options: list[type[Action[CodePipelinePipelineActionInput]]] = []

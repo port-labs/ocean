@@ -4,10 +4,11 @@ import functools
 import json
 import re
 from collections import defaultdict
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 from dataclasses import dataclass
 from itertools import batched
-from typing import Any, AsyncGenerator, Awaitable, Optional, Callable, Iterable
+from typing import Any, Optional
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from httpx import HTTPStatusError, ReadTimeout
 from loguru import logger
 from port_ocean.context.event import event
@@ -205,7 +206,7 @@ def _parse_change_timestamp(timestamp: str) -> datetime:
     try:
         return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
     except ValueError:
-        return datetime.max.replace(tzinfo=timezone.utc)
+        return datetime.max.replace(tzinfo=UTC)
 
 
 def _normalize_git_scope_path(path: str) -> str:
@@ -229,7 +230,7 @@ def _normalize_area_path(path: str) -> str:
 def _flatten_area_path_tree(
     node: dict[str, Any],
     project: dict[str, Any],
-    parent_identifier: Optional[str],
+    parent_identifier: str | None,
 ) -> list[dict[str, Any]]:
     """Flatten a nested area tree into one dict per node, with project and parent context."""
     if node.get("structureType") != "area":
@@ -264,9 +265,9 @@ def _pull_request_resource_ids(
 class RunPipelineOptions:
     """Optional inputs for triggering a pipeline run."""
 
-    branch: Optional[str] = None
-    template_parameters: Optional[dict[str, Any]] = None
-    variables: Optional[dict[str, Any]] = None
+    branch: str | None = None
+    template_parameters: dict[str, Any] | None = None
+    variables: dict[str, Any] | None = None
 
 
 @dataclass
@@ -276,7 +277,7 @@ class CreatePullRequestOptions:
     title: str
     source_ref_name: str
     target_ref_name: str
-    description: Optional[str] = None
+    description: str | None = None
 
 
 def _normalize_git_ref(ref: str) -> str:
@@ -290,8 +291,8 @@ class AzureDevopsClient(HTTPBaseClient):
         self,
         organization_url: str,
         auth_provider: AuthProvider,
-        webhook_auth_username: Optional[str] = None,
-        excluded_tags: Optional[list[str]] = None,
+        webhook_auth_username: str | None = None,
+        excluded_tags: list[str] | None = None,
         *,
         centralized_rate_limit: bool = True,
     ) -> None:
@@ -474,7 +475,7 @@ class AzureDevopsClient(HTTPBaseClient):
     async def generate_advanced_security_alerts(
         self,
         repository: dict[str, Any],
-        additional_params: Optional[dict[str, Any]] = None,
+        additional_params: dict[str, Any] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Generate security alerts from GitHub Advanced Security (GHAS) in Azure DevOps.
@@ -567,7 +568,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def get_team_field_values(
         self, team: dict[str, Any]
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """Get a team's configured area paths (Team Field Values)."""
         field_values_url = (
             f"{self._organization_base_url}/{team['projectId']}/{team['id']}"
@@ -578,7 +579,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def _get_team_field_values_bounded(
         self, team: dict[str, Any], semaphore: asyncio.BoundedSemaphore
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         async with semaphore:
             return await self.get_team_field_values(team)
 
@@ -650,7 +651,7 @@ class AzureDevopsClient(HTTPBaseClient):
             yield users
 
     @staticmethod
-    def _parse_project_from_principal_name(principal_name: str) -> Optional[str]:
+    def _parse_project_from_principal_name(principal_name: str) -> str | None:
         match = re.match(r"^\[(?P<project>.+?)\]\\", principal_name or "")
         return match.group("project") if match else None
 
@@ -783,7 +784,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def _get_subject_memberships(
         self, descriptor: str, direction: str
-    ) -> Optional[list[dict[str, Any]]]:
+    ) -> list[dict[str, Any]] | None:
         """Get memberships for a subject in the given direction.
 
         direction='Down' yields the members contained by a group;
@@ -802,7 +803,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def _get_group_direct_members(
         self, group_descriptor: str
-    ) -> Optional[list[dict[str, Any]]]:
+    ) -> list[dict[str, Any]] | None:
         """Get direct members of a group."""
         return await self._get_subject_memberships(group_descriptor, "Down")
 
@@ -1011,8 +1012,8 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def generate_pull_requests(
         self,
-        search_filters: Optional[dict[str, Any]] = None,
-        max_results: Optional[int] = None,
+        search_filters: dict[str, Any] | None = None,
+        max_results: int | None = None,
         *,
         enrich_with_commits: bool = False,
         enrich_with_review_discussion: bool = False,
@@ -1113,7 +1114,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def generate_pipeline_runs_incremental(
         self,
-        incremental_cursor: Optional[datetime] = None,
+        incremental_cursor: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Discover completed pipeline runs via Analytics OData, enrich via Runs Get."""
         if incremental_cursor is None:
@@ -1330,7 +1331,7 @@ class AzureDevopsClient(HTTPBaseClient):
     async def _generate_builds_for_project(
         self,
         project: dict[str, Any],
-        min_time: Optional[datetime] = None,
+        min_time: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Yield paginated builds for a single project, enriched with project data."""
         builds_url = f"{self._organization_base_url}/{project['id']}/{API_URL_PREFIX}/build/builds"
@@ -1404,7 +1405,7 @@ class AzureDevopsClient(HTTPBaseClient):
     async def generate_builds(
         self,
         enrich_with_first_commit: bool = False,
-        min_time: Optional[datetime] = None,
+        min_time: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Generate builds across all projects in the organization.
 
@@ -1539,7 +1540,7 @@ class AzureDevopsClient(HTTPBaseClient):
             return []
 
     async def generate_area_paths(
-        self, depth: Optional[int] = None
+        self, depth: int | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Generate area paths (work item area classification nodes) for all
@@ -1553,7 +1554,7 @@ class AzureDevopsClient(HTTPBaseClient):
                 yield batch
 
     async def _area_paths_for_project(
-        self, project: dict[str, Any], depth: Optional[int] = None
+        self, project: dict[str, Any], depth: int | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Yield the flattened area-path tree for a single project."""
         project_id = project["id"]
@@ -1672,9 +1673,9 @@ class AzureDevopsClient(HTTPBaseClient):
     async def _fetch_work_items_for_project(
         self,
         project: dict[str, Any],
-        wiql: Optional[str],
+        wiql: str | None,
         expand: str,
-        changed_after: Optional[datetime] = None,
+        changed_after: datetime | None = None,
         wiql_time_precision: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for work_item_ids in self._fetch_work_item_id_batches(
@@ -1703,9 +1704,9 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def generate_work_items(
         self,
-        wiql: Optional[str],
+        wiql: str | None,
         expand: str,
-        changed_after: Optional[datetime] = None,
+        changed_after: datetime | None = None,
         wiql_time_precision: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
@@ -1734,8 +1735,8 @@ class AzureDevopsClient(HTTPBaseClient):
                 yield work_items
 
     def _parse_wiql_with_order_by(
-        self, wiql: Optional[str]
-    ) -> tuple[Optional[str], Optional[str]]:
+        self, wiql: str | None
+    ) -> tuple[str | None, str | None]:
         """
         Parse user's WIQL into filter and ORDER BY parts.
 
@@ -1764,7 +1765,7 @@ class AzureDevopsClient(HTTPBaseClient):
     def _wiql_request_params(
         self,
         *,
-        changed_after: Optional[datetime],
+        changed_after: datetime | None,
         wiql_time_precision: bool,
     ) -> dict[str, Any]:
         params: dict[str, Any] = {
@@ -1778,8 +1779,8 @@ class AzureDevopsClient(HTTPBaseClient):
     async def _fetch_work_item_id_batches(
         self,
         project: dict[str, Any],
-        wiql: Optional[str],
-        changed_after: Optional[datetime] = None,
+        wiql: str | None,
+        changed_after: datetime | None = None,
         wiql_time_precision: bool = False,
     ) -> AsyncGenerator[list[int], None]:
         """
@@ -1940,7 +1941,7 @@ class AzureDevopsClient(HTTPBaseClient):
 
     async def get_work_item(
         self, project_id: str, work_item_id: int, expand: str = "All"
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Fetches a single work item by ID from Azure DevOps.
 
@@ -2714,7 +2715,7 @@ class AzureDevopsClient(HTTPBaseClient):
     async def create_subscription(
         self,
         webhook_subscription: WebhookSubscription,
-    ) -> Optional[str]:
+    ) -> str | None:
         """Create a webhook subscription and return its ID (or None on failure)."""
         headers = {"Content-Type": "application/json"}
         (
@@ -2796,17 +2797,17 @@ class AzureDevopsClient(HTTPBaseClient):
                 logger.warning(
                     f"Failed to access URL '{items_url}'. The repository '{repository_id}' might be disabled or inaccessible."
                 )
-                return bytes()
+                return b""
             file_content = response.content
         except HTTPStatusError as e:
             general_err_msg = f"Couldn't fetch file {file_path} from repo id {repository_id}: {str(e)}. Returning empty file."
             logger.warning(general_err_msg)
-            return bytes()
+            return b""
         except Exception as e:
             logger.warning(
                 f"Couldn't fetch file {file_path} from repo id {repository_id}: {str(e)}. Returning empty file."
             )
-            return bytes()
+            return b""
         else:
             return file_content
 
@@ -2827,7 +2828,7 @@ class AzureDevopsClient(HTTPBaseClient):
     async def generate_files(
         self,
         path: str | list[str],
-        repos: Optional[list[str]] = None,
+        repos: list[str] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         paths = [path] if isinstance(path, str) else path
         logger.info(f"Processing files with paths: {paths}")
@@ -3126,9 +3127,9 @@ class AzureDevopsClient(HTTPBaseClient):
     async def create_webhook_subscriptions(
         self,
         base_url: str,
-        project_id: Optional[str] = None,
-        webhook_secret: Optional[str] = None,
-        existing_subscriptions: Optional[list[WebhookSubscription]] = None,
+        project_id: str | None = None,
+        webhook_secret: str | None = None,
+        existing_subscriptions: list[WebhookSubscription] | None = None,
     ) -> list[str]:
         """Create/reconcile webhook subscriptions and return all active subscription IDs."""
         if existing_subscriptions is None:
@@ -3449,8 +3450,8 @@ class AzureDevopsClient(HTTPBaseClient):
         project_id: str,
         include_results: bool,
         coverage_config: Optional["CodeCoverageConfig"],
-        min_last_updated_date: Optional[datetime] = None,
-        max_last_updated_date: Optional[datetime] = None,
+        min_last_updated_date: datetime | None = None,
+        max_last_updated_date: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         url = f"{self._organization_base_url}/{project_id}/{API_URL_PREFIX}/test/runs"
         if min_last_updated_date is None and max_last_updated_date is None:
@@ -3462,7 +3463,7 @@ class AzureDevopsClient(HTTPBaseClient):
             return
 
         window_start = min_last_updated_date
-        window_end = max_last_updated_date or datetime.now(timezone.utc)
+        window_end = max_last_updated_date or datetime.now(UTC)
         if window_start is None:
             window_start = window_end - TEST_RUN_QUERY_MAX_WINDOW
 
@@ -3484,8 +3485,8 @@ class AzureDevopsClient(HTTPBaseClient):
         self,
         include_results: bool,
         coverage_config: Optional["CodeCoverageConfig"] = None,
-        min_last_updated_date: Optional[datetime] = None,
-        max_last_updated_date: Optional[datetime] = None,
+        min_last_updated_date: datetime | None = None,
+        max_last_updated_date: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         logger.info(
             f"Starting to fetch test runs with include_results={include_results}"

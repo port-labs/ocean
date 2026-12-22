@@ -11,7 +11,7 @@ async def test_paginates_alert_defs_with_query_tokens() -> None:
     alerts = await collect(AlertDefinitionExporter(client).get_paginated_resources())
     assert len(alerts) == 2
     assert alerts[0]["__teamUrl"] == TEAM_URL
-    (args, kwargs) = client.paginated_calls[0]
+    args, kwargs = client.paginated_calls[0]
     assert args[0].endswith("alerts/alerts/v3")
     assert kwargs["data_key"] == "alertDefs"
     assert kwargs["style"] == PaginationStyle.TOKEN_QUERY

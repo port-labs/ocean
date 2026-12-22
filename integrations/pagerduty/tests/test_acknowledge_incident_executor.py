@@ -13,7 +13,8 @@ from actions.acknowledge_incident_executor import (
     AcknowledgeIncidentExecutor,
     AcknowledgeIncidentInput,
 )
-from actions.exceptions import MissingExecutionPropertyError, UpdateIncidentError
+from actions.exceptions import UpdateIncidentError
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 INCIDENT_RESPONSE = {
     "id": "Q1QGYB805SG874",
@@ -83,14 +84,14 @@ class TestAcknowledgeIncidentExecutor:
         self, executor: AcknowledgeIncidentExecutor
     ) -> None:
         run = make_run({"fromEmail": "oncall@example.com"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_missing_from_email_raises(
         self, executor: AcknowledgeIncidentExecutor
     ) -> None:
         run = make_run({"incidentId": "Q1QGYB805SG874"})
-        with pytest.raises(MissingExecutionPropertyError, match="Field required"):
+        with pytest.raises(InvalidActionParametersError, match="Field required"):
             await executor.execute(run)
 
     async def test_api_error_raises_update_error(

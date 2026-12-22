@@ -485,7 +485,7 @@ class TestAssumeRoleWithWebIdentityProvider:
 
         token = await provider._read_web_identity_token()
         assert token == "test-token-content"
-        mock_aiofiles_open.assert_called_once_with("/tmp/test-token", "r")
+        mock_aiofiles_open.assert_called_once_with("/tmp/test-token")
 
     @pytest.mark.asyncio
     async def test_read_web_identity_token_missing_env_var(self) -> None:

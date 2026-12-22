@@ -1,4 +1,3 @@
-from typing import Dict
 from threading import Lock
 
 
@@ -7,7 +6,7 @@ from github.clients.rate_limiter.utils import GitHubRateLimiterConfig
 
 
 class GitHubRateLimiterRegistry:
-    _instances: Dict[str, GitHubRateLimiter] = {}
+    _instances: dict[str, GitHubRateLimiter] = {}
     _lock = Lock()
 
     @classmethod

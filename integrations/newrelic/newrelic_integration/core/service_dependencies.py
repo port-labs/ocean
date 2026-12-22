@@ -2,7 +2,8 @@ import asyncio
 import json
 from collections.abc import Mapping
 from itertools import batched
-from typing import Any, AsyncIterable
+from typing import Any
+from collections.abc import AsyncIterable
 
 import httpx
 from loguru import logger

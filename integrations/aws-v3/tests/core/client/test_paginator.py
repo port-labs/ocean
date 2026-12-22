@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock
 from contextlib import asynccontextmanager
 import pytest
@@ -39,7 +40,7 @@ class TestAsyncPaginator:
         class MockPaginator:
             async def paginate(
                 self, **kwargs: Any
-            ) -> AsyncGenerator[Dict[str, Any], None]:
+            ) -> AsyncGenerator[dict[str, Any], None]:
                 yield {"ResourceDescriptions": [{"Identifier": "test-id"}]}
 
         async with self._mock_cloudcontrol_client(
@@ -61,7 +62,7 @@ class TestAsyncPaginator:
         class MockPaginator:
             async def paginate(
                 self, **kwargs: Any
-            ) -> AsyncGenerator[Dict[str, Any], None]:
+            ) -> AsyncGenerator[dict[str, Any], None]:
                 yield {"ResourceDescriptions": [{"Identifier": "test-id"}]}
 
         async with self._mock_cloudcontrol_client(
@@ -86,7 +87,7 @@ class TestAsyncPaginator:
         class EmptyPaginatorMock:
             async def paginate(
                 self, **kwargs: Any
-            ) -> AsyncGenerator[Dict[str, Any], None]:
+            ) -> AsyncGenerator[dict[str, Any], None]:
                 yield {"ResourceDescriptions": []}
 
         async with self._mock_cloudcontrol_client(

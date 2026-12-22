@@ -7,7 +7,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
     WebhookEvent,
     WebhookEventRawResults,
 )
-from typing import cast, Union
+from typing import cast
 from integration import (
     ObjectKind,
     SonarQubeProjectResourceConfig,
@@ -25,14 +25,16 @@ class ProjectWebhookProcessor(BaseSonarQubeWebhookProcessor):
         sonar_client = init_sonar_client()
 
         selector = cast(
-            Union[SonarQubeProjectResourceConfig, SonarQubeGAProjectResourceConfig],
+            SonarQubeProjectResourceConfig | SonarQubeGAProjectResourceConfig,
             resource_config,
         ).selector
         sonar_client.metrics = selector.metrics
 
         project = await sonar_client.get_single_component(payload["project"])
 
-        updated_project = await sonar_client.get_single_project(project)
+        updated_project = await sonar_client.get_single_project(
+            project, include_tags=True
+        )
 
         return WebhookEventRawResults(
             updated_raw_results=[updated_project] if updated_project else [],

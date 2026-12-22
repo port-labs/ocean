@@ -8,7 +8,7 @@ from claude_managed_agents.actions.archive_agent_executor import (
     AGENT_ARCHIVED_STATUS_LABEL,
     ArchiveAgentExecutor,
 )
-from claude_managed_agents.actions.exceptions import InvalidActionParametersException
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.core.models import ActionRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
@@ -139,7 +139,7 @@ async def test_archive_agent_executor_requires_agent_id() -> None:
     executor = build_executor(ArchiveAgentExecutor, MagicMock())
     run = MagicMock()
     run.execution_properties = {}
-    with pytest.raises(InvalidActionParametersException):
+    with pytest.raises(InvalidActionParametersError):
         await executor.execute(run)
 
 

@@ -1,4 +1,4 @@
-from typing import Any, List, Type
+from typing import Any
 
 from aws.core.interfaces.action import Action, ActionMap
 
@@ -13,7 +13,7 @@ class ListActionExecutionsAction(Action[list[dict[str, Any]]]):
 class CodePipelineActionExecutionActionsMap(ActionMap[list[dict[str, Any]]]):
     """Groups all actions for CodePipeline action executions."""
 
-    defaults: List[Type[Action[list[dict[str, Any]]]]] = [
+    defaults: list[type[Action[list[dict[str, Any]]]]] = [
         ListActionExecutionsAction,
     ]
-    options: List[Type[Action[list[dict[str, Any]]]]] = []
+    options: list[type[Action[list[dict[str, Any]]]]] = []

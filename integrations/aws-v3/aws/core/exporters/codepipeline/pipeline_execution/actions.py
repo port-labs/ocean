@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Type
+from typing import Any
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
 from loguru import logger
 import asyncio
@@ -72,8 +72,8 @@ class CodePipelinePipelineExecutionActionsMap(
 ):
     """Groups all actions for CodePipeline pipeline executions."""
 
-    defaults: list[Type[Action[CodePipelineExecutionActionInput]]] = [
+    defaults: list[type[Action[CodePipelineExecutionActionInput]]] = [
         ListPipelineExecutionsAction,
         GetPipelineExecutionDetailsAction,
     ]
-    options: list[Type[Action[CodePipelineExecutionActionInput]]] = []
+    options: list[type[Action[CodePipelineExecutionActionInput]]] = []

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -52,13 +52,13 @@ COMMENT = {
 
 
 def _recent_updated() -> str:
-    return (datetime.now(timezone.utc) - timedelta(days=1)).strftime(
+    return (datetime.now(UTC) - timedelta(days=1)).strftime(
         "%Y-%m-%dT%H:%M:%S.000+0000"
     )
 
 
 def _old_updated(days: int = 60) -> str:
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime(
+    return (datetime.now(UTC) - timedelta(days=days)).strftime(
         "%Y-%m-%dT%H:%M:%S.000+0000"
     )
 

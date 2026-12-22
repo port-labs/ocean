@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 import json
 import os
 
@@ -27,7 +25,7 @@ def add_vscode_configuration(result: str, name: str) -> None:
     vs_code_json_path = os.path.join(os.path.dirname(result), "../.vscode/launch.json")
     if not os.path.exists(vs_code_json_path):
         return
-    vs_code_json = json.load(open(vs_code_json_path, "r"))
+    vs_code_json = json.load(open(vs_code_json_path))
     vs_code_json["configurations"].append(new_vscode_entry)
 
     with open(vs_code_json_path, "w") as vs_code_json_file:

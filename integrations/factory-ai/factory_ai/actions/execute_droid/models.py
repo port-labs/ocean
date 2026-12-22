@@ -2,14 +2,15 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
 
-from factory_ai.actions.abstract_action_input import AbstractFactoryActionInput
-from factory_ai.actions.exceptions import InvalidActionParametersError
 from factory_ai.core.models import FactoryModel, FactoryPagination
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 
-class _ExecuteDroidBase(AbstractFactoryActionInput):
+class _ExecuteDroidBase(AbstractActionInput):
+    model_config = ConfigDict(strict=True)
     prompt: str = Field(min_length=1)
     # Port-side only; never sent to Factory's execute body.
     waitForCompletion: bool = True
@@ -104,7 +105,7 @@ def parse_execute_droid_inputs(
         return _EXECUTE_DROID_INPUTS_ADAPTER.validate_python(execution_properties)
     except ValidationError as error:
         raise InvalidActionParametersError(
-            AbstractFactoryActionInput._format_validation_error(error)
+            AbstractActionInput.format_validation_error(error)
         ) from error
 
 

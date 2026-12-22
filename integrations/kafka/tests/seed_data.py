@@ -38,7 +38,7 @@ Example:
 
 import random
 import string
-from typing import List, Any, NoReturn
+from typing import Any, NoReturn
 import time
 import threading
 import signal
@@ -52,7 +52,7 @@ class KafkaLoadTest:
     def __init__(self) -> None:
         self.running = threading.Event()
         self.producer_thread: threading.Thread | None = None
-        self.consumer_threads: List[threading.Thread] = []
+        self.consumer_threads: list[threading.Thread] = []
 
         # Set up signal handlers
         signal.signal(signal.SIGINT, self.signal_handler)
@@ -119,7 +119,7 @@ NUM_CONSUMER_GROUPS = 40
 CONSUMERS_PER_GROUP = 5
 
 
-def create_topics(admin_client: AdminClient, topic_names: List[str]) -> None:
+def create_topics(admin_client: AdminClient, topic_names: list[str]) -> None:
     """Create multiple topics"""
     new_topics = [
         NewTopic(
@@ -150,7 +150,7 @@ def delivery_report(err: Any, msg: Any) -> None:
         print(f"Message delivery failed: {err}")
 
 
-def produce_messages(topic_names: List[str], running: threading.Event) -> None:
+def produce_messages(topic_names: list[str], running: threading.Event) -> None:
     """Continuously produce messages to topics"""
     producer_config = {"bootstrap.servers": KAFKA_BOOTSTRAP_SERVERS}
     producer = Producer(producer_config)
@@ -172,7 +172,7 @@ def produce_messages(topic_names: List[str], running: threading.Event) -> None:
 
 
 def start_consumer(
-    group_id: str, topic_names: List[str], running: threading.Event
+    group_id: str, topic_names: list[str], running: threading.Event
 ) -> None:
     """Start a consumer in a consumer group"""
     consumer_config = {

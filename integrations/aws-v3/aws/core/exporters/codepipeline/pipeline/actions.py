@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Dict, Any, List, Type, cast
+from typing import Any, cast
 
 from aws.core.exporters.codepipeline.utils.base_pipeline_action import PipelineAction
 from aws.core.interfaces.action import Action, ActionMap, BaseActionInput
@@ -38,7 +38,7 @@ class GetPipelineDetailsAction(PipelineAction[CodePipelinePipelineActionInput]):
             return_exceptions=True,
         )
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for idx, detail_result in enumerate(details):
             if isinstance(detail_result, dict):
                 results.append(detail_result)
@@ -51,7 +51,7 @@ class GetPipelineDetailsAction(PipelineAction[CodePipelinePipelineActionInput]):
         return results
 
     async def _fetch_pipeline_details(
-        self, resource: Dict[str, Any], region: str, account_id: str
+        self, resource: dict[str, Any], region: str, account_id: str
     ) -> dict[str, Any]:
         pipeline_name = resource["name"]
         response = await self._get_pipeline(
@@ -70,7 +70,7 @@ class GetPipelineTagsAction(PipelineAction[CodePipelinePipelineActionInput]):
 
     async def _execute(
         self, resources: CodePipelinePipelineActionInput
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         tags = await asyncio.gather(
             *(
                 self._fetch_pipeline_tags(
@@ -81,7 +81,7 @@ class GetPipelineTagsAction(PipelineAction[CodePipelinePipelineActionInput]):
             return_exceptions=True,
         )
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for idx, tag_result in enumerate(tags):
             if isinstance(tag_result, Exception):
                 pipeline_name = resources.items[idx].get("name", "unknown")
@@ -89,7 +89,7 @@ class GetPipelineTagsAction(PipelineAction[CodePipelinePipelineActionInput]):
                     f"Error fetching tags for pipeline '{pipeline_name}': {tag_result}"
                 )
                 continue
-            results.append(cast(Dict[str, Any], tag_result))
+            results.append(cast(dict[str, Any], tag_result))
         return results
 
     async def _fetch_pipeline_tags(
@@ -108,9 +108,9 @@ class GetPipelineTagsAction(PipelineAction[CodePipelinePipelineActionInput]):
 class PipelineActionsMap(ActionMap[CodePipelinePipelineActionInput]):
     """Groups all actions for CodePipeline pipeline resource type."""
 
-    defaults: List[Type[Action[CodePipelinePipelineActionInput]]] = [
+    defaults: list[type[Action[CodePipelinePipelineActionInput]]] = [
         GetPipelineDetailsAction,
         GetPipelineTagsAction,
         ListPipelinesAction,
     ]
-    options: List[Type[Action[CodePipelinePipelineActionInput]]] = []
+    options: list[type[Action[CodePipelinePipelineActionInput]]] = []

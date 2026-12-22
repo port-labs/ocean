@@ -1,5 +1,4 @@
 from aiobotocore.session import AioSession
-from typing import List, Set, Optional
 from loguru import logger
 
 from aws.utils import Consts, RegionHelper
@@ -13,13 +12,13 @@ class RegionResolver:
         self,
         session: AioSession,
         selector: AWSResourceSelector,
-        account_id: Optional[str] = None,
+        account_id: str | None = None,
     ):
         self.session = session
         self.selector = selector
         self.account_id = account_id
 
-    async def get_enabled_regions(self) -> List[str]:
+    async def get_enabled_regions(self) -> list[str]:
         if RegionHelper.get_partition() != Consts.default_partition:
             return await RegionHelper.get_all_available_regions(self.session)
 
@@ -31,7 +30,7 @@ class RegionResolver:
             logger.debug(f"Retrieved enabled regions: {regions}")
             return regions
 
-    async def get_allowed_regions(self) -> Set[str]:
+    async def get_allowed_regions(self) -> set[str]:
         enabled_regions = await self.get_enabled_regions()
         allowed_regions = {
             region

@@ -1,5 +1,4 @@
 from os import environ
-from typing import Tuple
 
 import pytest
 
@@ -31,7 +30,7 @@ requires_running_integration = pytest.mark.skipif(
 )
 @requires_running_integration
 async def test_echo_message_workflow_run(
-    port_client_for_fake_integration: Tuple[SmokeTestDetails, PortClient],
+    port_client_for_fake_integration: tuple[SmokeTestDetails, PortClient],
     workflow_resources: WorkflowResources,
 ) -> None:
     _, port_client = port_client_for_fake_integration
@@ -50,7 +49,7 @@ async def test_echo_message_workflow_run(
 )
 @requires_running_integration
 async def test_trigger_fake_task_workflow_run(
-    port_client_for_fake_integration: Tuple[SmokeTestDetails, PortClient],
+    port_client_for_fake_integration: tuple[SmokeTestDetails, PortClient],
     workflow_resources: WorkflowResources,
 ) -> None:
     webhook_url = (

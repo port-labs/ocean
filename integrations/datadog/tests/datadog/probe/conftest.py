@@ -1,5 +1,6 @@
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx

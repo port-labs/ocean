@@ -1,4 +1,4 @@
-from typing import Any, Type
+from typing import Any
 
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 from aws.core.interfaces.action import Action, ActionMap
@@ -28,5 +28,5 @@ class ListTagsForMemoryDbUserAction(Action[list[dict[str, Any]]]):
 
 
 class MemoryDbUserActionsMap(ActionMap[list[dict[str, Any]]]):
-    defaults: list[Type[Action[list[dict[str, Any]]]]] = [DescribeMemoryDbUsersAction]
-    options: list[Type[Action[list[dict[str, Any]]]]] = [ListTagsForMemoryDbUserAction]
+    defaults: list[type[Action[list[dict[str, Any]]]]] = [DescribeMemoryDbUsersAction]
+    options: list[type[Action[list[dict[str, Any]]]]] = [ListTagsForMemoryDbUserAction]

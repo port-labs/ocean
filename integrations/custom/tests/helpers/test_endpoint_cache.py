@@ -1,6 +1,7 @@
 """Tests for the EndpointCache file-based streaming cache."""
 
-from typing import AsyncGenerator, Dict, List, Any
+from typing import Any
+from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import pytest
@@ -162,7 +163,7 @@ class TestEndpointCacheWriteAndRead:
         key = make_cache_key("/api/tickets", "GET")
         batches = [[{"id": 1}, {"id": 2}], [{"id": 3}]]
 
-        async def source() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def source() -> AsyncGenerator[list[dict[str, Any]], None]:
             for b in batches:
                 yield b
 
@@ -183,7 +184,7 @@ class TestEndpointCacheWriteAndRead:
         key = make_cache_key("/api/tickets", "GET")
         assert not cache.has_cached(key)
 
-        async def source() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def source() -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"id": 1}]
 
         async for _ in cache.write_through(key, source()):
@@ -195,7 +196,7 @@ class TestEndpointCacheWriteAndRead:
     async def test_clear_removes_files(self, cache: EndpointCache) -> None:
         key = make_cache_key("/api/tickets", "GET")
 
-        async def source() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def source() -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"id": 1}]
 
         async for _ in cache.write_through(key, source()):
@@ -219,7 +220,7 @@ class TestGetOrFetch:
         cache = EndpointCache(cacheable_keys=set(), cache_dir=str(tmp_path))
         call_count = 0
 
-        async def fetch_fn() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def fetch_fn() -> AsyncGenerator[list[dict[str, Any]], None]:
             nonlocal call_count
             call_count += 1
             yield [{"id": 1}]
@@ -239,7 +240,7 @@ class TestGetOrFetch:
         call_count = 0
         batches = [[{"id": 1}, {"id": 2}], [{"id": 3}]]
 
-        async def fetch_fn() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def fetch_fn() -> AsyncGenerator[list[dict[str, Any]], None]:
             nonlocal call_count
             call_count += 1
             for b in batches:

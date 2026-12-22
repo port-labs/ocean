@@ -1,6 +1,6 @@
 import pytest
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
-from typing import Generator
+from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 

@@ -3,13 +3,13 @@ Base authentication handler class.
 """
 
 import httpx
-from typing import Dict, Any
+from typing import Any
 
 
 class AuthHandler:
     """Base class for authentication handlers"""
 
-    def __init__(self, client: httpx.AsyncClient, config: Dict[str, Any]):
+    def __init__(self, client: httpx.AsyncClient, config: dict[str, Any]):
         self.client = client
         self.config = config
 
