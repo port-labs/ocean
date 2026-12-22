@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: Use Port's shared GitLab OAuth app for workflow identity propagation on Hosted by Port GitLab installations. Self-hosted installations must set identityOauthClientId and identityOauthClientSecret.
+changelog: Added the identityOauthUsePortApp setting. On Hosted by Port GitLab installations it makes workflow identity propagation use Port's shared GitLab OAuth app instead of customer-provided credentials.
