@@ -133,7 +133,7 @@ def _exceeds_log_views(rejection: httpx.HTTPStatusError) -> bool:
 
 
 async def _get_changed_projects_in_batch(
-    token: str, project_ids: list[str], log_filter: str
+    token: str, project_ids: list[str], log_filter: str, is_split: bool = False
 ) -> set[str]:
     """Which of `project_ids` have an audit entry in the window.
 
@@ -141,7 +141,7 @@ async def _get_changed_projects_in_batch(
     on its sink routing, so a batch Cloud Logging rejects for that is halved and retried.
     """
     try:
-        return await _scan_batch(token, project_ids, log_filter)
+        return await _scan_batch(token, project_ids, log_filter, is_split)
     except httpx.HTTPStatusError as rejection:
         if len(project_ids) == 1 or not _exceeds_log_views(rejection):
             logger.error(
@@ -156,14 +156,15 @@ async def _get_changed_projects_in_batch(
             f"splitting into {middle} and {len(project_ids) - middle}"
         )
         changed: set[str] = set()
-        
         for half in (project_ids[:middle], project_ids[middle:]):
-            changed |= await _get_changed_projects_in_batch(token, half, log_filter)
+            changed |= await _get_changed_projects_in_batch(
+                token, half, log_filter, is_split=True
+            )
         return changed
 
 
 async def _scan_batch(
-    token: str, project_ids: list[str], log_filter: str
+    token: str, project_ids: list[str], log_filter: str, is_split: bool
 ) -> set[str]:
     """Which of `project_ids` have an audit entry in the window.
 
@@ -184,7 +185,9 @@ async def _scan_batch(
     project objects cannot miss.
 
     A project that does not exist fails the whole request, and the run with it. One the
-    service account cannot read is skipped silently unless it is the only name left.
+    service account cannot read is skipped silently in a mixed request, but a request
+    naming only such projects answers 403. Splitting or narrowing can leave exactly
+    those, so a 403 then ends the scan and keeps what was already seen.
     """
     unseen = set(project_ids)
     seen: set[str] = set()
@@ -193,12 +196,21 @@ async def _scan_batch(
 
     while unseen:
         page += 1
-        payload = await _get_logs_entries(
-            token,
-            [f"projects/{project_id}" for project_id in sorted(unseen)],
-            log_filter,
-            page_token,
-        )
+        try:
+            payload = await _get_logs_entries(
+                token,
+                [f"projects/{project_id}" for project_id in sorted(unseen)],
+                log_filter,
+                page_token,
+            )
+        except httpx.HTTPStatusError as rejection:
+            if rejection.response.status_code == 403 and (seen or is_split):
+                logger.warning(
+                    f"Skipping {len(unseen)} project(s) whose logs the service account "
+                    "cannot read"
+                )
+                break
+            raise
 
         newly_seen = {entry.project_id for entry in payload.entries} & unseen
         seen.update(newly_seen)
