@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: "`ci-agent` kind now also detects repository scripts that import an agent SDK (Claude Agent SDK, Vercel AI SDK, Pydantic AI) and local composite actions wrapping an agent, and enriches GitHub Agentic Workflows from their `.md` source. These files are fetched on demand from the synced branch, and a change to one of them re-reads the repository's workflows on incremental resync"
