@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.36.0 (2026-12-22)
+
+
+### Features
+
+- `ci-agent` kind now also detects agent CLIs run headless in `run:` steps (Claude, Codex, Gemini, Copilot, Cursor), compiled GitHub Agentic Workflows (`.lock.yml`) and jobs that assign the Copilot coding agent, and records `workflow_dispatch` inputs and `repository_dispatch` types
+- `ci-agent` kind now also detects repository scripts that import an agent SDK (Claude Agent SDK, Vercel AI SDK, Pydantic AI) and local composite actions wrapping an agent, and enriches GitHub Agentic Workflows from their `.md` source. These files are fetched on demand from the synced branch, and a change to one of them re-reads the repository's workflows on incremental resync
+
+
 ## 6.35.0 (2026-12-22)
 
 
