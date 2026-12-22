@@ -24,6 +24,7 @@ from gitlab.helpers.merge_request_comments import (
     normalize_merge_request_note,
     should_include_merge_request_note_in_comments,
 )
+from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
     build_search_query,
@@ -57,6 +58,7 @@ def _apply_merge_request_commits_enrichment(
     *,
     project_id: Any,
     iid: Any,
+    coding_agent_logins: frozenset[str],
 ) -> None:
     if not isinstance(result, list):
         logger.warning(
@@ -65,7 +67,10 @@ def _apply_merge_request_commits_enrichment(
         )
         merge_request["__commits"] = None
         return
-    merge_request["__commits"] = result
+    merge_request["__commits"] = [
+        normalize_merge_request_commit(commit, coding_agent_logins=coding_agent_logins)
+        for commit in result
+    ]
 
 
 def _apply_merge_request_notes_enrichment(
@@ -74,7 +79,7 @@ def _apply_merge_request_notes_enrichment(
     *,
     project_id: Any,
     iid: Any,
-    coding_agent_usernames: list[str],
+    coding_agent_logins: frozenset[str],
 ) -> None:
     if not isinstance(result, list):
         logger.warning(
@@ -84,7 +89,6 @@ def _apply_merge_request_notes_enrichment(
         return
 
     merge_request["__notes"] = result
-    agent_logins = frozenset(name.lower() for name in coding_agent_usernames)
     comments: list[dict[str, Any]] = []
     for note in result:
         parsed = GitlabMergeRequestNote.from_mapping(note)
@@ -93,7 +97,7 @@ def _apply_merge_request_notes_enrichment(
                 normalize_merge_request_note(
                     parsed,
                     merge_request,
-                    coding_agent_logins=agent_logins,
+                    coding_agent_logins=coding_agent_logins,
                 )
             )
     merge_request["__comments"] = comments
@@ -1174,6 +1178,7 @@ class GitLabClient:
                 return_exceptions=True,
             )
 
+            agent_logins = frozenset(selector.coding_agent_usernames)
             for (label, _), result in zip(fetchers, results):
                 if label == "commits":
                     _apply_merge_request_commits_enrichment(
@@ -1181,6 +1186,7 @@ class GitLabClient:
                         result,
                         project_id=project_id,
                         iid=iid,
+                        coding_agent_logins=agent_logins,
                     )
                 else:
                     _apply_merge_request_notes_enrichment(
@@ -1188,7 +1194,7 @@ class GitLabClient:
                         result,
                         project_id=project_id,
                         iid=iid,
-                        coding_agent_usernames=selector.coding_agent_usernames,
+                        coding_agent_logins=agent_logins,
                     )
 
             attach_checks_summary(merge_request)
