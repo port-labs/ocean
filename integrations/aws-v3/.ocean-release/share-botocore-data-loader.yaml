@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Reduced memory usage on multi-account setups by sharing the botocore service-model cache across per-account sessions instead of caching it once per account. Credentials remain per account.
