@@ -10,22 +10,12 @@ _CO_AUTHOR_EMAIL_RE = re.compile(
     r"^Co-authored-by:.*<([^>]+)>",
     re.IGNORECASE | re.MULTILINE,
 )
+_CO_AUTHOR_IN_TRAILER_VALUE = re.compile(r"<([^>]+)>")
 _GITLAB_NOREPLY_LOGIN = re.compile(
     r"^(?:\d+\+)?(?P<login>[^+@]+)@users\.noreply\.gitlab\.com$",
     re.IGNORECASE,
 )
-
-
-class GitlabMergeRequestCommitAuthor(BaseModel):
-    """Optional user object when a payload includes embedded GitLab author metadata."""
-
-    username: str | None = None
-    name: str | None = None
-    bot: bool | None = None
-    user_type: str | None = None
-
-    class Config:
-        extra = Extra.allow
+_CO_AUTHOR_TRAILER_KEY = "co-authored-by"
 
 
 class GitlabMergeRequestCommit(BaseModel):
@@ -37,14 +27,16 @@ class GitlabMergeRequestCommit(BaseModel):
     authored_date: str | None = None
     message: str | None = None
     parent_ids: list[str] | None = None
-    author: GitlabMergeRequestCommitAuthor | None = None
+    trailers: dict[str, Any] | None = None
+    extended_trailers: dict[str, Any] | None = None
+    author: GitlabMergeRequestNoteAuthor | None = None
 
     class Config:
         extra = Extra.allow
 
 
 def parse_co_author_emails(message: str | None) -> list[str]:
-    """Return co-author emails from ``Co-authored-by:`` trailers in a commit message."""
+    """Return co-author emails from ``Co-authored-by:`` lines in a commit message."""
     if not message:
         return []
     seen: set[str] = set()
@@ -55,6 +47,52 @@ def parse_co_author_emails(message: str | None) -> list[str]:
             seen.add(email)
             emails.append(email)
     return emails
+
+
+def _co_author_trailer_values(
+    trailers: dict[str, Any] | None,
+) -> list[str]:
+    if not isinstance(trailers, dict):
+        return []
+    for key, raw in trailers.items():
+        if key.lower() == _CO_AUTHOR_TRAILER_KEY:
+            if isinstance(raw, list):
+                return [str(item) for item in raw if item is not None]
+            elif raw is not None:
+                return [str(raw)]
+    return []
+
+
+def _email_from_co_author_trailer_value(value: str) -> str | None:
+    match = _CO_AUTHOR_IN_TRAILER_VALUE.search(value)
+    if match:
+        return match.group(1).strip().lower()
+    stripped = value.strip()
+    if "@" in stripped:
+        return stripped.lower()
+    return None
+
+
+def co_author_emails_for_commit(
+    *,
+    message: str | None,
+    trailers: dict[str, Any] | None = None,
+    extended_trailers: dict[str, Any] | None = None,
+) -> list[str]:
+    """Co-author emails from GitLab-parsed trailers, falling back to the message body."""
+    seen: set[str] = set()
+    emails: list[str] = []
+
+    for value in [
+        *_co_author_trailer_values(trailers),
+        *_co_author_trailer_values(extended_trailers),
+    ]:
+        email = _email_from_co_author_trailer_value(value)
+        if email and email not in seen:
+            seen.add(email)
+            emails.append(email)
+
+    return emails or parse_co_author_emails(message)
 
 
 def _commit_author_login(
@@ -119,24 +157,20 @@ def normalize_merge_request_commit(
     ``co_author_emails`` and never change ``author_role``.
     """
     parsed = GitlabMergeRequestCommit.parse_obj(commit)
-    author_login = (
-        parsed.author.username
-        if parsed.author is not None and parsed.author.username
-        else _commit_author_login(
-            parsed.author_name,
-            parsed.author_email,
-            coding_agent_logins=coding_agent_logins,
-        )
+    identity = _author_identity_for_role(
+        parsed, coding_agent_logins=coding_agent_logins
     )
     return {
         "sha": parsed.id,
         "authored_at": parsed.authored_date,
         "author_name": parsed.author_name,
         "author_email": parsed.author_email,
-        "author_login": author_login,
-        "author_role": _author_identity_for_role(
-            parsed, coding_agent_logins=coding_agent_logins
-        ).author_role(coding_agent_logins=coding_agent_logins),
-        "co_author_emails": parse_co_author_emails(parsed.message),
+        "author_login": identity.username,
+        "author_role": identity.author_role(coding_agent_logins=coding_agent_logins),
+        "co_author_emails": co_author_emails_for_commit(
+            message=parsed.message,
+            trailers=parsed.trailers,
+            extended_trailers=parsed.extended_trailers,
+        ),
         "is_merge": len(parsed.parent_ids or []) > 1,
     }

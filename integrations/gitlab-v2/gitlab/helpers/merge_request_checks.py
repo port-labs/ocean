@@ -57,8 +57,8 @@ class GitlabPipelineJob(GitlabCiStatus):
 
 class MergeRequestChecksSummary(BaseModel):
     checks_status: ChecksStatus
-    required_checks_failing: list[str] = []
-    required_checks_pending: list[str] = []
+    required_checks_failing: list[str] | None = []
+    required_checks_pending: list[str] | None = []
     pipeline_id: int | None = None
     pipeline_status: str | None = None
 
@@ -73,11 +73,16 @@ class MergeRequestChecksSummary(BaseModel):
     ) -> "MergeRequestChecksSummary":
         if pipeline is None:
             return cls(checks_status=ChecksStatus.NONE)
-        jobs = jobs or []
+        # Without jobs, only a successful pipeline tells us that no check blocks it.
+        if jobs is None and pipeline.checks_status != ChecksStatus.SUCCESS:
+            failing, pending = None, None
+        else:
+            failing = _required_job_names(jobs or [], ChecksStatus.FAILURE)
+            pending = _required_job_names(jobs or [], ChecksStatus.PENDING)
         return cls(
             checks_status=pipeline.checks_status,
-            required_checks_failing=_required_job_names(jobs, ChecksStatus.FAILURE),
-            required_checks_pending=_required_job_names(jobs, ChecksStatus.PENDING),
+            required_checks_failing=failing,
+            required_checks_pending=pending,
             pipeline_id=pipeline.id,
             pipeline_status=pipeline.status,
         )

@@ -3,11 +3,12 @@ from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+from gitlab.helpers.merge_request_checks import GitlabPipelineJob
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.merge_request_checks import GitlabPipelineJob
 from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
 from gitlab.helpers.merge_request_review import (
     GitlabMergeRequestApprovals,
@@ -498,6 +499,54 @@ async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_pipeline_jobs_and_bridges_keeps_jobs_when_bridges_fail() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    async def failing_bridges() -> AsyncGenerator[Any, None]:
+        raise RuntimeError("forbidden")
+        yield
+
+    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+        if resource == "pipelines/42/bridges":
+            return failing_bridges()
+        return async_mock_generator([[{"name": "unit", "status": "failed"}]])
+
+    # Act
+    with patch.object(
+        client.rest, "get_paginated_project_resource", side_effect=paginated
+    ):
+        result = await client.get_pipeline_jobs_and_bridges(123, 42)
+
+    # Assert
+    assert result == [GitlabPipelineJob(name="unit", status="failed")]
+
+
+@pytest.mark.asyncio
+async def test_get_pipeline_jobs_and_bridges_raises_when_jobs_fail() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    async def failing_jobs() -> AsyncGenerator[Any, None]:
+        raise RuntimeError("forbidden")
+        yield
+
+    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+        if resource == "pipelines/42/jobs":
+            return failing_jobs()
+        return async_mock_generator([[{"name": "downstream", "status": "failed"}]])
+
+    # Act + Assert
+    with (
+        patch.object(
+            client.rest, "get_paginated_project_resource", side_effect=paginated
+        ),
+        pytest.raises(RuntimeError, match="forbidden"),
+    ):
+        await client.get_pipeline_jobs_and_bridges(123, 42)
+
+
+@pytest.mark.asyncio
 async def test_head_checks_on_resync_name_failing_jobs_of_head_pipeline() -> None:
     # Arrange
     client = GitLabClient("https://gitlab.example.com", "test-token")
@@ -608,7 +657,8 @@ async def test_head_checks_jobs_failure_keeps_pipeline_status() -> None:
     # Assert
     mock_jobs.assert_awaited_once_with(123, 42)
     assert result[0]["__checksSummary"]["checks_status"] == "pending"
-    assert result[0]["__checksSummary"]["required_checks_pending"] == []
+    assert result[0]["__checksSummary"]["required_checks_failing"] is None
+    assert result[0]["__checksSummary"]["required_checks_pending"] is None
 
 
 @pytest.mark.asyncio

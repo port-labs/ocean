@@ -47,3 +47,7 @@ Limit that block with `states` and `updatedAfter`. The integration applies both 
 ```
 
 Note items keep GitLab's raw fields. `__commentId` is `{mergeRequestId}/{noteId}`. `__commentType` is `review_comment` for inline diff notes (`DiffNote`, `LegacyDiffNote`, or any note with a `position`), `review` for system approval, unapproval, change-request, or review-submitted notes, and `comment` otherwise. System review notes set `__reviewState` when the body matches GitLab's fixed strings (`approved`, `unapproved`, `changes_requested`, `commented`). `__authorRole` is `human`, `bot`, `agent`, or `unknown` (`codingAgentUsernames` marks agents). Inline diff notes may include `path` and `commit_sha`.
+
+## Merge request commits
+
+`enrichWithCommits` defaults to false. When enabled, commits are attached under `__commits` in the shape expected by software factory `_pull_request` (`sha`, `authored_at`, `author_name`, `author_email`, `author_login`, `author_role`, `co_author_emails`, `is_merge`). Set `codingAgentUsernames` on the selector so agent-authored commits get `author_role: agent`. Co-authors are taken from GitLab `extended_trailers` / `trailers` when present, otherwise from `Co-authored-by:` lines in `message`. `is_merge` is true when GitLab returns more than one `parent_id`; some older GitLab versions omit `parent_ids`, so merge commits may appear as non-merge until the instance returns them.

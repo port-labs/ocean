@@ -1,6 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Normalize merge request __commits for software factory _pull_request (sha,
-  authored_at, author_role, co_author_emails, is_merge) when enrichWithCommits
-  is enabled

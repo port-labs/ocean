@@ -100,7 +100,6 @@ def _apply_merge_request_notes_enrichment(
         return
 
     merge_request["__notes"] = result
-    agent_logins = frozenset(name.lower() for name in coding_agent_logins)
     comments: list[dict[str, Any]] = []
     for note in result:
         parsed = GitlabMergeRequestNote.from_mapping(note)
@@ -109,7 +108,7 @@ def _apply_merge_request_notes_enrichment(
                 normalize_merge_request_note(
                     parsed,
                     merge_request,
-                    coding_agent_logins=agent_logins,
+                    coding_agent_logins=coding_agent_logins,
                 )
             )
     merge_request["__comments"] = comments
@@ -329,7 +328,17 @@ class GitLabClient:
                 items.extend(GitlabPipelineJob.parse_obj(item) for item in batch)
             return items
 
-        jobs, bridges = await asyncio.gather(collect("jobs"), collect("bridges"))
+        jobs, bridges = await asyncio.gather(
+            collect("jobs"), collect("bridges"), return_exceptions=True
+        )
+        if isinstance(jobs, BaseException):
+            raise jobs
+        if isinstance(bridges, BaseException):
+            logger.warning(
+                f"Fetching bridges of pipeline {pipeline_id} in project {project_id} "
+                f"failed, using its jobs only: {bridges}"
+            )
+            return jobs
         return jobs + bridges
 
     async def _get_head_pipeline_jobs(
@@ -1266,9 +1275,7 @@ class GitLabClient:
                 return_exceptions=True,
             )
 
-            agent_logins = frozenset(
-                name.lower() for name in selector.coding_agent_usernames
-            )
+            agent_logins = frozenset(selector.coding_agent_usernames)
             notes_result: MergeRequestEnrichmentFetchResult | None = None
             approvals_result: GitlabMergeRequestApprovals | None = None
             for (label, _), result in zip(fetchers, results):
