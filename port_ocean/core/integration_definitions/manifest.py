@@ -13,7 +13,6 @@ from typing import Any
 
 from port_ocean.core.integration_definitions.registry import DEFINITIONS
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.utils.misc import get_pyproject_data
 from port_ocean.version import __version__
 
 MANIFEST_FILE_NAME = "manifest.json"
@@ -55,15 +54,8 @@ def build_definitions(
     return definitions
 
 
-def build_manifest(
-    path: Path, definitions: dict[str, dict[str, Any]]
-) -> dict[str, Any]:
-    pyproject = get_pyproject_data(path)
-    if pyproject is None:
-        raise FileNotFoundError(f"No pyproject.toml found in {path}")
+def build_manifest(definitions: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return {
-        "type": pyproject["name"],
-        "version": pyproject["version"],
         "oceanCoreVersion": __version__,
         "definitionsSha": definitions_sha(definitions),
     }

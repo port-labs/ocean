@@ -106,18 +106,16 @@ def test_build_definitions_raises_when_one_fails(tmp_path: Path) -> None:
         build_definitions(BaseIntegration, tmp_path)
 
 
-def test_manifest_describes_the_release(integration_dir: Path) -> None:
+def test_manifest_has_the_core_version_and_the_shas() -> None:
     # Arrange
     definitions: dict[str, dict[str, Any]] = {"actions": {"actions": []}}
 
     # Act
     with patch("port_ocean.core.integration_definitions.manifest.__version__", "9.9.9"):
-        manifest = build_manifest(integration_dir, definitions)
+        manifest = build_manifest(definitions)
 
     # Assert
     assert manifest == {
-        "type": "demo",
-        "version": "1.2.3",
         "oceanCoreVersion": "9.9.9",
         "definitionsSha": definitions_sha(definitions),
     }

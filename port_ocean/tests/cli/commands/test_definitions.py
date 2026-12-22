@@ -95,15 +95,14 @@ def test_export_writes_every_available_definition(tmp_path: Path) -> None:
     # Assert
     assert result.exit_code == 0, result.output
     assert _files(out) == [
-        "actions/default.json",
+        "actions.json",
         "manifest.json",
-        "port-app-config-ui/default.json",
-        "port-app-config/default.json",
-        "spec/default.json",
+        "port_app_config.json",
+        "port_app_config.ui.json",
+        "spec.json",
     ]
-    assert json.loads((out / "spec/default.json").read_text())["type"] == "demo"
+    assert json.loads((out / "spec.json").read_text())["type"] == "demo"
     manifest = json.loads((out / "manifest.json").read_text())
-    assert (manifest["type"], manifest["version"]) == ("demo", "1.0.0")
     assert set(manifest["definitionsSha"]) == {
         "spec",
         "port-app-config",
@@ -143,7 +142,7 @@ def test_export_only_limits_the_output(tmp_path: Path) -> None:
 
     # Assert
     assert result.exit_code == 0, result.output
-    assert _files(out) == ["actions/default.json"]
+    assert _files(out) == ["actions.json"]
 
 
 def test_export_rejects_unknown_definition(tmp_path: Path) -> None:
@@ -178,9 +177,9 @@ def test_failed_export_writes_the_rest_but_no_manifest_and_exits_non_zero(
     # Assert
     assert result.exit_code == 1
     assert _files(out) == [
-        "port-app-config-ui/default.json",
-        "port-app-config/default.json",
-        "spec/default.json",
+        "port_app_config.json",
+        "port_app_config.ui.json",
+        "spec.json",
     ]
 
 

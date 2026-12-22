@@ -26,23 +26,24 @@ class UnknownDefinitionError(ValueError):
 @dataclass(frozen=True)
 class IntegrationDefinitionSpec:
     type: str
+    # Name of the exported file, which is also its name in the version folder in S3.
+    file_name: str
     build: DefinitionBuilder
-
-    @property
-    def file_name(self) -> str:
-        """Path of the exported file, relative to the definitions directory."""
-        return f"{self.type}/default.json"
 
 
 DEFINITIONS: dict[str, IntegrationDefinitionSpec] = {
     spec.type: spec
     for spec in (
-        IntegrationDefinitionSpec("spec", builders.build_spec),
-        IntegrationDefinitionSpec("port-app-config", builders.build_port_app_config),
+        IntegrationDefinitionSpec("spec", "spec.json", builders.build_spec),
         IntegrationDefinitionSpec(
-            "port-app-config-ui", builders.build_port_app_config_ui
+            "port-app-config", "port_app_config.json", builders.build_port_app_config
         ),
-        IntegrationDefinitionSpec("actions", builders.build_actions),
+        IntegrationDefinitionSpec(
+            "port-app-config-ui",
+            "port_app_config.ui.json",
+            builders.build_port_app_config_ui,
+        ),
+        IntegrationDefinitionSpec("actions", "actions.json", builders.build_actions),
     )
 }
 

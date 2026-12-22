@@ -69,9 +69,9 @@ def definitions_export(
 
     PATH: Path to the integration directory (default: current directory).
 
-    Each definition is written to <type>/default.json. A definition the
-    integration does not have is skipped. A definition that fails to build is
-    reported and the others are still written; the exit code is then non-zero.
+    Each definition is written to its own file. A definition the integration does
+    not have is skipped. A definition that fails to build is reported and the
+    others are still written; the exit code is then non-zero.
 
     manifest.json lists the sha of every definition. It is written last, and only
     when all definitions were exported, so its presence means the export is complete.
@@ -103,5 +103,5 @@ def definitions_export(
     if failed:
         sys.exit(1)
     if len(selected) == len(DEFINITIONS):
-        _write_json(manifest_path, build_manifest(Path(path), exported))
+        _write_json(manifest_path, build_manifest(exported))
         click.echo(f"Wrote manifest to {manifest_path}", err=True)
