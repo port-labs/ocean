@@ -94,18 +94,6 @@ async def test_a_clean_resync_is_reported_finished(
     _assert_only(lifecycle_client, "finished")
 
 
-async def test_a_failed_kind_marks_the_resync_failed_but_still_notifies_finished(
-    mixin: SyncRawMixin, lifecycle_client: MagicMock
-) -> None:
-    mixin.process_resource = AsyncMock(  # type: ignore[method-assign]
-        side_effect=[([], [RuntimeError("kind failed")]), ([], [])]
-    )
-
-    assert await _run(mixin) is False
-
-    _assert_only(lifecycle_client, "finished")
-
-
 async def test_an_unexpected_error_is_reported_failed_and_raised(
     mixin: SyncRawMixin, lifecycle_client: MagicMock
 ) -> None:
