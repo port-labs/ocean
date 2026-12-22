@@ -17,6 +17,8 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
+from gcp_core.actions.exceptions import AgentRuntimeError
+
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
 SESSION = "8192837465012345678"
 USER = "jason"
@@ -81,7 +83,7 @@ async def run_create(
     create = as_mock({"name": f"x/sessions/{SESSION}"} if session is None else session)
     with (
         patch.object(module, "ocean") as mock_ocean,
-        patch.object(module, "create_session", create),
+        patch("gcp_core.actions.sessions.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -151,7 +153,7 @@ async def test_a_session_with_no_id_is_not_reported_as_opened(
     success would hand the next step an empty input."""
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
 
-    with pytest.raises(create_module.AgentRuntimeError):
+    with pytest.raises(AgentRuntimeError):
         await run_create(create_module, port_client, run, session={})
 
     port_client.report_run_completed.assert_not_awaited()
@@ -218,7 +220,7 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
         ),
     )
 
-    with pytest.raises(delete_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_delete(delete_module, port_client, run, outcome=refusal)
 
     assert "session not found" in str(error.value)
@@ -232,6 +234,20 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
         pytest.param({"agentRuntime": ENGINE}, id="no userId"),
         pytest.param({"agentRuntime": "not-a-name", "userId": USER}, id="not a name"),
         pytest.param(
+            {
+                "agentRuntime": "projects/p/locations/evil.example.com?/reasoningEngines/e",
+                "userId": USER,
+            },
+            id="a query ends the host",
+        ),
+        pytest.param(
+            {
+                "agentRuntime": "projects/p/locations/u@evil.example.com/reasoningEngines/e",
+                "userId": USER,
+            },
+            id="userinfo replaces the host",
+        ),
+        pytest.param(
             {"agentRuntime": ENGINE, "userId": USER, "sessionId": "../sessions/x"},
             id="a session id with a path",
         ),
@@ -240,12 +256,14 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
 async def test_an_invalid_create_fails_before_any_call(
     create_module: Any, port_client: MagicMock, properties: dict[str, Any]
 ) -> None:
+    """The location is interpolated into the request host and the ids into its path, so a name
+    that ends the host early would send the bearer token somewhere else."""
     run = make_run("create_agent_session", **properties)
     create = AsyncMock()
 
     with (
         patch.object(create_module, "ocean") as mock_ocean,
-        patch.object(create_module, "create_session", create),
+        patch("gcp_core.actions.sessions.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -390,7 +408,7 @@ async def test_a_field_the_api_refuses_creates_no_session(
         ),
     )
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(create_module, port_client, run, session=refusal)
 
     assert "lowercase letters" in str(error.value)
@@ -406,7 +424,7 @@ async def test_a_create_that_did_not_finish_is_reported_as_unknown(
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(
             create_module, port_client, run, session=TimeoutError("waited too long")
         )
@@ -460,7 +478,7 @@ async def test_a_create_whose_outcome_cannot_be_established_says_so(
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(create_module, port_client, run, session=failure)
 
     assert "unknown" in str(error.value).lower()
@@ -481,10 +499,12 @@ async def test_a_create_that_never_left_says_nothing_was_opened(
     """No connection was established, so unlike a read timeout this one does know."""
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(create_module, port_client, run, session=failure)
 
-    assert "Could not reach" in str(error.value)
+    message = str(error.value)
+    assert message.startswith("Could not open a session")
+    assert "unknown" not in message.lower()
 
 
 @pytest.mark.parametrize(
@@ -504,7 +524,7 @@ async def test_a_close_whose_outcome_cannot_be_established_says_so(
         "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
     )
 
-    with pytest.raises(delete_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_delete(delete_module, port_client, run, outcome=failure)
 
     assert "unknown" in str(error.value).lower()
@@ -525,10 +545,12 @@ async def test_a_close_that_never_left_says_the_session_is_untouched(
         "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
     )
 
-    with pytest.raises(delete_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_delete(delete_module, port_client, run, outcome=failure)
 
-    assert "Could not reach" in str(error.value)
+    message = str(error.value)
+    assert message.startswith("Could not close session")
+    assert "unknown" not in message.lower()
 
 
 @pytest.mark.parametrize(
@@ -554,7 +576,7 @@ async def test_a_create_that_may_have_left_is_never_a_definite_failure(
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(create_module, port_client, run, session=failure)
 
     assert "unknown" in str(error.value).lower()
@@ -579,7 +601,7 @@ async def test_a_close_that_may_have_left_is_never_a_definite_failure(
         "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
     )
 
-    with pytest.raises(delete_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_delete(delete_module, port_client, run, outcome=failure)
 
     assert "unknown" in str(error.value).lower()
@@ -601,10 +623,12 @@ async def test_every_never_sent_failure_says_nothing_was_created(
     """These three fail before anything is written, so unlike a write failure they do know."""
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(create_module, port_client, run, session=failure)
 
-    assert "Could not reach" in str(error.value)
+    message = str(error.value)
+    assert message.startswith("Could not open a session")
+    assert "unknown" not in message.lower()
 
 
 async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised(
@@ -616,7 +640,7 @@ async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
 
-    with pytest.raises(create_module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_create(
             create_module, port_client, run, session={"name": {"nested": "not a name"}}
         )

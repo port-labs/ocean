@@ -1,15 +1,9 @@
-import json
-
-import httpx
-from loguru import logger
-from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
-from gcp_core.actions.agent_runtime import create_session
-from gcp_core.actions.exceptions import NEVER_SENT, AgentRuntimeError
-from gcp_core.actions.models import AgentSession, CreateAgentSessionInputs
+from gcp_core.actions.models import CreateAgentSessionInputs
+from gcp_core.actions.sessions import open_session
 from gcp_core.actions.utils import access_token
 
 OPENING_STATUS_LABEL = "Opening session"
@@ -43,35 +37,13 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            session = await create_session(name, inputs.sessionId, inputs.body(), token)
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response, f"Could not open a session on agent runtime '{name}'"
-            ) from error
-        except NEVER_SENT as error:
-            raise AgentRuntimeError(
-                f"Could not reach agent runtime '{name}' to open a session: {error}"
-            ) from error
-        except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
-            raise AgentRuntimeError(
-                f"Opening a session on agent runtime '{name}' was not seen through, so whether it "
-                f"exists is unknown. Check before retrying with the same id: {error}"
-            ) from error
-
-        try:
-            session_id = AgentSession.model_validate(session).session_id
-        except ValidationError as error:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' opened a session and described it in a shape this "
-                f"action cannot read: {error}"
-            ) from error
-        if not session_id:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' opened a session but named no id for it"
-            )
-
-        logger.info(f"Opened session {session_id} on agent runtime {name}")
+        session_id = await open_session(
+            name,
+            inputs.sessionId,
+            inputs.body(),
+            token,
+            "whether it exists is unknown. Check before retrying with the same id",
+        )
 
         if isinstance(run, WorkflowNodeRun):
             run.output = {

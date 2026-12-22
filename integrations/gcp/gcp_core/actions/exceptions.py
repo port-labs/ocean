@@ -115,3 +115,34 @@ class AgentRuntimeError(ActionExecutionError):
     @classmethod
     def from_response(cls, response: httpx.Response, prefix: str) -> Self:
         return cls(f"{prefix}: {_response_detail(response)}")
+
+
+# `TimeoutError` is asyncio's bound on a whole call, which `httpx.HTTPError` does not cover.
+TRANSPORT_FAILURES = (httpx.HTTPError, TimeoutError, json.JSONDecodeError)
+
+
+def _failure_detail(error: Exception) -> str:
+    """A parse failure names a line and a column of a body nobody will see."""
+    if isinstance(error, json.JSONDecodeError):
+        return "the answer was not JSON"
+    return str(error)
+
+
+def request_failed(
+    error: Exception,
+    doing: str,
+    unknown: str | None = None,
+    cut_off: type[ActionExecutionError] = AgentRuntimeError,
+) -> ActionExecutionError:
+    """`unknown` is what a call that may already have been applied cannot promise, so only a call
+    that changes something passes one. Without it the failure is reported as definite, which a
+    read can always claim and a write cannot. A request that never left is definite either way.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        return AgentRuntimeError.from_response(error.response, f"Could not {doing}")
+    detail = _failure_detail(error)
+    if unknown is None or isinstance(error, NEVER_SENT):
+        return AgentRuntimeError(f"Could not {doing}: {detail}")
+    return cut_off(
+        f"The request to {doing} was not seen through, so {unknown}: {detail}"
+    )

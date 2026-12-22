@@ -568,3 +568,17 @@ async def test_a_turn_missing_a_field_the_schema_requires_is_reported(
 async def test_the_default_turn_count_is_the_endpoint_s_own(module: Any) -> None:
     """Pinned to the literal the API documents, so raising the constant cannot pass unnoticed."""
     assert module.DEFAULT_EVENT_COUNT == 100
+
+
+async def test_a_read_that_outlasted_its_bound_says_to_ask_for_fewer_turns(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A whole-listing timeout is the one failure the caller can act on themselves, and it is
+    reached only while this arm precedes the one that also catches TimeoutError."""
+    run = make_run(agentRuntime=ENGINE, sessionId=SESSION, pageSize=1000)
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, TimeoutError("waited too long"))
+
+    assert "Ask for fewer turns" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()

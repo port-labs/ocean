@@ -1,7 +1,5 @@
-import json
 from typing import Any
 
-import httpx
 from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
@@ -9,7 +7,11 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import DEFAULT_EVENT_COUNT, read_session_events
-from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.exceptions import (
+    TRANSPORT_FAILURES,
+    AgentRuntimeError,
+    request_failed,
+)
 from gcp_core.actions.models import ReadAgentConversationInputs, SessionEvent
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
@@ -76,19 +78,14 @@ class ReadAgentConversationExecutor(AbstractGCPExecutor):
                 inputs.filter,
                 token,
             )
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response,
-                f"Could not read session {inputs.sessionId} on agent runtime '{name}'",
-            ) from error
         except TimeoutError as error:
             raise AgentRuntimeError(
                 f"Reading session {inputs.sessionId} on agent runtime '{name}' outlasted its "
                 f"bound, so the conversation was not read. Ask for fewer turns: {error}"
             ) from error
-        except (httpx.HTTPError, json.JSONDecodeError) as error:
-            raise AgentRuntimeError(
-                f"Could not read session {inputs.sessionId} on agent runtime '{name}': {error}"
+        except TRANSPORT_FAILURES as error:
+            raise request_failed(
+                error, f"read session {inputs.sessionId} on agent runtime '{name}'"
             ) from error
 
         try:

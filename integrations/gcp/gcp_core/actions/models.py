@@ -45,6 +45,11 @@ class PublishedMethod(BaseModel):
         single `request_json` instead."""
         return self.declares("message")
 
+    def publishes(self, parameter: str) -> bool:
+        """`declares` lets an unnamed parameter through for the API to judge, which is right for
+        one the caller asked for and wrong for one this action would add on its own."""
+        return self.parameters is not None and self.declares(parameter)
+
     def declares(self, parameter: str) -> bool:
         """A method that publishes its parameters is taken at its word, since the API answers a
         keyword it does not declare with a 400 naming it. A schema may carry its names under
@@ -91,6 +96,10 @@ class TaskMessage(BaseModel):
         default_factory=list, validation_alias=AliasChoices("parts", "content")
     )
 
+    def said(self) -> str:
+        joined = " ".join(part.text for part in self.content if part.text)
+        return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
+
 
 class TaskStatus(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -124,10 +133,7 @@ class AgentTask(BaseModel):
     def said(self) -> str:
         """Whatever the agent said about the task, where a failure explains itself. Optional."""
         message = self.status.message if self.status else None
-        joined = " ".join(
-            part.text for part in (message.content if message else []) if part.text
-        )
-        return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
+        return message.said() if message else ""
 
 
 class AgentSession(BaseModel):

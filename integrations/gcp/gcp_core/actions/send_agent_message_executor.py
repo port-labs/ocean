@@ -2,7 +2,6 @@ import json
 from typing import Any
 from uuid import uuid4
 
-import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
@@ -23,22 +22,25 @@ from gcp_core.actions.agent_runtime import (
     send_message,
 )
 from gcp_core.actions.exceptions import (
+    TRANSPORT_FAILURES,
     AgentNotTriggerableError,
     AgentRuntimeError,
     AgentTaskFailedError,
-    NEVER_SENT,
     SendAgentMessageIndeterminateError,
     SessionNotFoundError,
     SessionNotSupportedError,
     error_message,
+    request_failed,
 )
 from gcp_core.actions.models import (
     AgentSession,
     AgentTask,
+    TaskMessage,
     AgentRuntimeEngine,
     PublishedMethod,
     SendAgentMessageInputs,
 )
+from gcp_core.actions.sessions import open_session
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 SENDING_STATUS_LABEL = "Sending message"
@@ -118,20 +120,27 @@ def _endpoint_for(method: PublishedMethod, name: str) -> str:
     )
 
 
+async def _read_engine(name: str, token: str) -> AgentRuntimeEngine:
+    try:
+        return AgentRuntimeEngine.model_validate(await read_engine(name, token))
+    except ValidationError as error:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered its own read with a shape this action cannot "
+            f"read: {error}"
+        ) from error
+    except TRANSPORT_FAILURES as error:
+        raise request_failed(error, f"read agent runtime '{name}'") from error
+
+
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
     """A send naming a session the user cannot address answers 200 and lands nowhere."""
     try:
         session = await read_session(name, session_id, token)
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response,
-            f"Could not read session {session_id} on agent runtime '{name}'",
-        ) from error
-    except (httpx.HTTPError, json.JSONDecodeError) as error:
-        raise AgentRuntimeError(
-            f"Could not read session {session_id} on agent runtime '{name}': {error}"
+    except TRANSPORT_FAILURES as error:
+        raise request_failed(
+            error, f"read session {session_id} on agent runtime '{name}'"
         ) from error
 
     try:
@@ -148,19 +157,167 @@ async def _require_session(
         )
 
 
+def _a2a_payload(inputs: SendAgentMessageInputs, name: str) -> dict[str, Any]:
+    supplied = [
+        field
+        for field, value in (
+            ("sessionId", inputs.sessionId),
+            ("userId", inputs.userId),
+        )
+        if value
+    ]
+    if supplied:
+        raise SessionNotSupportedError(
+            f"Agent runtime '{name}' is reached over A2A, which threads a conversation by "
+            f"task context rather than by session, so {' and '.join(supplied)} cannot be "
+            "used. Remove them."
+        )
+    message: dict[str, Any] = {
+        "role": "ROLE_USER",
+        "messageId": str(uuid4()),
+        "content": [{"text": inputs.message}],
+    }
+    if inputs.contextId:
+        message["contextId"] = inputs.contextId
+    return {"message": message}
+
+
+async def _query_payload(
+    inputs: SendAgentMessageInputs,
+    method: PublishedMethod,
+    name: str,
+    default_user_id: str,
+    token: str,
+) -> tuple[dict[str, Any], str | None, str | None]:
+    """The session and the user are answered back because neither is the input: a session may
+    have been opened here, and a user the method never declared is not sent at all."""
+    if inputs.contextId:
+        raise SessionNotSupportedError(
+            f"Agent runtime '{name}' is not reached over A2A, so it threads a conversation "
+            "by session rather than by task context and contextId cannot be used. Remove "
+            "it, or pass sessionId and userId instead."
+        )
+
+    user_id = inputs.userId or default_user_id
+    for given, parameter in (
+        (inputs.sessionId, "session_id"),
+        (inputs.userId, "user_id"),
+    ):
+        if given and not method.declares(parameter):
+            raise SessionNotSupportedError(
+                f"Method '{method.name}' on agent runtime '{name}' declares no "
+                f"'{parameter}', so the API would refuse the send rather than apply it. "
+                f"Name a method that takes one, or drop the input."
+            )
+
+    session_id = inputs.sessionId
+    if session_id:
+        await _require_session(name, session_id, user_id, token)
+    elif inputs.userId and method.publishes("session_id"):
+        session_id = await open_session(
+            name,
+            None,
+            {"userId": user_id},
+            token,
+            "the message was not sent and whether a session was left behind is unknown",
+        )
+
+    method_input: dict[str, Any] = {"message": inputs.message}
+    if inputs.userId or method.publishes("user_id"):
+        method_input["user_id"] = user_id
+    if session_id:
+        method_input["session_id"] = session_id
+
+    return (
+        {"classMethod": method.name, "input": method_input},
+        session_id,
+        method_input.get("user_id"),
+    )
+
+
+async def _send(
+    name: str,
+    endpoint: str,
+    payload: dict[str, Any],
+    token: str,
+    timeout: float,
+    via: str,
+) -> Any:
+    try:
+        body = await send_message(name, endpoint, payload, token, timeout)
+    except TRANSPORT_FAILURES as error:
+        raise request_failed(
+            error,
+            f"send a message to agent runtime '{name}' via {via}",
+            "whether the message arrived is unknown. Check the agent before resending",
+            SendAgentMessageIndeterminateError,
+        ) from error
+
+    if endpoint == STREAM_QUERY_ENDPOINT and body is None:
+        raise SendAgentMessageIndeterminateError(
+            f"Agent runtime '{name}' took the message via {via} and answered with no bytes at "
+            f"all, so whether it acted on the message is unknown: a turn the agent itself failed "
+            f"answers the same way. An async_stream method reports such a failure rather than "
+            f"swallowing it; name one with classMethod."
+        )
+    return body
+
+
+def _task(body: Any, name: str) -> AgentTask | None:
+    raw = body.get("task") if isinstance(body, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return AgentTask.model_validate(raw)
+    except ValidationError as error:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered the message with a task this action cannot "
+            f"read: {error}"
+        ) from error
+
+
 def _answer(body: Any) -> str | None:
-    """What the agent said, where the response carries it under `output`.
+    """What the agent said: the query endpoints carry it under `output`, A2A under `message`.
 
     `:streamQuery` answers with an arbitrary body, so anything else is reported as a send rather
     than claimed as an answer.
     """
     if not isinstance(body, dict):
         return None
+    spoken = body.get("message")
+    if isinstance(spoken, dict):
+        try:
+            return TaskMessage.model_validate(spoken).said() or None
+        except ValidationError:
+            return None
     output = body.get("output")
     if output is None:
         return None
     text = output if isinstance(output, str) else json.dumps(output)
     return text[:MAX_AGENT_TEXT_CHARS]
+
+
+def _summary(
+    name: str,
+    via: str,
+    session_id: str | None,
+    task: AgentTask | None,
+    answer: str | None,
+) -> str:
+    summary = (
+        f"The agent on {name} answered via {via}"
+        if answer
+        else f"Message sent to {name} via {via}"
+    )
+    if session_id:
+        summary = f"{summary}, session {session_id}"
+    if task and task.id:
+        summary = f"{summary}, task {task.id}"
+        if task.state:
+            summary = f"{summary} ({task.state})"
+    if answer:
+        summary = f"{summary}: {answer}"
+    return summary
 
 
 class SendAgentMessageExecutor(AbstractGCPExecutor):
@@ -188,107 +345,29 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
         )
 
         token = await access_token()
-
-        try:
-            engine = AgentRuntimeEngine.model_validate(await read_engine(name, token))
-        except ValidationError as error:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered its own read with a shape this action cannot "
-                f"read: {error}"
-            ) from error
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response, f"Could not read agent runtime '{name}'"
-            ) from error
-        except httpx.HTTPError as error:
-            raise AgentRuntimeError(
-                f"Could not reach agent runtime '{name}': {error}"
-            ) from error
-        except json.JSONDecodeError as error:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered its own read with a body that is not JSON"
-            ) from error
-
+        engine = await _read_engine(name, token)
         method = _select_method(engine, name, inputs.classMethod, inputs.apiMode)
         endpoint = _endpoint_for(method, name)
-        timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
+        session_id: str | None = None
         user_id: str | None = None
-
         if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
-            supplied = [
-                field
-                for field, value in (
-                    ("sessionId", inputs.sessionId),
-                    ("userId", inputs.userId),
-                )
-                if value
-            ]
-            if supplied:
-                raise SessionNotSupportedError(
-                    f"Agent runtime '{name}' is reached over A2A, which threads a conversation by "
-                    f"task context rather than by session, so {' and '.join(supplied)} cannot be "
-                    "used. Remove them."
-                )
-            message: dict[str, Any] = {
-                "role": "ROLE_USER",
-                "messageId": str(uuid4()),
-                "content": [{"text": inputs.message}],
-            }
-            if inputs.contextId:
-                message["contextId"] = inputs.contextId
-            payload: dict[str, Any] = {"message": message}
+            payload = _a2a_payload(inputs, name)
             via = "A2A"
         else:
-            if inputs.contextId:
-                raise SessionNotSupportedError(
-                    f"Agent runtime '{name}' is not reached over A2A, so it threads a conversation "
-                    "by session rather than by task context and contextId cannot be used. Remove "
-                    "it, or pass sessionId and userId instead."
-                )
-            user_id = inputs.userId or run.id
-            for given, parameter in (
-                (inputs.sessionId, "session_id"),
-                (inputs.userId, "user_id"),
-            ):
-                if given and not method.declares(parameter):
-                    raise SessionNotSupportedError(
-                        f"Method '{method.name}' on agent runtime '{name}' declares no "
-                        f"'{parameter}', so the API would refuse the send rather than apply it. "
-                        f"Name a method that takes one, or drop the input."
-                    )
-            if inputs.sessionId:
-                await _require_session(name, inputs.sessionId, user_id, token)
-
-            method_input: dict[str, Any] = {"message": inputs.message}
-            if method.declares("user_id"):
-                method_input["user_id"] = user_id
-            if inputs.sessionId:
-                method_input["session_id"] = inputs.sessionId
-
-            payload = {"classMethod": method.name, "input": method_input}
+            payload, session_id, user_id = await _query_payload(
+                inputs, method, name, run.id, token
+            )
             via = method.name
 
-        try:
-            body = await send_message(name, endpoint, payload, token, timeout)
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response, f"Could not send a message to agent runtime '{name}'"
-            ) from error
-        except NEVER_SENT as error:
-            raise AgentRuntimeError(
-                f"Could not reach agent runtime '{name}' to send a message: {error}"
-            ) from error
-        except TimeoutError as error:
-            raise SendAgentMessageIndeterminateError(
-                f"The send to agent runtime '{name}' via {via} outlasted its bound, so whether "
-                "the message arrived is unknown. Check the agent before resending."
-            ) from error
-        except httpx.HTTPError as error:
-            raise SendAgentMessageIndeterminateError(
-                f"The send to agent runtime '{name}' via {via} was cut off before it answered, so "
-                "whether the message arrived is unknown. Check the agent before resending."
-            ) from error
+        body = await _send(
+            name,
+            endpoint,
+            payload,
+            token,
+            inputs.timeoutSeconds or AGENT_TURN_TIMEOUT,
+            via,
+        )
 
         # A failure can arrive inside a 2xx, which `:streamQuery` does and A2A does not.
         reported = error_message(body)
@@ -299,18 +378,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         logger.info(f"Sent a message to agent runtime {name} via {via}")
 
-        raw_task = (body or {}).get("task") if isinstance(body, dict) else None
-        try:
-            task = (
-                AgentTask.model_validate(raw_task)
-                if isinstance(raw_task, dict)
-                else None
-            )
-        except ValidationError as error:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered the message with a task this action cannot "
-                f"read: {error}"
-            ) from error
+        task = _task(body, name)
         if task and task.failed():
             said = task.said()
             raise AgentTaskFailedError(
@@ -318,8 +386,6 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 + (f": {said}" if said else "")
             )
 
-        task_id = task.id if task else None
-        context_id = (task.contextId if task else None) or inputs.contextId
         answer = _answer(body)
 
         # Published so a later step can read the task back or continue the conversation.
@@ -329,32 +395,20 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 for key, value in (
                     ("agentRuntime", name),
                     ("transport", via),
-                    ("taskId", task_id),
-                    ("contextId", context_id),
-                    ("sessionId", inputs.sessionId),
+                    ("taskId", task.id if task else None),
+                    (
+                        "contextId",
+                        (task.contextId if task else None) or inputs.contextId,
+                    ),
+                    ("sessionId", session_id),
                     ("userId", user_id),
                 )
                 if value
             }
 
-        summary = (
-            f"The agent on {name} answered via {via}"
-            if answer
-            else f"Message sent to {name} via {via}"
-        )
-        if inputs.sessionId:
-            summary = f"{summary}, session {inputs.sessionId}"
-        if task_id:
-            state = task.state if task else None
-            summary = f"{summary}, task {task_id}"
-            if state:
-                summary = f"{summary} ({state})"
-        if answer:
-            summary = f"{summary}: {answer}"
-
         await ocean.port_client.report_run_completed(
             run,
             success=True,
-            message=summary,
+            message=_summary(name, via, session_id, task, answer),
             status_label=ANSWERED_STATUS_LABEL if answer else SENT_STATUS_LABEL,
         )

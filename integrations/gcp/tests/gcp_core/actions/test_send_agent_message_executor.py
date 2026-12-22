@@ -143,8 +143,9 @@ async def run_executor(
     run: Any,
     engine: Any,
     send: Any = None,
-    send_body: Any = None,
+    send_body: Any = {},
     session: Any = None,
+    create: Any = None,
 ) -> MagicMock:
     read = (
         AsyncMock(side_effect=engine)
@@ -154,10 +155,19 @@ async def run_executor(
     send_mock = (
         AsyncMock(side_effect=send) if send else AsyncMock(return_value=send_body)
     )
+    create_mock = create or AsyncMock(
+        return_value={
+            "name": f"{ENGINE}/sessions/1435616355108782080",
+            "userId": "jason",
+            "createTime": "2026-12-22T14:26:59.735625Z",
+            "updateTime": "2026-12-22T14:26:59.735625Z",
+        }
+    )
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
         patch.object(module, "send_message", send_mock),
+        patch("gcp_core.actions.sessions.create_session", create_mock),
         patch.object(
             module,
             "read_session",
@@ -423,6 +433,38 @@ async def test_a_send_whose_outcome_cannot_be_established_says_so(
 
     assert error.value.status_label == "Outcome unknown"
     port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_an_empty_stream_query_body_is_not_reported_as_a_delivered_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A stock ADK engine publishes stream_query before async_stream_query, so this is the method
+    the action picks. An agent whose own model refuses answers 200 with no bytes at all, where the
+    async method answers the same failure with a readable error body."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
+        await run_executor(module, port_client, run, ADK_ENGINE, send_body=None)
+
+    assert "no bytes at all" in str(error.value)
+    assert error.value.status_label == "Outcome unknown"
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_a_body_that_does_not_parse_is_still_a_delivered_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """GoogleApiHttpBody need not be JSON, so text the agent did return is a send rather than the
+    silence a failed turn answers with."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(
+        module, port_client, run, ADK_ENGINE, send_body="chunk one\nchunk two"
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["status_label"] == "Message sent"
 
 
 async def test_a_body_with_no_documented_answer_reports_the_send(
@@ -1034,7 +1076,7 @@ async def test_api_mode_sends_a_named_method_to_the_streaming_endpoint(
         userId="jason",
     )
 
-    send = await run_executor(module, port_client, run, SILENT_ENGINE, send_body=None)
+    send = await run_executor(module, port_client, run, SILENT_ENGINE)
 
     assert send.await_args is not None
     assert send.await_args.args[1] == module.STREAM_QUERY_ENDPOINT
@@ -1323,4 +1365,190 @@ async def test_a_method_that_publishes_no_parameters_is_not_refused_for_it(
     send = await run_executor(module, port_client, run, engine)
 
     assert send.await_args is not None
+    _, _, payload, *_ = send.await_args.args
+    assert payload["input"] == {"message": "hello"}
     assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_a_user_the_method_never_took_is_not_published_for_a_later_step(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A step reading the user back would send it again, under a method that never took it, and
+    the id would look like one the caller chose rather than one this action invented."""
+    run = WorkflowNodeRun(
+        id="wf-run-3",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+            },
+        ),
+    )
+    engine = {"spec": {"classMethods": [{"name": "run", "api_mode": ""}]}}
+
+    send = await run_executor(module, port_client, run, engine)
+
+    assert send.await_args is not None
+    _, _, payload, *_ = send.await_args.args
+    assert "user_id" not in payload["input"]
+    assert "userId" not in run.output
+
+
+async def test_a_send_without_a_session_opens_one_under_the_user_named(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A conversation the caller did not open is still theirs to continue, so the send opens one
+    and threads the message through it."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="jason")
+    create = AsyncMock(return_value={"name": f"{ENGINE}/sessions/opened-1"})
+
+    send = await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "hi"},
+        create=create,
+    )
+
+    assert create.await_args is not None
+    assert create.await_args.args[0] == ENGINE
+    assert create.await_args.args[1] is None
+    assert create.await_args.args[2] == {"userId": "jason"}
+    assert send.await_args is not None
+    assert send.await_args.args[2]["input"]["session_id"] == "opened-1"
+
+
+async def test_an_opened_session_is_published_for_a_later_step(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The id is the only way a later node continues this conversation, and it was never an input,
+    so prose in a log would strand it."""
+    run = WorkflowNodeRun(
+        id="wf-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "userId": "jason",
+            },
+        ),
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "hi"},
+        create=AsyncMock(return_value={"name": f"{ENGINE}/sessions/opened-1"}),
+    )
+
+    assert run.output["sessionId"] == "opened-1"
+    assert run.output["userId"] == "jason"
+
+
+async def test_a_session_the_caller_named_is_the_one_used(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", userId="jason", sessionId="given-1"
+    )
+    create = AsyncMock()
+
+    send = await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "hi"},
+        create=create,
+    )
+
+    create.assert_not_awaited()
+    assert send.await_args is not None
+    assert send.await_args.args[2]["input"]["session_id"] == "given-1"
+
+
+async def test_no_session_is_opened_for_a_method_that_never_named_one(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`declares` lets an unpublished parameter through for the API to judge, which is right for
+    one the caller asked for. An engine publishing no parameters would otherwise be sent a session
+    it never asked for."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", classMethod="query", userId="jason"
+    )
+    create = AsyncMock()
+
+    send = await run_executor(
+        module,
+        port_client,
+        run,
+        SILENT_ENGINE,
+        send_body={"output": "hi"},
+        create=create,
+    )
+
+    create.assert_not_awaited()
+    assert send.await_args is not None
+    assert "session_id" not in send.await_args.args[2]["input"]
+
+
+async def test_no_session_is_opened_when_no_user_was_named(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The owner is immutable once set, so a session is never opened under the run's own id."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+    create = AsyncMock()
+
+    send = await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "hi"},
+        create=create,
+    )
+
+    create.assert_not_awaited()
+    assert send.await_args is not None
+    assert "session_id" not in send.await_args.args[2]["input"]
+
+
+async def test_what_an_a2a_agent_answered_is_reported(
+    module: Any, port_client: MagicMock
+) -> None:
+    """An A2A send answers under `message` and carries no `output`, so reading only `output`
+    reports a send and drops the reply the action was asked for."""
+    run = make_run(agentRuntime=ENGINE, message="hello from ocean")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={
+            "message": {
+                "messageId": "30ad2c8b-6a28-4b97-8179-f25c66bb6567",
+                "role": "ROLE_AGENT",
+                "content": [{"text": "echo: hello from ocean"}],
+            }
+        },
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["message"].endswith("answered via A2A: echo: hello from ocean")

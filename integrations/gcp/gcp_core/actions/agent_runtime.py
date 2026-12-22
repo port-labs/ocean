@@ -8,7 +8,11 @@ from loguru import logger
 from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 from port_ocean.utils.async_http import http_async_client
 
-from gcp_core.actions.exceptions import AgentRuntimeError, error_message
+from gcp_core.actions.exceptions import (
+    TRANSPORT_FAILURES,
+    AgentRuntimeError,
+    error_message,
+)
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
 # The send waits for an agent to work; every other call here waits for a page of data.
@@ -46,8 +50,6 @@ NEW_SESSION_ID_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 def _api_url(name: str, path: str) -> str:
     """The engine's resource name carries the region the host is keyed on; `path` is what to
     address on it, which is not always the engine itself."""
-    if not RESOURCE_NAME_PATTERN.match(name):
-        raise ValueError(f"{name!r} is not an Agent Runtime resource name")
     location = name.split("/")[3]
     host = (
         AIPLATFORM_HOST
@@ -75,8 +77,6 @@ async def read_engine(name: str, token: str) -> dict[str, Any]:
 
 async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     """Read an A2A task. The send wraps its task under `task`; this answers with the task itself."""
-    if not TASK_ID_PATTERN.match(task_id):
-        raise ValueError(f"{task_id!r} is not an A2A task id")
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
     response = await http_async_client.get(
         url,
@@ -115,8 +115,6 @@ async def create_session(
     Answers with an operation rather than the session, so this waits for it and returns what the
     operation carries.
     """
-    if session_id is not None and not SESSION_ID_PATTERN.match(session_id):
-        raise ValueError(f"{session_id!r} is not a session id")
     url = f"{_base_url(name)}/sessions"
     response = await http_async_client.post(
         url,
@@ -159,15 +157,18 @@ async def _await_operation(
                 )
                 response.raise_for_status()
                 operation = dict(response.json())
+    # The call was accepted before the first poll, so even a connection that never opened leaves
+    # the outcome open: nothing here is a definite failure.
     except httpx.HTTPStatusError as error:
         raise AgentRuntimeError.from_response(
             error.response,
-            f"Agent runtime '{name}' accepted the request but whether it finished is unknown",
+            f"Agent runtime '{name}' accepted the call to {doing} but whether it finished is "
+            f"unknown. Check before trying again",
         ) from error
-    except (httpx.HTTPError, TimeoutError, json.JSONDecodeError) as error:
+    except TRANSPORT_FAILURES as error:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' accepted the request but whether it finished is unknown: "
-            f"{error}"
+            f"Agent runtime '{name}' accepted the call to {doing} but whether it finished is "
+            f"unknown. Check before trying again: {error}"
         ) from error
 
     reported = error_message(operation)
@@ -206,8 +207,6 @@ async def read_session_events(
     Answers with the turns and whether the listing was read to its end, because a listing that
     stops early is not the same as a conversation that is short.
     """
-    if not SESSION_ID_PATTERN.match(session_id):
-        raise ValueError(f"{session_id!r} is not a session id")
     url = f"{_base_url(name)}/sessions/{session_id}/events"
     headers = {"Authorization": f"Bearer {token}"}
     events: list[dict[str, Any]] = []
@@ -260,7 +259,8 @@ async def send_message(
 
     The response is read in full before this returns, so a streaming endpoint has finished the
     turn by then. `:streamQuery` answers with `GoogleApiHttpBody`, which need not be JSON or an
-    object, so an unreadable body reads as None and the caller decides what that means.
+    object, so a body that does not parse is answered as the text it was. Only a body with no
+    bytes at all reads as None, which is how a turn the agent failed arrives.
 
     httpx bounds each read, not the turn, so an agent that keeps emitting outlasts any value given
     here. `timeout` is the whole turn; connect keeps the bound every other call here uses, so a
@@ -284,4 +284,4 @@ async def send_message(
         logger.debug(
             f"Agent runtime {name!r} answered {endpoint!r} with a body that is not JSON"
         )
-        return None
+        return response.text

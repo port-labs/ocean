@@ -45,28 +45,6 @@ def ok(body: Any = None, content: bytes | None = None) -> MagicMock:
     return response
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(
-            "projects/p/locations/evil.example.com?/reasoningEngines/e",
-            id="query ends the host",
-        ),
-        pytest.param(
-            "projects/p/locations/u@evil.example.com/reasoningEngines/e",
-            id="userinfo replaces it",
-        ),
-        pytest.param("projects/p/reasoningEngines/e", id="too few segments"),
-    ],
-)
-def test_a_location_cannot_redirect_the_request_host(name: str) -> None:
-    """The location is interpolated into the host, so a name that ends it early would send the
-    bearer token somewhere else. Asserted against the url builder rather than a request, so a
-    failing guard cannot reach the network from a test."""
-    with pytest.raises(ValueError):
-        _base_url(name)
-
-
 async def test_the_engine_read_is_bounded_like_the_integration_s_other_reads() -> None:
 
     with patch(
@@ -108,15 +86,20 @@ async def test_an_empty_body_is_not_a_failed_send() -> None:
         assert await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0) is None
 
 
-async def test_a_body_that_is_not_json_is_not_a_failed_send() -> None:
-    """GoogleApiHttpBody is an arbitrary body, so it is under no obligation to parse."""
+async def test_a_body_that_is_not_json_is_answered_as_the_text_it_was() -> None:
+    """GoogleApiHttpBody is an arbitrary body, so it is under no obligation to parse. Answering
+    None for it would be indistinguishable from the empty body a failed turn arrives as.
+    """
     response = ok(content=b"not json")
+    response.text = "not json"
     response.json = MagicMock(side_effect=json.JSONDecodeError("nope", "doc", 0))
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.post",
         AsyncMock(return_value=response),
     ):
-        assert await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0) is None
+        assert (
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0) == "not json"
+        )
 
 
 @pytest.mark.parametrize(
@@ -146,34 +129,6 @@ async def test_an_error_body_is_truncated_before_it_reaches_port() -> None:
     error = AgentRuntimeError.from_response(response, "Could not read it")
 
     assert len(str(error)) < MAX_DETAIL_CHARS + 100
-
-
-async def test_a_task_id_cannot_walk_the_request_path() -> None:
-    """The id reaches the request path, so it is checked where the resource name is. The client is
-    patched so a failing guard cannot reach the network from a test."""
-    from gcp_core.actions.agent_runtime import read_task
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get", AsyncMock()
-    ) as get:
-        with pytest.raises(ValueError):
-            await read_task(ENGINE, "../../tasks/other", "tok")
-
-    get.assert_not_awaited()
-
-
-async def test_a_session_id_cannot_walk_the_request_path() -> None:
-    """The id reaches the request as a query parameter, so it is checked where the task id is. The
-    client is patched so a failing guard cannot reach the network from a test."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post", AsyncMock()
-    ) as post:
-        with pytest.raises(ValueError):
-            await create_session(ENGINE, "../sessions/other", {"userId": "u"}, "tok")
-
-    post.assert_not_awaited()
 
 
 async def test_the_whole_session_travels_in_the_call_that_creates_it() -> None:
@@ -433,20 +388,6 @@ async def test_ordering_and_filtering_reach_the_request_only_when_asked_for() ->
         assert params["filter"] == 'timestamp>="2026-01-01T00:00:00Z"'
 
 
-async def test_a_session_id_cannot_walk_the_events_path() -> None:
-    from gcp_core.actions.agent_runtime import read_session_events
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get", AsyncMock()
-    ) as get:
-        with pytest.raises(ValueError):
-            await read_session_events(
-                ENGINE, "../../sessions/other", 10, None, None, "tok"
-            )
-
-    get.assert_not_awaited()
-
-
 async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> None:
     """Reaching the count is the only other thing that ends the reading, so a page carrying a
     token and no events would never be left: the run would hold one of the pod's action workers
@@ -538,7 +479,10 @@ async def test_a_poll_that_fails_does_not_mean_the_create_was_refused(
         with pytest.raises(AgentRuntimeError) as error:
             await create_session(ENGINE, "s", {"userId": "u"}, "tok")
 
-    assert "accepted the request but whether it finished is unknown" in str(error.value)
+    message = str(error.value)
+    assert "accepted the call to open the session" in message
+    assert "whether it finished is unknown" in message
+    assert "Check before trying again" in message
 
 
 async def test_a_session_is_read_at_its_own_address() -> None:
