@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Fixed fetch errors (such as 403 or network failures) being treated as empty results, which could cause reconciliation to delete existing entities. Failing endpoints now mark the kind as failed and skip deletion, while data from endpoints that succeeded is still ingested.
