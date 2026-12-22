@@ -320,7 +320,17 @@ class GitLabClient:
                 items.extend(GitlabPipelineJob.parse_obj(item) for item in batch)
             return items
 
-        jobs, bridges = await asyncio.gather(collect("jobs"), collect("bridges"))
+        jobs, bridges = await asyncio.gather(
+            collect("jobs"), collect("bridges"), return_exceptions=True
+        )
+        if isinstance(jobs, BaseException):
+            raise jobs
+        if isinstance(bridges, BaseException):
+            logger.warning(
+                f"Fetching bridges of pipeline {pipeline_id} in project {project_id} "
+                f"failed, using its jobs only: {bridges}"
+            )
+            return jobs
         return jobs + bridges
 
     async def _get_head_pipeline_jobs(

@@ -139,10 +139,16 @@ def test_attach_checks_summary_dedupes_job_names() -> None:
     assert summary["required_checks_pending"] == ["test"]
 
 
-def test_attach_checks_summary_without_jobs_leaves_check_lists_empty() -> None:
+@pytest.mark.parametrize(
+    ("pipeline_status", "checks_status"),
+    [("failed", "failure"), ("running", "pending"), ("passed", "unknown")],
+)
+def test_attach_checks_summary_without_jobs_leaves_check_lists_unknown(
+    pipeline_status: str, checks_status: str
+) -> None:
     # Arrange
     merge_request: dict[str, object] = {
-        "head_pipeline": {"id": 42, "project_id": 123, "status": "failed"},
+        "head_pipeline": {"id": 42, "project_id": 123, "status": pipeline_status},
     }
 
     # Act
@@ -151,6 +157,25 @@ def test_attach_checks_summary_without_jobs_leaves_check_lists_empty() -> None:
     # Assert
     summary = merge_request["__checksSummary"]
     assert isinstance(summary, dict)
-    assert summary["checks_status"] == "failure"
+    assert summary["checks_status"] == checks_status
+    assert summary["required_checks_failing"] is None
+    assert summary["required_checks_pending"] is None
+
+
+def test_attach_checks_summary_successful_pipeline_without_jobs_has_empty_lists() -> (
+    None
+):
+    # Arrange
+    merge_request: dict[str, object] = {
+        "head_pipeline": {"id": 42, "project_id": 123, "status": "success"},
+    }
+
+    # Act
+    attach_checks_summary(merge_request)
+
+    # Assert
+    summary = merge_request["__checksSummary"]
+    assert isinstance(summary, dict)
+    assert summary["checks_status"] == "success"
     assert summary["required_checks_failing"] == []
     assert summary["required_checks_pending"] == []
