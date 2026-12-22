@@ -531,7 +531,8 @@ class GitlabMergeRequestSelector(GroupSelector):
         title="Coding Agent Usernames",
         description=(
             "GitLab usernames to mark as coding agents on normalized merge request "
-            "comments (__authorRole). GitLab does not expose agent identity on notes; "
+            "comments (__authorRole) and commits (author_role). GitLab does not expose "
+            "agent identity on notes or commits; "
             "list accounts your agents use when you need factory autonomy heuristics. "
             "GitLab bot accounts (including project bots and service accounts) are "
             "classified as bot before this list is checked. Defaults to empty."
@@ -542,10 +543,12 @@ class GitlabMergeRequestSelector(GroupSelector):
         alias="enrichWithCommits",
         title="Enrich With Commits",
         description=(
-            "Fetch and attach the merge request's commits under __commits as returned by "
-            "GitLab. Derive commit fields in mapping JQ. Adds one extra GitLab API call "
-            "per page of commits for each merge request on resync and live events "
-            "(100 commits per page). Defaults to false."
+            "Fetch merge request commits and attach them under __commits normalized for "
+            "software factory _pull_request (sha, authored_at, author_role, "
+            "co_author_emails, is_merge, and related author fields). Uses "
+            "codingAgentUsernames for author_role. Adds one extra GitLab API call per page "
+            "of commits for each merge request on resync and live events (100 commits per "
+            "page). Defaults to false."
         ),
     )
     enrich_with_review_discussion: bool = Field(

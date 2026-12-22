@@ -3,11 +3,12 @@ from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+from helpers.merge_request_checks import GitlabPipelineJob
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.clients.gitlab_client import GitLabClient
-from gitlab.helpers.merge_request_checks import GitlabPipelineJob
 from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
 from integration import GitlabMergeRequestSelector
 

@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from gitlab.helpers.merge_request_commits import (
+    co_author_emails_for_commit,
     normalize_merge_request_commit,
     parse_co_author_emails,
 )
@@ -40,6 +41,26 @@ AGENT_COMMIT = {
     "author_name": "cursoragent",
     "author_email": "cursoragent@users.noreply.gitlab.com",
 }
+
+
+def test_co_author_emails_prefers_gitlab_trailers_over_message() -> None:
+    assert co_author_emails_for_commit(
+        message="Co-authored-by: Ignore <ignore@example.com>\n",
+        extended_trailers={
+            "Co-authored-by": [
+                "Teammate <teammate@example.com>",
+                "Other <OTHER@example.com>",
+            ]
+        },
+    ) == ["teammate@example.com", "other@example.com"]
+
+
+def test_co_author_emails_falls_back_to_message_without_trailers() -> None:
+    assert co_author_emails_for_commit(
+        message="Co-authored-by: A <alice@example.com>\n",
+        trailers={},
+        extended_trailers={},
+    ) == ["alice@example.com"]
 
 
 def test_parse_co_author_emails_deduplicates_and_lowercases() -> None:
