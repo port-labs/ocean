@@ -79,6 +79,28 @@ class TestMergeRequestClientMethods:
         assert [commit["id"] for commit in result] == ["newest", "oldest"]
         mock_paginated.assert_called_once_with("123", "merge_requests/2/commits")
 
+    async def test_get_open_merge_requests_for_source_branch(
+        self, client: GitLabClient
+    ) -> None:
+        page_one = [_merge_request(mr_id=1, iid=2)]
+        page_two = [_merge_request(mr_id=3, iid=4)]
+
+        with patch.object(
+            client.rest,
+            "get_paginated_project_resource",
+            return_value=async_mock_generator([page_one, page_two]),
+        ) as mock_paginated:
+            result = await client.get_open_merge_requests_for_source_branch(
+                123, "feature"
+            )
+
+        assert [merge_request["iid"] for merge_request in result] == [2, 4]
+        mock_paginated.assert_called_once_with(
+            "123",
+            "merge_requests",
+            params={"state": "opened", "source_branch": "feature"},
+        )
+
     async def test_get_merge_request_notes_paginates_fully(
         self, client: GitLabClient
     ) -> None:
