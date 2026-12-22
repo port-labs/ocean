@@ -1,8 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Normalize merge request __commits for software factory _pull_request (sha,
-  authored_at, author_role, co_author_emails, is_merge) when enrichWithCommits
-  is enabled. Custom JQ that read raw GitLab fields (for example id or
-  authored_date) on __commits will break; use the normalized field names instead.
-  is_merge follows parent_ids when GitLab returns them.
