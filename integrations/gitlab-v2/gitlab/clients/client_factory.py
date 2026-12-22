@@ -1,8 +1,5 @@
-from typing import Any
-
-from port_ocean.context.ocean import ocean
-
 from gitlab.clients.gitlab_client import GitLabClient
+from settings import settings
 
 _gitlab_client: GitLabClient | None = None
 
@@ -12,7 +9,6 @@ def create_gitlab_client() -> GitLabClient:
     if _gitlab_client is not None:
         return _gitlab_client
 
-    integration_config: dict[str, Any] = ocean.integration_config
-    base_url = integration_config["gitlab_host"].rstrip("/")
-    _gitlab_client = GitLabClient(base_url, integration_config["gitlab_token"])
+    config = settings()
+    _gitlab_client = GitLabClient(config.gitlab_host, config.gitlab_token)
     return _gitlab_client

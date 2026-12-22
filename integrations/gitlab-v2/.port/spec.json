@@ -47,17 +47,17 @@
   "configurations": [
     {
       "name": "gitlabToken",
-      "required": true,
-      "type": "string",
       "description": "The Gitlab token to authenticate with the Gitlab API.",
+      "type": "string",
+      "required": true,
       "sensitive": true
     },
     {
       "name": "gitlabHost",
-      "required": false,
+      "description": "The host of the Gitlab instance. If not specified, the default will be https://gitlab.com.",
       "type": "url",
-      "default": "https://gitlab.com",
-      "description": "The host of the Gitlab instance. If not specified, the default will be https://gitlab.com."
+      "required": false,
+      "default": "https://gitlab.com"
     },
     {
       "name": "identityOauthClientId",

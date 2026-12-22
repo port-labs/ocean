@@ -12,6 +12,7 @@ from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedErro
 
 from gitlab.actions.abstract_gitlab_executor import AbstractGitlabExecutor
 from gitlab.clients.gitlab_client import GitLabClient
+from settings import GitlabConfig
 
 
 @pytest.fixture(autouse=True)
@@ -62,10 +63,13 @@ async def test_api_client_for_run_disables_token_refresh_for_user_token() -> Non
             "gitlab.actions.abstract_gitlab_executor.resolve_user_token",
             AsyncMock(return_value="user-oauth-token"),
         ),
-        patch("gitlab.actions.abstract_gitlab_executor.ocean") as mock_ocean,
+        patch(
+            "gitlab.actions.abstract_gitlab_executor.settings",
+            return_value=GitlabConfig(
+                gitlab_token="token", gitlab_host="https://gitlab.example.com/"
+            ),
+        ),
     ):
-        mock_ocean.integration_config = {"gitlab_host": "https://gitlab.example.com/"}
-
         async with executor._api_client_for_run(_make_run()) as api_client:
             assert isinstance(api_client, GitLabClient)
             assert api_client.rest.token == "user-oauth-token"
