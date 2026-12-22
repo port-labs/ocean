@@ -555,10 +555,13 @@ class GitlabMergeRequestSelector(GroupSelector):
         description=(
             "Fetch merge request notes once: attach raw notes under __notes and "
             "normalized comments under __comments for itemsToParse (review-state "
-            "system notes only; other system activity notes stay in __notes). Derive review and "
-            "approval fields in mapping JQ. Adds one extra GitLab API call per page of "
-            "notes for each merge request on resync and live events (100 notes per "
-            "page). Defaults to false."
+            "system notes only; other system activity notes stay in __notes). Also "
+            "fetches the approval state to attach __reviewSummary (review_status "
+            "relative to the head commit and last_changes_requested_at). Adds one extra "
+            "GitLab API call per page of notes plus one approvals call for each merge "
+            "request on resync and live events (100 notes per page), and lists the "
+            "merge request's diff versions when a request for changes is pending. "
+            "Defaults to false."
         ),
     )
     enrich_with_head_checks: bool = Field(
