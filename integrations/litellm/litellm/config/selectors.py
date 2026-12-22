@@ -2,6 +2,12 @@ from pydantic.v1 import Field
 
 from port_ocean.core.handlers.port_app_config.models import Selector
 
+# Daily spend kinds read this many UTC days by default. The cap is the
+# integration's own: it bounds the one response the aggregated route returns
+# (the proxy itself caps the agent route at 400 days, not the user route).
+DEFAULT_LOOKBACK_DAYS = 30
+MAX_LOOKBACK_DAYS = 400
+
 
 class LitellmAgentSelector(Selector):
     include_disabled: bool = Field(
@@ -43,5 +49,21 @@ class LitellmMemorySelector(Selector):
             "Also sync each entry's value, the free-text context agents and users "
             "store in LiteLLM memory. It can hold sensitive content, so it is off "
             "by default and only the key, scope, metadata, and timestamps sync."
+        ),
+    )
+
+
+class LitellmDailySpendSelector(Selector):
+    """The selector of the daily spend kinds, model-cost and agent-usage."""
+
+    lookback_days: int = Field(
+        default=DEFAULT_LOOKBACK_DAYS,
+        alias="lookbackDays",
+        title="Lookback days",
+        ge=1,
+        le=MAX_LOOKBACK_DAYS,
+        description=(
+            "How many UTC days to sync, counting today. Each resync rewrites "
+            "these days, and records for older days are deleted."
         ),
     )
