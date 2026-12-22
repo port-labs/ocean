@@ -11,7 +11,6 @@ from loguru import logger
 
 from port_ocean.bootstrap import create_default_app
 from port_ocean.context.event import EventType, event_context
-from port_ocean.config.dynamic import default_config_factory
 from port_ocean.core.handlers.port_app_config.models import (
     PortAppConfig,
     ResourceConfig,
@@ -25,11 +24,7 @@ from port_ocean.integration_testing.transport import (
     InterceptTransport,
     RecordingTransport,
 )
-from port_ocean.utils.misc import get_spec_file, load_module
-
-# Cache config factories by integration path to avoid pydantic
-# "duplicate validator" errors when creating multiple Ocean instances
-_config_factory_cache: dict[str, Any] = {}
+from port_ocean.utils.misc import load_module
 
 
 def _flatten_exception_tree(exc: BaseException) -> list[Exception]:
@@ -122,18 +117,6 @@ class IntegrationTestHarness:
             signal_module._signal_handler.push(signal_module.SignalHandler())
             self._pushed_signal_handler = True
 
-        # Load spec file for config factory (cached to avoid pydantic validator reuse errors)
-        if self.integration_path in _config_factory_cache:
-            config_factory = _config_factory_cache[self.integration_path]
-        else:
-            spec_file = get_spec_file(Path(self.integration_path))
-            config_factory = None
-            if spec_file is not None:
-                config_factory = default_config_factory(
-                    spec_file.get("configurations", [])
-                )
-            _config_factory_cache[self.integration_path] = config_factory
-
         # Build config override with test defaults
         config = {
             "port": {
@@ -150,7 +133,7 @@ class IntegrationTestHarness:
             **self.config_overrides,
         }
 
-        self._ocean = create_default_app(self.integration_path, config_factory, config)
+        self._ocean = create_default_app(self.integration_path, config_override=config)
 
         # Now load main.py — this registers @ocean.on_resync handlers
         if self.integration_path not in sys.path:

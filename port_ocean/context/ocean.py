@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any, TypeVar, Union
 from collections.abc import Callable
 
 from fastapi import APIRouter
@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from port_ocean.identity_propagation.oauth_broker.providers import OAuth2Provider
 
 from loguru import logger
+
+SettingsT = TypeVar("SettingsT", bound=BaseModel)
 
 
 class PortOceanContext:
@@ -73,6 +75,22 @@ class PortOceanContext:
         if isinstance(self.app.config.integration.config, BaseModel):
             return self.app.config.integration.config.model_dump(mode="json")
         return self.app.config.integration.config
+
+    def settings_as(self, model: type[SettingsT]) -> SettingsT:
+        """The integration's settings as *model*, the instance Ocean parsed.
+
+        This is the validated instance, not a fresh dict: mutating it mutates
+        process-wide state.
+        """
+        config = self.app.config.integration.config
+        if not isinstance(config, model):
+            raise TypeError(
+                f"integration settings are {type(config).__name__}, not "
+                f"{model.__name__}. The model is the integration's "
+                "SettingsModel, or one built from .port/spec.json when "
+                "that class does not resolve."
+            )
+        return config
 
     @property
     def port_client(self) -> "PortClient":
