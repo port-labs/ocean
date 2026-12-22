@@ -1,0 +1,9 @@
+bump: minor
+changelog-type: feature
+changelog: >-
+  Pipeline webhook events now refresh the related merge-request entities when
+  enrichWithHeadChecks is enabled, so __checksSummary (checks_status,
+  required_checks_failing and required_checks_pending) stays current as
+  pipelines progress. Merge request pipelines refresh the merge request in the
+  event; branch pipelines refresh the open merge requests of that branch with one
+  extra list call per event
