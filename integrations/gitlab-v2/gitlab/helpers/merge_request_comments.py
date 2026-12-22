@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Union
@@ -107,24 +108,10 @@ class GitlabMergeRequestNote(BaseModel):
     url: str | None = None
     author: GitlabMergeRequestNoteAuthor | None = None
     position: GitlabMergeRequestNotePosition | None = None
-    created_at: str | None = None
+    created_at: datetime | None = None
 
     class Config:
         extra = Extra.allow
-
-    def created_datetime(self) -> datetime | None:
-        """``created_at`` as an aware datetime; ``None`` when missing or not ISO 8601.
-
-        REST notes use ISO 8601. Webhook payloads may use another format, which is
-        skipped rather than raising.
-        """
-        if not self.created_at:
-            return None
-        try:
-            parsed = datetime.fromisoformat(self.created_at)
-        except ValueError:
-            return None
-        return parsed if parsed.tzinfo is not None else None
 
     @classmethod
     def from_mapping(cls, data: NoteInput) -> "GitlabMergeRequestNote":
@@ -186,7 +173,9 @@ def normalize_merge_request_note(
     body = note.resolved_body()
     comment_type, review_state = note.comment_type()
     normalized: dict[str, Any] = {
-        **note.dict(exclude_none=True),
+        # Through JSON so datetimes become strings; Ocean posts raw kind examples
+        # to Port with plain json.dumps.
+        **json.loads(note.json(exclude_none=True)),
         "body": body,
         "__commentId": f"{merge_request['id']}/{note.id}",
         "__commentType": comment_type,
