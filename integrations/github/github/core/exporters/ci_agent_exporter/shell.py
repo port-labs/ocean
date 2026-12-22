@@ -1,4 +1,4 @@
-"""Read the commands in a ``run:`` step well enough to spot agent CLIs.
+"""Read the commands in a ``run:`` step well enough to spot agent CLIs and scripts.
 
 This is not a shell parser. ``parse_commands`` works in three stages:
 
@@ -11,8 +11,11 @@ This is not a shell parser. ``parse_commands`` works in three stages:
    read too.
 3. Prefixes: leading ``VAR=value`` assignments (kept as the command's
    environment), shell keywords (``if``, ``do``...) and wrappers (``npx``,
-   ``uv run``, ``timeout 30m``...) are removed, leaving the real command.
+   ``uv run``, ``timeout 30m``...) are removed, leaving the real command. A
+   wrapper that changes directory (``uv run --directory d``) sets its ``cwd``.
 
+Each command also records its subshell depth, so callers can tell that a
+``cd`` inside ``( ... )`` does not apply to what follows.
 ``${{ ... }}`` expressions are kept as one token. Anything it cannot read is
 skipped, never guessed.
 """
@@ -29,6 +32,10 @@ _LINE_CONTINUATION = re.compile(r"\\\r?\n")
 _QUOTED_HEREDOC = re.compile(r"""<<-?\s*(?:["']|\\)""")
 _HEREDOC_OPERATOR = "<<"
 _GH_EXPRESSION = re.compile(r"\$\{\{.*?\}\}", re.DOTALL)
+# ``${{ github.workspace }}`` is read as the shell variable it equals, so
+# paths built from it stay readable.
+_GH_WORKSPACE_EXPRESSION = re.compile(r"\$\{\{\s*github\.workspace\s*\}\}")
+_GH_WORKSPACE_VARIABLE = "$GITHUB_WORKSPACE"
 _GH_EXPRESSION_PLACEHOLDER = re.compile(r"__GHEXPR(\d+)__")
 # Quoted strings may continue over this many lines before we give up.
 _MAX_QUOTED_LINES = 50
@@ -46,11 +53,14 @@ class _Wrapper:
     x`` wraps ``x``, but ``npm test`` is npm itself). ``value_flags`` take a
     value (``npx -p pkg``); other options are skipped alone. ``positionals``
     are its own arguments before the command (``timeout 30m cmd``).
+    ``directory_flags`` run the command in another directory (``uv run
+    --directory d``).
     """
 
     subcommands: frozenset[str] = frozenset()
     value_flags: frozenset[str] = frozenset()
     positionals: int = 0
+    directory_flags: frozenset[str] = frozenset()
 
 
 _WRAPPERS: dict[str, _Wrapper] = {
@@ -62,7 +72,10 @@ _WRAPPERS: dict[str, _Wrapper] = {
     "bunx": _Wrapper(),
     "sudo": _Wrapper(value_flags=frozenset({"-u", "--user", "-g", "--group"})),
     "exec": _Wrapper(),
-    "env": _Wrapper(value_flags=frozenset({"-u", "--unset", "-C", "--chdir"})),
+    "env": _Wrapper(
+        value_flags=frozenset({"-u", "--unset"}),
+        directory_flags=frozenset({"-C", "--chdir"}),
+    ),
     "time": _Wrapper(value_flags=frozenset({"-o", "--output", "-f", "--format"})),
     "timeout": _Wrapper(
         value_flags=frozenset({"-s", "--signal", "-k", "--kill-after"}),
@@ -71,7 +84,8 @@ _WRAPPERS: dict[str, _Wrapper] = {
     "nohup": _Wrapper(),
     "uv": _Wrapper(
         subcommands=frozenset({"run"}),
-        value_flags=frozenset({"--with", "--from", "-p", "--python", "--directory"}),
+        value_flags=frozenset({"--with", "--from", "-p", "--python"}),
+        directory_flags=frozenset({"--directory"}),
     ),
     "poetry": _Wrapper(subcommands=frozenset({"run"})),
     "pipenv": _Wrapper(subcommands=frozenset({"run"})),
@@ -92,16 +106,26 @@ class Command:
 
     tokens: list[str]
     env: dict[str, str] = field(default_factory=dict)
+    # Directory a wrapper runs the command in (``uv run --directory d``).
+    cwd: str | None = None
+    # Subshell nesting: ``(cd d && x)`` runs ``x`` one level deep.
+    depth: int = 0
 
 
-def parse_commands(run: str) -> list[Command]:
-    """Split a ``run:`` script into simple commands with their environment."""
+def parse_commands(run: str, depth: int = 0) -> list[Command]:
+    """Split a ``run:`` script into simple commands with their environment.
+
+    ``depth`` counts subshells: ``( ... )`` and ``$( ... )`` run one level
+    deeper, so a ``cd`` inside them does not apply to what follows.
+    """
     expressions = _GhExpressions()
+    text = _GH_WORKSPACE_EXPRESSION.sub(_GH_WORKSPACE_VARIABLE, run)
     commands: list[Command] = []
-    for line in _script_lines(expressions.protect(run)):
+    for line in _script_lines(expressions.protect(text)):
         for inner in _quoted_command_substitutions(line):
-            commands.extend(parse_commands(expressions.restore(inner)))
-        commands.extend(_line_commands(line, expressions))
+            commands.extend(parse_commands(expressions.restore(inner), depth + 1))
+        line_commands, depth = _line_commands(line, expressions, depth)
+        commands.extend(line_commands)
     return commands
 
 
@@ -215,15 +239,17 @@ def _heredoc_end(lines: list[str], start: int, terminator: str) -> int | None:
 # --- stage 2: commands -------------------------------------------------------
 
 
-def _line_commands(line: str, expressions: _GhExpressions) -> list[Command]:
-    """The simple commands on one script line."""
+def _line_commands(
+    line: str, expressions: _GhExpressions, depth: int
+) -> tuple[list[Command], int]:
+    """The simple commands on one script line, and the subshell depth after it."""
     tokens = _tokenize(line)
     if tokens is None:
         # Quotes never closed: fall back to words, without stray quotes.
         tokens = [word.strip("\"'") for word in line.split()]
     commands: list[Command] = []
-    for segment in _split_on_separators(tokens):
-        command, env = _strip_prefixes(segment)
+    for segment, separator in _split_on_separators(tokens):
+        command, env, cwd = _strip_prefixes(segment)
         if command:
             commands.append(
                 Command(
@@ -231,9 +257,12 @@ def _line_commands(line: str, expressions: _GhExpressions) -> list[Command]:
                     env={
                         name: expressions.restore(value) for name, value in env.items()
                     },
+                    cwd=expressions.restore(cwd) if cwd else None,
+                    depth=depth,
                 )
             )
-    return commands
+        depth = _depth_after(separator, depth)
+    return commands, depth
 
 
 def _tokenize(text: str) -> list[str] | None:
@@ -246,15 +275,28 @@ def _tokenize(text: str) -> list[str] | None:
         return None
 
 
-def _split_on_separators(tokens: list[str]) -> list[list[str]]:
-    """Split tokens on ``&&``, ``||``, ``;``, ``|``... into simple commands."""
-    segments: list[list[str]] = [[]]
+def _split_on_separators(tokens: list[str]) -> list[tuple[list[str], str | None]]:
+    """Split tokens on ``&&``, ``||``, ``;``, ``|``... into simple commands,
+    each with the separator that ends it (None for the last one)."""
+    segments: list[tuple[list[str], str | None]] = []
+    current: list[str] = []
     for token in tokens:
         if token in _COMMAND_SEPARATORS:
-            segments.append([])
+            segments.append((current, token))
+            current = []
         elif token:
-            segments[-1].append(token)
-    return [segment for segment in segments if segment]
+            current.append(token)
+    segments.append((current, None))
+    return segments
+
+
+def _depth_after(separator: str | None, depth: int) -> int:
+    """Subshell depth after a separator: ``(`` opens one and ``)`` closes it."""
+    if separator == "(":
+        return depth + 1
+    if separator == ")" and depth > 0:
+        return depth - 1
+    return depth
 
 
 def _quoted_command_substitutions(line: str) -> list[str]:
@@ -313,13 +355,17 @@ def _closing_parenthesis(text: str, start: int) -> int:
 # --- stage 3: prefixes -------------------------------------------------------
 
 
-def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
+def _strip_prefixes(
+    tokens: list[str],
+) -> tuple[list[str], dict[str, str], str | None]:
     """Drop ``VAR=value`` assignments, shell keywords and wrapper commands in
     front of a command.
 
-    Returns the command and the assignments, which are its environment.
+    Returns the command, the assignments (its environment) and the directory
+    a wrapper runs it in.
     """
     env: dict[str, str] = {}
+    cwd: str | None = None
     index = 0
     while index < len(tokens):
         token = tokens[index]
@@ -330,15 +376,17 @@ def _strip_prefixes(tokens: list[str]) -> tuple[list[str], dict[str, str]]:
         elif token in _SHELL_KEYWORDS:
             index += 1
         else:
-            after_wrapper = _skip_wrapper(tokens, index)
-            if after_wrapper is None:
+            wrapped = _skip_wrapper(tokens, index)
+            if wrapped is None:
                 break
-            index = after_wrapper
-    return tokens[index:], env
+            index, wrapper_cwd = wrapped
+            cwd = wrapper_cwd or cwd
+    return tokens[index:], env, cwd
 
 
-def _skip_wrapper(tokens: list[str], index: int) -> int | None:
-    """If ``tokens[index]`` is a wrapper, the index of the command it wraps.
+def _skip_wrapper(tokens: list[str], index: int) -> tuple[int, str | None] | None:
+    """If ``tokens[index]`` is a wrapper, the index of the command it wraps
+    and the directory it runs it in.
 
     None when it is not a wrapper here (``npm test``).
     """
@@ -353,12 +401,20 @@ def _skip_wrapper(tokens: list[str], index: int) -> int | None:
     return _skip_wrapper_args(wrapper, tokens, index)
 
 
-def _skip_wrapper_args(wrapper: _Wrapper, tokens: list[str], index: int) -> int:
-    """Index of the first token after a wrapper's own options and arguments."""
+def _skip_wrapper_args(
+    wrapper: _Wrapper, tokens: list[str], index: int
+) -> tuple[int, str | None]:
+    """Index of the first token after a wrapper's own options and arguments,
+    and the directory one of them names (``--directory d``, ``-C=d``)."""
+    cwd: str | None = None
     positionals = wrapper.positionals
     while index < len(tokens):
         arg = tokens[index]
-        if arg in wrapper.value_flags:
+        name, has_inline, inline = arg.partition("=")
+        if name in wrapper.directory_flags:
+            cwd = inline if has_inline else _token_at(tokens, index + 1)
+            index += 1 if has_inline else 2
+        elif arg in wrapper.value_flags:
             index += 2
         elif arg.startswith("-"):
             index += 1
@@ -367,4 +423,8 @@ def _skip_wrapper_args(wrapper: _Wrapper, tokens: list[str], index: int) -> int:
             index += 1
         else:
             break
-    return index
+    return index, cwd
+
+
+def _token_at(tokens: list[str], index: int) -> str | None:
+    return tokens[index] if index < len(tokens) else None
