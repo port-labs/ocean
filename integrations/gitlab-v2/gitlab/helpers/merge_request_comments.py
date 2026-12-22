@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Union
 from collections.abc import Mapping
@@ -106,9 +107,24 @@ class GitlabMergeRequestNote(BaseModel):
     url: str | None = None
     author: GitlabMergeRequestNoteAuthor | None = None
     position: GitlabMergeRequestNotePosition | None = None
+    created_at: str | None = None
 
     class Config:
         extra = Extra.allow
+
+    def created_datetime(self) -> datetime | None:
+        """``created_at`` as an aware datetime; ``None`` when missing or not ISO 8601.
+
+        REST notes use ISO 8601. Webhook payloads may use another format, which is
+        skipped rather than raising.
+        """
+        if not self.created_at:
+            return None
+        try:
+            parsed = datetime.fromisoformat(self.created_at)
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo is not None else None
 
     @classmethod
     def from_mapping(cls, data: NoteInput) -> "GitlabMergeRequestNote":
