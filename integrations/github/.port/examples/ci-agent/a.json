@@ -11,20 +11,39 @@
     "mode": "automation",
     "action": "anthropics/claude-code-action",
     "version": "v1",
-    "triggers": ["schedule"],
+    "triggers": [
+      "schedule"
+    ],
     "runs_on": "ubuntu-latest",
-    "permissions": {"contents": "read", "issues": "write"},
+    "permissions": {
+      "contents": "read",
+      "issues": "write"
+    },
     "timeout_minutes": 15,
     "model": "claude-sonnet-5-5",
     "prompt": "/triage-stale-issues",
-    "allowed_tools": ["Bash(gh issue:*)"],
+    "allowed_tools": [
+      "Bash(gh issue:*)"
+    ],
     "mcp_config": [],
-    "declared_skills": ["triage-stale-issues"],
-    "declared_plugins": ["my-plugin@my-marketplace"],
+    "declared_skills": [
+      "triage-stale-issues"
+    ],
+    "declared_plugins": [
+      "my-plugin@my-marketplace"
+    ],
     "declared_mcp_servers": [],
-    "secret_names": ["ANTHROPIC_API_KEY"],
+    "secret_names": [
+      "ANTHROPIC_API_KEY"
+    ],
     "base_url_env_keys": [],
     "cloud_provider": null,
+    "engine": null,
+    "entrypoint": null,
+    "source_path": null,
+    "safe_outputs": [],
+    "dispatch_inputs": [],
+    "repository_dispatch_types": [],
     "blob_sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
   },
   "__repository": {
