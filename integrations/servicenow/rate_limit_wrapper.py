@@ -2,7 +2,7 @@
 
 import time
 from types import TracebackType
-from typing import Optional, Self
+from typing import Self
 from urllib.parse import urlparse
 
 import httpx
@@ -71,9 +71,9 @@ class ServiceNowRateLimitWrapper(RateLimitWrapper):
 
     async def __aexit__(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         if self._redis_admission_enabled():
             await self._local_release_concurrency(exc_type, exc_val, exc_tb)
@@ -88,17 +88,17 @@ class ServiceNowRateLimitWrapper(RateLimitWrapper):
 
     async def _local_release(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         await self._limiter.__aexit__(exc_type, exc_val, exc_tb)
 
     async def _local_release_concurrency(
         self,
-        exc_type: Optional[type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ) -> None:
         del exc_type, exc_val, exc_tb
 
@@ -127,7 +127,7 @@ class ServiceNowRateLimitWrapper(RateLimitWrapper):
 
     def _parse_centralized_state(
         self, response: httpx.Response, context: str
-    ) -> Optional[CentralizedRateLimitState]:
+    ) -> CentralizedRateLimitState | None:
         headers = response.headers
         is_limited = self._centralized_is_rate_limited(response)
         limit = self._read_limit(headers)
