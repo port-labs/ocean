@@ -276,7 +276,7 @@ async def test_an_agent_publishing_only_the_unary_method_is_reached_through_quer
     assert endpoint == ":query"
     assert payload["classMethod"] == "query"
     completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["message"] == f"Sent a message to {ENGINE} via query"
+    assert completed["message"].startswith(f"Sent a message to {ENGINE} via query")
     assert completed["status_label"] == "Message sent"
     assert run.output["answer"] == "the answer"
 
@@ -1919,3 +1919,52 @@ async def test_a_transport_failure_reading_the_session_propagates_unchanged(
         await run_executor(
             module, port_client, run, ADK_ENGINE, session=httpx.ReadTimeout("no answer")
         )
+
+
+async def test_an_action_run_is_told_what_the_agent_answered(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Only a workflow node run carries `output`, so for a plain action run the message is the only
+    channel. Without the answer in it, the one thing the action exists to deliver is missing.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the capital is Paris"},
+    )
+
+    message = port_client.report_run_completed.call_args.kwargs["message"]
+    assert "the capital is Paris" in message
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ReadTimeout("slow"), id="timeout"),
+        pytest.param(httpx.ConnectError("refused"), id="unreachable"),
+        pytest.param(TimeoutError(), id="bound"),
+    ],
+)
+async def test_a_conversation_that_cannot_be_read_does_not_fail_a_delivered_send(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The conversation is enrichment on a send that already landed. Failing the run tells the
+    caller the message never arrived, which is the opposite of what happened."""
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=failure,
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert "turnCount" not in run.output

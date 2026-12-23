@@ -10,7 +10,7 @@ from gcp_core.actions.models import AgentTask, AgentTaskInputs
 from gcp_core.actions.utils import access_token
 
 CANCELLING_STATUS_LABEL = "Cancelling task"
-CANCELLED_STATUS_LABEL = "Task cancelled"
+CANCELLED_STATUS_LABEL = "Cancel sent"
 
 
 class CancelAgentTaskExecutor(AbstractGCPExecutor):
@@ -56,7 +56,8 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         await self._complete(
             run,
-            message=f"Cancelled task {inputs.taskId} on {name}",
+            message=f"Sent a cancel for task {inputs.taskId} on {name}"
+            + (f", which now reads {task.state}" if task.state else ""),
             status_label=CANCELLED_STATUS_LABEL,
             output={
                 key: value

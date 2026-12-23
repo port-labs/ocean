@@ -222,6 +222,9 @@ async def _query_payload(
             {"userId": user_id},
             token,
         )
+        logger.info(
+            f"Opened session {session_id} on agent runtime {name} for this send"
+        )
 
     method_input: dict[str, Any] = {"message": inputs.message}
     if inputs.userId or method.publishes("user_id"):
@@ -379,7 +382,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 turns, turns_complete = await read_conversation(
                     name, session_id, DEFAULT_EVENT_COUNT, token
                 )
-            except AgentRuntimeError as error:
+            except (AgentRuntimeError, httpx.HTTPError, TimeoutError) as error:
                 logger.warning(
                     f"Sent a message to agent runtime {name} but could not read the conversation "
                     f"in session {session_id}: {error}"
@@ -411,7 +414,8 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         await self._complete(
             run,
-            message=f"Sent a message to {name} via {via}",
+            message=f"Sent a message to {name} via {via}"
+            + (f". {answer}" if answer else ""),
             status_label=SENT_STATUS_LABEL,
             output=output,
         )

@@ -113,8 +113,8 @@ async def test_a_cancel_is_reported_as_made(
     assert cancel.await_args.args[1] == TASK
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Task cancelled"
-    assert completed["message"] == f"Cancelled task {TASK} on {ENGINE}"
+    assert completed["status_label"] == "Cancel sent"
+    assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
     port_client.post_run_log.assert_awaited_with(
         run, completed["message"], should_raise=False
     )
@@ -334,7 +334,7 @@ async def test_two_cancels_of_one_task_are_queued_behind_each_other(
         ),
     ],
 )
-async def test_the_state_the_task_reads_is_data_and_never_changes_the_message(
+async def test_the_cancel_reports_the_same_act_whatever_state_comes_back(
     module: Any, port_client: MagicMock, task: dict[str, Any], state: str | None
 ) -> None:
     run = WorkflowNodeRun(
@@ -357,6 +357,8 @@ async def test_the_state_the_task_reads_is_data_and_never_changes_the_message(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"] == f"Cancelled task {TASK} on {ENGINE}"
-    assert completed["status_label"] == "Task cancelled"
+    assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
+    assert completed["status_label"] == "Cancel sent"
     assert run.output.get("state") == state
+    if state:
+        assert state in completed["message"]

@@ -122,7 +122,10 @@ async def test_a_read_is_reported_as_made_and_carries_what_the_agent_said(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Task read"
-    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert (
+        completed["message"]
+        == f"Task {TASK} on {ENGINE} reads TASK_STATE_COMPLETED: all done"
+    )
     assert run.output == {
         "agentRuntime": ENGINE,
         "taskId": TASK,
@@ -174,7 +177,7 @@ async def test_a_task_that_has_not_ended_succeeds_with_its_state_in_the_output(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert completed["message"] == f"Task {TASK} on {ENGINE} reads {state}"
     assert run.output["state"] == state
 
 
