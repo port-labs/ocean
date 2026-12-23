@@ -660,10 +660,12 @@ async def test_on_resync_start_hook_error_prevents_resync(
     mock_sync_raw_mixin: SyncRawMixin,
     mock_port_app_config: PortAppConfig,
     mock_ocean: Ocean,
+    lifecycle_client: MagicMock,
 ) -> None:
-    # Setup
     resync_complete_called = False
     resync_proceeded = False
+    lifecycle_poll_tasks: list[asyncio.Task[None]] = []
+    real_create_task = asyncio.create_task
 
     async def on_resync_start() -> None:
         raise Exception("Before resync error")
@@ -672,9 +674,16 @@ async def test_on_resync_start_hook_error_prevents_resync(
         nonlocal resync_complete_called
         resync_complete_called = True
 
+    async def idle_poll(_resync_id: str) -> None:
+        await asyncio.sleep(3600)
+
+    def capture_poll_task(coro: Any, *args: Any, **kwargs: Any) -> asyncio.Task[None]:
+        task = real_create_task(coro, *args, **kwargs)
+        lifecycle_poll_tasks.append(task)
+        return task
+
     mock_sync_raw_mixin.on_resync_start(on_resync_start)
     mock_sync_raw_mixin.on_resync_complete(on_resync_complete)
-    mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore
     original_get_resource_raw_results = mock_sync_raw_mixin._get_resource_raw_results
 
     async def track_resync(*args: Any, **kwargs: Any) -> Any:
@@ -684,26 +693,29 @@ async def test_on_resync_start_hook_error_prevents_resync(
 
     mock_sync_raw_mixin._get_resource_raw_results = track_resync  # type: ignore
 
-    # Execute
-    async with event_context(
-        EventType.RESYNC,
-        trigger_type="machine",
-        attributes={"resync_start_time": datetime.now(UTC)},
-    ) as event:
-        event.port_app_config = mock_port_app_config
-        with pytest.raises(Exception, match="Before resync error"):
-            await mock_sync_raw_mixin.sync_raw_all(
-                trigger_type="machine",
-                user_agent_type=UserAgentType.exporter,
-            )
+    with (
+        patch.object(mock_sync_raw_mixin, "_poll_for_lifecycle_abort", idle_poll),
+        patch("asyncio.create_task", side_effect=capture_poll_task),
+    ):
+        async with event_context(
+            EventType.RESYNC,
+            trigger_type="machine",
+            attributes={"resync_start_time": datetime.now(UTC)},
+        ) as event:
+            event.port_app_config = mock_port_app_config
+            with pytest.raises(Exception, match="Before resync error"):
+                await mock_sync_raw_mixin.sync_raw_all(
+                    trigger_type="machine",
+                    user_agent_type=UserAgentType.exporter,
+                )
 
-    # Verify
-    assert (
-        not resync_proceeded
-    ), "Resync should not have proceeded after before_resync hook error"
-    assert (
-        not resync_complete_called
-    ), "on_resync_complete hook should not have been called after error"
+    assert not resync_proceeded
+    assert not resync_complete_called
+    lifecycle_client.notify_resync_started.assert_awaited_once()
+    lifecycle_client.notify_resync_failed.assert_awaited_once()
+    lifecycle_client.notify_resync_finished.assert_not_awaited()
+    assert len(lifecycle_poll_tasks) == 1
+    assert lifecycle_poll_tasks[0].cancelled()
 
 
 # ---------------------------------------------------------------------------

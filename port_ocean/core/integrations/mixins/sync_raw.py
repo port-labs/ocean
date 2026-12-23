@@ -1011,12 +1011,12 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 self._poll_for_lifecycle_abort(event.id)
             )
 
-            for resync_start_fn in self.event_strategy.resync_start:
-                await resync_start_fn()
-
             creation_results: list[tuple[list[Entity], list[Exception]]] = []
 
             try:
+                for resync_start_fn in self.event_strategy.resync_start:
+                    await resync_start_fn()
+
                 for unit in fetch_units:
                     logger.bind(resource_kind=unit.resource.kind).info(
                         f"Starting processing resource {unit.resource.kind} with index {unit.index}"
