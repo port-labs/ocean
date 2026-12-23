@@ -88,27 +88,37 @@ async def _resolve_resync_method_for_resource(
             )
 
 
+GOOGLE_OAUTH2_TOKEN_URI = "https://oauth2.googleapis.com/token"
+
+
+def hosted_credentials_json() -> str:
+    if not ocean.integration_config["encoded_adc_configuration"]:
+        raise OceanAbortException(
+            "encodedADCConfiguration is required for hosted installs"
+        )
+    credentials = json.loads(get_credentials_json())
+    credential_type = credentials.get("type")
+    if credential_type != "service_account":
+        raise OceanAbortException(
+            f"Hosted installs accept only service_account keys, got {credential_type!r}"
+        )
+    credentials["token_uri"] = GOOGLE_OAUTH2_TOKEN_URI
+    return json.dumps(credentials)
+
+
 @ocean.on_start()
 async def setup_application_default_credentials() -> None:
     signal_handler.register(clients.close)
 
     if ocean.app.is_saas():
-        if not ocean.integration_config["encoded_adc_configuration"]:
-            raise OceanAbortException(
-                "encodedADCConfiguration is required for hosted installs"
-            )
-        credential_type = json.loads(get_credentials_json()).get("type")
-        if credential_type != "service_account":
-            raise OceanAbortException(
-                f"Hosted installs accept only service_account keys, got {credential_type!r}"
-            )
-
-    if not ocean.integration_config["encoded_adc_configuration"]:
+        credentials_json = hosted_credentials_json()
+    elif not ocean.integration_config["encoded_adc_configuration"]:
         logger.info(
             "Using integration's environment Application Default Credentials configuration"
         )
         return
-    credentials_json = get_credentials_json()
+    else:
+        credentials_json = get_credentials_json()
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".json") as temp_file:
         temp_file.write(credentials_json.encode("utf-8"))
@@ -116,6 +126,12 @@ async def setup_application_default_credentials() -> None:
 
     os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = credentials_path
     logger.info("Created Application Default Credentials configuration")
+
+
+@ocean.on_resync_start()
+async def validate_hosted_credentials() -> None:
+    if ocean.app.is_saas():
+        hosted_credentials_json()
 
 
 @ocean.on_probe()
