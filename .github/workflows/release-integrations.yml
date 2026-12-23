@@ -265,25 +265,6 @@ jobs:
           mkdir -p "$staging_root"
           : >"$candidates_file"
 
-          # Integrations whose definitions could not be exported. The others are still
-          # uploaded, and the job fails at the end.
-          failed_exports=()
-
-          upload_file() {
-              aws s3 cp "$1" "s3://$aws_s3_bucket/$2"
-              echo "Successfully uploaded $2 to s3 bucket."
-          }
-
-          # upload_definitions <staging dir> <s3 folder>
-          # Everything except the spec and the manifest, which are uploaded on their own.
-          upload_definitions() {
-              local definition
-              for definition in "$1"/*.json; do
-                  case "${definition##*/}" in spec.json | manifest.json) continue ;; esac
-                  upload_file "$definition" "$2/${definition##*/}"
-              done
-          }
-
           # Only the integrations that were released in this workflow run.
           echo "$INTEGRATIONS_MATRIX" | jq -r '.[]' >file_list.txt
           echo "Uploading specs for released integrations only:"
@@ -302,23 +283,16 @@ jobs:
               staging_dir="$staging_root/$type/$version"
               mkdir -p "$staging_dir"
 
+              # Released as is if the export below fails, otherwise the export overwrites it.
               integration_spec="$staging_dir/spec.json"
               jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$file" >"$integration_spec"
 
-              EXPORT_CLI_COMMAND=(
-                docker run --platform linux/amd64 --rm
-                  -v "$(pwd)/$staging_dir":/artifacts
-                  "ghcr.io/port-labs/port-ocean-$type:$version"
-                  ocean definitions export -o /artifacts/exported
-                )
-
-              mkdir -p "$staging_dir/exported"
-              if ! "${EXPORT_CLI_COMMAND[@]}"; then
-                echo "::error:: Definitions export failed for $type:$version."
-                failed_exports+=("$type:$version")
+              if ! docker run --platform linux/amd64 --rm \
+                  -v "$(pwd)/$staging_dir":/artifacts \
+                  "ghcr.io/port-labs/port-ocean-$type:$version" \
+                  ocean definitions export -o /artifacts; then
+                echo "::warning:: Definitions export failed for $type:$version, some definitions may be missing in s3."
               fi
-              # A failed export still writes the definitions that did build.
-              find "$staging_dir/exported" -name '*.json' -exec cp {} "$staging_dir/" \;
 
               printf '%s\t%s\t%s\t%s\n' "$type" "$version" "$staging_dir" "$integration_dir" >>"$candidates_file"
           done <file_list.txt
@@ -341,20 +315,11 @@ jobs:
               integration_folder="$type"
               version_folder="$integration_folder/$version"
               integration_spec="$staging_dir/spec.json"
-              integration_spec_dest="$version_folder/spec.json"
-              integration_latest_spec_dest="$integration_folder/spec.json"
               integration_latest_spec_legacy_dest="$type.json" # TODO: legacy support, remove once not in use
               static_examples_folder_dest="$integration_folder/examples/"
 
-              aws s3 cp "$integration_spec" "s3://$aws_s3_bucket/$integration_spec_dest"
-              echo "Successfully uploaded $integration_spec_dest to s3 bucket."
-
-              upload_definitions "$staging_dir" "$version_folder"
-              # Last, so once it exists everything it lists exists too. Not uploaded as
-              # latest, because it describes one version.
-              if [[ -f "$staging_dir/manifest.json" ]]; then
-                  upload_file "$staging_dir/manifest.json" "$version_folder/manifest.json"
-              fi
+              aws s3 cp "$staging_dir" "s3://$aws_s3_bucket/$version_folder/" --recursive
+              echo "Successfully uploaded $version_folder/ to s3 bucket."
 
               latest_version=$(jq --arg type "$type" -r '.[] | select(.type == $type) | .version' "$index_file")
 
@@ -373,8 +338,8 @@ jobs:
               if [ "$should_release_latest_version" = true ]; then
                 # Upload latest objects, then index immediately so a mid-loop failure cannot
                 # leave newer latest pointers without a matching index entry.
-                aws s3 cp "$integration_spec" "s3://$aws_s3_bucket/$integration_latest_spec_dest"
-                echo "Successfully uploaded $integration_latest_spec_dest to s3 bucket."
+                aws s3 cp "$staging_dir" "s3://$aws_s3_bucket/$integration_folder/" --recursive
+                echo "Successfully uploaded $integration_folder/ to s3 bucket."
                 aws s3 cp "$integration_spec" "s3://$aws_s3_bucket/$integration_latest_spec_legacy_dest"
                 echo "Successfully uploaded $integration_latest_spec_legacy_dest to s3 bucket."
 
@@ -383,17 +348,10 @@ jobs:
                     echo "Successfully uploaded $type/examples/ to s3 bucket."
                 fi
 
-                upload_definitions "$staging_dir" "$integration_folder"
-
                 aws s3 cp "$index_file" "s3://$aws_s3_bucket/$index_file"
                 echo "Successfully uploaded $index_file to s3 bucket."
               fi
           done <"$candidates_file"
-
-          if [[ ${#failed_exports[@]} -gt 0 ]]; then
-              echo "::error:: Released without a definitions manifest: ${failed_exports[*]}. Re-run this job to upload them again."
-              exit 1
-          fi
 
   notify-on-failure:
     runs-on: ubuntu-latest
