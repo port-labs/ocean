@@ -334,7 +334,6 @@ def warn_if_deprecated_dsp_settings_overridden(
         warnings.simplefilter("ignore", DeprecationWarning)
         processing_mode = config.processing_mode
         lakehouse_enabled = config.lakehouse_enabled
-
     overridden = []
     if processing_mode != ProcessingMode.dsp:
         overridden.append("processing_mode")

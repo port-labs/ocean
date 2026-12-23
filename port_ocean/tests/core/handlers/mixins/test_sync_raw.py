@@ -37,6 +37,8 @@ from port_ocean.clients.dsp.lifecycle import GranularityType
 from port_ocean.helpers.metric.metric import SyncState
 from datetime import datetime, UTC
 
+pytestmark = pytest.mark.usefixtures("legacy_processing_path")
+
 
 class _TestProcessPoolExecutor(ThreadPoolExecutor):
     def __init__(self, *args: Any, mp_context: Any = None, **kwargs: Any) -> None:
