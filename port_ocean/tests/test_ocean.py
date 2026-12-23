@@ -252,6 +252,48 @@ class TestRegisterActionExecutor:
         mock_ocean.execution_manager.register_executor.assert_called_once_with(executor)
 
 
+class TestRegisterIntegrationActionExecutors:
+    def test_registers_an_instance_of_each_listed_executor(
+        self, mock_ocean: Ocean
+    ) -> None:
+        # Arrange
+        class FirstExecutor:
+            pass
+
+        class SecondExecutor:
+            pass
+
+        mock_ocean.integration = MagicMock(
+            action_executors=[FirstExecutor, SecondExecutor]
+        )
+
+        # Act
+        with patch("port_ocean.ocean.ocean") as context:
+            mock_ocean._register_integration_action_executors()
+
+        # Assert
+        registered = [
+            call.args[0] for call in context.register_action_executor.call_args_list
+        ]
+        assert [type(executor) for executor in registered] == [
+            FirstExecutor,
+            SecondExecutor,
+        ]
+
+    def test_registers_nothing_when_no_executors_are_listed(
+        self, mock_ocean: Ocean
+    ) -> None:
+        # Arrange
+        mock_ocean.integration = MagicMock(action_executors=[])
+
+        # Act
+        with patch("port_ocean.ocean.ocean") as context:
+            mock_ocean._register_integration_action_executors()
+
+        # Assert
+        context.register_action_executor.assert_not_called()
+
+
 # base_url property tests
 class TestBaseUrl:
     @pytest.mark.parametrize(
