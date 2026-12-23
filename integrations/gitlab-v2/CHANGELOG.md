@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.25.0 (2026-12-23)
+
+
+### Features
+
+- >-
+    Attach __reviewSummary to merge requests when enrichWithReviewDiscussion is
+    enabled, with review_status (approved, changes_requested, review_required, none
+    or unknown) relative to the head commit and last_changes_requested_at, for the
+    software factory _pull_request. Adds one approvals call per merge request, and
+    lists diff versions only while a request for changes is pending. Normalized
+    __comments now report created_at as ISO 8601 with a +00:00 offset (for
+    example 2026-10-01T00:00:00+00:00) instead of GitLab's Z suffix
+
+
 ## 0.24.1 (2026-12-23)
 
 
