@@ -123,6 +123,7 @@ class Ocean:
         self.integration = (
             integration_class(ocean) if integration_class else BaseIntegration(ocean)
         )
+        self._register_integration_action_executors()
 
         self.resync_state_updater = ResyncStateUpdater(
             self.port_client, self.config.scheduled_resync_interval
@@ -164,6 +165,12 @@ class Ocean:
         if self.config.event_listener.should_resync:
             signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
+
+    def _register_integration_action_executors(self) -> None:
+        # The integration's action_executors are the single source of truth for
+        # which executors run; they are registered here, not in main.py.
+        for executor_cls in self.integration.action_executors:
+            ocean.register_action_executor(executor_cls())
 
     def _warn_non_default_ssl_settings(self) -> None:
         for label, client_ssl in (
