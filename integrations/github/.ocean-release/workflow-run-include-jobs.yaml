@@ -1,3 +1,3 @@
 bump: minor
 changelog-type: feature
-changelog: "Added an opt-in `includeJobs` selector to the `workflow-run` kind that attaches each run's jobs under `__jobs`, and a `job_display_name` field to `ci-agent` entities, so a run can be linked to the agent job that ran, with default behaviour unchanged"
+changelog: Added an `includeJobs` selector to the `workflow-run` kind and a `job_display_name` field to `ci-agent`, and changed per-job `ci-agent` identifiers to `org/repo/path:job`
