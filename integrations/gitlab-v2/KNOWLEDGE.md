@@ -4,6 +4,8 @@
 
 - [Jobs API](https://docs.gitlab.com/api/jobs/)
 - [Merge requests API](https://docs.gitlab.com/api/merge_requests/)
+- [Merge request approvals API](https://docs.gitlab.com/api/merge_request_approvals/)
+- [Merge request reviews](https://docs.gitlab.com/user/project/merge_requests/reviews/)
 - [REST API deprecations](https://docs.gitlab.com/api/rest/deprecations/)
 
 ## Kind notes
@@ -13,6 +15,11 @@
 - `enrichWithHeadChecks` builds `__checksSummary` from `head_pipeline` on [Retrieve a merge request](https://docs.gitlab.com/api/merge_requests/#retrieve-a-merge-request). `head_pipeline.id` and `project_id` are integers and `status` is a string. `head_pipeline` has no `name`, and is "Exposed only if the current user can view pipelines for this project".
 - For a failing or pending head pipeline, the failing and pending check names come from [List all jobs by pipeline](https://docs.gitlab.com/api/jobs/#list-all-jobs-by-pipeline) and `GET /projects/:id/pipelines/:pipeline_id/bridges`. Job `status` values are listed in [Job status values](https://docs.gitlab.com/api/jobs/#job-status-values).
 - The jobs request passes `scope[]` for every status that maps to failure or pending (`BLOCKING_JOB_STATUSES`), so `success` and `skipped` jobs are not paged. `scope` is "an array of job status values", sent as repeated `scope[]=` pairs. `trigger_jobs` documents the same `scope`, but the deprecated `bridges` route does not, so bridges are listed unfiltered; add the same `scope[]` when switching to `trigger_jobs`.
+
+- `enrichWithReviewDiscussion` builds `__reviewSummary` from the notes, `GET /projects/:id/merge_requests/:merge_request_iid/approvals` ([Retrieve approval state for a merge request](https://docs.gitlab.com/api/merge_request_approvals/), all tiers) and, only while a request for changes is pending, `GET /projects/:id/merge_requests/:merge_request_iid/versions`.
+  - Approvals: "GitLab Community Edition returns only `approved`, `approved_by`, `user_can_approve`, and `user_has_approved`", and there `approved` "is `true` only when at least one approval exists". On Enterprise Edition, licensed or not, `approved` "is `true` when the configured approval rules are satisfied. When no approval rules apply, `approved` is `true` even when `approved_by` is empty." So `approved` with no `approved_by` maps to `none`, and `approved: false` maps to `review_required` only when `approvals_required` is present (Enterprise Edition).
+  - Request changes: GA in GitLab 17.3 (flag in 16.11, on by default in 17.2). The docs clear a request only when the requesting reviewer approves, removes it (17.8) or someone bypasses it (19.8). They do not say a push clears it, so the integration compares each pending request with the creation time of the diff version whose `head_commit_sha` is the MR `sha`. Removal and bypass leave no system note that the integration recognizes, so such a request stays pending until the next push or approval.
+  - Diff versions: the docs state neither ordering nor pagination, so the integration paginates fully and matches on `head_commit_sha` instead of taking the first item.
 
 ## Deprecations to track
 
