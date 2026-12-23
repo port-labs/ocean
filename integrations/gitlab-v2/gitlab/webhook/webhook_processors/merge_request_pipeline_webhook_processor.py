@@ -113,6 +113,14 @@ class MergeRequestPipelineWebhookProcessor(_MergeRequestWebhookProcessorBase):
         if event.merge_request is not None:
             merge_request = event.merge_request
             target_project_id = merge_request.target_project_id or project_id
+            # The hook's merge_request has no updated_at for the updatedAfter window,
+            # and resync only builds head checks for open merge requests.
+            if merge_request.state != "opened":
+                logger.debug(
+                    f"Skipping pipeline {pipeline.id} for merge request "
+                    f"{target_project_id}!{merge_request.iid} in state {merge_request.state}"
+                )
+                return []
             logger.info(
                 f"Handling pipeline {pipeline.id} webhook for merge request "
                 f"{target_project_id}!{merge_request.iid}"

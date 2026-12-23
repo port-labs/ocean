@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call
 
+import httpx
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
@@ -199,19 +200,82 @@ class TestMergeRequestPipelineWebhookProcessor:
             2, 7, selector=config.selector
         )
 
-    async def test_deletes_merge_request_outside_configured_states(
+    @pytest.mark.parametrize("state", ["merged", "closed"])
+    async def test_skips_merge_request_that_is_not_open(
+        self,
+        processor: MergeRequestPipelineWebhookProcessor,
+        client: MagicMock,
+        state: str,
+    ) -> None:
+        result = await processor.handle_event(
+            _pipeline_payload(merge_request={"id": 99, "iid": 7, "state": state}),
+            _resource_config(states=["opened", "merged", "closed"]),
+        )
+
+        assert result.updated_raw_results == []
+        assert result.deleted_raw_results == []
+        client.get_merge_request.assert_not_called()
+        client.get_open_merge_requests_for_source_branch.assert_not_called()
+
+    async def test_deletes_open_merge_request_outside_configured_states(
         self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
-        merge_request = {"id": 99, "iid": 7, "state": "merged"}
+        merge_request = {"id": 99, "iid": 7, "state": "opened"}
 
         result = await processor.handle_event(
             _pipeline_payload(merge_request=merge_request),
-            _resource_config(states=["opened"]),
+            _resource_config(states=["merged"]),
         )
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == [merge_request]
         client.get_merge_request.assert_not_called()
+
+    async def test_branch_pipeline_keeps_refreshes_when_one_merge_request_fails(
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
+    ) -> None:
+        client.get_open_merge_requests_for_source_branch.return_value = [
+            {
+                "id": 99,
+                "iid": 7,
+                "state": "opened",
+                "updated_at": "2026-12-01T00:00:00Z",
+            },
+            {
+                "id": 100,
+                "iid": 8,
+                "state": "opened",
+                "updated_at": "2026-12-01T00:00:00Z",
+            },
+        ]
+        client.get_merge_request.side_effect = [
+            httpx.HTTPStatusError(
+                "server error",
+                request=httpx.Request("GET", "https://gitlab.example.com"),
+                response=httpx.Response(502),
+            ),
+            {"id": 100},
+        ]
+
+        result = await processor.handle_event(
+            _pipeline_payload(ref="feature"), _resource_config()
+        )
+
+        assert result.updated_raw_results == [{"id": 100}]
+        assert client.get_merge_request.await_count == 2
+
+    async def test_raises_when_every_merge_request_refresh_fails(
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
+    ) -> None:
+        client.get_merge_request.side_effect = httpx.ConnectError("unreachable")
+
+        with pytest.raises(httpx.ConnectError):
+            await processor.handle_event(
+                _pipeline_payload(
+                    merge_request={"id": 99, "iid": 7, "state": "opened"}
+                ),
+                _resource_config(),
+            )
 
     async def test_branch_pipeline_refreshes_open_merge_requests_of_branch(
         self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
