@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import typing
@@ -12,6 +13,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
+from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.utils.signal import signal_handler
 
 from gcp_core.audit_log import get_projects_in_scope
@@ -89,6 +91,17 @@ async def _resolve_resync_method_for_resource(
 @ocean.on_start()
 async def setup_application_default_credentials() -> None:
     signal_handler.register(clients.close)
+
+    if ocean.app.is_saas():
+        if not ocean.integration_config["encoded_adc_configuration"]:
+            raise OceanAbortException(
+                "encodedADCConfiguration is required for hosted installs"
+            )
+        credential_type = json.loads(get_credentials_json()).get("type")
+        if credential_type != "service_account":
+            raise OceanAbortException(
+                f"Hosted installs accept only service_account keys, got {credential_type!r}"
+            )
 
     if not ocean.integration_config["encoded_adc_configuration"]:
         logger.info(
