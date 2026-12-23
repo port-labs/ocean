@@ -1,6 +1,7 @@
 {
   "ci_agent": {
     "job": null,
+    "job_display_name": "agent",
     "role": "agent",
     "detection": "confirmed",
     "mode": null,

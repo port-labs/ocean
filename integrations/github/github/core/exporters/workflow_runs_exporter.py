@@ -1,4 +1,7 @@
+import asyncio
 from typing import Any, cast
+
+import httpx
 from loguru import logger
 
 from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
@@ -29,6 +32,30 @@ def build_workflow_run_params(options: ListWorkflowRunOptions) -> dict[str, Any]
 
 
 class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
+    async def _attach_jobs(
+        self, workflow_run: dict[str, Any], organization: str, repo_name: str
+    ) -> dict[str, Any]:
+        run_id = workflow_run["id"]
+        endpoint = f"{self.client.base_url}/repos/{organization}/{repo_name}/actions/runs/{run_id}/jobs"
+        jobs: list[dict[str, Any]] = []
+        try:
+            async for page in self.client.send_paginated_request(
+                endpoint, ignore_default_errors=False
+            ):
+                jobs.extend(cast(dict[str, Any], page)["jobs"])
+        except httpx.HTTPError:
+            logger.warning(
+                f"Failed to fetch the jobs of workflow run {run_id} in {repo_name} "
+                f"from {organization}; syncing the run without __jobs",
+                exc_info=True,
+            )
+            return workflow_run
+        logger.debug(
+            f"Fetched {len(jobs)} jobs of workflow run {run_id} in {repo_name} "
+            f"from {organization}"
+        )
+        return {**workflow_run, "__jobs": jobs}
+
     async def get_resource[ExporterOptionsT: SingleWorkflowRunOptions](
         self, options: ExporterOptionsT
     ) -> RAW_ITEM | None:
@@ -47,9 +74,12 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
             f"Fetched workflow run {run_id} from {repo_name} from {organization}"
         )
 
-        return enrich_with_organization(
+        workflow_run = enrich_with_organization(
             enrich_with_repository(response, repo_name), organization
         )
+        if options.get("include_jobs"):
+            return await self._attach_jobs(workflow_run, organization, repo_name)
+        return workflow_run
 
     async def get_paginated_resources[ExporterOptionsT: ListWorkflowRunOptions](
         self, options: ExporterOptionsT
@@ -59,6 +89,7 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         workflow_id = params.pop("workflow_id")
         max_runs = params.pop("max_runs")
         incremental_active = bool(params.pop("incremental_active", False))
+        include_jobs = bool(params.pop("include_jobs", False))
         request_params = build_workflow_run_params(cast(ListWorkflowRunOptions, params))
 
         url = f"{self.client.base_url}/repos/{organization}/{repo_name}/actions/workflows/{workflow_id}/runs"
@@ -79,6 +110,17 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
                 )
                 for workflow_run in workflow_runs
             ]
+            if include_jobs:
+                batch = list(
+                    await asyncio.gather(
+                        *(
+                            self._attach_jobs(
+                                workflow_run, organization, cast(str, repo_name)
+                            )
+                            for workflow_run in batch
+                        )
+                    )
+                )
             yield batch
 
             fetched_batch = fetched_batch + len(workflow_runs)
