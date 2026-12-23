@@ -20,6 +20,24 @@ CATALOG_TIMEOUT_SECONDS = 60.0
 STARTED_LABEL = "Task started"
 _START_PREFIX = "Could not start the task"
 _START_FAILED_LABEL = "Start failed"
+_START_HINTS = {
+    403: (
+        "The token needs the repository permission 'Agent tasks: Read and write', "
+        "and the account a Copilot Business or Enterprise plan."
+    ),
+    # The repository was found before the start, so its name isn't the problem.
+    404: (
+        "The repository exists, so check the token's repository permission 'Agent "
+        "tasks: Read and write', that Copilot cloud agent is enabled for the "
+        "repository, and the custom agent and base branch if you set them."
+    ),
+}
+_LOOKUP_HINTS = {
+    403: (
+        "Check that the token has access to the organization and the repository, "
+        "including any approval or SSO authorization the organization requires."
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -87,7 +105,9 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
     async def _find_repository(
         self, inputs: TriggerAgentInputs
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        with copilot_errors("Could not look up the repository", "Lookup failed"):
+        with copilot_errors(
+            "Could not look up the repository", "Lookup failed", _LOOKUP_HINTS
+        ):
             try:
                 # The transport can wait up to an hour for GitHub's hourly
                 # budget, while the run shows nothing.
@@ -161,7 +181,7 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
             )
 
         body = inputs.to_request_body()
-        with copilot_errors(_START_PREFIX, _START_FAILED_LABEL):
+        with copilot_errors(_START_PREFIX, _START_FAILED_LABEL, _START_HINTS):
             try:
                 task = await self.retry_when_rate_limited(
                     run,

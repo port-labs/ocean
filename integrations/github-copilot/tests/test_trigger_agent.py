@@ -340,6 +340,44 @@ async def test_rejected_start(
     client.create_agent_task.assert_awaited_once()
 
 
+@pytest.mark.parametrize("status", [403, 404])
+async def test_rejected_start_hint(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    mock_ocean: MagicMock,
+    status: int,
+) -> None:
+    client.create_agent_task.side_effect = _status_error(
+        status, json={"message": "Rejected"}
+    )
+
+    with pytest.raises(CopilotActionError) as raised:
+        await executor.execute(_action_run())
+
+    assert "Agent tasks: Read and write" in str(raised.value)
+    assert "repository name" not in str(raised.value)
+
+
+@pytest.mark.parametrize("method", ["get_organization", "get_repository"])
+async def test_forbidden_lookup_hint(
+    executor: TriggerAgentExecutor,
+    client: MagicMock,
+    mock_ocean: MagicMock,
+    method: str,
+) -> None:
+    getattr(client, method).side_effect = _status_error(
+        403, json={"message": "Resource protected by organization SAML enforcement"}
+    )
+
+    with pytest.raises(CopilotActionError) as raised:
+        await executor.execute(_action_run())
+
+    assert raised.value.status_label == "Lookup failed"
+    assert "SSO authorization" in str(raised.value)
+    assert "Agent tasks" not in str(raised.value)
+    client.create_agent_task.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     "outcome",
     [

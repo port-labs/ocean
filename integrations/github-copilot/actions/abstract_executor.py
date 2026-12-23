@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from functools import cached_property
 from typing import Any, Literal
@@ -24,13 +24,17 @@ MAX_RATE_LIMIT_RETRIES = 3
 
 
 @contextmanager
-def copilot_errors(prefix: str, status_label: str | None = None) -> Iterator[None]:
+def copilot_errors(
+    prefix: str,
+    status_label: str | None = None,
+    hints: Mapping[int, str] | None = None,
+) -> Iterator[None]:
     """Turn the client's expected failures into a ``CopilotActionError``."""
     try:
         yield
     except httpx.HTTPStatusError as error:
         raise CopilotActionError.from_response(
-            error.response, prefix, status_label
+            error.response, prefix, status_label, hints
         ) from error
     except httpx.TimeoutException as error:
         raise CopilotActionError(

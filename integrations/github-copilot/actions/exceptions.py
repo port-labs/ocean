@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -13,9 +14,17 @@ class CopilotActionError(ActionExecutionError):
 
     @classmethod
     def from_response(
-        cls, response: httpx.Response, prefix: str, status_label: str | None = None
+        cls,
+        response: httpx.Response,
+        prefix: str,
+        status_label: str | None = None,
+        hints: Mapping[int, str] | None = None,
     ) -> "CopilotActionError":
-        """Build the message from GitHub's error body: ``<prefix>: <GitHub's reason>``."""
+        """
+        Build the message from GitHub's error body: ``<prefix>: <GitHub's reason>``.
+
+        ``hints`` maps a status code to advice for the call that failed.
+        """
         body = _json_object(response)
         reason = (
             _github_reason(body)
@@ -23,7 +32,7 @@ class CopilotActionError(ActionExecutionError):
             or f"HTTP {response.status_code}"
         )
         message = f"{prefix}: {reason}"
-        if hint := _hint(response, body):
+        if hint := _hint(response, body, hints or {}):
             message = f"{message.rstrip('.')}. {hint}"
         return cls(message, status_label=status_label)
 
@@ -62,17 +71,14 @@ def _error_codes(body: dict[str, Any]) -> list[str]:
     ]
 
 
-def _hint(response: httpx.Response, body: dict[str, Any]) -> str | None:
+def _hint(
+    response: httpx.Response, body: dict[str, Any], hints: Mapping[int, str]
+) -> str | None:
     if is_rate_limit_response(response):
         return "GitHub's rate limit was still exceeded."
     if response.status_code == 401:
         return "GitHub rejected githubToken."
-    if response.status_code == 403:
-        return (
-            "The token needs the repository permission 'Agent tasks: Read and write', "
-            "and the account a Copilot Business or Enterprise plan."
-        )
-    # Other error codes name something else that is missing, such as the custom agent.
-    if response.status_code == 404 and set(_error_codes(body)) <= {"not_found"}:
-        return "The repository name is wrong or the token has no access to it."
-    return None
+    # Other error codes name what is missing, such as the custom agent.
+    if response.status_code == 404 and not set(_error_codes(body)) <= {"not_found"}:
+        return None
+    return hints.get(response.status_code)

@@ -79,9 +79,12 @@ def _status_error(status: int, **kwargs: Any) -> httpx.HTTPStatusError:
     return httpx.HTTPStatusError("failed", request=REQUEST, response=response)
 
 
+HINTS = {403: "Check the access.", 404: "Check the name."}
+
+
 def _message_of(error: Exception) -> str:
     with pytest.raises(CopilotActionError) as raised:
-        with copilot_errors("Could not start", "Start failed"):
+        with copilot_errors("Could not start", "Start failed", HINTS):
             raise error
     assert raised.value.status_label == "Start failed"
     assert raised.value.__cause__ is error
@@ -109,9 +112,7 @@ def _message_of(error: Exception) -> str:
         (
             403,
             {"json": {"message": "Resource not accessible."}},
-            "Could not start: Resource not accessible. The token needs the repository "
-            "permission 'Agent tasks: Read and write', and the account a Copilot "
-            "Business or Enterprise plan.",
+            "Could not start: Resource not accessible. Check the access.",
         ),
         (
             403,
@@ -122,14 +123,12 @@ def _message_of(error: Exception) -> str:
         (
             404,
             {"json": {"error_code": "not_found", "message": "not found"}},
-            "Could not start: not found. The repository name is wrong or the token "
-            "has no access to it.",
+            "Could not start: not found. Check the name.",
         ),
         (
             404,
             {"json": {"message": "Not Found"}},
-            "Could not start: Not Found. The repository name is wrong or the token "
-            "has no access to it.",
+            "Could not start: Not Found. Check the name.",
         ),
         (
             404,
@@ -175,6 +174,14 @@ def test_error_message_from_response(
     status: int, kwargs: dict[str, Any], expected: str
 ) -> None:
     assert _message_of(_status_error(status, **kwargs)) == expected
+
+
+def test_error_message_without_hints() -> None:
+    with pytest.raises(CopilotActionError) as raised:
+        with copilot_errors("Could not start"):
+            raise _status_error(403, json={"message": "Forbidden"})
+
+    assert str(raised.value) == "Could not start: Forbidden"
 
 
 @pytest.mark.parametrize(
