@@ -273,10 +273,46 @@ jobs:
         agents = _detect(workflow)
 
         assert {agent.identifier for agent in agents} == {
-            "test-org/repo1/.github/workflows/claude.yml#review",
-            "test-org/repo1/.github/workflows/claude.yml#fix",
+            "test-org/repo1/.github/workflows/claude.yml:review",
+            "test-org/repo1/.github/workflows/claude.yml:fix",
         }
         assert {agent.job for agent in agents} == {"review", "fix"}
+
+    def test_job_display_name_is_the_job_name_or_its_id(self) -> None:
+        workflow = """
+on: push
+jobs:
+  review:
+    name: Claude review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: openai/codex-action@v1
+"""
+        agents = _detect(workflow)
+
+        assert {agent.job: agent.job_display_name for agent in agents} == {
+            "review": "Claude review",
+            "fix": "fix",
+        }
+
+    def test_single_agent_job_also_records_its_display_name(self) -> None:
+        workflow = """
+on: push
+jobs:
+  review:
+    name: Claude review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+"""
+        (agent,) = _detect(workflow)
+
+        assert agent.job is None
+        assert agent.job_display_name == "Claude review"
 
     @pytest.mark.parametrize(
         "workflow",

@@ -4,6 +4,7 @@
     "name": "reviewer",
     "path": ".github/agents/reviewer.agent.md",
     "job": null,
+    "job_display_name": null,
     "provider": "copilot-agent-profile",
     "vendor": "github",
     "role": "agent",

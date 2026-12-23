@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: "`ci-agent` entities for workflow files with several agent jobs now use `:` instead of `#` in their identifier (`org/repo/path:job`), so Port accepts them and each agent job syncs as its own entity"
