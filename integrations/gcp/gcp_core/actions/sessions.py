@@ -9,7 +9,7 @@ from gcp_core.actions.exceptions import (
     AgentRuntimeError,
     request_failed,
 )
-from gcp_core.actions.models import AgentSession, SessionEvent
+from gcp_core.actions.models import AgentSession, ConversationTurn
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, attempt
 
 
@@ -46,27 +46,9 @@ async def open_session(
     return opened
 
 
-def _turn(event: dict[str, Any]) -> dict[str, Any]:
-    """One turn, out of the event that carries it.
-
-    The schema requires `author` and `timestamp` of every event. The text is optional and arrives
-    split across parts; `errorMessage` is where a turn that failed says why.
-    """
-    turn = SessionEvent.model_validate(event)
-    said = turn.said()
-    error = turn.errorMessage
-    if error:
-        said = f"{said} [{error}]" if said else f"[{error}]"
-    return {
-        "author": turn.author,
-        "timestamp": turn.timestamp,
-        "text": said[:MAX_AGENT_TEXT_CHARS],
-    }
-
-
-def transcript(turns: list[dict[str, Any]]) -> str:
+def transcript(turns: list[ConversationTurn]) -> str:
     """The conversation as a person reads it."""
-    lines = [f"{turn['author']}: {turn['text']}" for turn in turns if turn["text"]]
+    lines = [f"{turn.author}: {turn.text}" for turn in turns if turn.text]
     return "\n".join(lines)[:MAX_AGENT_TEXT_CHARS]
 
 
@@ -75,7 +57,7 @@ async def read_conversation(
     session_id: str,
     wanted: int,
     token: str,
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[ConversationTurn], bool]:
     """The last `wanted` turns of a session, oldest first, and whether that is all of them.
 
     The listing answers oldest-first, so asking for a cap of it would answer with the opening of a
@@ -96,7 +78,7 @@ async def read_conversation(
         ) from error
 
     try:
-        turns = [_turn(event) for event in events]
+        turns = [ConversationTurn.from_event(event) for event in events]
     except ValidationError as error:
         raise AgentRuntimeError(
             f"Agent runtime '{name}' answered session {session_id} with a turn this action "

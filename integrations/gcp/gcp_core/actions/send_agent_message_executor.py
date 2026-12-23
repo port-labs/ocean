@@ -35,6 +35,7 @@ from gcp_core.actions.exceptions import (
     request_failed,
 )
 from gcp_core.actions.models import (
+    ConversationTurn,
     AgentSession,
     AgentTask,
     TaskMessage,
@@ -391,7 +392,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         answer = _answer(body)
 
-        turns: list[dict[str, Any]] | None = None
+        turns: list[ConversationTurn] | None = None
         turns_complete = True
         unread: str | None = None
         if inputs.includeConversation and not session_id:
@@ -432,7 +433,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 # Both published even when the conversation is empty, so a step branching on
                 # whether anything was said can read either.
                 run.output["turnCount"] = len(turns)
-                run.output["turns"] = turns
+                run.output["turns"] = [turn.model_dump() for turn in turns]
                 if not turns_complete:
                     # The session holds more than was asked for, so a step counting turns is not
                     # looking at the whole conversation.

@@ -1886,7 +1886,7 @@ async def test_the_latest_turns_are_the_ones_read_not_the_oldest() -> None:
     assert listing.await_args is not None
     assert listing.await_args.args[3] == "timestamp desc"
     # Read newest-first, handed back in the order they were said.
-    assert [turn["timestamp"] for turn in turns] == [
+    assert [turn.timestamp for turn in turns] == [
         "2026-12-21T12:00:00Z",
         "2026-12-21T13:00:00Z",
     ]
@@ -1896,6 +1896,8 @@ async def test_a_conversation_longer_than_the_cap_is_marked_truncated(
     module: Any, port_client: MagicMock
 ) -> None:
     """A step counting turns must be able to tell a short conversation from a cut one."""
+    from gcp_core.actions.models import ConversationTurn
+
     run = WorkflowNodeRun(
         id="wf-run-2",
         node_uid="node-2",
@@ -1920,7 +1922,11 @@ async def test_a_conversation_longer_than_the_cap_is_marked_truncated(
         "read_conversation",
         AsyncMock(
             return_value=(
-                [{"author": "user", "timestamp": "2026-12-21T13:00:00Z", "text": "hi"}],
+                [
+                    ConversationTurn(
+                        author="user", timestamp="2026-12-21T13:00:00Z", text="hi"
+                    )
+                ],
                 False,
             )
         ),
@@ -1966,3 +1972,32 @@ async def test_a_session_the_caller_supplied_is_not_named_again_on_failure(
         )
 
     assert "The session opened for this send" not in str(error.value)
+
+
+async def test_a_long_turn_is_cut_to_the_reported_bound() -> None:
+    """A turn goes into the run's output and its message, so one runaway reply would crowd out
+    every other turn in the conversation."""
+    from gcp_core.actions.models import ConversationTurn
+    from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
+
+    turn = ConversationTurn.from_event(
+        {
+            "author": "model",
+            "timestamp": "2026-12-21T13:00:00Z",
+            "content": {"parts": [{"text": "x" * (MAX_AGENT_TEXT_CHARS + 50)}]},
+        }
+    )
+
+    assert len(turn.text) == MAX_AGENT_TEXT_CHARS
+
+
+async def test_a_turn_that_said_nothing_is_left_out_of_the_transcript() -> None:
+    """An event carries a tool call or a state change as readily as speech, and a bare `author:`
+    line reads as the agent having answered with silence."""
+    from gcp_core.actions.models import ConversationTurn
+    from gcp_core.actions.sessions import transcript
+
+    spoke = ConversationTurn(author="user", timestamp="t1", text="hello")
+    silent = ConversationTurn(author="model", timestamp="t2", text="")
+
+    assert transcript([spoke, silent]) == "user: hello"

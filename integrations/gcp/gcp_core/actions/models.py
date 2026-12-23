@@ -171,6 +171,26 @@ class SessionEvent(BaseModel):
         )
 
 
+class ConversationTurn(BaseModel):
+    """One turn as this action reports it, which is not the shape the listing answers with."""
+
+    author: str
+    timestamp: str
+    text: str
+
+    @classmethod
+    def from_event(cls, event: dict[str, Any]) -> "ConversationTurn":
+        turn = SessionEvent.model_validate(event)
+        said = turn.said()
+        if turn.errorMessage:
+            said = f"{said} [{turn.errorMessage}]" if said else f"[{turn.errorMessage}]"
+        return cls(
+            author=turn.author,
+            timestamp=turn.timestamp,
+            text=said[:MAX_AGENT_TEXT_CHARS],
+        )
+
+
 class AbstractAgentRuntimeInput(AbstractActionInput):
     """The agent every session action names, validated once where it is interpolated."""
 
