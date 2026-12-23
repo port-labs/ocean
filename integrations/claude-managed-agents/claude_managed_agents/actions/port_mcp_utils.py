@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 from anthropic.types.beta import (
     BetaManagedAgentsAgent,
 )
@@ -36,6 +37,11 @@ from port_ocean.core.models import WorkflowNodeRun
 
 PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
+# Its URL carries the stage's skills, so each skills change adds a credential. A vault holds 20.
+FACTORY_EXECUTER_MCP_SERVER_NAME = "port-virtual-mcp-_factory_executer"
+FACTORY_CREDENTIALS_CAP = 10
+# The longest factory stage timeout: a factory credential unused for longer has no running session.
+FACTORY_CREDENTIAL_MAX_IDLE = timedelta(days=7)
 _REMINT_ATTEMPTS = 3
 _vault_locks: dict[str, asyncio.Lock] = {}
 _vault_locks_guard = asyncio.Lock()
@@ -242,12 +248,19 @@ async def ensure_port_mcp_credential(
         )
 
     url = _normalize_port_mcp_url(mcp_server_url)
-    credential_match = await find_first_match_in_generator(
-        client.paginate(client.beta.vaults.credentials.list(vault_id=vault_id)),
-        functools.partial(_is_vault_credential_url_matching, url=url),
+    credentials = [
+        cast(BetaManagedAgentsCredential, credential)
+        async for page in client.paginate(
+            client.beta.vaults.credentials.list(vault_id=vault_id)
+        )
+        for credential in page
+    ]
+    credential_match = next(
+        (c for c in credentials if _is_vault_credential_url_matching(c, url)), None
     )
     display_name = _credential_display_name(url)
     if credential_match is None:
+        await prune_factory_credentials(client, vault_id, credentials, url)
         logger.info(f"Creating Port MCP credential '{display_name}'")
         raw_credential: Any = await client.beta.vaults.credentials.create(
             vault_id,
@@ -260,7 +273,7 @@ async def ensure_port_mcp_credential(
         )
         credential = cast(BetaManagedAgentsCredential, raw_credential)
     else:
-        credential = cast(BetaManagedAgentsCredential, credential_match)
+        credential = credential_match
         binding = PortMcpBinding(
             mcp_server_url=url,
             vault_id=vault_id,
@@ -272,6 +285,53 @@ async def ensure_port_mcp_credential(
         vault_id=vault_id,
         credential_id=credential.id,
     )
+
+
+def _is_factory_credential(credential: BetaManagedAgentsCredential) -> bool:
+    auth = credential.auth
+    return (
+        credential.archived_at is None
+        and auth.type == "static_bearer"
+        and mcp_server_name_for_url(auth.mcp_server_url)
+        == FACTORY_EXECUTER_MCP_SERVER_NAME
+    )
+
+
+async def prune_factory_credentials(
+    client: AnthropicClient,
+    vault_id: str,
+    credentials: list[BetaManagedAgentsCredential],
+    adding_url: str,
+) -> None:
+    """Before the vault gains a credential for ``adding_url``: delete factory credentials
+    unused for FACTORY_CREDENTIAL_MAX_IDLE, then the least recently used over the cap.
+    Every run remints its credentials, so ``updated_at`` is when one was last used.
+    """
+    now = datetime.now(UTC)
+    factory = sorted(
+        (c for c in credentials if _is_factory_credential(c)),
+        key=lambda c: c.updated_at,
+    )
+    stale = [c for c in factory if now - c.updated_at > FACTORY_CREDENTIAL_MAX_IDLE]
+    recent = factory[len(stale) :]
+    adding = int(
+        mcp_server_name_for_url(adding_url) == FACTORY_EXECUTER_MCP_SERVER_NAME
+    )
+    evicted = recent[: max(0, len(recent) + adding - FACTORY_CREDENTIALS_CAP)]
+    for credential in evicted:
+        logger.warning(
+            f"Vault {vault_id} holds {FACTORY_CREDENTIALS_CAP} factory credentials; "
+            f"deleting {credential.id}, last used {now - credential.updated_at} ago. "
+            "A session still using it loses Port MCP access"
+        )
+    for credential in stale + evicted:
+        try:
+            await client.beta.vaults.credentials.delete(
+                credential.id, vault_id=vault_id
+            )
+        except NotFoundError:
+            continue
+        logger.info(f"Deleted factory credential {credential.id} from vault {vault_id}")
 
 
 def port_mcp_binding_cache_key(vault_name: str, mcp_server_url: str) -> str:

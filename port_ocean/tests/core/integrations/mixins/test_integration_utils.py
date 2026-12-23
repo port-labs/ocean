@@ -1,7 +1,7 @@
 import hashlib
 import json
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -27,6 +27,8 @@ from port_ocean.core.integrations.mixins.utils import (
     is_live_event_payload_logging_enabled,
     is_redis_live_events_enabled,
     post_live_event_batch_to_lakehouse,
+    post_raw_to_lakehouse_and_should_skip_ocean_core,
+    warn_if_deprecated_dsp_settings_overridden,
     resync_error_handling,
     resync_function_wrapper,
     resync_generator_wrapper,
@@ -861,6 +863,7 @@ class TestHandleItemsToParse:
             assert merged_item["item"] == {"sub_id": "a"}
 
 
+@pytest.mark.usefixtures("legacy_processing_path")
 class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
     """Regression test: resync_generator_wrapper must not mutate the lists
     yielded by integration generators.
@@ -1076,80 +1079,39 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
 
 class TestProcessingModes:
     @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_for_missing_flags(
+    @pytest.mark.parametrize(
+        "mode,lakehouse_enabled,flags",
+        [
+            (
+                ProcessingMode.ocean_core,
+                True,
+                [IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE],
+            ),
+            (ProcessingMode.dsp, False, []),
+            (ProcessingMode.dsp, True, []),
+            (ProcessingMode.ocean_core, False, []),
+        ],
+    )
+    async def test_dsp_path_is_used_regardless_of_settings_and_flags(
         self,
+        mode: ProcessingMode,
+        lakehouse_enabled: bool,
+        flags: list[str],
     ) -> None:
         with patch(
             "port_ocean.core.integrations.mixins.utils.ocean"
         ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
-            mock_ocean_context.config.lakehouse_enabled = True
+            mock_ocean_context.config.processing_mode = mode
+            mock_ocean_context.config.lakehouse_enabled = lakehouse_enabled
             mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
-                return_value=[]
+                return_value=flags
             )
 
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert (
-            "required feature flags are missing" in mock_bound.warning.call_args.args[0]
-        )
+            assert await is_dsp_mode_enabled() is True
+            assert await is_lakehouse_data_enabled() is True
 
     @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_when_lakehouse_disabled(
-        self,
-    ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
-            mock_ocean_context.config.lakehouse_enabled = False
-
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert "lakehouse_enabled is False" in mock_bound.warning.call_args.args[0]
-
-    @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_on_exception(
-        self,
-    ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
-            mock_ocean_context.config.lakehouse_enabled = True
-            mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
-                side_effect=Exception("connection error")
-            )
-
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert "Failed to check DSP mode" in mock_bound.warning.call_args.args[0]
-
-    @pytest.mark.asyncio
-    async def test_is_lakehouse_data_enabled_uses_local_only_warning_on_exception(
-        self,
-    ) -> None:
+    async def test_dsp_path_is_used_when_flag_fetch_raises(self) -> None:
         with patch(
             "port_ocean.core.integrations.mixins.utils.ocean"
         ) as mock_ocean_context:
@@ -1157,19 +1119,56 @@ class TestProcessingModes:
                 side_effect=Exception("timeout")
             )
 
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_lakehouse_data_enabled()
+            assert await is_dsp_mode_enabled() is True
+            assert await is_lakehouse_data_enabled() is True
 
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert (
-            "Failed to check lakehouse feature flags"
-            in mock_bound.warning.call_args.args[0]
-        )
+    @pytest.mark.asyncio
+    async def test_raw_post_goes_to_lakehouse_fatally_when_flags_unavailable(
+        self,
+    ) -> None:
+        with (
+            patch(
+                "port_ocean.core.integrations.mixins.utils.ocean"
+            ) as mock_ocean_context,
+            patch(
+                "port_ocean.core.integrations.mixins.utils.post_raw_kind_to_lakehouse",
+                new_callable=AsyncMock,
+            ) as mock_post,
+        ):
+            mock_ocean_context.config.processing_mode = ProcessingMode.ocean_core
+            mock_ocean_context.config.lakehouse_enabled = False
+            mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
+                side_effect=Exception("timeout")
+            )
+
+            skipped = await post_raw_to_lakehouse_and_should_skip_ocean_core(
+                "kind", [{"id": "1"}], LakehouseOperation.UPSERT, [(0, MagicMock())]
+            )
+
+        assert skipped is True
+        mock_post.assert_awaited_once()
+        assert mock_post.call_args.kwargs["fatal"] is True
+
+    def test_deprecated_settings_warning_emitted_when_overridden(self) -> None:
+        config = MagicMock()
+        config.processing_mode = ProcessingMode.ocean_core
+        config.lakehouse_enabled = False
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            warn_if_deprecated_dsp_settings_overridden(config)
+
+        mock_logger.warning.assert_called_once()
+        message = mock_logger.warning.call_args.args[0]
+        assert "processing_mode" in message and "lakehouse_enabled" in message
+        assert "ignored" in message
+
+    def test_deprecated_settings_warning_not_emitted_for_defaults(self) -> None:
+        config = MagicMock()
+        config.processing_mode = ProcessingMode.dsp
+        config.lakehouse_enabled = True
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            warn_if_deprecated_dsp_settings_overridden(config)
+
+        mock_logger.warning.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_is_live_event_payload_logging_config_off_skips_feature_flags(
@@ -1337,3 +1336,30 @@ class TestResyncErrorHandling:
                     raise group
 
             mock_exception.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_live_event_batch_failure_is_logged_at_error_level() -> None:
+    entry = build_lakehouse_data_entry(
+        items=[{"id": "1"}],
+        metadata={
+            "operation": LakehouseOperation.UPSERT,
+            "resource_index": 0,
+            "extraction_timestamp": 1,
+        },
+        export_env_variables=[],
+    )
+    with (
+        patch("port_ocean.core.integrations.mixins.utils.ocean") as mock_ocean_context,
+        patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger,
+    ):
+        mock_ocean_context.port_client.post_integration_raw_data_batch = AsyncMock(
+            side_effect=Exception("boom")
+        )
+        sent = await post_live_event_batch_to_lakehouse(
+            sync_id="sync", kind="kind", data_entries=[entry]
+        )
+
+    assert sent is False
+    mock_logger.error.assert_called_once()
+    mock_logger.bind.assert_not_called()
