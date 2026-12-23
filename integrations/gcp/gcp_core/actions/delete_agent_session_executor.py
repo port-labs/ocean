@@ -1,7 +1,7 @@
 import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
@@ -50,17 +50,9 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
 
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
-                "agentRuntime": name,
-                "sessionId": inputs.sessionId,
-            }
-
-        await ocean.port_client.report_run_completed(
+        await self._complete(
             run,
-            success=True,
-            message=(
-                f"Closed session {inputs.sessionId} on {name}, with everything said in it."
-            ),
+            message=f"Closed session {inputs.sessionId} on {name}",
             status_label=CLOSED_STATUS_LABEL,
+            output={"agentRuntime": name, "sessionId": inputs.sessionId},
         )

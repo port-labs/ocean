@@ -1,5 +1,5 @@
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.models import CreateAgentSessionInputs
@@ -44,21 +44,13 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
             token,
         )
 
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
+        await self._complete(
+            run,
+            message=f"Opened session {session_id} on {name} for {inputs.userId}",
+            status_label=OPENED_STATUS_LABEL,
+            output={
                 "agentRuntime": name,
                 "sessionId": session_id,
                 "userId": inputs.userId,
-            }
-
-        summary = (
-            f"Opened session {session_id} on {name} for {inputs.userId}. Pass both to "
-            "send_agent_message to hold a conversation in it."
-        )
-
-        await ocean.port_client.report_run_completed(
-            run,
-            success=True,
-            message=summary,
-            status_label=OPENED_STATUS_LABEL,
+            },
         )

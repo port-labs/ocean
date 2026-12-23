@@ -100,10 +100,13 @@ class TaskStatus(BaseModel):
     message: TaskMessage | None = None
 
 
-CANCELLED_TASK_STATES = frozenset({"TASK_STATE_CANCELED", "TASK_STATE_CANCELLED"})
-
-FAILED_TASK_STATES = (
-    frozenset({"TASK_STATE_FAILED", "TASK_STATE_REJECTED"}) | CANCELLED_TASK_STATES
+FAILED_TASK_STATES = frozenset(
+    {
+        "TASK_STATE_FAILED",
+        "TASK_STATE_REJECTED",
+        "TASK_STATE_CANCELED",
+        "TASK_STATE_CANCELLED",
+    }
 )
 
 
@@ -123,9 +126,6 @@ class AgentTask(BaseModel):
 
     def failed(self) -> bool:
         return self.state in FAILED_TASK_STATES
-
-    def cancelled(self) -> bool:
-        return self.state in CANCELLED_TASK_STATES
 
     def said(self) -> str:
         """Whatever the agent said about the task, where a failure explains itself. Optional."""

@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from gcp_core.actions.agent_runtime import create_session, read_session_events
 from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import AgentSession, ConversationTurn
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
 
 
 async def open_session(
@@ -42,12 +41,6 @@ async def open_session(
 
     logger.info(f"Opened session {opened} on agent runtime {name}")
     return opened
-
-
-def transcript(turns: list[ConversationTurn]) -> str:
-    """The conversation as a person reads it."""
-    lines = [f"{turn.author}: {turn.text}" for turn in turns if turn.text]
-    return "\n".join(lines)[:MAX_AGENT_TEXT_CHARS]
 
 
 async def read_conversation(

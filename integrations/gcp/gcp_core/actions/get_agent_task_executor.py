@@ -2,27 +2,16 @@ import httpx
 from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import read_task
-from gcp_core.actions.exceptions import (
-    AgentTaskFailedError,
-    AgentRuntimeError,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
 from gcp_core.actions.models import AgentTask, AgentTaskInputs
 from gcp_core.actions.utils import access_token
 
-# Completed, failed, cancelled and rejected end a task; the other two wait on a person.
-TASK_STATE_COMPLETED = "TASK_STATE_COMPLETED"
-INTERRUPTED_TASK_STATES = frozenset(
-    {"TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"}
-)
-
 CHECKING_STATUS_LABEL = "Checking task"
-COMPLETED_STATUS_LABEL = "Agent finished"
-WORKING_STATUS_LABEL = "Agent working"
-INPUT_REQUIRED_STATUS_LABEL = "Input required"
+READ_STATUS_LABEL = "Task read"
 
 
 class GetAgentTaskExecutor(AbstractGCPExecutor):
@@ -59,50 +48,28 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 f"Could not read task {inputs.taskId} on agent runtime '{name}'",
             )
 
-        state = task.state
         said = task.said()
-        logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {state}")
+        logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {task.state}")
 
         if task.failed():
             raise AgentTaskFailedError(
-                f"Task {inputs.taskId} on agent runtime '{name}' ended as {state}"
+                f"Task {inputs.taskId} on agent runtime '{name}' ended as {task.state}"
                 + (f": {said}" if said else "")
             )
 
-        if state is None:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered task {inputs.taskId} without a state, so where "
-                f"it got to cannot be reported."
-            )
-
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
+        await self._complete(
+            run,
+            message=f"Read task {inputs.taskId} on {name}",
+            status_label=READ_STATUS_LABEL,
+            output={
                 key: value
                 for key, value in (
                     ("agentRuntime", name),
                     ("taskId", inputs.taskId),
-                    ("state", state),
+                    ("state", task.state),
                     ("contextId", task.contextId),
+                    ("answer", said),
                 )
                 if value
-            }
-
-        if state == TASK_STATE_COMPLETED:
-            label = COMPLETED_STATUS_LABEL
-            message = f"Task {inputs.taskId} on {name} completed"
-        elif state in INTERRUPTED_TASK_STATES:
-            label = INPUT_REQUIRED_STATUS_LABEL
-            message = f"Task {inputs.taskId} on {name} is waiting on a person ({state})"
-        else:
-            label = WORKING_STATUS_LABEL
-            message = (
-                f"Task {inputs.taskId} on {name} has not finished ({state}). Check it "
-                "again to see where it got to."
-            )
-
-        await ocean.port_client.report_run_completed(
-            run,
-            success=True,
-            message=message + (f": {said}" if said else ""),
-            status_label=label,
+            },
         )

@@ -1,8 +1,7 @@
 import httpx
-from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import cancel_task
@@ -12,7 +11,6 @@ from gcp_core.actions.utils import access_token
 
 CANCELLING_STATUS_LABEL = "Cancelling task"
 CANCELLED_STATUS_LABEL = "Task cancelled"
-UNENDED_STATUS_LABEL = "Still running"
 
 
 class CancelAgentTaskExecutor(AbstractGCPExecutor):
@@ -52,51 +50,23 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
             task = AgentTask.model_validate(cancelled)
         except ValidationError as error:
             raise AgentRuntimeError(
-                f"Agent runtime '{name}' cancelled task {inputs.taskId} and described it in a "
-                f"shape this action cannot read: {error}"
+                f"Agent runtime '{name}' answered the cancel of task {inputs.taskId} in a shape "
+                f"this action cannot read: {error}"
             ) from error
 
-        state = task.state
-        said = task.said()
-        logger.info(f"Task {inputs.taskId} on agent runtime {name} now reads {state}")
-
-        if state is None:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' took the cancel of task {inputs.taskId} and answered "
-                f"without a state, so whether it stopped cannot be reported."
-            )
-
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
+        await self._complete(
+            run,
+            message=f"Cancelled task {inputs.taskId} on {name}",
+            status_label=CANCELLED_STATUS_LABEL,
+            output={
                 key: value
                 for key, value in (
                     ("agentRuntime", name),
                     ("taskId", inputs.taskId),
-                    ("state", state),
+                    ("state", task.state),
                     ("contextId", task.contextId),
+                    ("answer", task.said()),
                 )
                 if value
-            }
-
-        # The agent answers a cancel it accepted with the task. A state that has not ended says
-        # the cancel was taken and the work was not stopped; an ended state that is not cancelled
-        # says the task finished some other way and the cancel changed nothing.
-        was_cancelled = task.cancelled()
-        if was_cancelled:
-            message = f"Task {inputs.taskId} on {name} was cancelled"
-        elif task.failed():
-            message = (
-                f"Task {inputs.taskId} on {name} had already ended as {state}, so the cancel "
-                f"stopped nothing"
-            )
-        else:
-            message = f"Task {inputs.taskId} on {name} took the cancel and still reads {state}"
-
-        await ocean.port_client.report_run_completed(
-            run,
-            success=True,
-            message=message + (f": {said}" if said else ""),
-            status_label=(
-                CANCELLED_STATUS_LABEL if was_cancelled else UNENDED_STATUS_LABEL
-            ),
+            },
         )
