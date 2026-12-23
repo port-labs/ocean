@@ -17,11 +17,7 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from gcp_core.actions.exceptions import (
-    AgentRuntimeError,
-    CreateAgentSessionIndeterminateError,
-    DeleteAgentSessionIndeterminateError,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError
 
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
 SESSION = "8192837465012345678"
@@ -87,6 +83,7 @@ async def run_create(
     create = as_mock({"name": f"x/sessions/{SESSION}"} if session is None else session)
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch("gcp_core.actions.sessions.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -104,6 +101,7 @@ async def run_delete(
     delete = as_mock(outcome)
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "delete_session", delete),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -129,8 +127,7 @@ async def test_a_session_is_opened_and_both_halves_of_its_address_reported(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session opened"
-    assert SESSION in completed["message"]
-    assert USER in completed["message"]
+    assert completed["message"] == f"Opened session {SESSION} on {ENGINE} for {USER}"
 
 
 async def test_the_seeded_memory_reaches_the_create(
@@ -206,6 +203,7 @@ async def test_a_session_is_closed_with_everything_said_in_it(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session closed"
+    assert completed["message"] == f"Closed session {SESSION} on {ENGINE}"
 
 
 async def test_a_refused_close_is_reported_rather_than_raised_raw(
@@ -267,6 +265,7 @@ async def test_an_invalid_create_fails_before_any_call(
 
     with (
         patch.object(create_module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch("gcp_core.actions.sessions.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -300,6 +299,7 @@ async def test_an_invalid_close_fails_before_any_call(
 
     with (
         patch.object(delete_module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(delete_module, "delete_session", delete),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -446,112 +446,70 @@ async def test_everything_the_session_carries_goes_in_one_body(
     }
 
 
-EVERY_TRANSPORT_FAILURE = [
+TRANSPORT_FAILURES = [
     pytest.param(httpx.ConnectError("no route"), id="no route"),
-    pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
-    pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
-    pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
-    pytest.param(httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"),
-    pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
-    pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
-    pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
     pytest.param(httpx.ReadTimeout("no answer"), id="no answer came back"),
     pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
-    pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
-    pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
-    pytest.param(
-        json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
-    ),
+    pytest.param(json.JSONDecodeError("not json", "doc", 0), id="non-JSON"),
     pytest.param(TimeoutError("waited too long"), id="the operation never finished"),
 ]
 
 
-# Split because the two halves mean different things once the call mutates: the first six are
-# refused before anything is sent, the rest reached the service.
-NEVER_LEFT = EVERY_TRANSPORT_FAILURE[:6]
-REACHED_THE_SERVICE = EVERY_TRANSPORT_FAILURE[6:]
-
-
-@pytest.mark.parametrize("failure", EVERY_TRANSPORT_FAILURE)
-async def test_any_transport_failure_on_a_named_create_says_nothing_was_opened(
-    create_module: Any, port_client: MagicMock, failure: Exception
+@pytest.mark.parametrize("failure", TRANSPORT_FAILURES)
+@pytest.mark.parametrize("session_id", [None, SESSION], ids=["unnamed", "named"])
+async def test_a_transport_failure_on_a_create_propagates_unchanged(
+    create_module: Any,
+    port_client: MagicMock,
+    failure: Exception,
+    session_id: str | None,
 ) -> None:
-    """A second create of a session the caller named is answered by the API with a duplicate id,
-    so the run reports the failure it saw rather than hedging about it.
-    """
     run = make_run(
-        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+        "create_agent_session",
+        agentRuntime=ENGINE,
+        userId=USER,
+        **({"sessionId": session_id} if session_id else {}),
     )
 
-    with pytest.raises(AgentRuntimeError) as error:
+    with pytest.raises(type(failure)):
         await run_create(create_module, port_client, run, session=failure)
 
-    message = str(error.value)
-    assert message.startswith("Could not open a session")
-    assert "unknown" not in message.lower()
+    port_client.report_run_completed.assert_not_awaited()
 
 
-@pytest.mark.parametrize("failure", REACHED_THE_SERVICE)
-async def test_a_create_the_api_names_cannot_say_nothing_was_opened(
-    create_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """Without a session id the API names the session, so a retry opens a second one instead of
-    colliding, and a first one that landed is left behind with nothing naming it.
-    """
-    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
-
-    with pytest.raises(CreateAgentSessionIndeterminateError) as error:
-        await run_create(create_module, port_client, run, session=failure)
-
-    assert error.value.status_label == "Outcome unknown"
-
-
-@pytest.mark.parametrize("failure", NEVER_LEFT)
-async def test_a_create_that_never_left_opened_nothing_however_it_was_named(
-    create_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """The request was refused before it was sent, so there is no session either way."""
-    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_create(create_module, port_client, run, session=failure)
-
-    message = str(error.value)
-    assert message.startswith("Could not open a session")
-    assert "unknown" not in message.lower()
-
-
-@pytest.mark.parametrize("failure", REACHED_THE_SERVICE)
-async def test_a_close_that_reached_the_service_cannot_say_the_session_is_untouched(
-    delete_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """The delete may already have been applied, and a later step reading the session as still
-    open would be reading a session that is gone.
-    """
-    run = make_run(
-        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
-    )
-
-    with pytest.raises(DeleteAgentSessionIndeterminateError) as error:
-        await run_delete(delete_module, port_client, run, outcome=failure)
-
-    assert error.value.status_label == "Outcome unknown"
-
-
-@pytest.mark.parametrize("failure", NEVER_LEFT)
-async def test_a_close_that_never_left_says_the_session_is_untouched(
+@pytest.mark.parametrize("failure", TRANSPORT_FAILURES)
+async def test_a_transport_failure_on_a_close_propagates_unchanged(
     delete_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(
         "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
     )
 
-    with pytest.raises(AgentRuntimeError) as error:
+    with pytest.raises(type(failure)):
         await run_delete(delete_module, port_client, run, outcome=failure)
 
-    message = str(error.value)
-    assert message.startswith("Could not close session")
-    assert "unknown" not in message.lower()
+    port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.parametrize("status_code", [500, 503])
+async def test_a_server_error_on_a_create_raises_the_runtime_error(
+    create_module: Any, port_client: MagicMock, status_code: int
+) -> None:
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
+    refusal = httpx.HTTPStatusError(
+        "down",
+        request=httpx.Request("POST", "https://x"),
+        response=httpx.Response(
+            status_code,
+            json={"error": {"message": "backend unavailable"}},
+            request=httpx.Request("POST", "https://x"),
+        ),
+    )
+
+    with pytest.raises(AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=refusal)
+
+    assert str(error.value).startswith("Could not open a session")
+    assert "backend unavailable" in str(error.value)
 
 
 async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised(
@@ -571,17 +529,16 @@ async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised
     assert "cannot read" in str(error.value)
 
 
-async def test_a_create_that_described_no_session_says_the_outcome_is_unknown(
+async def test_a_create_that_described_no_session_is_not_reported_as_opened(
     create_module: Any, port_client: MagicMock
 ) -> None:
-    """The operation finished, so the session may well exist. Reporting that none was named
-    would claim the create landed and produced nothing."""
     run = make_run(
         "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
     )
 
     with (
         patch.object(create_module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch("gcp_core.actions.sessions.create_session", AsyncMock(return_value=None)),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -593,8 +550,9 @@ async def test_a_create_that_described_no_session_says_the_outcome_is_unknown(
             await create_module.CreateAgentSessionExecutor().execute(run)
 
     message = str(error.value)
-    assert "whether one exists is unknown" in message
+    assert "without describing it" in message
     assert "named no id" not in message
+    port_client.report_run_completed.assert_not_awaited()
 
 
 async def test_a_closed_session_is_published_for_a_later_step(

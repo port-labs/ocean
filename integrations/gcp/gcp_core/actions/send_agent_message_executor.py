@@ -391,6 +391,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 ("agentRuntime", name),
                 ("transport", via),
                 ("taskId", task.id if task else None),
+                ("state", task.state if task else None),
                 ("contextId", (task.contextId if task else None) or inputs.contextId),
                 ("sessionId", session_id),
                 ("userId", user_id),

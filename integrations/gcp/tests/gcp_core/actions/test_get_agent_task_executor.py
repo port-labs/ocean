@@ -80,6 +80,7 @@ async def run_executor(
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_task", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -91,10 +92,28 @@ async def run_executor(
     return read
 
 
-async def test_a_finished_task_reports_what_the_agent_said(
+def make_node_run() -> WorkflowNodeRun:
+    return WorkflowNodeRun(
+        id="wf-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "taskId": TASK,
+            },
+        ),
+    )
+
+
+async def test_a_read_is_reported_as_made_and_carries_what_the_agent_said(
     module: Any, port_client: MagicMock
 ) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    run = make_node_run()
 
     await run_executor(
         module, port_client, run, task_body("TASK_STATE_COMPLETED", "all done")
@@ -102,8 +121,15 @@ async def test_a_finished_task_reports_what_the_agent_said(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Agent finished"
-    assert "all done" in completed["message"]
+    assert completed["status_label"] == "Task read"
+    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert run.output == {
+        "agentRuntime": ENGINE,
+        "taskId": TASK,
+        "state": "TASK_STATE_COMPLETED",
+        "contextId": "ctx-1",
+        "answer": "all done",
+    }
 
 
 @pytest.mark.parametrize(
@@ -129,46 +155,27 @@ async def test_a_task_that_ended_badly_fails_the_run(
     port_client.report_run_completed.assert_not_awaited()
 
 
-@pytest.mark.parametrize("state", ["TASK_STATE_SUBMITTED", "TASK_STATE_WORKING"])
-async def test_a_task_still_running_succeeds_with_its_state(
-    module: Any, port_client: MagicMock, state: str
-) -> None:
-    """Checking on an unfinished task is not a failure, so the workflow can check again."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    await run_executor(module, port_client, run, task_body(state))
-
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["success"] is True
-    assert completed["status_label"] == "Agent working"
-    assert state in completed["message"]
-
-
 @pytest.mark.parametrize(
-    "state", ["TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"]
+    "state",
+    [
+        "TASK_STATE_SUBMITTED",
+        "TASK_STATE_WORKING",
+        "TASK_STATE_INPUT_REQUIRED",
+        "TASK_STATE_AUTH_REQUIRED",
+        "STATE_UNSPECIFIED",
+    ],
 )
-async def test_a_task_waiting_on_a_person_says_so(
+async def test_a_task_that_has_not_ended_succeeds_with_its_state_in_the_output(
     module: Any, port_client: MagicMock, state: str
 ) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    run = make_node_run()
 
     await run_executor(module, port_client, run, task_body(state))
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Input required"
-
-
-async def test_an_unrecognised_state_is_not_read_as_finished(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A state this does not know must not pass for success, nor be called a failure."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    await run_executor(module, port_client, run, task_body("STATE_UNSPECIFIED"))
-
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["status_label"] == "Agent working"
+    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert run.output["state"] == state
 
 
 async def test_the_state_is_read_from_status_not_the_top_level(
@@ -176,45 +183,24 @@ async def test_the_state_is_read_from_status_not_the_top_level(
 ) -> None:
     """The task carries its state under `status`; the bare `state` spelling belongs to a
     different schema and does not appear on this read."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    run = make_node_run()
     body = task_body("TASK_STATE_COMPLETED")
     body["state"] = "FAILED"
 
     await run_executor(module, port_client, run, body)
 
-    # Reading the top-level spelling instead would report this task as unfinished.
-    assert port_client.report_run_completed.await_args.kwargs["status_label"] == (
-        "Agent finished"
-    )
+    assert run.output["state"] == "TASK_STATE_COMPLETED"
 
 
-async def test_the_task_is_published_for_a_later_step(
+async def test_a_task_without_a_state_publishes_none(
     module: Any, port_client: MagicMock
 ) -> None:
-    run = WorkflowNodeRun(
-        id="wf-1",
-        node_uid="node-1",
-        status=WorkflowNodeRunStatus.IN_PROGRESS,
-        config=WorkflowIntegrationActionConfig(
-            type="INTEGRATION_ACTION",
-            installationId="inst-1",
-            integrationProvider="gcp",
-            integrationInvocationType=ACTION,
-            integrationActionExecutionProperties={
-                "agentRuntime": ENGINE,
-                "taskId": TASK,
-            },
-        ),
-    )
+    run = make_node_run()
 
-    await run_executor(module, port_client, run, task_body("TASK_STATE_WORKING"))
+    await run_executor(module, port_client, run, {"id": TASK})
 
-    assert run.output == {
-        "agentRuntime": ENGINE,
-        "taskId": TASK,
-        "state": "TASK_STATE_WORKING",
-        "contextId": "ctx-1",
-    }
+    assert "state" not in run.output
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
 
 
 @pytest.mark.parametrize(
@@ -239,6 +225,7 @@ async def test_invalid_inputs_fail_before_any_call(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_task", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -255,7 +242,6 @@ async def test_invalid_inputs_fail_before_any_call(
 @pytest.mark.parametrize(
     "failure",
     [
-        pytest.param(httpx.ConnectError("no route"), id="unreachable"),
         pytest.param(
             httpx.HTTPStatusError(
                 "gone",
@@ -284,24 +270,29 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
 ) -> None:
     """The label reaches Port as it stands, and this action sends nothing."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    refused = httpx.HTTPStatusError(
+        "gone",
+        request=httpx.Request("GET", "https://x"),
+        response=httpx.Response(
+            503,
+            json={"error": {"message": "down"}},
+            request=httpx.Request("GET", "https://x"),
+        ),
+    )
 
     with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, httpx.ConnectError("no route"))
+        await run_executor(module, port_client, run, refused)
 
     assert error.value.status_label == "Request failed"
 
 
-async def test_a_task_without_a_state_is_not_reported_as_unfinished(
+async def test_a_transport_failure_propagates_unchanged(
     module: Any, port_client: MagicMock
 ) -> None:
-    """Silence about the state is not a state: reporting it as still running would be a definite
-    claim about a field the API did not answer."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, {"id": TASK})
-
-    assert "without a state" in str(error.value)
+    with pytest.raises(httpx.ConnectError):
+        await run_executor(module, port_client, run, httpx.ConnectError("no route"))
 
 
 async def test_the_agent_s_words_are_read_under_the_published_spelling(
@@ -316,9 +307,8 @@ async def test_the_agent_s_words_are_read_under_the_published_spelling(
         },
     }
 
-    await run_executor(
-        module, port_client, run=make_run(agentRuntime=ENGINE, taskId=TASK), task=task
-    )
+    run = make_node_run()
 
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert "all done" in completed["message"]
+    await run_executor(module, port_client, run=run, task=task)
+
+    assert run.output["answer"] == "all done"

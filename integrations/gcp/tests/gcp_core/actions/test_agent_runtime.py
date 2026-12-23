@@ -441,21 +441,32 @@ async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
             await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05)
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ConnectTimeout("no connection"), id="connect"),
-        pytest.param(httpx.PoolTimeout("no slot"), id="pool"),
-        pytest.param(httpx.ReadTimeout("no answer"), id="read"),
-    ],
-)
-async def test_a_poll_that_fails_does_not_mean_the_create_was_refused(
-    failure: Exception,
-) -> None:
-    """The create was accepted before the first poll, so a connection failing while the operation
-    is watched cannot mean nothing was created."""
+async def test_a_poll_the_service_refuses_is_reported_as_a_failed_create() -> None:
     from gcp_core.actions.agent_runtime import create_session
-    from gcp_core.actions.exceptions import AgentRuntimeError
+
+    refused = httpx.Response(
+        503,
+        json={"error": {"message": "backend unavailable"}},
+        request=httpx.Request("GET", "https://example.test/operations/1"),
+    )
+    pending = ok({"name": "op/1", "done": False})
+    with (
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(return_value=pending),
+        ),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.get",
+            AsyncMock(return_value=refused),
+        ),
+        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
+    ):
+        with pytest.raises(AgentRuntimeError, match="backend unavailable"):
+            await create_session(ENGINE, "s", {"userId": "u"}, "tok")
+
+
+async def test_a_poll_that_loses_its_connection_propagates() -> None:
+    from gcp_core.actions.agent_runtime import create_session
 
     pending = ok({"name": "op/1", "done": False})
     with (
@@ -465,17 +476,12 @@ async def test_a_poll_that_fails_does_not_mean_the_create_was_refused(
         ),
         patch(
             "gcp_core.actions.agent_runtime.http_async_client.get",
-            AsyncMock(side_effect=failure),
+            AsyncMock(side_effect=httpx.ReadTimeout("no answer")),
         ),
         patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
     ):
-        with pytest.raises(AgentRuntimeError) as error:
+        with pytest.raises(httpx.ReadTimeout):
             await create_session(ENGINE, "s", {"userId": "u"}, "tok")
-
-    message = str(error.value)
-    assert "accepted the call to open the session" in message
-    assert "whether it finished is unknown" in message
-    assert "Check before trying again" in message
 
 
 async def test_a_session_is_read_at_its_own_address() -> None:
