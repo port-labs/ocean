@@ -1136,6 +1136,44 @@ async def test_process_resource_dsp_notifies_lifecycle_kind_boundaries(
     lifecycle_client.notify_aborted.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_process_resource_missing_resync_id_skips_kind_lifecycle_and_logs_error(
+    mock_sync_raw_mixin: SyncRawMixin,
+    mock_resource_config: ResourceConfig,
+    mock_ocean: Ocean,
+) -> None:
+    mock_sync_raw_mixin._register_in_batches = AsyncMock(return_value=([], []))
+    mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore
+    mock_ocean.metrics.event_id = None
+    mock_ocean.config.integration.identifier = "integration-id"
+    mock_ocean.config.integration.type = "integration-type"
+
+    lifecycle_client = MagicMock()
+    lifecycle_client.notify_started = AsyncMock()
+    lifecycle_client.notify_finished = AsyncMock()
+    mock_ocean.lifecycle_client = lifecycle_client
+
+    messages: list[str] = []
+    sink_id = logger.add(lambda msg: messages.append(msg.record["message"]))
+    try:
+        async with event_context(
+            EventType.RESYNC,
+            trigger_type="machine",
+            attributes={"resync_start_time": datetime.now(UTC)},
+        ):
+            await mock_sync_raw_mixin._process_resource(
+                mock_resource_config,
+                index=0,
+                user_agent_type=UserAgentType.exporter,
+            )
+    finally:
+        logger.remove(sink_id)
+
+    lifecycle_client.notify_started.assert_not_awaited()
+    lifecycle_client.notify_finished.assert_not_awaited()
+    assert any("missing resync event id" in message for message in messages)
+
+
 def test_kind_failure_error_message_unwraps_exception_group_cause() -> None:
     leaf = RuntimeError("e2e-kind-terminal-probe: intentional extract failure")
     abort = OceanAbortException(f"Failed to execute resync function, error: {leaf}")
