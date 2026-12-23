@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Fail the kind instead of deleting entities when GitHub does not return a file listed in the repository tree, and read the folder a pattern starts with when GitHub truncates the tree
