@@ -108,7 +108,6 @@ integration_docker_run() {
         -e "OCEAN__BASE_URL=http://localhost:8000"
         -e "OCEAN__METRICS=${OCEAN__METRICS:--1}"
         -e "OCEAN__RUNTIME_MODE=${OCEAN__RUNTIME_MODE:-single_process}"
-        -e "OCEAN__LAKEHOUSE_ENABLED=${OCEAN__LAKEHOUSE_ENABLED:-false}"
         -e "OCEAN__RESOURCES_PATH=/opt/port-resources"
         -e "APPLICATION__LOG_LEVEL=DEBUG"
     )

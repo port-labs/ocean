@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: "`ci-agent` kind now also detects agent CLIs run headless in `run:` steps (Claude, Codex, Gemini, Copilot, Cursor), compiled GitHub Agentic Workflows (`.lock.yml`) and jobs that assign the Copilot coding agent, and records `workflow_dispatch` inputs and `repository_dispatch` types"
