@@ -1,6 +1,7 @@
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic.v1 import BaseModel, Extra
 
@@ -19,13 +20,6 @@ class ReviewStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
-class GitlabApprover(BaseModel):
-    approved_at: datetime | None = None
-
-    class Config:
-        extra = Extra.allow
-
-
 class GitlabMergeRequestApprovals(BaseModel):
     """Response of ``GET /projects/:id/merge_requests/:iid/approvals``.
 
@@ -37,7 +31,8 @@ class GitlabMergeRequestApprovals(BaseModel):
 
     approved: bool = False
     approvals_required: int | None = None
-    approved_by: list[GitlabApprover] = []
+
+    approved_by: list[dict[str, Any]] = []
 
     class Config:
         extra = Extra.allow
