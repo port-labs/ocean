@@ -299,6 +299,40 @@ jobs:
             "fix": "fix",
         }
 
+    def test_job_display_name_is_unset_when_github_names_the_job_at_run_time(
+        self,
+    ) -> None:
+        workflow = """
+on: push
+jobs:
+  review:
+    name: ${{ matrix.model }} review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+  fix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: openai/codex-action@v1
+  triage:
+    name: Triage
+    strategy:
+      matrix: ${{ fromJson(needs.setup.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/run-gemini-cli@v0
+"""
+        agents = _detect(workflow)
+
+        assert {agent.job: agent.job_display_name for agent in agents} == {
+            "review": None,
+            "fix": None,
+            "triage": None,
+        }
+
     def test_single_agent_job_also_records_its_display_name(self) -> None:
         workflow = """
 on: push

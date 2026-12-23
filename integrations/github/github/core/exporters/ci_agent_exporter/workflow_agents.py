@@ -102,8 +102,11 @@ class _JobSignal:
 # --- workflow structure ----------------------------------------------------
 
 
-def _job_display_name(job_id: str, job: dict[str, Any]) -> str:
-    return str(job.get("name", job_id))
+def _job_display_name(job_id: str, job: dict[str, Any]) -> str | None:
+    name = str(job.get("name", job_id))
+    if "${{" in name or as_dict(job.get("strategy")).get("matrix"):
+        return None
+    return name
 
 
 def _jobs(workflow: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
