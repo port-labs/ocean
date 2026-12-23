@@ -102,6 +102,13 @@ class _JobSignal:
 # --- workflow structure ----------------------------------------------------
 
 
+def _job_display_name(job_id: str, job: dict[str, Any]) -> str | None:
+    name = str(job.get("name", job_id))
+    if "${{" in name or as_dict(job.get("strategy")).get("matrix"):
+        return None
+    return name
+
+
 def _jobs(workflow: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     for job_name, raw_job in as_dict(workflow.get("jobs")).items():
         yield str(job_name), as_dict(raw_job)
@@ -225,6 +232,7 @@ def _build_job_agent(
         **_workflow_details(workflow, path).model_dump(),
         identifier=identifier,
         job=job,
+        job_display_name=_job_display_name(job_signal.job_name, job_signal.job),
         provider=signal.provider,
         vendor=signal.vendor,
         role=signal.role,
@@ -250,7 +258,7 @@ def _build_gh_aw_agent(
     blob_sha: str | None,
     related_files: RelatedFiles,
 ) -> CiAgent:
-    agent_job = gh_aw_agent_job(workflow)
+    agent_job_id, agent_job = gh_aw_agent_job(workflow)
     source_path = gh_aw_source_path(path)
     env = _merged_env(
         workflow.get("env"),
@@ -265,6 +273,9 @@ def _build_gh_aw_agent(
     return CiAgent(
         **_workflow_details(workflow, path).model_dump(),
         identifier=identifier,
+        job_display_name=(
+            _job_display_name(agent_job_id, agent_job) if agent_job_id else None
+        ),
         provider=GH_AW_PROVIDER,
         vendor=gh_aw_vendor(details.engine),
         runs_on=agent_job.get("runs-on"),
@@ -379,7 +390,7 @@ def detect_workflow_agents(
     """Detect the AI agents defined by one workflow file.
 
     One agent per file; when several jobs run an agent, one per job
-    (``repo/path#job``). A compiled gh-aw workflow is always one agent, found
+    (``repo/path:job``). A compiled gh-aw workflow is always one agent, found
     from its ``.lock.yml`` (a ``.md`` source alone is not an agent). A file
     that cannot be parsed but visibly references an agent action is returned
     as ``unconfirmed`` with its path only.
@@ -441,7 +452,7 @@ def detect_workflow_agents(
             job_signal=job_signal,
             path=path,
             identifier=(
-                f"{base_identifier}#{job_signal.job_name}"
+                f"{base_identifier}:{job_signal.job_name}"
                 if multiple
                 else base_identifier
             ),

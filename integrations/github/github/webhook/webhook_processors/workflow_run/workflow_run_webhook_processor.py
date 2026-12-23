@@ -33,9 +33,8 @@ class WorkflowRunWebhookProcessor(BaseWorkflowRunWebhookProcessor):
                 updated_raw_results=[], deleted_raw_results=[]
             )
 
-        selector_status = cast(
-            GithubWorkflowRunConfig, resource_config
-        ).selector.statuses
+        selector = cast(GithubWorkflowRunConfig, resource_config).selector
+        selector_status = selector.statuses
         if selector_status:
             if (
                 workflow_run["status"] not in selector_status
@@ -60,7 +59,10 @@ class WorkflowRunWebhookProcessor(BaseWorkflowRunWebhookProcessor):
             await create_github_client_for_org(organization)
         )
         options = SingleWorkflowRunOptions(
-            organization=organization, repo_name=repo["name"], run_id=workflow_run["id"]
+            organization=organization,
+            repo_name=repo["name"],
+            run_id=workflow_run["id"],
+            include_jobs=selector.include_jobs,
         )
 
         data_to_upsert = await exporter.get_resource(options)
