@@ -343,23 +343,6 @@ class IntegrationClientMixin:
         handle_port_status_code(response)
         return response.json()["integration"]
 
-    async def post_integration_sync_metrics(
-        self, metrics: list[dict[str, Any]]
-    ) -> None:
-        logger.debug("starting POST metrics request", metrics=metrics)
-        metrics_attributes = await self.get_metrics_attributes()
-        headers = await self.auth.headers()
-        url = metrics_attributes["ingestUrl"] + "/syncMetrics"
-        response = await self.client.post(
-            url,
-            headers=headers,
-            json={
-                "syncKindsMetrics": metrics,
-            },
-        )
-        handle_port_status_code(response, should_log=False)
-        logger.debug("Finished POST metrics request")
-
     async def post_integration_metrics_heartbeat(self, event_id: str) -> None:
         logger.debug("starting PUT metrics heartbeat request", event_id=event_id)
         metrics_attributes = await self.get_metrics_attributes()
@@ -372,26 +355,6 @@ class IntegrationClientMixin:
         )
         handle_port_status_code(response, should_log=False)
         logger.debug("Finished PUT metrics heartbeat request")
-
-    async def put_integration_sync_metrics(self, kind_metrics: dict[str, Any]) -> None:
-        logger.debug("starting PUT metrics request", kind_metrics=kind_metrics)
-        metrics_attributes = await self.get_metrics_attributes()
-        event_id = quote_plus(kind_metrics["eventId"])
-        kind_identifier = quote_plus(kind_metrics["kindIdentifier"])
-        url = (
-            metrics_attributes["ingestUrl"]
-            + f"/syncMetrics/resync/{event_id}/kind/{kind_identifier}"
-        )
-        headers = await self.auth.headers()
-        response = await self.client.put(
-            url,
-            headers=headers,
-            json={
-                "syncKindMetrics": kind_metrics,
-            },
-        )
-        handle_port_status_code(response, should_log=False)
-        logger.debug("Finished PUT metrics request")
 
     async def ingest_integration_logs(self, logs: list[dict[str, Any]]) -> None:
         logger.debug("Ingesting logs")

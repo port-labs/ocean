@@ -1,25 +1,16 @@
-from collections.abc import AsyncGenerator
 import uuid
 
 from loguru import logger
-from port_ocean.clients.port.types import UserAgentType
-from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEventRawResults
 from port_ocean.core.integrations.mixins.handler import HandlerMixin
 from port_ocean.core.integrations.mixins.utils import (
     build_live_event_entry,
-    handle_items_to_parse,
-    is_dsp_mode_enabled,
-    is_lakehouse_data_enabled,
     post_live_event_batch_to_lakehouse,
 )
 from port_ocean.core.models import (
-    Entity,
     LakehouseDataEntry,
     LakehouseOperation,
 )
-from port_ocean.core.ocean_types import RAW_ITEM
-from port_ocean.context.ocean import ocean
 
 
 class LiveEventsMixin(HandlerMixin):
@@ -32,91 +23,7 @@ class LiveEventsMixin(HandlerMixin):
         Args:
             webhook_events_raw_result: List of WebhookEventRawResults objects to process
         """
-        if await is_lakehouse_data_enabled():
-            await self._send_webhook_raw_data_to_lakehouse(webhook_events_raw_result)
-
-        if await is_dsp_mode_enabled():
-            logger.bind(local_only=True).info(
-                "DSP mode active: skipping transform and load for live events"
-            )
-            return
-
-        # Deprecated: ocean-core processing path, never reached now; will be removed in an upcoming change.
-        entities_to_create, entities_to_delete = (
-            await self._parse_raw_event_results_to_entities(webhook_events_raw_result)
-        )
-
-        if entities_to_create:
-            await self.entities_state_applier.upsert(
-                entities_to_create, UserAgentType.exporter
-            )
-
-        if entities_to_delete:
-            await self._delete_entities(entities_to_delete)
-
-    async def _expand_raw_item(
-        self, raw_item: RAW_ITEM, resource: ResourceConfig
-    ) -> AsyncGenerator[list[RAW_ITEM], None]:
-        # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
-        if resource.port.items_to_parse and not await is_dsp_mode_enabled():
-            async for batch in handle_items_to_parse(
-                [raw_item],
-                resource.port.items_to_parse_name,
-                resource.port.items_to_parse,
-                resource.port.items_to_parse_top_level_transform,
-            ):
-                yield batch
-        else:
-            yield [raw_item]
-
-    async def _parse_raw_event_results_to_entities(
-        self, webhook_events_raw_result: list[WebhookEventRawResults]
-    ) -> tuple[list[Entity], list[Entity]]:
-        """Parse the webhook event raw results and return a list of entities.
-
-        Args:
-            webhook_events_raw_result: List of WebhookEventRawResults objects to process
-        """
-        entities: list[Entity] = []
-        entities_not_passed: list[Entity] = []
-        entities_to_delete: list[Entity] = []
-        for webhook_event_raw_result in webhook_events_raw_result:
-            if not webhook_event_raw_result.has_resource:
-                continue
-            resource = webhook_event_raw_result.resource
-            for raw_item in webhook_event_raw_result.updated_raw_results:
-                async for batch in self._expand_raw_item(raw_item, resource):
-                    calculation_results = await self.entity_processor.parse_items(
-                        resource, batch, parse_all=True
-                    )
-                    entities.extend(calculation_results.entity_selector_diff.passed)
-                    entities_not_passed.extend(
-                        calculation_results.entity_selector_diff.failed
-                    )
-
-            for raw_item in webhook_event_raw_result.deleted_raw_results:
-                async for batch in self._expand_raw_item(raw_item, resource):
-                    deletion_results = await self.entity_processor.parse_items(
-                        resource, batch, parse_all=True
-                    )
-                    entities_to_delete.extend(
-                        deletion_results.entity_selector_diff.passed
-                    )
-
-        entities_to_remove = []
-        for entity in entities_to_delete + entities_not_passed:
-            if (entity.blueprint, entity.identifier) not in [
-                (entity.blueprint, entity.identifier) for entity in entities
-            ]:
-                entities_to_remove.append(entity)
-
-        logger.info(
-            f"Found {len(entities_to_remove)} entities to remove {', '.join(f'{entity.blueprint}/{entity.identifier}' for entity in entities_to_remove)}"
-        )
-        logger.info(
-            f"Found {len(entities)} entities to upsert {', '.join(f'{entity.blueprint}/{entity.identifier}' for entity in entities)}"
-        )
-        return entities, entities_to_remove
+        await self._send_webhook_raw_data_to_lakehouse(webhook_events_raw_result)
 
     async def _send_webhook_raw_data_to_lakehouse(
         self,
@@ -132,8 +39,6 @@ class LiveEventsMixin(HandlerMixin):
 
         Lakehouse ingest is required on the DSP path: post failures propagate and
         block webhook processing (same as resync raw delivery).
-
-        Note: The caller should check if lakehouse is enabled before calling this method.
 
         Args:
             webhook_events_raw_result: List of WebhookEventRawResults objects to send to lakehouse
@@ -194,40 +99,3 @@ class LiveEventsMixin(HandlerMixin):
             event_id=batch_event_id,
             fatal=True,
         )
-
-    async def _does_entity_exists(self, entity: Entity) -> bool:
-        """Check if this integration is the owner of the given entity.
-
-        Args:
-            entity: The entity to check ownership for
-
-        Returns:
-            bool: True if this integration is the owner of the entity, False otherwise
-        """
-        query = {
-            "combinator": "and",
-            "rules": [
-                {
-                    "property": "$identifier",
-                    "operator": "=",
-                    "value": entity.identifier,
-                },
-                {"property": "$blueprint", "operator": "=", "value": entity.blueprint},
-            ],
-        }
-        entities_at_port = await ocean.port_client.search_entities(
-            UserAgentType.exporter, query
-        )
-        return len(entities_at_port) > 0
-
-    async def _delete_entities(self, entities: list[Entity]) -> None:
-        """Delete entities that exist in Port.
-
-        Args:
-            entities: List of entities to delete
-        """
-        for entity in entities:
-            if await self._does_entity_exists(entity):
-                await self.entities_state_applier.delete(
-                    [entity], UserAgentType.exporter
-                )
