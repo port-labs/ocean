@@ -11,6 +11,8 @@ from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.ci_agent_exporter.core import CiAgentExporter
 from github.core.exporters.file_exporter.core import RestFileExporter
 from github.core.options import FileSearchOptions, ListFileSearchOptions
+from port_ocean.context.event import event_context
+from port_ocean.exceptions.core import OceanAbortException
 
 TEST_REPOSITORY = {
     "name": "repo1",
@@ -491,3 +493,33 @@ class TestIncrementalChanges:
         profile = ".github/agents/reviewer.agent.md"
         assert exporter._changed(profile, {"scripts/a.mjs"}) is False
         assert exporter._changed(profile, {profile}) is True
+
+
+async def test_unread_workflow_fails_the_kind(rest_client: GithubRestClient) -> None:
+    large_workflow = {
+        "type": "blob",
+        "path": ".github/workflows/claude.yml",
+        "size": 200_000,
+        "sha": "abc",
+    }
+    exporter = CiAgentExporter(rest_client)
+    with (
+        patch(
+            "github.core.exporters.file_exporter.core.get_repository_metadata",
+            AsyncMock(return_value=TEST_REPOSITORY),
+        ),
+        patch.object(
+            exporter,
+            "get_tree_recursive",
+            AsyncMock(return_value=([large_workflow], False)),
+        ),
+        patch.object(exporter, "get_resource", AsyncMock(return_value=None)),
+    ):
+        async with event_context("test_event"):
+            with pytest.raises(OceanAbortException) as exc_info:
+                async for _ in exporter.get_paginated_resources(
+                    _search_options(".github/workflows/*.yml")
+                ):
+                    pass
+
+    assert "test-org/repo1/.github/workflows/claude.yml" in str(exc_info.value)

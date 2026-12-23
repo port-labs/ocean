@@ -2,9 +2,9 @@ from typing import Any
 
 import pytest
 
+from github.core.exporters.file_exporter.utils import glob_base_dir
 from github.core.exporters.skill_exporter.skill_folder import (
     MAX_SKILL_FOLDER_DEPTH,
-    glob_base_dir,
     select_skill_folder_files,
     skill_dir_prefix,
 )

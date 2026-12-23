@@ -31,6 +31,7 @@ from github.core.exporters.file_exporter.utils import (
     file_or_included_files_changed,
     filter_github_tree_entries_by_pattern,
     get_graphql_file_metadata,
+    glob_base_dir,
 )
 from github.core.exporters.file_exporter.file_processor import (
     FileProcessor,
@@ -103,6 +104,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         graphql_files = []
         rest_files = []
         fetch_errors = []
+        unread_files: list[str] = []
 
         for repo_options in options:
             data = dict(repo_options)
@@ -125,18 +127,26 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
                 continue
 
         logger.info(f"Processing {len(graphql_files)} GraphQL files")
-        async for result in self.process_graphql_files(graphql_files):
+        async for result in self.process_graphql_files(
+            graphql_files, unread_files=unread_files
+        ):
             yield result
 
         logger.info(f"Processing {len(rest_files)} REST API files")
-        async for result in self.process_rest_api_files(rest_files):
+        async for result in self.process_rest_api_files(
+            rest_files, unread_files=unread_files
+        ):
             yield result
 
-        if fetch_errors:
+        if fetch_errors or unread_files:
             raise OceanAbortException(
-                f"File fetch failed with {len(fetch_errors)} error(s): "
-                f"Kind will be marked as synced with issues, entities preserved."
-            ) from fetch_errors[0]
+                f"Could not read {len(fetch_errors)} "
+                f"repositor{'y' if len(fetch_errors) == 1 else 'ies'} and "
+                f"{len(unread_files)} file{'' if len(unread_files) == 1 else 's'} "
+                f"listed in their trees"
+                f"{': ' + ', '.join(unread_files[:5]) if unread_files else ''}. "
+                "Kind marked as synced with issues, entities preserved."
+            ) from (fetch_errors[0] if fetch_errors else None)
 
     async def collect_matched_files(
         self,
@@ -218,7 +228,17 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
             self.client, organization, repo_name, branch, changed_since
         )
         # The tree gives each file's size (fetch method) and sha.
-        tree, _ = await self.get_tree_recursive(organization, repo_name, branch)
+        tree, truncated = await self.get_tree_recursive(organization, repo_name, branch)
+        if truncated and (prefix := glob_base_dir(pattern)):
+            folder_tree, folder_truncated = await self.get_folder_tree(
+                organization, repo_name, branch, prefix
+            )
+            if not folder_truncated:
+                logger.info(
+                    f"Tree of {organization}/{repo_name}@{branch} was truncated; "
+                    f"matched pattern '{pattern}' against the {prefix} folder instead"
+                )
+                tree = folder_tree
         matched = filter_github_tree_entries_by_pattern(tree, pattern)
         if changed_paths is None:
             return matched
@@ -230,7 +250,9 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         return file_or_included_files_changed(path, self.included_files, changed_paths)
 
     async def process_rest_api_files(
-        self, files: list[dict[str, Any]]
+        self,
+        files: list[dict[str, Any]],
+        unread_files: list[str] | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         batch_files = []
         for file_entry in files:
@@ -251,6 +273,8 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
             if not file_data:
                 logger.warning(f"File {file_path} not found from {organization}")
+                if unread_files is not None:
+                    unread_files.append(f"{organization}/{repo_name}/{file_path}")
                 continue
 
             decoded_content = file_data.pop("content", None)
@@ -285,9 +309,13 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         yield batch_files
 
     async def process_graphql_files(
-        self, files: list[dict[str, Any]]
+        self,
+        files: list[dict[str, Any]],
+        unread_files: list[str] | None = None,
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        async for batch_result in self.process_files_in_batches(files):
+        async for batch_result in self.process_files_in_batches(
+            files, unread_files=unread_files
+        ):
             organization = batch_result["organization"]
             repo_name = batch_result["repo"]
             branch = batch_result["branch"]
@@ -318,6 +346,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
                 repository_metadata,
                 repo_name,
                 branch,
+                unread_files,
             )
 
             yield batch_files
@@ -326,6 +355,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         self,
         matched_file_entries: list[dict[str, Any]],
         batch_size: int = 7,
+        unread_files: list[str] | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         # Using batch_size = 7 to balance throughput and response size.
         # Each file blob can be up to 100KB; 7 files keeps payloads safely under ~700KB,
@@ -360,6 +390,11 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
                     logger.warning(
                         f"No data returned for file batch in {repo_name}@{branch} from {organization}"
                     )
+                    if unread_files is not None:
+                        unread_files.extend(
+                            f"{organization}/{repo_name}/{path}"
+                            for path in batch_file_paths
+                        )
                     continue
 
                 logger.info(
@@ -384,6 +419,7 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         repository_metadata: dict[str, Any],
         repo_name: str,
         branch: str,
+        unread_files: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         batch_files = []
 
@@ -400,6 +436,8 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
 
             if file_data is None:
                 logger.warning(f"File data for {file_path} is null from {organization}")
+                if unread_files is not None:
+                    unread_files.append(f"{organization}/{repo_name}/{file_path}")
                 continue
 
             content = file_data["text"]
@@ -452,6 +490,28 @@ class RestFileExporter(AbstractGithubExporter[GithubRestClient]):
         )
 
         return response
+
+    async def get_folder_tree(
+        self, organization: str, repo_name: str, ref: str, prefix: str
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """A folder's own recursive tree, with repo-relative paths.
+
+        Used when GitHub truncates the whole-repo tree: a single folder is
+        usually well below the limit, so its listing is complete. The trees API
+        resolves `<ref>:<folder>` to the folder's tree.
+        """
+        folder = quote(prefix.rstrip("/"), safe="/")
+        folder_tree, truncated = await self.get_tree_recursive(
+            organization, repo_name, f"{ref}:{folder}"
+        )
+        if truncated:
+            logger.warning(
+                f"GitHub truncated the tree of {organization}/{repo_name}@{ref}:"
+                f"{prefix}; some files in it are missing"
+            )
+        return [
+            {**entry, "path": f"{prefix}{entry['path']}"} for entry in folder_tree
+        ], truncated
 
     @cache_coroutine_result()
     async def get_tree_recursive(

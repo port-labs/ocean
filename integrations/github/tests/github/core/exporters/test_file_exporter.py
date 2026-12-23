@@ -1136,7 +1136,7 @@ class TestRestFileExporterRepoNotFound:
         }
 
         async def mock_batches(
-            matched_file_entries: Any, batch_size: int = 7
+            matched_file_entries: Any, batch_size: int = 7, **kwargs: Any
         ) -> AsyncGenerator[dict[str, Any], None]:
             yield {
                 "organization": "test-org",
@@ -1206,6 +1206,199 @@ class TestRestFileExporterRepoNotFound:
         assert process_file_mock.await_args is not None
         metadata = process_file_mock.await_args.kwargs["metadata"]
         assert metadata["sha"] == "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+
+def _http_error(status_code: int, url: str) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", url)
+    response = httpx.Response(status_code=status_code, request=request)
+    return httpx.HTTPStatusError(
+        f"HTTP {status_code}", request=request, response=response
+    )
+
+
+def _search_options(*repos: str, path: str = "*.txt") -> list[ListFileSearchOptions]:
+    return [
+        ListFileSearchOptions(
+            organization="test-org",
+            repo_name=repo,
+            files=[
+                FileSearchOptions(
+                    organization="test-org",
+                    path=path,
+                    skip_parsing=False,
+                    branch="main",
+                )
+            ],
+        )
+        for repo in repos
+    ]
+
+
+async def _drain(
+    exporter: RestFileExporter, options: list[ListFileSearchOptions]
+) -> list[Any]:
+    results: list[Any] = []
+    async for batch in exporter.get_paginated_resources(options):
+        results.extend(batch)
+    return results
+
+
+@pytest.mark.asyncio
+class TestFetchFailuresPreserveEntities:
+    """A file the tree listed but that could not be read must fail the kind,
+    so reconciliation keeps the entities it would otherwise delete."""
+
+    SMALL_FILE = [{"type": "blob", "path": "test.txt", "size": 13, "sha": "abc"}]
+    LARGE_FILE = [
+        {
+            "type": "blob",
+            "path": "test.txt",
+            "size": GRAPHQL_MAX_FILE_SIZE + 1,
+            "sha": "abc",
+        }
+    ]
+
+    def _graphql_client(self, response: dict[str, Any]) -> MagicMock:
+        client = MagicMock()
+        client.base_url = "https://api.github.com/graphql"
+        client.send_api_request = AsyncMock(return_value=response)
+        return client
+
+    async def _run_graphql(
+        self, rest_client: GithubRestClient, response: dict[str, Any]
+    ) -> list[Any]:
+        exporter = RestFileExporter(rest_client)
+        with (
+            patch(
+                "github.core.exporters.file_exporter.core.get_repository_metadata",
+                AsyncMock(return_value=TEST_REPO_METADATA),
+            ),
+            patch.object(
+                exporter,
+                "get_tree_recursive",
+                AsyncMock(return_value=(self.SMALL_FILE, False)),
+            ),
+            patch(
+                "github.core.exporters.file_exporter.core.create_github_client_for_org",
+                AsyncMock(return_value=self._graphql_client(response)),
+            ),
+        ):
+            async with event_context("test_event"):
+                return await _drain(exporter, _search_options("repo1"))
+
+    async def test_rest_file_not_returned_aborts(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        exporter = RestFileExporter(rest_client)
+        with (
+            patch(
+                "github.core.exporters.file_exporter.core.get_repository_metadata",
+                AsyncMock(return_value=TEST_REPO_METADATA),
+            ),
+            patch.object(
+                exporter,
+                "get_tree_recursive",
+                AsyncMock(return_value=(self.LARGE_FILE, False)),
+            ),
+            patch.object(exporter, "get_resource", AsyncMock(return_value=None)),
+        ):
+            async with event_context("test_event"):
+                with pytest.raises(OceanAbortException) as exc_info:
+                    await _drain(exporter, _search_options("repo1"))
+
+        assert "test-org/repo1/test.txt" in str(exc_info.value)
+        assert "synced with issues" in str(exc_info.value)
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            pytest.param({}, id="non-json-or-empty-2xx"),
+            pytest.param({"data": None}, id="data-null"),
+        ],
+    )
+    async def test_graphql_batch_without_data_aborts(
+        self, rest_client: GithubRestClient, response: dict[str, Any]
+    ) -> None:
+        with pytest.raises(OceanAbortException) as exc_info:
+            await self._run_graphql(rest_client, response)
+
+        assert "test-org/repo1/test.txt" in str(exc_info.value)
+
+    async def test_graphql_file_null_aborts(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        with pytest.raises(OceanAbortException) as exc_info:
+            await self._run_graphql(
+                rest_client, {"data": {"repository": {"file_0": None}}}
+            )
+
+        assert "test-org/repo1/test.txt" in str(exc_info.value)
+
+    async def test_graphql_binary_file_is_skipped_without_abort(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        results = await self._run_graphql(
+            rest_client,
+            {"data": {"repository": {"file_0": {"text": None, "byteSize": 10}}}},
+        )
+
+        assert results == []
+
+    async def test_truncated_tree_falls_back_to_pattern_folder(
+        self, rest_client: GithubRestClient
+    ) -> None:
+        exporter = RestFileExporter(rest_client)
+        partial_tree = [{"type": "blob", "path": "-filler/a.txt", "size": 2}]
+        folder_tree = [{"type": "blob", "path": "a.yml", "size": 10, "sha": "s1"}]
+
+        async def tree(org: str, repo: str, ref: str) -> Any:
+            if ref == "main:.github/workflows":
+                return folder_tree, False
+            return partial_tree, True
+
+        with patch.object(exporter, "get_tree_recursive", side_effect=tree):
+            matched = await exporter._match_files(
+                "test-org", "repo1", "main", ".github/workflows/*.yml"
+            )
+
+        assert [m["path"] for m in matched] == [".github/workflows/a.yml"]
+
+    @pytest.mark.parametrize(
+        ("pattern", "folder_truncated"),
+        [
+            pytest.param("README.md", False, id="no-folder-prefix"),
+            pytest.param("**/*.yml", False, id="globstar"),
+            pytest.param(".github/workflows/*.yml", True, id="folder-also-truncated"),
+        ],
+    )
+    async def test_truncated_tree_without_complete_listing_matches_partial_tree(
+        self, rest_client: GithubRestClient, pattern: str, folder_truncated: bool
+    ) -> None:
+        exporter = RestFileExporter(rest_client)
+        partial_tree = [
+            {"type": "blob", "path": "README.md", "size": 10, "sha": "s1"},
+            {
+                "type": "blob",
+                "path": ".github/workflows/a.yml",
+                "size": 10,
+                "sha": "s2",
+            },
+        ]
+
+        async def tree(org: str, repo: str, ref: str) -> Any:
+            if ref == "main":
+                return partial_tree, True
+            return [], folder_truncated
+
+        with patch.object(exporter, "get_tree_recursive", side_effect=tree):
+            matched = await exporter._match_files("test-org", "repo1", "main", pattern)
+
+        expected = {
+            "README.md": ["README.md"],
+            "**/*.yml": [".github/workflows/a.yml"],
+            ".github/workflows/*.yml": [".github/workflows/a.yml"],
+        }
+        assert [m["path"] for m in matched] == expected[pattern]
 
 
 class TestFileExporterUtils:

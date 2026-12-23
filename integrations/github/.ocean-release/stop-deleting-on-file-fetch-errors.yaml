@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: "Fail the kind instead of deleting entities when GitHub omits a file listed in the repository tree, and match patterns that start with a folder, such as the `ci-agent` defaults, against that folder when GitHub truncates the tree of a large repository, so `file`, `skill`, `mcp` and `ci-agent` entities are kept"
