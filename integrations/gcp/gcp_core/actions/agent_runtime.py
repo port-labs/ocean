@@ -107,7 +107,7 @@ async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     reached, so a retry would turn a cancel that worked into a reported failure.
     """
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}:cancel"
-    await _wait_for_quota(name, A2A_MESSAGE_SEND_ENDPOINT)
+    await _wait_for_quota(name, A2A_POST_QUOTA)
     response = await http_async_client.post(
         url,
         headers={"Authorization": f"Bearer {token}"},
@@ -285,24 +285,32 @@ async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowL
     async with _LIMITERS_LOCK:
         limiter = _LIMITERS.get(key)
         if limiter is None:
-            quota = (
-                A2AAgentPostRequestsPerMinutePerRegion()
-                if quota_id == A2A_POST_QUOTA
-                else QueryReasoningEngineRequestsPerMinutePerRegion()
-            )
-            limiter = await quota.limiter(project)
+            quotas = {
+                A2A_POST_QUOTA: A2AAgentPostRequestsPerMinutePerRegion,
+                QUERY_QUOTA: QueryReasoningEngineRequestsPerMinutePerRegion,
+            }
+            if quota_id not in quotas:
+                raise AgentRuntimeError(
+                    f"No rate limiter is defined for quota {quota_id}, so the call to agent "
+                    f"runtime in {project} was not made"
+                )
+            limiter = await quotas[quota_id]().limiter(project)
             _LIMITERS[key] = limiter
     return limiter
 
 
-async def _wait_for_quota(name: str, endpoint: str) -> None:
+def _quota_for(endpoint: str) -> str:
+    """The quota an endpoint counts against. A2A and the reasoning engine are granted separately."""
+    return A2A_POST_QUOTA if endpoint == A2A_MESSAGE_SEND_ENDPOINT else QUERY_QUOTA
+
+
+async def _wait_for_quota(name: str, quota_id: str) -> None:
     """Count this call against the project's own minute before making it.
 
     The retrying transport does not resend a POST, so a 429 on a send or a cancel reaches whoever
     triggered the action as a failure. Waiting is bounded by one window: past that the window is
     not the thing standing in the way.
     """
-    quota_id = A2A_POST_QUOTA if endpoint == A2A_MESSAGE_SEND_ENDPOINT else QUERY_QUOTA
     project, region = name.split("/")[1], name.split("/")[3]
     limiter = await _limiter_for(quota_id, project, region)
     try:
@@ -333,7 +341,7 @@ async def send_message(
     `TimeoutError` can only mean the request was written and the response did not finish.
     """
     url = f"{_base_url(name)}{endpoint}"
-    await _wait_for_quota(name, endpoint)
+    await _wait_for_quota(name, _quota_for(endpoint))
     logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
     async with asyncio.timeout(timeout):
         response = await http_async_client.post(

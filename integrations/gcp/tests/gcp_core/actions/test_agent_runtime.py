@@ -722,9 +722,9 @@ async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> 
         )
 
     with patch.object(module, "_limiter_for", fake_limiter):
-        await wait_for_quota(east, module.A2A_MESSAGE_SEND_ENDPOINT)
-        await wait_for_quota(east, module.A2A_MESSAGE_SEND_ENDPOINT)
-        await wait_for_quota(west, module.A2A_MESSAGE_SEND_ENDPOINT)
+        await wait_for_quota(east, module.A2A_POST_QUOTA)
+        await wait_for_quota(east, module.A2A_POST_QUOTA)
+        await wait_for_quota(west, module.A2A_POST_QUOTA)
 
     assert built.get_metrics()["current_window_usage"] == 2
     module._LIMITERS.clear()
@@ -742,9 +742,12 @@ async def test_the_send_and_the_query_paths_count_against_different_quotas() -> 
         return FixedWindowLimiter(max_rate=60, time_period=61)
 
     with patch.object(module, "_limiter_for", record):
-        await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
-        await wait_for_quota(ENGINE, module.STREAM_QUERY_ENDPOINT)
-        await wait_for_quota(ENGINE, module.QUERY_ENDPOINT)
+        for endpoint in (
+            module.A2A_MESSAGE_SEND_ENDPOINT,
+            module.STREAM_QUERY_ENDPOINT,
+            module.QUERY_ENDPOINT,
+        ):
+            await wait_for_quota(ENGINE, module._quota_for(endpoint))
 
     assert seen == [module.A2A_POST_QUOTA, module.QUERY_QUOTA, module.QUERY_QUOTA]
 
@@ -768,7 +771,7 @@ async def test_a_window_that_stays_full_reports_our_own_limit_not_the_agent() ->
 
     with patch.object(module, "_limiter_for", exhausted):
         with pytest.raises(AgentRuntimeError) as error:
-            await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+            await wait_for_quota(ENGINE, module.A2A_POST_QUOTA)
 
     message = str(error.value)
     assert "integration's own share" in message
@@ -810,7 +813,7 @@ async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
     ):
         await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0)
 
-    waited.assert_awaited_once_with(ENGINE, ":streamQuery")
+    waited.assert_awaited_once_with(ENGINE, module.QUERY_QUOTA)
 
 
 async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
@@ -827,7 +830,7 @@ async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
     ):
         await module.cancel_task(ENGINE, "t-1", "tok")
 
-    waited.assert_awaited_once_with(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+    waited.assert_awaited_once_with(ENGINE, module.A2A_POST_QUOTA)
 
 
 @pytest.mark.parametrize(
@@ -912,7 +915,29 @@ async def test_the_wait_outlasts_the_window_it_is_waiting_on() -> None:
         return Window()
 
     with patch.object(module, "_limiter_for", window):
-        await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+        await wait_for_quota(ENGINE, module.A2A_POST_QUOTA)
 
     assert seen == [60.0 + module.QUOTA_WAIT_MARGIN]
     assert seen[0] > Window.time_period
+
+
+async def test_a_quota_with_no_limiter_is_refused_not_counted_against_another() -> None:
+    """Four A2A quotas are granted separately on this service, so a fifth added here must not
+    quietly spend the reasoning engine's grant."""
+    import gcp_core.actions.agent_runtime as module
+
+    with pytest.raises(AgentRuntimeError) as error:
+        await module._limiter_for(
+            "A2AAgentGetRequestsPerMinutePerProjectPerRegion", "p", "r"
+        )
+
+    assert "No rate limiter is defined" in str(error.value)
+
+
+def test_each_endpoint_names_the_quota_its_requests_are_granted_from() -> None:
+    """Google grants A2A posts and reasoning engine queries from separate buckets."""
+    import gcp_core.actions.agent_runtime as module
+
+    assert module._quota_for(module.A2A_MESSAGE_SEND_ENDPOINT) == module.A2A_POST_QUOTA
+    assert module._quota_for(module.STREAM_QUERY_ENDPOINT) == module.QUERY_QUOTA
+    assert module._quota_for(module.QUERY_ENDPOINT) == module.QUERY_QUOTA
