@@ -471,7 +471,9 @@ async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
         "pipelines/42/bridges": [[{"name": "downstream", "status": "success"}]],
     }
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         return async_mock_generator(pages[resource])
 
     # Act
@@ -486,9 +488,26 @@ async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
         GitlabPipelineJob(name="lint", status="success"),
         GitlabPipelineJob(name="downstream", status="success"),
     ]
-    assert {call.args for call in mock_paginated.call_args_list} == {
-        ("123", "pipelines/42/jobs"),
-        ("123", "pipelines/42/bridges"),
+    params_by_path = {
+        call.args[1]: call.kwargs["params"] for call in mock_paginated.call_args_list
+    }
+    assert params_by_path == {
+        "pipelines/42/jobs": {
+            "scope[]": [
+                "canceled",
+                "canceling",
+                "created",
+                "failed",
+                "manual",
+                "pending",
+                "preparing",
+                "running",
+                "scheduled",
+                "waiting_for_callback",
+                "waiting_for_resource",
+            ]
+        },
+        "pipelines/42/bridges": None,
     }
 
 
@@ -501,7 +520,9 @@ async def test_get_pipeline_jobs_and_bridges_keeps_jobs_when_bridges_fail() -> N
         raise RuntimeError("forbidden")
         yield
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         if resource == "pipelines/42/bridges":
             return failing_bridges()
         return async_mock_generator([[{"name": "unit", "status": "failed"}]])
@@ -525,7 +546,9 @@ async def test_get_pipeline_jobs_and_bridges_raises_when_jobs_fail() -> None:
         raise RuntimeError("forbidden")
         yield
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         if resource == "pipelines/42/jobs":
             return failing_jobs()
         return async_mock_generator([[{"name": "downstream", "status": "failed"}]])

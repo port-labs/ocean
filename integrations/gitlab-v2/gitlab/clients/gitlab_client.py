@@ -16,6 +16,7 @@ from urllib.parse import quote
 from wcmatch import glob
 
 from gitlab.helpers.merge_request_checks import (
+    BLOCKING_JOB_STATUSES,
     ChecksStatus,
     GitlabPipelineJob,
     attach_checks_summary,
@@ -309,19 +310,25 @@ class GitLabClient:
         """Return the latest attempt of every job and bridge in a pipeline.
 
         Bridges (trigger jobs) are listed separately from jobs, so both are needed to
-        name a failing or pending downstream pipeline.
+        name a failing or pending downstream pipeline. Jobs are filtered by ``scope``
+        to the statuses that can block the pipeline; the ``bridges`` route does not
+        document ``scope``, so bridges are listed unfiltered.
         """
 
-        async def collect(resource: str) -> list[GitlabPipelineJob]:
+        async def collect(
+            resource: str, params: dict[str, Any] | None = None
+        ) -> list[GitlabPipelineJob]:
             items: list[GitlabPipelineJob] = []
             async for batch in self.rest.get_paginated_project_resource(
-                str(project_id), f"pipelines/{pipeline_id}/{resource}"
+                str(project_id), f"pipelines/{pipeline_id}/{resource}", params=params
             ):
                 items.extend(GitlabPipelineJob.parse_obj(item) for item in batch)
             return items
 
         jobs, bridges = await asyncio.gather(
-            collect("jobs"), collect("bridges"), return_exceptions=True
+            collect("jobs", {"scope[]": BLOCKING_JOB_STATUSES}),
+            collect("bridges"),
+            return_exceptions=True,
         )
         if isinstance(jobs, BaseException):
             raise jobs

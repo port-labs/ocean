@@ -16,6 +16,25 @@ class ChecksStatus(StrEnum):
     NONE = "none"
 
 
+_SUCCESS_STATUSES = frozenset({"success", "skipped"})
+_FAILURE_STATUSES = frozenset({"failed", "canceled"})
+_PENDING_STATUSES = frozenset(
+    {
+        "created",
+        "waiting_for_resource",
+        "preparing",
+        "waiting_for_callback",
+        "pending",
+        "running",
+        "canceling",
+        "manual",
+        "scheduled",
+    }
+)
+# Job statuses that can block a pipeline, for the Jobs API ``scope`` filter.
+BLOCKING_JOB_STATUSES = sorted(_FAILURE_STATUSES | _PENDING_STATUSES)
+
+
 class GitlabCiStatus(BaseModel):
     status: str
 
@@ -24,25 +43,14 @@ class GitlabCiStatus(BaseModel):
 
     @property
     def checks_status(self) -> ChecksStatus:
-        match self.status.lower():
-            case "success" | "skipped":
-                return ChecksStatus.SUCCESS
-            case "failed" | "canceled":
-                return ChecksStatus.FAILURE
-            case (
-                "created"
-                | "waiting_for_resource"
-                | "preparing"
-                | "waiting_for_callback"
-                | "pending"
-                | "running"
-                | "canceling"
-                | "manual"
-                | "scheduled"
-            ):
-                return ChecksStatus.PENDING
-            case _:
-                return ChecksStatus.UNKNOWN
+        status = self.status.lower()
+        if status in _SUCCESS_STATUSES:
+            return ChecksStatus.SUCCESS
+        if status in _FAILURE_STATUSES:
+            return ChecksStatus.FAILURE
+        if status in _PENDING_STATUSES:
+            return ChecksStatus.PENDING
+        return ChecksStatus.UNKNOWN
 
 
 class GitlabHeadPipeline(GitlabCiStatus):
