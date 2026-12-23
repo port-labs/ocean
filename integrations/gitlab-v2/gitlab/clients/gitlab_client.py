@@ -22,6 +22,7 @@ from gitlab.helpers.utils import (
 )
 
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
+from gitlab.clients.probe_models import ProbeGroup, ProbeProject
 from gitlab.clients.rest_client import RestClient
 
 
@@ -129,7 +130,7 @@ class GitLabClient:
         # Avoid re-trying that path for every file pattern in the same process.
         self._groups_without_advanced_search: set[str] = set()
 
-    async def list_member_groups(self) -> list[dict[str, Any]]:
+    async def list_member_groups(self) -> list[ProbeGroup]:
         """The groups the token is a member of, every page. Empty for a token that has
         no group access (for example a project access token). ``all_available`` is
         sent as ``false`` on purpose: ``true`` asks GitLab to consider every group
@@ -138,7 +139,7 @@ class GitLabClient:
         retried; raises on every error status.
         Docs: https://docs.gitlab.com/api/groups/#list-groups
         """
-        groups: list[dict[str, Any]] = []
+        groups: list[ProbeGroup] = []
         page = 1
         while True:
             batch = await self.rest.send_probe_request(
@@ -149,20 +150,20 @@ class GitLabClient:
                     "page": page,
                 },
             )
-            groups.extend(batch)
+            groups.extend(ProbeGroup.parse_obj(group) for group in batch)
             if len(batch) < RestClient.DEFAULT_PAGE_SIZE:
                 return groups
             page += 1
 
     async def list_member_projects_sample(
         self, min_access_level: int
-    ) -> list[dict[str, Any]]:
+    ) -> list[ProbeProject]:
         """One project the token is a member of where its role is at least
         *min_access_level*, wherever the project lives (a group, or the user's own
         namespace). Never retried; raises on every error status.
         Docs: https://docs.gitlab.com/api/projects/#list-all-projects
         """
-        return await self.rest.send_probe_request(
+        projects = await self.rest.send_probe_request(
             "projects",
             params={
                 "membership": True,
@@ -170,10 +171,11 @@ class GitLabClient:
                 "per_page": 1,
             },
         )
+        return [ProbeProject.parse_obj(project) for project in projects]
 
     async def list_group_projects_sample(
         self, group_id: int | str, min_access_level: int
-    ) -> list[dict[str, Any]]:
+    ) -> list[ProbeProject]:
         """One project of the group (subgroups included) where the token's member role
         is at least *min_access_level* (10 Guest, 20 Reporter, 30 Developer,
         40 Maintainer, 50 Owner). The project carries its ``*_access_level`` fields.
@@ -182,7 +184,7 @@ class GitLabClient:
         status.
         Docs: https://docs.gitlab.com/api/groups/#list-projects
         """
-        return await self.rest.send_probe_request(
+        projects = await self.rest.send_probe_request(
             f"groups/{group_id}/projects",
             params={
                 "include_subgroups": True,
@@ -191,6 +193,7 @@ class GitLabClient:
                 "per_page": 1,
             },
         )
+        return [ProbeProject.parse_obj(project) for project in projects]
 
     async def list_group_members_sample(
         self, group_id: int | str

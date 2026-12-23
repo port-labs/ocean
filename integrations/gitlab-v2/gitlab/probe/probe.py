@@ -1,6 +1,5 @@
 import asyncio
 from http import HTTPStatus
-from typing import Any
 
 from httpx import HTTPStatusError, RequestError
 from loguru import logger
@@ -8,6 +7,7 @@ from port_ocean.core.probe import ProbeCheck, ProbeCheckStatus, ProbeContext
 
 from gitlab.clients.client_factory import create_gitlab_client
 from gitlab.clients.gitlab_client import GitLabClient
+from gitlab.clients.probe_models import ProbeGroup, ProbeProject
 from gitlab.probe.permissions import (
     GROUP_ACCESS,
     GROUP_ISSUES,
@@ -35,18 +35,18 @@ class AuthenticationFailedError(Exception):
         self.message = message
 
 
-def _top_level_groups(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _top_level_groups(groups: list[ProbeGroup]) -> list[ProbeGroup]:
     """The groups whose parent isn't among the token's groups, the same notion the
     exporter uses (``get_parent_groups``). A token that is a member of a group and of
     its subgroups is probed once, through the group; a token that is a member of a
     subgroup only is probed through that subgroup. Groups pending deletion are left
     out, as the exporter does."""
-    active = [group for group in groups if not group.get("marked_for_deletion_on")]
-    ids = {group["id"] for group in active}
+    active = [group for group in groups if not group.marked_for_deletion_on]
+    ids = {group.id for group in active}
     return [
         group
         for group in active
-        if group.get("parent_id") is None or group["parent_id"] not in ids
+        if group.parent_id is None or group.parent_id not in ids
     ]
 
 
@@ -100,7 +100,7 @@ class GitLabPermissionProbe:
             ) from error
 
     @staticmethod
-    async def _authenticate(client: GitLabClient) -> list[dict[str, Any]]:
+    async def _authenticate(client: GitLabClient) -> list[ProbeGroup]:
         """The first call, which doubles as the authentication check. Returns the
         top-level groups the token is a member of."""
         try:
@@ -137,19 +137,17 @@ class GitLabPermissionProbe:
         return _top_level_groups(groups)
 
     async def _probe_group(
-        self, client: GitLabClient, group: dict[str, Any], required: set[str]
+        self, client: GitLabClient, group: ProbeGroup, required: set[str]
     ) -> None:
         async with self._group_semaphore:
-            checks = await self.context.add_scopes(
-                {GROUP_SCOPE_KEY: group["full_path"]}
-            )
+            checks = await self.context.add_scopes({GROUP_SCOPE_KEY: group.full_path})
             # the listing proved the scope, and that the token reaches this group
             permissions = {READ_API: True, GROUP_ACCESS: True}
             unverified: dict[str, str] = {}
             outcomes = await asyncio.gather(
-                self._check_project_features(client, group["id"], required),
+                self._check_project_features(client, group.id, required),
                 *(
-                    self._check_group_endpoint(client, permission, group["id"])
+                    self._check_group_endpoint(client, permission, group.id)
                     for permission in (
                         GROUP_MEMBERS,
                         GROUP_ISSUES,
@@ -183,13 +181,7 @@ class GitLabPermissionProbe:
             return
 
         project = projects[0]
-        namespace = project.get("namespace") or {}
-        name = (
-            namespace.get("full_path")
-            or project.get("path_with_namespace")
-            or str(project["id"])
-        )
-        checks = await self.context.add_scopes({GROUP_SCOPE_KEY: name})
+        checks = await self.context.add_scopes({GROUP_SCOPE_KEY: project.scope_name})
 
         granted, reasons = self._feature_outcome(
             project, [p for p in PROJECT_FEATURES if p in required]
@@ -232,11 +224,11 @@ class GitLabPermissionProbe:
         return cls._feature_outcome(projects[0], needed)
 
     @staticmethod
-    def _feature_outcome(project: dict[str, Any], needed: list[str]) -> Outcome:
+    def _feature_outcome(project: ProbeProject, needed: list[str]) -> Outcome:
         granted: dict[str, bool] = {}
         reasons: dict[str, str] = {}
         for permission in needed:
-            level = project.get(f"{permission}_access_level")
+            level = project.access_level(permission)
             if level in ("enabled", "private"):
                 granted[permission] = True
             elif level == "disabled":

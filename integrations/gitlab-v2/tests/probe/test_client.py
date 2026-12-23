@@ -7,6 +7,7 @@ from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 
+from gitlab.clients.probe_models import ProbeProject
 from gitlab.clients.gitlab_client import GitLabClient
 
 
@@ -44,7 +45,7 @@ async def test_probe_request_is_not_retried_and_returns_the_list(
         "request",
         AsyncMock(return_value=response(200, [{"id": 1}])),
     ) as request:
-        assert await client.list_group_projects_sample(5, 20) == [{"id": 1}]
+        assert await client.list_group_projects_sample(5, 20) == [ProbeProject(id=1)]
 
     kwargs = request.call_args.kwargs
     assert kwargs["url"] == "https://gitlab.example.com/api/v4/groups/5/projects"
@@ -135,8 +136,8 @@ async def test_member_project_sample_asks_for_one_project_at_the_given_role(
 @pytest.mark.asyncio
 async def test_member_groups_are_listed_page_by_page(client: GitLabClient) -> None:
     pages = [
-        response(200, [{"id": i} for i in range(100)]),
-        response(200, [{"id": 100}]),
+        response(200, [{"id": i, "full_path": f"group-{i}"} for i in range(100)]),
+        response(200, [{"id": 100, "full_path": "group-100"}]),
     ]
     with patch.object(
         client.rest._client, "request", AsyncMock(side_effect=pages)

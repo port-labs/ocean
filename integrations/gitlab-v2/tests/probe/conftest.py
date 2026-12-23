@@ -6,6 +6,8 @@ import httpx
 import pytest
 from port_ocean.core.probe import ProbeContext
 
+from gitlab.clients.probe_models import ProbeGroup, ProbeProject
+
 BASE_URL = "https://gitlab.example.com/api/v4"
 
 ALL_KINDS = [
@@ -79,13 +81,23 @@ def request_error() -> Exception:
     )
 
 
+RESPONSE_MODELS = {
+    "list_member_groups": ProbeGroup,
+    "list_group_projects_sample": ProbeProject,
+    "list_member_projects_sample": ProbeProject,
+}
+
+
 def make_client(**overrides: Any) -> SimpleNamespace:
     """A GitLabClient stand-in whose probe calls return a sample, or raise when
     given an exception."""
 
-    def call(outcome: Any) -> AsyncMock:
+    def call(name: str, outcome: Any) -> AsyncMock:
         if isinstance(outcome, Exception):
             return AsyncMock(side_effect=outcome)
+        # like the real client, turn the API's JSON into models
+        if name in RESPONSE_MODELS:
+            outcome = [RESPONSE_MODELS[name].parse_obj(item) for item in outcome]
         return AsyncMock(return_value=outcome)
 
     defaults: dict[str, Any] = {
@@ -98,7 +110,7 @@ def make_client(**overrides: Any) -> SimpleNamespace:
     }
     defaults.update(overrides)
     return SimpleNamespace(
-        **{name: call(outcome) for name, outcome in defaults.items()}
+        **{name: call(name, outcome) for name, outcome in defaults.items()}
     )
 
 
