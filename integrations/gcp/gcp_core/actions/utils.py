@@ -39,11 +39,15 @@ async def access_token() -> str:
 async def attempt(
     work: Awaitable[T],
     doing: str,
-    cut_off: type[ActionExecutionError] | None = None,
+    cut_off: type[ActionExecutionError] | None,
 ) -> T:
     """Run one call and translate a transport failure the one way, for a caller that has nothing
     else to catch. A call whose answer also has to be read, or whose failure means something other
     than "could not", keeps its own `except` and the wording that goes with it.
+
+    `cut_off` carries no default on purpose. Every call states whether a failure it saw is
+    definite, because a call that mutates cannot claim that and a read always can, and a default
+    would let a new call site inherit the claim that is harder to justify.
     """
     try:
         return await work

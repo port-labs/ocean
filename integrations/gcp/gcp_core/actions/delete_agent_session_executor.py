@@ -1,9 +1,10 @@
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun
+from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
+from gcp_core.actions.exceptions import DeleteAgentSessionIndeterminateError
 from gcp_core.actions.models import DeleteAgentSessionInputs
 from gcp_core.actions.utils import access_token, attempt
 
@@ -41,9 +42,16 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
         await attempt(
             delete_session(name, inputs.sessionId, token),
             f"close session {inputs.sessionId} on agent runtime '{name}'",
+            DeleteAgentSessionIndeterminateError,
         )
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
+
+        if isinstance(run, WorkflowNodeRun):
+            run.output = {
+                "agentRuntime": name,
+                "sessionId": inputs.sessionId,
+            }
 
         await ocean.port_client.report_run_completed(
             run,

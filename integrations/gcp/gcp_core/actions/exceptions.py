@@ -103,6 +103,27 @@ class SendAgentMessageIndeterminateError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "Outcome unknown"
 
 
+class CancelAgentTaskIndeterminateError(ActionExecutionError):
+    """Raised when a cancel reached the agent and its answer did not come back, so whether the
+    task was stopped is unknown."""
+
+    DEFAULT_STATUS_LABEL = "Outcome unknown"
+
+
+class CreateAgentSessionIndeterminateError(ActionExecutionError):
+    """Raised when a create the API would have named reached the service and its answer did not
+    come back, so a session may exist that nothing names."""
+
+    DEFAULT_STATUS_LABEL = "Outcome unknown"
+
+
+class DeleteAgentSessionIndeterminateError(ActionExecutionError):
+    """Raised when a close reached the service and its answer did not come back, so whether the
+    session is gone is unknown."""
+
+    DEFAULT_STATUS_LABEL = "Outcome unknown"
+
+
 class AgentRuntimeError(ActionExecutionError):
     """Raised when Vertex AI refuses, or cannot be reached, on any call this package makes.
 

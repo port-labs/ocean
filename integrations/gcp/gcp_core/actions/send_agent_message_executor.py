@@ -142,6 +142,8 @@ async def _require_session(
     session = await attempt(
         read_session(name, session_id, token),
         f"read session {session_id} on agent runtime '{name}'",
+        # A read, so a failure is definite however far it got.
+        None,
     )
 
     try:
@@ -272,7 +274,7 @@ def _task(body: Any, name: str) -> AgentTask | None:
         ) from error
 
 
-def _answer(body: Any) -> str | None:
+def _answer(body: Any, name: str) -> str | None:
     """What the agent said: the query endpoints carry it under `output`, A2A under `message`.
 
     `:streamQuery` answers with an arbitrary body, so anything else is reported as a send rather
@@ -284,7 +286,11 @@ def _answer(body: Any) -> str | None:
     if isinstance(spoken, dict):
         try:
             return TaskMessage.model_validate(spoken).said() or None
-        except ValidationError:
+        except ValidationError as error:
+            logger.warning(
+                f"Agent runtime {name} answered with a message this action cannot read, so the "
+                f"send is reported without it: {error}"
+            )
             return None
     output = body.get("output")
     if output is None:
@@ -365,32 +371,33 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 inputs.timeoutSeconds or AGENT_TURN_TIMEOUT,
                 via,
             )
+
+            # A failure can arrive inside a 2xx, which `:streamQuery` does and A2A does not.
+            reported = error_message(body)
+            if reported:
+                raise AgentRuntimeError(
+                    f"Agent runtime '{name}' answered the message with an error: {reported}"
+                )
+
+            logger.info(f"Sent a message to agent runtime {name} via {via}")
+
+            task = _task(body, name)
+            if task and task.failed():
+                said = task.said()
+                raise AgentTaskFailedError(
+                    f"Agent runtime '{name}' took the message and ended the task as {task.state}"
+                    + (f": {said}" if said else "")
+                )
         except ActionExecutionError as error:
             if session_id and not inputs.sessionId:
-                # Opened for this send, so nothing else names it and it is unreachable otherwise.
+                # Opened for this send, so nothing else names it. The run fails before `output`
+                # is written, so the id reaches the caller here or not at all.
                 raise error.__class__(
                     f"{error} The session opened for this send is '{session_id}'."
                 ) from error
             raise
 
-        # A failure can arrive inside a 2xx, which `:streamQuery` does and A2A does not.
-        reported = error_message(body)
-        if reported:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered the message with an error: {reported}"
-            )
-
-        logger.info(f"Sent a message to agent runtime {name} via {via}")
-
-        task = _task(body, name)
-        if task and task.failed():
-            said = task.said()
-            raise AgentTaskFailedError(
-                f"Agent runtime '{name}' took the message and ended the task as {task.state}"
-                + (f": {said}" if said else "")
-            )
-
-        answer = _answer(body)
+        answer = _answer(body, name)
 
         turns: list[ConversationTurn] | None = None
         turns_complete = True
@@ -441,7 +448,10 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         message = _summary(name, via, session_id, task, answer)
         if turns:
-            message = f"{message}\n{transcript(turns)}"
+            # Said here too, not only in a workflow node's output: an action run has no output,
+            # and whoever reads the log would take a cut conversation for the whole one.
+            cut = "" if turns_complete else ", latest turns only"
+            message = f"{message}{cut}\n{transcript(turns)}"
         elif unread:
             message = f"{message}. The conversation was not read: {unread}"
 

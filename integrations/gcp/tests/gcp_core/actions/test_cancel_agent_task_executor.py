@@ -189,34 +189,49 @@ async def test_a_task_the_instance_never_saw_is_reported_as_the_agent_put_it(
     port_client.report_run_completed.assert_not_awaited()
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ConnectError("no route"), id="no route"),
-        pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
-        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
-        pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
-        pytest.param(
-            httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"
-        ),
-        pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
-        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
-        pytest.param(httpx.ReadError("dropped"), id="answer never came back"),
-        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
-        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
-        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
-        pytest.param(
-            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
-        ),
-        pytest.param(TimeoutError("waited too long"), id="outlasted its bound"),
-    ],
-)
-async def test_any_transport_failure_on_a_cancel_says_the_task_is_untouched(
+EVERY_TRANSPORT_FAILURE = [
+    pytest.param(httpx.ConnectError("no route"), id="no route"),
+    pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
+    pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
+    pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
+    pytest.param(httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"),
+    pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
+    pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+    pytest.param(httpx.ReadError("dropped"), id="answer never came back"),
+    pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+    pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+    pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
+    pytest.param(
+        json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+    ),
+    pytest.param(TimeoutError("waited too long"), id="outlasted its bound"),
+]
+
+# The first six are refused before anything is sent; the rest reached the agent.
+NEVER_LEFT = EVERY_TRANSPORT_FAILURE[:6]
+REACHED_THE_AGENT = EVERY_TRANSPORT_FAILURE[6:]
+
+
+@pytest.mark.parametrize("failure", REACHED_THE_AGENT)
+async def test_a_cancel_that_reached_the_agent_cannot_say_the_task_is_untouched(
     module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
-    """A cancel the agent may already have taken is reported as the failure it was: cancelling
-    again is answered with the state the task reached, so the agent settles it either way.
+    """The agent may already have stopped the work, so reporting the run as a failed cancel would
+    tell the caller to try again at something that is done. A second cancel is answered with the
+    state the task reached, which is what the message points them at.
     """
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    with pytest.raises(module.CancelAgentTaskIndeterminateError) as error:
+        await run_executor(module, port_client, run, failure)
+
+    assert error.value.status_label == "Outcome unknown"
+
+
+@pytest.mark.parametrize("failure", NEVER_LEFT)
+async def test_a_cancel_that_never_left_says_the_task_is_untouched(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
     with pytest.raises(module.AgentRuntimeError) as error:
@@ -324,3 +339,55 @@ async def test_a_cancel_answered_without_a_state_is_not_reported_as_stopped(
 
     assert "without a state" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        pytest.param("TASK_STATE_FAILED", id="failed"),
+        pytest.param("TASK_STATE_REJECTED", id="rejected"),
+    ],
+)
+async def test_a_task_that_ended_some_other_way_is_not_reported_as_cancelled(
+    module: Any, port_client: MagicMock, state: str
+) -> None:
+    """`failed()` covers four states and two of them are not a cancel, so reading it as "was
+    cancelled" credits the cancel with stopping work that had already stopped itself."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        {"id": TASK, "status": {"state": state}},
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert "was cancelled" not in completed["message"]
+    assert state in completed["message"]
+    assert completed["status_label"] != module.CANCELLED_STATUS_LABEL
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        pytest.param("TASK_STATE_CANCELED", id="one l"),
+        pytest.param("TASK_STATE_CANCELLED", id="two l's"),
+    ],
+)
+async def test_either_spelling_of_cancelled_is_reported_as_cancelled(
+    module: Any, port_client: MagicMock, state: str
+) -> None:
+    """The live API answers with one of them and the A2A spec writes the other."""
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        {"id": TASK, "status": {"state": state}},
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert "was cancelled" in completed["message"]
+    assert completed["status_label"] == module.CANCELLED_STATUS_LABEL

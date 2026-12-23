@@ -17,7 +17,11 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.exceptions import (
+    AgentRuntimeError,
+    CreateAgentSessionIndeterminateError,
+    DeleteAgentSessionIndeterminateError,
+)
 
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
 SESSION = "8192837465012345678"
@@ -462,13 +466,51 @@ EVERY_TRANSPORT_FAILURE = [
 ]
 
 
+# Split because the two halves mean different things once the call mutates: the first six are
+# refused before anything is sent, the rest reached the service.
+NEVER_LEFT = EVERY_TRANSPORT_FAILURE[:6]
+REACHED_THE_SERVICE = EVERY_TRANSPORT_FAILURE[6:]
+
+
 @pytest.mark.parametrize("failure", EVERY_TRANSPORT_FAILURE)
-async def test_any_transport_failure_on_a_create_says_nothing_was_opened(
+async def test_any_transport_failure_on_a_named_create_says_nothing_was_opened(
     create_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
-    """A second create of a session the first may already have made is answered by the API with
-    a duplicate id, so the run reports the failure it saw rather than hedging about it.
+    """A second create of a session the caller named is answered by the API with a duplicate id,
+    so the run reports the failure it saw rather than hedging about it.
     """
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+    )
+
+    with pytest.raises(AgentRuntimeError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    message = str(error.value)
+    assert message.startswith("Could not open a session")
+    assert "unknown" not in message.lower()
+
+
+@pytest.mark.parametrize("failure", REACHED_THE_SERVICE)
+async def test_a_create_the_api_names_cannot_say_nothing_was_opened(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """Without a session id the API names the session, so a retry opens a second one instead of
+    colliding, and a first one that landed is left behind with nothing naming it.
+    """
+    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
+
+    with pytest.raises(CreateAgentSessionIndeterminateError) as error:
+        await run_create(create_module, port_client, run, session=failure)
+
+    assert error.value.status_label == "Outcome unknown"
+
+
+@pytest.mark.parametrize("failure", NEVER_LEFT)
+async def test_a_create_that_never_left_opened_nothing_however_it_was_named(
+    create_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The request was refused before it was sent, so there is no session either way."""
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
 
     with pytest.raises(AgentRuntimeError) as error:
@@ -479,8 +521,25 @@ async def test_any_transport_failure_on_a_create_says_nothing_was_opened(
     assert "unknown" not in message.lower()
 
 
-@pytest.mark.parametrize("failure", EVERY_TRANSPORT_FAILURE)
-async def test_any_transport_failure_on_a_close_says_the_session_is_untouched(
+@pytest.mark.parametrize("failure", REACHED_THE_SERVICE)
+async def test_a_close_that_reached_the_service_cannot_say_the_session_is_untouched(
+    delete_module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The delete may already have been applied, and a later step reading the session as still
+    open would be reading a session that is gone.
+    """
+    run = make_run(
+        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
+    )
+
+    with pytest.raises(DeleteAgentSessionIndeterminateError) as error:
+        await run_delete(delete_module, port_client, run, outcome=failure)
+
+    assert error.value.status_label == "Outcome unknown"
+
+
+@pytest.mark.parametrize("failure", NEVER_LEFT)
+async def test_a_close_that_never_left_says_the_session_is_untouched(
     delete_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(
@@ -536,3 +595,30 @@ async def test_a_create_that_described_no_session_says_the_outcome_is_unknown(
     message = str(error.value)
     assert "whether one exists is unknown" in message
     assert "named no id" not in message
+
+
+async def test_a_closed_session_is_published_for_a_later_step(
+    delete_module: Any, port_client: MagicMock
+) -> None:
+    """The other four actions publish what they acted on, and a step after a close has no other
+    way to name the session that is now gone."""
+    run = WorkflowNodeRun(
+        id="wf-close-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType="delete_agent_session",
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "sessionId": SESSION,
+                "userId": USER,
+            },
+        ),
+    )
+
+    await run_delete(delete_module, port_client, run)
+
+    assert run.output == {"agentRuntime": ENGINE, "sessionId": SESSION}

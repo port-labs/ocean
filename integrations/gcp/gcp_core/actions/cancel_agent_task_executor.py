@@ -5,6 +5,7 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import cancel_task
+from gcp_core.actions.exceptions import CancelAgentTaskIndeterminateError
 from gcp_core.actions.exceptions import (
     AgentRuntimeError,
 )
@@ -44,6 +45,7 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
         cancelled = await attempt(
             cancel_task(name, inputs.taskId, token),
             f"cancel task {inputs.taskId} on agent runtime '{name}'",
+            CancelAgentTaskIndeterminateError,
         )
 
         try:
@@ -76,18 +78,25 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
                 if value
             }
 
-        # The agent answers a cancel it accepted with the task, so a state that has not ended says
-        # the cancel was taken and the work was not stopped.
-        ended = task.failed()
-        message = (
-            f"Task {inputs.taskId} on {name} was cancelled"
-            if ended
-            else f"Task {inputs.taskId} on {name} took the cancel and still reads {state}"
-        )
+        # The agent answers a cancel it accepted with the task. A state that has not ended says
+        # the cancel was taken and the work was not stopped; an ended state that is not cancelled
+        # says the task finished some other way and the cancel changed nothing.
+        was_cancelled = task.cancelled()
+        if was_cancelled:
+            message = f"Task {inputs.taskId} on {name} was cancelled"
+        elif task.failed():
+            message = (
+                f"Task {inputs.taskId} on {name} had already ended as {state}, so the cancel "
+                f"stopped nothing"
+            )
+        else:
+            message = f"Task {inputs.taskId} on {name} took the cancel and still reads {state}"
 
         await ocean.port_client.report_run_completed(
             run,
             success=True,
             message=message + (f": {said}" if said else ""),
-            status_label=CANCELLED_STATUS_LABEL if ended else UNENDED_STATUS_LABEL,
+            status_label=(
+                CANCELLED_STATUS_LABEL if was_cancelled else UNENDED_STATUS_LABEL
+            ),
         )

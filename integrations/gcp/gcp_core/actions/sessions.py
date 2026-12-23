@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from gcp_core.actions.agent_runtime import create_session, read_session_events
 from gcp_core.actions.exceptions import (
+    CreateAgentSessionIndeterminateError,
     TRANSPORT_FAILURES,
     AgentRuntimeError,
     request_failed,
@@ -22,6 +23,10 @@ async def open_session(
     session = await attempt(
         create_session(name, session_id, body, token),
         f"open a session on agent runtime '{name}'",
+        # A create the caller named is answered with a duplicate id if the first one landed, so
+        # the failure it saw is the whole story. One the API names has no such answer: a retry
+        # opens a second session and the first is left behind unnamed.
+        None if session_id else CreateAgentSessionIndeterminateError,
     )
 
     if session is None:
@@ -70,7 +75,7 @@ async def read_conversation(
     except TimeoutError as error:
         raise AgentRuntimeError(
             f"Reading session {session_id} on agent runtime '{name}' outlasted its bound, so the "
-            f"conversation was not read. Ask for fewer turns: {error}"
+            f"conversation was not read: {error}"
         ) from error
     except TRANSPORT_FAILURES as error:
         raise request_failed(

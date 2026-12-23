@@ -822,3 +822,66 @@ async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
         await module.cancel_task(ENGINE, "t-1", "tok")
 
     waited.assert_awaited_once_with(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param(["an event"], id="a list"),
+        pytest.param("not an object", id="a string"),
+        pytest.param(None, id="null"),
+        pytest.param(7, id="a number"),
+    ],
+)
+async def test_a_body_that_is_not_an_object_is_translated_not_left_to_escape(
+    payload: Any,
+) -> None:
+    """`.get` on a list, a string or null raises where nothing translates it, so a call that in
+    fact succeeded is reported to whoever triggered the action as a failed run."""
+    import gcp_core.actions.agent_runtime as module
+
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.json = MagicMock(return_value=payload)
+
+    with pytest.raises(AgentRuntimeError) as error:
+        module._body(response, "read a thing")
+
+    assert "rather than an object" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param("read_engine", id="the engine read"),
+        pytest.param("read_task", id="the task read"),
+        pytest.param("read_session", id="the session read"),
+        pytest.param("cancel_task", id="the cancel"),
+    ],
+)
+async def test_every_call_that_reads_an_object_goes_through_the_check(
+    call: str,
+) -> None:
+    """One guard covers them because they share it. A call added later that parses its own body
+    would not be covered, which is why none of them parses its own body."""
+    import gcp_core.actions.agent_runtime as module
+
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.json = MagicMock(return_value=["not an object"])
+    verb = "post" if call == "cancel_task" else "get"
+    args = {
+        "read_engine": (ENGINE, "tok"),
+        "read_task": (ENGINE, "t-1", "tok"),
+        "read_session": (ENGINE, "s-1", "tok"),
+        "cancel_task": (ENGINE, "t-1", "tok"),
+    }[call]
+
+    with patch(
+        f"gcp_core.actions.agent_runtime.http_async_client.{verb}",
+        AsyncMock(return_value=response),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await getattr(module, call)(*args)
+
+    assert "rather than an object" in str(error.value)

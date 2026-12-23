@@ -64,28 +64,44 @@ def _base_url(name: str) -> str:
     return _api_url(name, name)
 
 
-async def read_engine(name: str, token: str) -> dict[str, Any]:
-    """Read on every call: a redeployment changes the methods an engine publishes."""
-    url = _base_url(name)
+def _body(response: httpx.Response, doing: str) -> dict[str, Any]:
+    """The object a call answered with.
+
+    A 200 carrying anything but an object reaches `.get` as a list, a string or null and raises
+    where nothing translates it, so the caller is told a call failed that in fact succeeded.
+    """
+    response.raise_for_status()
+    body = response.json()
+    if not isinstance(body, dict):
+        raise AgentRuntimeError(
+            f"Agent runtime answered the request to {doing} with {type(body).__name__} rather "
+            f"than an object, so there is nothing to read"
+        )
+    return body
+
+
+async def _get(
+    url: str, token: str, doing: str, params: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """One read. Every reader here sends the same header and the same bound."""
     response = await http_async_client.get(
         url,
         headers={"Authorization": f"Bearer {token}"},
+        params=params,
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
-    response.raise_for_status()
-    return dict(response.json())
+    return _body(response, doing)
+
+
+async def read_engine(name: str, token: str) -> dict[str, Any]:
+    """Read on every call: a redeployment changes the methods an engine publishes."""
+    return await _get(_base_url(name), token, f"read agent runtime '{name}'")
 
 
 async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     """Read an A2A task. The send wraps its task under `task`; this answers with the task itself."""
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
-    response = await http_async_client.get(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    return dict(response.json())
+    return await _get(url, token, f"read task {task_id}")
 
 
 async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
@@ -102,21 +118,14 @@ async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
         json={},
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
-    response.raise_for_status()
-    return dict(response.json())
+    return _body(response, f"cancel task {task_id}")
 
 
 async def read_session(name: str, session_id: str, token: str) -> dict[str, Any]:
     """One session, addressed directly. Answers with `userId`, so the caller can prove the pair
     rather than infer it from an empty read."""
     url = _api_url(name, f"{name}/sessions/{session_id}")
-    response = await http_async_client.get(
-        url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=DEFAULT_REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    return dict(response.json())
+    return await _get(url, token, f"read session {session_id}")
 
 
 async def create_session(
@@ -142,20 +151,18 @@ async def create_session(
         json=body,
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
-    response.raise_for_status()
-    return await _await_operation(
-        name, dict(response.json()), token, "open the session"
-    )
+    return await _await_operation(name, response, token, "open the session")
 
 
 async def _await_operation(
-    name: str, operation: dict[str, Any], token: str, doing: str
+    name: str, response: httpx.Response, token: str, doing: str
 ) -> dict[str, Any] | None:
     """Wait for a long-running operation and return what it produced.
 
     Nothing else in this integration waits on one. Bounded by the same deadline as the calls it
     polls, so a service that never finishes does not hold an action worker.
     """
+    operation = _body(response, doing)
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
@@ -174,8 +181,7 @@ async def _await_operation(
                     headers={"Authorization": f"Bearer {token}"},
                     timeout=DEFAULT_REQUEST_TIMEOUT,
                 )
-                response.raise_for_status()
-                operation = dict(response.json())
+                operation = _body(response, doing)
     # The call was accepted before the first poll, so even a connection that never opened leaves
     # the outcome open: nothing here is a definite failure.
     except httpx.HTTPStatusError as error:
@@ -206,8 +212,7 @@ async def delete_session(name: str, session_id: str, token: str) -> None:
         timeout=DEFAULT_REQUEST_TIMEOUT,
         extensions={SKIP_RETRY_EXTENSION_KEY: True},
     )
-    response.raise_for_status()
-    await _await_operation(name, dict(response.json()), token, "close the session")
+    await _await_operation(name, response, token, "close the session")
 
 
 async def read_session_events(
@@ -243,8 +248,7 @@ async def read_session_events(
             response = await http_async_client.get(
                 url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
             )
-            response.raise_for_status()
-            body = response.json()
+            body = _body(response, f"read session {session_id}")
             page += 1
 
             read = body.get("sessionEvents") or []

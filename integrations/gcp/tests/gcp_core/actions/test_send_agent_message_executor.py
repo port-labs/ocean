@@ -164,6 +164,13 @@ async def run_executor(
             "updateTime": "2026-12-22T14:26:59.735625Z",
         }
     )
+    session_mock = (
+        AsyncMock(side_effect=session)
+        if isinstance(session, Exception)
+        else AsyncMock(
+            return_value=session if session is not None else {"userId": "jason"}
+        )
+    )
     events_mock = (
         AsyncMock(side_effect=conversation)
         if isinstance(conversation, Exception)
@@ -177,13 +184,7 @@ async def run_executor(
         patch.object(module, "send_message", send_mock),
         patch("gcp_core.actions.sessions.create_session", create_mock),
         patch("gcp_core.actions.sessions.read_session_events", events_mock),
-        patch.object(
-            module,
-            "read_session",
-            AsyncMock(
-                return_value=session if session is not None else {"userId": "jason"}
-            ),
-        ),
+        patch.object(module, "read_session", session_mock),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -1673,11 +1674,12 @@ async def test_a_conversation_that_cannot_be_read_still_reports_the_message_as_s
     assert "no such session" in completed["message"]
 
 
-async def test_a_conversation_read_that_outlasted_its_bound_says_to_ask_for_fewer_turns(
+async def test_a_conversation_read_that_outlasted_its_bound_says_so_specifically(
     module: Any, port_client: MagicMock
 ) -> None:
     """`TimeoutError` is a member of `TRANSPORT_FAILURES`, so the arm that names it has to come
-    first or this advice is silently replaced by the generic wording."""
+    first or the timeout is reported with the generic "could not read" wording instead.
+    """
     run = make_run(
         agentRuntime=ENGINE,
         message="hello",
@@ -1694,10 +1696,9 @@ async def test_a_conversation_read_that_outlasted_its_bound_says_to_ask_for_fewe
         conversation=TimeoutError("took too long"),
     )
 
-    assert (
-        "Ask for fewer turns"
-        in port_client.report_run_completed.await_args.kwargs["message"]
-    )
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "outlasted its bound" in message
+    assert "Could not read session" not in message
 
 
 async def test_a_send_with_no_session_has_no_conversation_to_read(
@@ -2001,3 +2002,117 @@ async def test_a_turn_that_said_nothing_is_left_out_of_the_transcript() -> None:
     silent = ConversationTurn(author="model", timestamp="t2", text="")
 
     assert transcript([spoke, silent]) == "user: hello"
+
+
+async def test_an_agent_that_fails_inside_a_2xx_still_names_the_session_it_opened(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`:streamQuery` reports a failure in a successful response, so the send returns and the run
+    fails afterwards. The session is just as orphaned as when the transport raises."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="u-1")
+
+    with patch.object(module, "open_session", AsyncMock(return_value="opened-2")):
+        with pytest.raises(module.AgentRuntimeError) as error:
+            await run_executor(
+                module,
+                port_client,
+                run,
+                ADK_ENGINE,
+                send_body={"error": {"message": "the model refused"}},
+            )
+
+    message = str(error.value)
+    assert "the model refused" in message
+    assert "opened-2" in message
+
+
+async def test_a_task_that_ends_failed_still_names_the_session_it_opened(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The send worked and the task carries the failure, which is the other way the run fails
+    after a session was opened."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="u-1")
+
+    with patch.object(module, "open_session", AsyncMock(return_value="opened-3")):
+        with pytest.raises(module.AgentTaskFailedError) as error:
+            await run_executor(
+                module,
+                port_client,
+                run,
+                ADK_ENGINE,
+                send_body={
+                    "task": {
+                        "id": "t-9",
+                        "status": {"state": "TASK_STATE_FAILED"},
+                    }
+                },
+            )
+
+    assert "opened-3" in str(error.value)
+
+
+async def test_an_unreadable_answer_is_logged_rather_than_dropped_silently(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The run reports a send with no answer, so without a log nothing records that the agent
+    did answer and that this action could not read it."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with patch.object(module.logger, "warning") as warned:
+        await run_executor(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send_body={"message": {"content": "not a list of parts"}},
+        )
+
+    assert warned.called
+    assert "cannot read" in warned.call_args.args[0]
+
+
+async def test_a_cut_transcript_says_so_in_the_run_message(
+    module: Any, port_client: MagicMock
+) -> None:
+    """An action run has no output, so the message is the only place the caller would learn the
+    conversation was cut."""
+    from gcp_core.actions.models import ConversationTurn
+
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        sessionId="s-1",
+        userId="jason",
+        includeConversation=True,
+    )
+    turn = ConversationTurn(author="user", timestamp="t1", text="hello")
+
+    with patch.object(
+        module, "read_conversation", AsyncMock(return_value=([turn], False))
+    ):
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, send_body={"output": "hi"}
+        )
+
+    assert (
+        "latest turns only"
+        in port_client.report_run_completed.await_args.kwargs["message"]
+    )
+
+
+async def test_a_failed_session_read_is_definite_not_unknown(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Nothing was sent yet, so the send cannot have half-happened. Reporting the outcome as
+    unknown would tell the caller to go and check whether a message arrived."""
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+    )
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, session=httpx.ReadTimeout("no answer")
+        )
+
+    assert not isinstance(error.value, module.SendAgentMessageIndeterminateError)
+    assert "unknown" not in str(error.value).lower()
