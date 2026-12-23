@@ -108,7 +108,12 @@ async def test_a_finished_task_reports_what_the_agent_said(
 
 @pytest.mark.parametrize(
     "state",
-    ["TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"],
+    [
+        "TASK_STATE_FAILED",
+        "TASK_STATE_CANCELED",
+        "TASK_STATE_CANCELLED",
+        "TASK_STATE_REJECTED",
+    ],
 )
 async def test_a_task_that_ended_badly_fails_the_run(
     module: Any, port_client: MagicMock, state: str

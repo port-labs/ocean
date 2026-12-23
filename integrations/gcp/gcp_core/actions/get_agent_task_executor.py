@@ -11,7 +11,7 @@ from gcp_core.actions.exceptions import (
     AgentRuntimeError,
     request_failed,
 )
-from gcp_core.actions.models import AgentTask, GetAgentTaskInputs
+from gcp_core.actions.models import AgentTask, AgentTaskInputs
 from gcp_core.actions.utils import access_token
 
 # Completed, failed, cancelled and rejected end a task; the other two wait on a person.
@@ -35,7 +35,7 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
     ACTION_NAME = "get_agent_task"
 
     async def execute(self, run: IntegrationRun) -> None:
-        inputs = GetAgentTaskInputs.from_execution_properties(run.execution_properties)
+        inputs = AgentTaskInputs.from_execution_properties(run.execution_properties)
         name = inputs.agentRuntime
 
         await ocean.port_client.post_run_log(

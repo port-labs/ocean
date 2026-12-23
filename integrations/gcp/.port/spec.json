@@ -153,6 +153,27 @@
       ]
     },
     {
+      "name": "cancel_agent_task",
+      "icon": "GoogleCloud",
+      "description": "Stop a task that send_agent_message started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task so the run reports where it got to. An agent that keeps its tasks in memory serves several instances behind one address, so a cancel can reach an instance that never saw the task and report that it was not found.",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent the task belongs to, as send_agent_message publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The task to cancel, as send_agent_message publishes it in taskId",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "create_agent_session",
       "icon": "GoogleCloud",
       "description": "Open a session on a Vertex AI Agent Runtime agent, so a conversation can run over more than one message. Requires aiplatform.sessions.create on the project holding the agent. Use it to set a display name, labels, a time to live or opening state, none of which send_agent_message can set on the session it opens itself. Everything the session carries is set in the one call that creates it, so a value the API refuses fails the run and leaves nothing behind. Agents reached over A2A do not use sessions: they thread a conversation by task context instead.",

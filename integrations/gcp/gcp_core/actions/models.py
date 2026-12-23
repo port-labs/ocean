@@ -109,7 +109,12 @@ class TaskStatus(BaseModel):
 
 
 FAILED_TASK_STATES = frozenset(
-    {"TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED"}
+    {
+        "TASK_STATE_FAILED",
+        "TASK_STATE_CANCELED",
+        "TASK_STATE_CANCELLED",
+        "TASK_STATE_REJECTED",
+    }
 )
 
 
@@ -238,7 +243,10 @@ class SendAgentMessageInputs(AbstractSessionInput):
         return self
 
 
-class GetAgentTaskInputs(AbstractAgentRuntimeInput):
+class AgentTaskInputs(AbstractAgentRuntimeInput):
+    """A task named by an action, read or cancelled. It addresses a URL segment, so a path
+    separator in it would reach a different resource."""
+
     taskId: str = Field(min_length=1)
 
     @field_validator("taskId")

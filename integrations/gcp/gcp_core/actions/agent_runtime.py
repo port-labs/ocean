@@ -87,6 +87,24 @@ async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     return dict(response.json())
 
 
+async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
+    """Cancel an A2A task. Answers with the task, as the read does.
+
+    Never marked `retryable`: the agent refuses a second cancel with a 409 naming the state it
+    reached, so a retry turns a cancel that worked into a reported failure.
+    """
+    url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}:cancel"
+    response = await http_async_client.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json={},
+        timeout=DEFAULT_REQUEST_TIMEOUT,
+        extensions={SKIP_RETRY_EXTENSION_KEY: True},
+    )
+    response.raise_for_status()
+    return dict(response.json())
+
+
 async def read_session(name: str, session_id: str, token: str) -> dict[str, Any]:
     """One session, addressed directly. Answers with `userId`, so the caller can prove the pair
     rather than infer it from an empty read."""
