@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from pydantic.v1 import BaseModel, Extra
+from pydantic.v1 import BaseModel, Extra, Field
 
 if TYPE_CHECKING:
     from integration import GitlabMergeRequestSelector
@@ -57,8 +57,8 @@ class GitlabPipelineJob(GitlabCiStatus):
 
 class MergeRequestChecksSummary(BaseModel):
     checks_status: ChecksStatus
-    required_checks_failing: list[str] | None = []
-    required_checks_pending: list[str] | None = []
+    required_checks_failing: list[str] | None = Field(default_factory=list)
+    required_checks_pending: list[str] | None = Field(default_factory=list)
     pipeline_id: int | None = None
     pipeline_status: str | None = None
 
