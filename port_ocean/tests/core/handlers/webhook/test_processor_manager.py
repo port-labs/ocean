@@ -46,6 +46,8 @@ from port_ocean.exceptions.webhook_processor import (
 )
 from port_ocean.utils.signal import SignalHandler
 
+pytestmark = pytest.mark.usefixtures("legacy_processing_path")
+
 
 class MockProcessor(AbstractWebhookProcessor):
     async def authenticate(
