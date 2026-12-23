@@ -13,6 +13,7 @@ from gcp_core.actions.exceptions import (
     AgentRuntimeError,
     error_message,
 )
+from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
 # The send waits for an agent to work; every other call here waits for a page of data.
@@ -91,15 +92,15 @@ async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     """Cancel an A2A task. Answers with the task, as the read does.
 
     Never marked `retryable`: the agent refuses a second cancel with a 409 naming the state it
-    reached, so a retry turns a cancel that worked into a reported failure.
+    reached, so a retry would turn a cancel that worked into a reported failure.
     """
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}:cancel"
+    await _wait_for_quota(name, A2A_MESSAGE_SEND_ENDPOINT)
     response = await http_async_client.post(
         url,
         headers={"Authorization": f"Bearer {token}"},
         json={},
         timeout=DEFAULT_REQUEST_TIMEOUT,
-        extensions={SKIP_RETRY_EXTENSION_KEY: True},
     )
     response.raise_for_status()
     return dict(response.json())
@@ -123,7 +124,7 @@ async def create_session(
     session_id: str | None,
     body: dict[str, Any],
     token: str,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     """Open a session with everything it carries, in one call.
 
     The engine's own `create_session` takes only the user, the id and the state, so anything else
@@ -149,7 +150,7 @@ async def create_session(
 
 async def _await_operation(
     name: str, operation: dict[str, Any], token: str, doing: str
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     """Wait for a long-running operation and return what it produced.
 
     Nothing else in this integration waits on one. Bounded by the same deadline as the calls it
@@ -193,7 +194,7 @@ async def _await_operation(
     if reported:
         raise AgentRuntimeError(f"Agent runtime '{name}' could not {doing}: {reported}")
     result = operation.get("response")
-    return dict(result) if isinstance(result, dict) else {}
+    return dict(result) if isinstance(result, dict) else None
 
 
 async def delete_session(name: str, session_id: str, token: str) -> None:
@@ -214,7 +215,6 @@ async def read_session_events(
     session_id: str,
     wanted: int,
     order_by: str | None,
-    listing_filter: str | None,
     token: str,
 ) -> tuple[list[dict[str, Any]], bool]:
     """The turns of one conversation, up to `wanted` of them or to the end of the listing.
@@ -237,8 +237,6 @@ async def read_session_events(
             params: dict[str, Any] = {"pageSize": wanted - len(events)}
             if order_by:
                 params["orderBy"] = order_by
-            if listing_filter:
-                params["filter"] = listing_filter
             if page_token:
                 params["pageToken"] = page_token
 
@@ -268,6 +266,61 @@ async def read_session_events(
                 return events[:wanted], not page_token
 
 
+# The quota ids these calls count against, each granted per project per region.
+A2A_POST_QUOTA = "A2AAgentPostRequestsPerMinutePerProjectPerRegion"
+QUERY_QUOTA = "QueryReasoningEngineRequestsPerMinutePerProjectPerRegion"
+
+# Held here rather than taken from `register`, whose cache lives in the running event: every
+# action run is its own event, so a limiter fetched per run would count from zero each time.
+_LIMITERS: dict[tuple[str, str, str], FixedWindowLimiter] = {}
+_LIMITERS_LOCK = asyncio.Lock()
+
+
+async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowLimiter:
+    """The limiter this project and region count against.
+
+    The quota classes are imported here, not at module scope: `ratelimiter.overrides` reads the
+    integration's config as it is imported, which would make this module unimportable before
+    Ocean has a context.
+    """
+    from gcp_core.helpers.ratelimiter.overrides import (
+        A2AAgentPostRequestsPerMinutePerRegion,
+        QueryReasoningEngineRequestsPerMinutePerRegion,
+    )
+
+    key = (quota_id, project, region)
+    async with _LIMITERS_LOCK:
+        limiter = _LIMITERS.get(key)
+        if limiter is None:
+            quota = (
+                A2AAgentPostRequestsPerMinutePerRegion()
+                if quota_id == A2A_POST_QUOTA
+                else QueryReasoningEngineRequestsPerMinutePerRegion()
+            )
+            limiter = await quota.limiter(project)
+            _LIMITERS[key] = limiter
+    return limiter
+
+
+async def _wait_for_quota(name: str, endpoint: str) -> None:
+    """Count this call against the project's own minute before making it.
+
+    The retrying transport does not resend a POST, so a 429 on a send or a cancel reaches whoever
+    triggered the action as a failure. Waiting is bounded by one window: past that the window is
+    not the thing standing in the way.
+    """
+    quota_id = A2A_POST_QUOTA if endpoint == A2A_MESSAGE_SEND_ENDPOINT else QUERY_QUOTA
+    project, region = name.split("/")[1], name.split("/")[3]
+    limiter = await _limiter_for(quota_id, project, region)
+    try:
+        await limiter.acquire(timeout=limiter.time_period)
+    except TimeoutError as error:
+        raise AgentRuntimeError(
+            f"The integration's own share of {quota_id} for {project} in {region} stayed "
+            f"full for a whole window, so the call to agent runtime '{name}' was not made"
+        ) from error
+
+
 async def send_message(
     name: str, endpoint: str, payload: dict[str, Any], token: str, timeout: float
 ) -> Any:
@@ -285,6 +338,7 @@ async def send_message(
     `TimeoutError` can only mean the request was written and the response did not finish.
     """
     url = f"{_base_url(name)}{endpoint}"
+    await _wait_for_quota(name, endpoint)
     logger.debug(f"Sending a message to agent runtime {name!r} via {endpoint!r}")
     async with asyncio.timeout(timeout):
         response = await http_async_client.post(

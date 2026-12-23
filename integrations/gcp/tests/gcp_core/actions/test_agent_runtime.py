@@ -9,6 +9,8 @@ import port_ocean.context.ocean as ocean_module
 import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
+from gcp_core.actions.agent_runtime import _wait_for_quota as wait_for_quota
+from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.actions.agent_runtime import (
     _base_url,
     delete_session,
@@ -24,6 +26,16 @@ from gcp_core.actions.exceptions import (
 )
 
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
+
+
+@pytest.fixture(autouse=True)
+def unlimited() -> Generator[None, None, None]:
+    """These tests exercise the transport. The quota wait is counted and tested separately, and
+    reaching it here would ask Cloud Quotas for a real answer."""
+    with patch(
+        "gcp_core.actions.agent_runtime._wait_for_quota", AsyncMock(return_value=None)
+    ):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -288,9 +300,7 @@ async def test_the_conversation_is_assembled_from_every_page() -> None:
             ]
         ),
     ) as get:
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 10, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 10, None, "tok")
 
     assert len(events) == 4
     assert get.await_count == 2
@@ -306,7 +316,7 @@ async def test_each_page_asks_only_for_the_shortfall() -> None:
             side_effect=[events_page(2, "page-2"), events_page(1, None, first=2)]
         ),
     ) as get:
-        await read_session_events(ENGINE, "s-1", 5, None, None, "tok")
+        await read_session_events(ENGINE, "s-1", 5, None, "tok")
 
     asked = [call.kwargs["params"]["pageSize"] for call in get.await_args_list]
     assert asked == [5, 3]
@@ -323,9 +333,7 @@ async def test_reaching_the_count_stops_the_reading() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=events_page(2, "there-is-always-more")),
     ) as get:
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 2, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 2, None, "tok")
 
     assert get.await_count == 1
     assert len(events) == 2
@@ -339,9 +347,7 @@ async def test_no_more_than_the_count_is_returned() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=events_page(10, None)),
     ):
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 3, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 3, None, "tok")
 
     assert len(events) == 3
 
@@ -353,7 +359,7 @@ async def test_a_listing_with_no_events_at_all_ends() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=ok({})),
     ) as get:
-        assert await read_session_events(ENGINE, "s-1", 10, None, None, "tok") == (
+        assert await read_session_events(ENGINE, "s-1", 10, None, "tok") == (
             [],
             True,
         )
@@ -361,31 +367,22 @@ async def test_a_listing_with_no_events_at_all_ends() -> None:
     assert get.await_count == 1
 
 
-async def test_ordering_and_filtering_reach_the_request_only_when_asked_for() -> None:
-    """Unset must send no parameter: the endpoint refuses anything but a timestamp on either, so
-    an invented default would be refused on every call."""
+async def test_ordering_reaches_the_request_only_when_asked_for() -> None:
+    """Unset must send no parameter: the endpoint orders by timestamp on its own, and refuses any
+    other field."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=events_page(1, None)),
     ) as get:
-        await read_session_events(ENGINE, "s-1", 1, None, None, "tok")
+        await read_session_events(ENGINE, "s-1", 1, None, "tok")
         assert get.await_args is not None
         assert set(get.await_args.kwargs["params"]) == {"pageSize"}
 
-        await read_session_events(
-            ENGINE,
-            "s-1",
-            1,
-            "timestamp desc",
-            'timestamp>="2026-01-01T00:00:00Z"',
-            "tok",
-        )
+        await read_session_events(ENGINE, "s-1", 1, "timestamp desc", "tok")
         assert get.await_args is not None
-        params = get.await_args.kwargs["params"]
-        assert params["orderBy"] == "timestamp desc"
-        assert params["filter"] == 'timestamp>="2026-01-01T00:00:00Z"'
+        assert get.await_args.kwargs["params"]["orderBy"] == "timestamp desc"
 
 
 async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> None:
@@ -404,9 +401,7 @@ async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> Non
             ]
         ),
     ) as get:
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 10, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 10, None, "tok")
 
     assert (events, complete) == ([], False)
     assert get.await_count == 1
@@ -427,9 +422,7 @@ async def test_a_short_page_mid_listing_is_still_followed() -> None:
             ]
         ),
     ) as get:
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 10, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 10, None, "tok")
 
     assert len(events) == 3
     assert get.await_count == 3
@@ -602,9 +595,7 @@ async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> N
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=page),
     ):
-        events, complete = await read_session_events(
-            ENGINE, "s-1", 2, None, None, "tok"
-        )
+        events, complete = await read_session_events(ENGINE, "s-1", 2, None, "tok")
 
     assert len(events) == 2
     assert complete is False
@@ -670,7 +661,7 @@ async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> No
         ),
     ):
         with pytest.raises(TimeoutError):
-            await read_session_events(ENGINE, "s-1", 1000, None, None, "tok")
+            await read_session_events(ENGINE, "s-1", 1000, None, "tok")
 
 
 async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
@@ -688,3 +679,146 @@ async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
         await delete_session(ENGINE, "s-1", "tok")
 
     assert delete.call_args.kwargs["extensions"] == {"skip_retry": True}
+
+
+async def test_an_operation_that_finished_carrying_nothing_is_not_an_empty_session() -> (
+    None
+):
+    """A finished operation with no `response` says nothing about the session, so answering with
+    an empty one would let the caller report an outcome it does not have."""
+    from gcp_core.actions.agent_runtime import create_session
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(return_value=ok({"name": "operations/1", "done": True})),
+    ):
+        session = await create_session(ENGINE, "sess-1", {"userId": "jason"}, "tok")
+
+    assert session is None
+
+
+async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> None:
+    """Both are POSTs against the same quota, so a cancel spends a send's slot. Keyed per region
+    because the grant is per region: one bucket a project would hold an org to one region's
+    share."""
+    import gcp_core.actions.agent_runtime as module
+
+    module._LIMITERS.clear()
+
+    east = "projects/p/locations/us-east1/reasoningEngines/1"
+    west = "projects/p/locations/us-west1/reasoningEngines/1"
+    built = FixedWindowLimiter(max_rate=60, time_period=61)
+
+    async def fake_limiter(quota_id: str, project: str, region: str) -> Any:
+        key = (quota_id, project, region)
+        return module._LIMITERS.setdefault(
+            key, built if region == "us-east1" else FixedWindowLimiter(60, 61)
+        )
+
+    with patch.object(module, "_limiter_for", fake_limiter):
+        await wait_for_quota(east, module.A2A_MESSAGE_SEND_ENDPOINT)
+        await wait_for_quota(east, module.A2A_MESSAGE_SEND_ENDPOINT)
+        await wait_for_quota(west, module.A2A_MESSAGE_SEND_ENDPOINT)
+
+    assert built.get_metrics()["current_window_usage"] == 2
+    module._LIMITERS.clear()
+
+
+async def test_the_send_and_the_query_paths_count_against_different_quotas() -> None:
+    """A2A posts are granted 60 a minute and `:query` 180, so one bucket would hold the looser
+    endpoint to the tighter grant."""
+    import gcp_core.actions.agent_runtime as module
+
+    seen: list[str] = []
+
+    async def record(quota_id: str, project: str, region: str) -> Any:
+        seen.append(quota_id)
+        return FixedWindowLimiter(max_rate=60, time_period=61)
+
+    with patch.object(module, "_limiter_for", record):
+        await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+        await wait_for_quota(ENGINE, module.STREAM_QUERY_ENDPOINT)
+        await wait_for_quota(ENGINE, module.QUERY_ENDPOINT)
+
+    assert seen == [module.A2A_POST_QUOTA, module.QUERY_QUOTA, module.QUERY_QUOTA]
+
+
+async def test_a_window_that_stays_full_reports_our_own_limit_not_the_agent() -> None:
+    """The wait is bounded by one window. Past that the message names the integration's share,
+    because reporting it as a transport failure would blame the agent for our queue."""
+    import gcp_core.actions.agent_runtime as module
+
+    class FullWindow:
+        """A window that never frees up. Driving the real limiter to that state means racing its
+        own clock, and the behaviour under test is how the refusal is reported."""
+
+        time_period = 60.0
+
+        async def acquire(self, timeout: float | None = None) -> None:
+            raise TimeoutError
+
+    async def exhausted(quota_id: str, project: str, region: str) -> Any:
+        return FullWindow()
+
+    with patch.object(module, "_limiter_for", exhausted):
+        with pytest.raises(AgentRuntimeError) as error:
+            await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+
+    message = str(error.value)
+    assert "integration's own share" in message
+    assert module.A2A_POST_QUOTA in message
+
+
+async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
+    """The grant is per region, so two regions are two windows. The second call for a region it
+    already holds must reuse that one, or the count restarts every run."""
+    import gcp_core.actions.agent_runtime as module
+    from gcp_core.helpers.ratelimiter import overrides
+
+    module._LIMITERS.clear()
+    with patch.object(
+        overrides.A2AAgentPostRequestsPerMinutePerRegion,
+        "limiter",
+        AsyncMock(side_effect=lambda project: FixedWindowLimiter(60, 61)),
+    ):
+        east = await module._limiter_for(module.A2A_POST_QUOTA, "p", "us-east1")
+        west = await module._limiter_for(module.A2A_POST_QUOTA, "p", "us-west1")
+        east_again = await module._limiter_for(module.A2A_POST_QUOTA, "p", "us-east1")
+
+    assert east is not west
+    assert east_again is east
+    module._LIMITERS.clear()
+
+
+async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
+    """Counted before the request, not after: a 429 on a POST is not resent by the transport."""
+    import gcp_core.actions.agent_runtime as module
+
+    waited = AsyncMock(return_value=None)
+    with (
+        patch.object(module, "_wait_for_quota", waited),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(return_value=ok({"done": True})),
+        ),
+    ):
+        await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0)
+
+    waited.assert_awaited_once_with(ENGINE, ":streamQuery")
+
+
+async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
+    """A cancel is a POST against the same quota a send spends."""
+    import gcp_core.actions.agent_runtime as module
+
+    waited = AsyncMock(return_value=None)
+    with (
+        patch.object(module, "_wait_for_quota", waited),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.post",
+            AsyncMock(return_value=ok({"id": "t-1"})),
+        ),
+    ):
+        await module.cancel_task(ENGINE, "t-1", "tok")
+
+    waited.assert_awaited_once_with(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)

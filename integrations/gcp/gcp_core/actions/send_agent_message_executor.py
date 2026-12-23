@@ -5,10 +5,12 @@ from uuid import uuid4
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.exceptions.execution_manager import ActionExecutionError
 from pydantic import ValidationError
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import (
+    DEFAULT_EVENT_COUNT,
     A2A_API_MODE,
     KNOWN_API_MODES,
     UNARY_API_MODE,
@@ -40,8 +42,8 @@ from gcp_core.actions.models import (
     PublishedMethod,
     SendAgentMessageInputs,
 )
-from gcp_core.actions.sessions import open_session
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
+from gcp_core.actions.sessions import open_session, read_conversation, transcript
+from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token, attempt
 
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
@@ -136,12 +138,10 @@ async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
     """A send naming a session the user cannot address answers 200 and lands nowhere."""
-    try:
-        session = await read_session(name, session_id, token)
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(
-            error, f"read session {session_id} on agent runtime '{name}'"
-        ) from error
+    session = await attempt(
+        read_session(name, session_id, token),
+        f"read session {session_id} on agent runtime '{name}'",
+    )
 
     try:
         held_by = AgentSession.model_validate(session).userId
@@ -219,7 +219,6 @@ async def _query_payload(
             None,
             {"userId": user_id},
             token,
-            "the message was not sent and whether a session was left behind is unknown",
         )
 
     method_input: dict[str, Any] = {"message": inputs.message}
@@ -243,15 +242,11 @@ async def _send(
     timeout: float,
     via: str,
 ) -> Any:
-    try:
-        body = await send_message(name, endpoint, payload, token, timeout)
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(
-            error,
-            f"send a message to agent runtime '{name}' via {via}",
-            "whether the message arrived is unknown. Check the agent before resending",
-            SendAgentMessageIndeterminateError,
-        ) from error
+    body = await attempt(
+        send_message(name, endpoint, payload, token, timeout),
+        f"send a message to agent runtime '{name}' via {via}",
+        SendAgentMessageIndeterminateError,
+    )
 
     if endpoint == STREAM_QUERY_ENDPOINT and body is None:
         raise SendAgentMessageIndeterminateError(
@@ -360,14 +355,22 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
             )
             via = method.name
 
-        body = await _send(
-            name,
-            endpoint,
-            payload,
-            token,
-            inputs.timeoutSeconds or AGENT_TURN_TIMEOUT,
-            via,
-        )
+        try:
+            body = await _send(
+                name,
+                endpoint,
+                payload,
+                token,
+                inputs.timeoutSeconds or AGENT_TURN_TIMEOUT,
+                via,
+            )
+        except ActionExecutionError as error:
+            if session_id and not inputs.sessionId:
+                # Opened for this send, so nothing else names it and it is unreachable otherwise.
+                raise error.__class__(
+                    f"{error} The session opened for this send is '{session_id}'."
+                ) from error
+            raise
 
         # A failure can arrive inside a 2xx, which `:streamQuery` does and A2A does not.
         reported = error_message(body)
@@ -388,7 +391,26 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         answer = _answer(body)
 
-        # Published so a later step can read the task back or continue the conversation.
+        turns: list[dict[str, Any]] | None = None
+        turns_complete = True
+        unread: str | None = None
+        if inputs.includeConversation and not session_id:
+            unread = (
+                f"this send reached {name} without a session, and a conversation is only kept "
+                f"where there is one"
+            )
+        elif inputs.includeConversation and session_id:
+            try:
+                turns, turns_complete = await read_conversation(
+                    name, session_id, DEFAULT_EVENT_COUNT, token
+                )
+            except AgentRuntimeError as error:
+                unread = str(error)
+                logger.warning(
+                    f"Sent a message to agent runtime {name} but could not read the conversation "
+                    f"in session {session_id}: {unread}"
+                )
+
         if isinstance(run, WorkflowNodeRun):
             run.output = {
                 key: value
@@ -402,13 +424,29 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                     ),
                     ("sessionId", session_id),
                     ("userId", user_id),
+                    ("answer", answer),
                 )
                 if value
             }
+            if turns is not None:
+                # Both published even when the conversation is empty, so a step branching on
+                # whether anything was said can read either.
+                run.output["turnCount"] = len(turns)
+                run.output["turns"] = turns
+                if not turns_complete:
+                    # The session holds more than was asked for, so a step counting turns is not
+                    # looking at the whole conversation.
+                    run.output["turnsTruncated"] = True
+
+        message = _summary(name, via, session_id, task, answer)
+        if turns:
+            message = f"{message}\n{transcript(turns)}"
+        elif unread:
+            message = f"{message}. The conversation was not read: {unread}"
 
         await ocean.port_client.report_run_completed(
             run,
             success=True,
-            message=_summary(name, via, session_id, task, answer),
+            message=message,
             status_label=ANSWERED_STATUS_LABEL if answer else SENT_STATUS_LABEL,
         )

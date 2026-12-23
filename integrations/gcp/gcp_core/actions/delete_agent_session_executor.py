@@ -4,9 +4,8 @@ from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
-from gcp_core.actions.exceptions import TRANSPORT_FAILURES, request_failed
 from gcp_core.actions.models import DeleteAgentSessionInputs
-from gcp_core.actions.utils import access_token
+from gcp_core.actions.utils import access_token, attempt
 
 CLOSING_STATUS_LABEL = "Closing session"
 CLOSED_STATUS_LABEL = "Session closed"
@@ -39,14 +38,10 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            await delete_session(name, inputs.sessionId, token)
-        except TRANSPORT_FAILURES as error:
-            raise request_failed(
-                error,
-                f"close session {inputs.sessionId} on agent runtime '{name}'",
-                "whether it closed is unknown. Check before closing it again",
-            ) from error
+        await attempt(
+            delete_session(name, inputs.sessionId, token),
+            f"close session {inputs.sessionId} on agent runtime '{name}'",
+        )
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
 

@@ -71,7 +71,7 @@
     {
       "name": "send_agent_message",
       "icon": "GoogleCloud",
-      "description": "Send a message to a Vertex AI Agent Runtime agent. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, and aiplatform.sessions.get when a session is named, plus aiplatform.sessions.create when one is opened for the caller, neither of which the read-only roles used for syncing include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out. Given a userId and no session, the send opens one and reports its id, so the conversation can be continued without opening a session first.",
+      "description": "Send a message to a Vertex AI Agent Runtime agent and report what comes back. An agent and a message are all this needs: a session is optional, and is for a conversation the agent remembers across more than one message. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, and aiplatform.sessions.get when a session is named, plus aiplatform.sessions.create when one is opened for the caller, neither of which the read-only roles used for syncing include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out. Given a userId and no session, the send opens one and reports its id, so the conversation can be continued without opening a session first.",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -128,6 +128,13 @@
           "type": "number",
           "description": "How long to wait for the agent before giving up. A send to an agent that streams its answer holds the connection for the whole turn, so this is how long a slow agent is allowed to think, and the run occupies one of the integration's action workers for that time. Unset uses the action's own default. Up to 3600.",
           "required": false
+        },
+        {
+          "name": "includeConversation",
+          "title": "Include conversation",
+          "type": "boolean",
+          "description": "Read the session's most recent turns after the message is sent, and report them with the answer. Needs a session: a send without one has no conversation to read. A long conversation is reported from its latest turns rather than in full. Reading is best effort, so a send that worked is still reported as sent if the conversation cannot be read.",
+          "default": false
         }
       ]
     },
@@ -247,48 +254,6 @@
           "type": "string",
           "description": "The session to close, as create_agent_session publishes it in sessionId",
           "required": true
-        }
-      ]
-    },
-    {
-      "name": "read_agent_conversation",
-      "icon": "GoogleCloud",
-      "description": "Read back what was said in a session on a Vertex AI Agent Runtime agent, without sending anything to the agent. Requires aiplatform.sessionEvents.list on the project holding the agent. Agents reached over A2A do not use sessions: get_agent_task reports a task's state and whatever the agent said about it.",
-      "inputs": [
-        {
-          "name": "agentRuntime",
-          "title": "Agent runtime",
-          "type": "string",
-          "description": "Resource name of the agent holding the session, as create_agent_session publishes it in agentRuntime",
-          "required": true
-        },
-        {
-          "name": "sessionId",
-          "title": "Session ID",
-          "type": "string",
-          "description": "The session to read, as create_agent_session publishes it in sessionId. Unlike the other session actions this needs no user id, because the listing addresses the session directly.",
-          "required": true
-        },
-        {
-          "name": "pageSize",
-          "title": "Turns",
-          "type": "number",
-          "description": "How many turns to read, up to 1000. The action keeps requesting pages until it has this many or the conversation ends, so a long conversation is not reported as though it were short, and every page is a request the run waits on. Unset reads up to 100, which is the API's own default.",
-          "required": false
-        },
-        {
-          "name": "orderBy",
-          "title": "Order by",
-          "type": "string",
-          "description": "How to order the turns, for example timestamp desc to read the most recent first. Only timestamp can be ordered on; anything else is refused by the API with a message saying so. Unset returns the oldest first.",
-          "required": false
-        },
-        {
-          "name": "filter",
-          "title": "Filter",
-          "type": "string",
-          "description": "Narrows the turns to a window of time, for example timestamp>=\"2026-01-31T11:30:00Z\" in RFC 3339. Only timestamp can be filtered on; anything else is refused by the API with a message saying so.",
-          "required": false
         }
       ]
     }

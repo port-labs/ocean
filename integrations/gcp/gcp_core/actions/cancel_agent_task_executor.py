@@ -6,12 +6,10 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import cancel_task
 from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
     AgentRuntimeError,
-    request_failed,
 )
 from gcp_core.actions.models import AgentTask, AgentTaskInputs
-from gcp_core.actions.utils import access_token
+from gcp_core.actions.utils import access_token, attempt
 
 CANCELLING_STATUS_LABEL = "Cancelling task"
 CANCELLED_STATUS_LABEL = "Task cancelled"
@@ -43,14 +41,10 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            cancelled = await cancel_task(name, inputs.taskId, token)
-        except TRANSPORT_FAILURES as error:
-            raise request_failed(
-                error,
-                f"cancel task {inputs.taskId} on agent runtime '{name}'",
-                "whether it stopped is unknown. Read the task before cancelling it again",
-            ) from error
+        cancelled = await attempt(
+            cancel_task(name, inputs.taskId, token),
+            f"cancel task {inputs.taskId} on agent runtime '{name}'",
+        )
 
         try:
             task = AgentTask.model_validate(cancelled)

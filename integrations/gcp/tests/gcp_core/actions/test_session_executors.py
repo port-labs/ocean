@@ -415,24 +415,6 @@ async def test_a_field_the_api_refuses_creates_no_session(
     port_client.report_run_completed.assert_not_awaited()
 
 
-async def test_a_create_that_did_not_finish_is_reported_as_unknown(
-    create_module: Any, port_client: MagicMock
-) -> None:
-    """The create answers with an operation. If waiting for it runs out, the session may still
-    appear, so the run says so rather than claiming either outcome."""
-    run = make_run(
-        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
-    )
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_create(
-            create_module, port_client, run, session=TimeoutError("waited too long")
-        )
-
-    assert "unknown" in str(error.value).lower()
-    assert "retrying with the same id" in str(error.value)
-
-
 async def test_everything_the_session_carries_goes_in_one_body(
     create_module: Any, port_client: MagicMock
 ) -> None:
@@ -460,43 +442,33 @@ async def test_everything_the_session_carries_goes_in_one_body(
     }
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ReadTimeout("no answer"), id="the create was written"),
-        pytest.param(
-            TimeoutError("waited too long"), id="the operation never finished"
-        ),
-    ],
-)
-async def test_a_create_whose_outcome_cannot_be_established_says_so(
+EVERY_TRANSPORT_FAILURE = [
+    pytest.param(httpx.ConnectError("no route"), id="no route"),
+    pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
+    pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
+    pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
+    pytest.param(httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"),
+    pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
+    pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+    pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
+    pytest.param(httpx.ReadTimeout("no answer"), id="no answer came back"),
+    pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+    pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+    pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
+    pytest.param(
+        json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+    ),
+    pytest.param(TimeoutError("waited too long"), id="the operation never finished"),
+]
+
+
+@pytest.mark.parametrize("failure", EVERY_TRANSPORT_FAILURE)
+async def test_any_transport_failure_on_a_create_says_nothing_was_opened(
     create_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
-    """A timeout after the create left cannot claim nothing was created: saying so would send the
-    caller to retry an id that is already taken."""
-    run = make_run(
-        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
-    )
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_create(create_module, port_client, run, session=failure)
-
-    assert "unknown" in str(error.value).lower()
-    assert "retrying with the same id" in str(error.value)
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ConnectError("no route"), id="no route"),
-        pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
-        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
-    ],
-)
-async def test_a_create_that_never_left_says_nothing_was_opened(
-    create_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """No connection was established, so unlike a read timeout this one does know."""
+    """A second create of a session the first may already have made is answered by the API with
+    a duplicate id, so the run reports the failure it saw rather than hedging about it.
+    """
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
 
     with pytest.raises(AgentRuntimeError) as error:
@@ -507,38 +479,8 @@ async def test_a_create_that_never_left_says_nothing_was_opened(
     assert "unknown" not in message.lower()
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ReadTimeout("no answer"), id="read timed out"),
-        pytest.param(httpx.ReadError("dropped"), id="read failed"),
-    ],
-)
-async def test_a_close_whose_outcome_cannot_be_established_says_so(
-    delete_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """The request was written, so the session may be gone. Closing an already-closed session
-    fails with no reason given, so a caller told it did not close would retry into that.
-    """
-    run = make_run(
-        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
-    )
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_delete(delete_module, port_client, run, outcome=failure)
-
-    assert "unknown" in str(error.value).lower()
-    port_client.report_run_completed.assert_not_awaited()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ConnectError("no route"), id="no route"),
-        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
-    ],
-)
-async def test_a_close_that_never_left_says_the_session_is_untouched(
+@pytest.mark.parametrize("failure", EVERY_TRANSPORT_FAILURE)
+async def test_any_transport_failure_on_a_close_says_the_session_is_untouched(
     delete_module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(
@@ -550,84 +492,6 @@ async def test_a_close_that_never_left_says_the_session_is_untouched(
 
     message = str(error.value)
     assert message.startswith("Could not close session")
-    assert "unknown" not in message.lower()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
-        pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
-        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
-        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
-        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
-        pytest.param(
-            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
-        ),
-    ],
-)
-async def test_a_create_that_may_have_left_is_never_a_definite_failure(
-    create_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """Only six of httpx's twelve transport failures prove the request never left. A write that
-    broke part-way may still have created the session, and so may one whose answer could not be
-    read: an undecodable or non-JSON body arrives only once the status has passed."""
-    run = make_run(
-        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
-    )
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_create(create_module, port_client, run, session=failure)
-
-    assert "unknown" in str(error.value).lower()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
-        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
-        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
-        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
-        pytest.param(
-            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
-        ),
-    ],
-)
-async def test_a_close_that_may_have_left_is_never_a_definite_failure(
-    delete_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    run = make_run(
-        "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
-    )
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_delete(delete_module, port_client, run, outcome=failure)
-
-    assert "unknown" in str(error.value).lower()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
-        pytest.param(
-            httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"
-        ),
-        pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
-    ],
-)
-async def test_every_never_sent_failure_says_nothing_was_created(
-    create_module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """These three fail before anything is written, so unlike a write failure they do know."""
-    run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await run_create(create_module, port_client, run, session=failure)
-
-    message = str(error.value)
-    assert message.startswith("Could not open a session")
     assert "unknown" not in message.lower()
 
 
@@ -646,3 +510,29 @@ async def test_a_session_described_in_an_unreadable_shape_is_reported_not_raised
         )
 
     assert "cannot read" in str(error.value)
+
+
+async def test_a_create_that_described_no_session_says_the_outcome_is_unknown(
+    create_module: Any, port_client: MagicMock
+) -> None:
+    """The operation finished, so the session may well exist. Reporting that none was named
+    would claim the create landed and produced nothing."""
+    run = make_run(
+        "create_agent_session", agentRuntime=ENGINE, userId=USER, sessionId=SESSION
+    )
+
+    with (
+        patch.object(create_module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.sessions.create_session", AsyncMock(return_value=None)),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(AgentRuntimeError) as error:
+            await create_module.CreateAgentSessionExecutor().execute(run)
+
+    message = str(error.value)
+    assert "whether one exists is unknown" in message
+    assert "named no id" not in message

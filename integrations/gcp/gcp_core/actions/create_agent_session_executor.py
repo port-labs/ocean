@@ -42,7 +42,6 @@ class CreateAgentSessionExecutor(AbstractGCPExecutor):
             inputs.sessionId,
             inputs.body(),
             token,
-            "whether it exists is unknown. Check before retrying with the same id",
         )
 
         if isinstance(run, WorkflowNodeRun):

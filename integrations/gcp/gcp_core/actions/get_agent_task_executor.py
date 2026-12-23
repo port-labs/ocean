@@ -69,6 +69,12 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 + (f": {said}" if said else "")
             )
 
+        if state is None:
+            raise AgentRuntimeError(
+                f"Agent runtime '{name}' answered task {inputs.taskId} without a state, so where "
+                f"it got to cannot be reported."
+            )
+
         if isinstance(run, WorkflowNodeRun):
             run.output = {
                 key: value
@@ -80,12 +86,6 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 )
                 if value
             }
-
-        if state is None:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered task {inputs.taskId} without a state, so where "
-                f"it got to cannot be reported."
-            )
 
         if state == TASK_STATE_COMPLETED:
             label = COMPLETED_STATUS_LABEL

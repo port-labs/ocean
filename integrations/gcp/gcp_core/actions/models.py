@@ -19,16 +19,8 @@ from gcp_core.actions.agent_runtime import (
     TASK_ID_PATTERN,
 )
 
-# A run holds one of the pod's action workers until it ends. Both chosen rather than derived.
+# A run holds one of the pod's action workers until it ends. Chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
-MAX_CONVERSATION_TURNS = 1000
-
-
-def _whole_number(value: Any) -> Any:
-    """Port types a numeric input as `number`; these reach the API as counts."""
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    return value
 
 
 class PublishedMethod(BaseModel):
@@ -218,6 +210,7 @@ class SendAgentMessageInputs(AbstractSessionInput):
     classMethod: str | None = Field(default=None, min_length=1)
     apiMode: str | None = Field(default=None, min_length=1)
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+    includeConversation: bool = False
 
     @field_validator("apiMode")
     @classmethod
@@ -295,15 +288,3 @@ class CreateAgentSessionInputs(AbstractSessionInput):
 
 class DeleteAgentSessionInputs(AbstractSessionInput):
     sessionId: str = Field(min_length=1)
-
-
-class ReadAgentConversationInputs(AbstractSessionInput):
-    sessionId: str = Field(min_length=1)
-    pageSize: int | None = Field(default=None, ge=1, le=MAX_CONVERSATION_TURNS)
-    orderBy: str | None = Field(default=None, min_length=1)
-    filter: str | None = Field(default=None, min_length=1)
-
-    @field_validator("pageSize", mode="before")
-    @classmethod
-    def whole_numbers_are_counts(cls, value: Any) -> Any:
-        return _whole_number(value)

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -188,28 +189,38 @@ async def test_a_task_the_instance_never_saw_is_reported_as_the_agent_put_it(
     port_client.report_run_completed.assert_not_awaited()
 
 
-async def test_a_cancel_that_may_have_landed_is_never_a_definite_failure(
-    module: Any, port_client: MagicMock
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="no route"),
+        pytest.param(httpx.ConnectTimeout("no connection"), id="connect timed out"),
+        pytest.param(httpx.PoolTimeout("no slot"), id="pool exhausted"),
+        pytest.param(httpx.ProxyError("no proxy"), id="proxy refused"),
+        pytest.param(
+            httpx.UnsupportedProtocol("bad scheme"), id="unsupported protocol"
+        ),
+        pytest.param(httpx.LocalProtocolError("malformed"), id="malformed locally"),
+        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
+        pytest.param(httpx.ReadError("dropped"), id="answer never came back"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
+        pytest.param(httpx.DecodingError("bad encoding"), id="body undecodable"),
+        pytest.param(httpx.TooManyRedirects("looping"), id="redirected too often"),
+        pytest.param(
+            json.JSONDecodeError("not json", "doc", 0), id="answered with non-JSON"
+        ),
+        pytest.param(TimeoutError("waited too long"), id="outlasted its bound"),
+    ],
+)
+async def test_any_transport_failure_on_a_cancel_says_the_task_is_untouched(
+    module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
-    """The request was written, so the task may be stopped. A caller told it was not would cancel
-    again and be refused with the state it reached."""
+    """A cancel the agent may already have taken is reported as the failure it was: cancelling
+    again is answered with the state the task reached, so the agent settles it either way.
+    """
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
     with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, httpx.ReadError("dropped"))
-
-    message = str(error.value)
-    assert "unknown" in message.lower()
-    assert "Read the task before cancelling it again" in message
-
-
-async def test_a_cancel_that_never_left_says_the_task_is_untouched(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, httpx.ConnectError("no route"))
+        await run_executor(module, port_client, run, failure)
 
     message = str(error.value)
     assert message.startswith("Could not cancel task")

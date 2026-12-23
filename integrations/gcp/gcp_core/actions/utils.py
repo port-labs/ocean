@@ -1,10 +1,21 @@
-from google.auth import exceptions as auth_exceptions
+from collections.abc import Awaitable
+from typing import TypeVar
 
-from gcp_core.actions.exceptions import AccessTokenError, MissingAccessTokenError
+from google.auth import exceptions as auth_exceptions
+from port_ocean.exceptions.execution_manager import ActionExecutionError
+
+from gcp_core.actions.exceptions import (
+    TRANSPORT_FAILURES,
+    AccessTokenError,
+    MissingAccessTokenError,
+    request_failed,
+)
 from gcp_core.utils import cloud_platform_token
 
 # The agent's own words reach a Port run message untruncated.
 MAX_AGENT_TEXT_CHARS = 2000
+
+T = TypeVar("T")
 
 
 async def access_token() -> str:
@@ -23,3 +34,18 @@ async def access_token() -> str:
             "The integration's credentials returned no Google access token"
         )
     return token
+
+
+async def attempt(
+    work: Awaitable[T],
+    doing: str,
+    cut_off: type[ActionExecutionError] | None = None,
+) -> T:
+    """Run one call and translate a transport failure the one way, for a caller that has nothing
+    else to catch. A call whose answer also has to be read, or whose failure means something other
+    than "could not", keeps its own `except` and the wording that goes with it.
+    """
+    try:
+        return await work
+    except TRANSPORT_FAILURES as error:
+        raise request_failed(error, doing, cut_off) from error

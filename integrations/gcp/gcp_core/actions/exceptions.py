@@ -131,18 +131,21 @@ def _failure_detail(error: Exception) -> str:
 def request_failed(
     error: Exception,
     doing: str,
-    unknown: str | None = None,
-    cut_off: type[ActionExecutionError] = AgentRuntimeError,
+    cut_off: type[ActionExecutionError] | None = None,
 ) -> ActionExecutionError:
-    """`unknown` is what a call that may already have been applied cannot promise, so only a call
-    that changes something passes one. Without it the failure is reported as definite, which a
-    read can always claim and a write cannot. A request that never left is definite either way.
+    """`cut_off` is passed only where a retry costs something the API will not undo, and it carries
+    the label Port shows. Without it the failure is reported as definite, which a read can always
+    claim, and so can a call whose second attempt the API answers for itself. A request that never
+    left is definite either way.
     """
     if isinstance(error, httpx.HTTPStatusError):
+        if cut_off is not None and error.response.status_code >= 500:
+            return cut_off(
+                f"The request to {doing} was not seen through: "
+                f"{_response_detail(error.response)}"
+            )
         return AgentRuntimeError.from_response(error.response, f"Could not {doing}")
     detail = _failure_detail(error)
-    if unknown is None or isinstance(error, NEVER_SENT):
+    if cut_off is None or isinstance(error, NEVER_SENT):
         return AgentRuntimeError(f"Could not {doing}: {detail}")
-    return cut_off(
-        f"The request to {doing} was not seen through, so {unknown}: {detail}"
-    )
+    return cut_off(f"The request to {doing} was not seen through: {detail}")
