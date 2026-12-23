@@ -290,6 +290,20 @@
       ]
     },
     {
+      "name": "cancel_workflow_run",
+      "icon": "GithubActions",
+      "description": "Cancel a GitHub workflow run",
+      "inputs": [
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "The sessionId returned by the dispatch workflow action, in the form {org}/{repo}/{run_id}. For example - \"port-labs/ocean/123456789\"",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "update_repo_external_custom_properties",
       "icon": "Github",
       "description": "Update GitHub repository external custom properties based on Port entity changes",

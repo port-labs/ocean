@@ -48,6 +48,7 @@ WORKFLOW_RUN = {
     "html_url": "https://github.com/port-labs/ocean/actions/runs/12345",
     "repository": {
         "id": 99,
+        "full_name": "port-labs/ocean",
         "owner": {"id": 1},
     },
 }
@@ -169,7 +170,11 @@ class TestDispatchWorkflowExecutor:
             run,
             WORKFLOW_RUN["html_url"],
             "gh_1_99_12345",
-            extra_output={"workflowRunId": 12345},
+            extra_output={
+                "workflowRunId": 12345,
+                "sessionId": "port-labs/ocean/12345",
+                "url": WORKFLOW_RUN["html_url"],
+            },
             status_label=WORKFLOW_RUNNING_STATUS_LABEL,
         )
         assert mock_port_client.post_run_log.await_args_list == [
@@ -300,7 +305,11 @@ class TestDispatchWorkflowExecutor:
             run,
             WORKFLOW_RUN["html_url"],
             "gh_1_99_12345",
-            extra_output={"workflowRunId": 12345},
+            extra_output={
+                "workflowRunId": 12345,
+                "sessionId": "port-labs/ocean/12345",
+                "url": WORKFLOW_RUN["html_url"],
+            },
             status_label=WORKFLOW_RUNNING_STATUS_LABEL,
         )
 
@@ -659,7 +668,11 @@ class TestLegacyDispatchWorkflowExecutor:
             run,
             WORKFLOW_RUN["html_url"],
             "gh_1_99_12345",
-            extra_output={"workflowRunId": 12345},
+            extra_output={
+                "workflowRunId": 12345,
+                "sessionId": "port-labs/ocean/12345",
+                "url": WORKFLOW_RUN["html_url"],
+            },
             status_label=WORKFLOW_RUNNING_STATUS_LABEL,
         )
 

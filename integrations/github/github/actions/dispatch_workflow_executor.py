@@ -364,7 +364,11 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
                 run,
                 workflow_run["html_url"],
                 external_id,
-                extra_output={"workflowRunId": workflow_run_id},
+                extra_output={
+                    "workflowRunId": workflow_run_id,
+                    "sessionId": f"{workflow_run['repository']['full_name']}/{workflow_run['id']}",
+                    "url": workflow_run["html_url"],
+                },
                 status_label=WORKFLOW_RUNNING_STATUS_LABEL,
             )
             await ocean.port_client.post_run_log(
