@@ -28,25 +28,6 @@ GROUP_SCOPE_KEY = "group"
 PROJECT_FEATURES = (REPOSITORY, RELEASES, BUILDS, ENVIRONMENTS)
 GROUP_PERMISSIONS = (GROUP_ACCESS, GROUP_MEMBERS, GROUP_ISSUES, GROUP_MERGE_REQUESTS)
 
-# The project field that says whether the feature is available on the project.
-PROJECT_FEATURE_FIELDS = {
-    REPOSITORY: "repository_access_level",
-    RELEASES: "releases_access_level",
-    BUILDS: "builds_access_level",
-    ENVIRONMENTS: "environments_access_level",
-}
-FEATURE_NAMES = {
-    REPOSITORY: "repository",
-    RELEASES: "releases",
-    BUILDS: "CI/CD (pipelines and jobs)",
-    ENVIRONMENTS: "environments (deployments)",
-}
-GROUP_RESOURCES = {
-    GROUP_MEMBERS: "groups/:id/members",
-    GROUP_ISSUES: "groups/:id/issues",
-    GROUP_MERGE_REQUESTS: "groups/:id/merge_requests",
-}
-
 
 def accepted_scopes(response: httpx.Response) -> str | None:
     """The scopes GitLab says would have worked, from the ``WWW-Authenticate``

@@ -149,7 +149,7 @@ async def test_groups_pending_deletion_are_not_probed(
     [
         ("repository_access_level", REPOSITORY_KINDS, "repository"),
         ("releases_access_level", RELEASE_KINDS, "releases"),
-        ("builds_access_level", BUILD_KINDS, "CI/CD"),
+        ("builds_access_level", BUILD_KINDS, "builds"),
         ("environments_access_level", DEPLOYMENT_KINDS, "environments"),
     ],
 )

@@ -9,15 +9,12 @@ from port_ocean.core.probe import ProbeCheck, ProbeCheckStatus, ProbeContext
 from gitlab.clients.client_factory import create_gitlab_client
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.probe.permissions import (
-    FEATURE_NAMES,
     GROUP_ACCESS,
     GROUP_ISSUES,
     GROUP_MEMBERS,
     GROUP_MERGE_REQUESTS,
     GROUP_PERMISSIONS,
-    GROUP_RESOURCES,
     GROUP_SCOPE_KEY,
-    PROJECT_FEATURE_FIELDS,
     PROJECT_FEATURES,
     READ_API,
     REPORTER_ACCESS_LEVEL,
@@ -239,18 +236,18 @@ class GitLabPermissionProbe:
         granted: dict[str, bool] = {}
         reasons: dict[str, str] = {}
         for permission in needed:
-            level = project.get(PROJECT_FEATURE_FIELDS[permission])
+            level = project.get(f"{permission}_access_level")
             if level in ("enabled", "private"):
                 granted[permission] = True
             elif level == "disabled":
                 reasons[permission] = (
-                    f"The {FEATURE_NAMES[permission]} feature is disabled on the "
+                    f"The {permission} feature is disabled on the "
                     "sample project of the group (a project with Reporter or higher "
                     "access), so access couldn't be verified."
                 )
             else:
                 reasons[permission] = (
-                    f"GitLab didn't report whether the {FEATURE_NAMES[permission]} "
+                    f"GitLab didn't report whether the {permission} "
                     "feature is enabled on the sample project, so access couldn't "
                     "be verified."
                 )
@@ -262,7 +259,7 @@ class GitLabPermissionProbe:
     ) -> Outcome:
         """True when the group's endpoint answers, False when the token is denied
         (403), and the reason when it couldn't be verified."""
-        resource = GROUP_RESOURCES[permission].replace(":id", str(group_id))
+        resource = f"groups/{group_id}/{permission.removeprefix('group_')}"
         try:
             if permission == GROUP_MEMBERS:
                 await client.list_group_members_sample(group_id)

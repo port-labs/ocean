@@ -6,8 +6,6 @@ from port_ocean.core.probe import ProbeCheckStatus
 
 from gitlab.probe.permissions import (
     GROUP_ISSUES,
-    PROJECT_FEATURE_FIELDS,
-    PROJECT_FEATURES,
     READ_API,
     REPOSITORY,
     GitLabKindPermissionVerdict,
@@ -53,13 +51,6 @@ def test_kinds_are_grouped_by_what_decides_them() -> None:
     for permissions, kinds in expected.items():
         for kind in kinds:
             assert kind_permissions[kind] == permissions, kind
-
-
-def test_every_project_feature_has_its_access_level_field() -> None:
-    assert set(PROJECT_FEATURE_FIELDS) == set(PROJECT_FEATURES)
-    assert all(
-        field.endswith("_access_level") for field in PROJECT_FEATURE_FIELDS.values()
-    )
 
 
 def test_verdict_messages_name_what_was_verified() -> None:
