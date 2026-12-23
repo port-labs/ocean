@@ -1,6 +1,6 @@
 import asyncio
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
@@ -16,6 +16,7 @@ from urllib.parse import quote
 from wcmatch import glob
 
 from gitlab.helpers.merge_request_checks import (
+    BLOCKING_JOB_STATUSES,
     ChecksStatus,
     GitlabPipelineJob,
     attach_checks_summary,
@@ -317,19 +318,25 @@ class GitLabClient:
         """Return the latest attempt of every job and bridge in a pipeline.
 
         Bridges (trigger jobs) are listed separately from jobs, so both are needed to
-        name a failing or pending downstream pipeline.
+        name a failing or pending downstream pipeline. Jobs are filtered by ``scope``
+        to the statuses that can block the pipeline; the ``bridges`` route does not
+        document ``scope``, so bridges are listed unfiltered.
         """
 
-        async def collect(resource: str) -> list[GitlabPipelineJob]:
+        async def collect(
+            resource: str, params: dict[str, Any] | None = None
+        ) -> list[GitlabPipelineJob]:
             items: list[GitlabPipelineJob] = []
             async for batch in self.rest.get_paginated_project_resource(
-                str(project_id), f"pipelines/{pipeline_id}/{resource}"
+                str(project_id), f"pipelines/{pipeline_id}/{resource}", params=params
             ):
                 items.extend(GitlabPipelineJob.parse_obj(item) for item in batch)
             return items
 
         jobs, bridges = await asyncio.gather(
-            collect("jobs"), collect("bridges"), return_exceptions=True
+            collect("jobs", {"scope[]": BLOCKING_JOB_STATUSES}),
+            collect("bridges"),
+            return_exceptions=True,
         )
         if isinstance(jobs, BaseException):
             raise jobs
@@ -340,6 +347,26 @@ class GitLabClient:
             )
             return jobs
         return jobs + bridges
+
+    async def _get_head_checks_jobs(
+        self,
+        merge_request: dict[str, Any],
+        project_id: int,
+        iid: int,
+        *,
+        selector: "GitlabMergeRequestSelector",
+        resync: bool,
+    ) -> list[GitlabPipelineJob] | None:
+        """Attach ``head_pipeline`` on resync, then fetch its jobs when it is failing or pending."""
+        if resync and should_fetch_head_detail_on_resync(merge_request, selector):
+            try:
+                await self._merge_head_detail_from_api(merge_request, project_id, iid)
+            except Exception as e:
+                logger.warning(
+                    f"Head pipeline enrichment failed for merge request "
+                    f"{project_id}!{iid}: {e}"
+                )
+        return await self._get_head_pipeline_jobs(merge_request, project_id, iid)
 
     async def _get_head_pipeline_jobs(
         self, merge_request: dict[str, Any], project_id: int, iid: int
@@ -1253,24 +1280,20 @@ class GitLabClient:
 
         pipeline_jobs: list[GitlabPipelineJob] | None = None
         try:
-            if selector.enrich_with_head_checks:
-                if resync and should_fetch_head_detail_on_resync(
-                    merge_request, selector
-                ):
-                    try:
-                        await self._merge_head_detail_from_api(
-                            merge_request, project_id, iid
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            f"Head pipeline enrichment failed for merge request "
-                            f"{project_id}!{iid}: {e}"
-                        )
-                pipeline_jobs = await self._get_head_pipeline_jobs(
-                    merge_request, project_id, iid
-                )
-
             fetchers: list[tuple[str, Awaitable[Any]]] = []
+            if selector.enrich_with_head_checks:
+                fetchers.append(
+                    (
+                        "head_checks",
+                        self._get_head_checks_jobs(
+                            merge_request,
+                            project_id,
+                            iid,
+                            selector=selector,
+                            resync=resync,
+                        ),
+                    )
+                )
             if selector.enrich_with_commits:
                 fetchers.append(
                     ("commits", self.get_merge_request_commits(project_id, iid))
@@ -1292,10 +1315,18 @@ class GitLabClient:
             notes_result: MergeRequestEnrichmentFetchResult | None = None
             approvals_result: GitlabMergeRequestApprovals | None = None
             for (label, _), result in zip(fetchers, results):
-                if label == "commits":
+                if label == "head_checks":
+                    if isinstance(result, BaseException):
+                        logger.warning(
+                            f"Head checks enrichment failed for merge request "
+                            f"{project_id}!{iid}: {result}"
+                        )
+                    else:
+                        pipeline_jobs = cast(list[GitlabPipelineJob] | None, result)
+                elif label == "commits":
                     _apply_merge_request_commits_enrichment(
                         merge_request,
-                        result,
+                        cast(MergeRequestEnrichmentFetchResult, result),
                         project_id=project_id,
                         iid=iid,
                         coding_agent_logins=agent_logins,
@@ -1304,7 +1335,7 @@ class GitLabClient:
                     notes_result = result
                     _apply_merge_request_notes_enrichment(
                         merge_request,
-                        result,
+                        cast(MergeRequestEnrichmentFetchResult, result),
                         project_id=project_id,
                         iid=iid,
                         coding_agent_logins=agent_logins,

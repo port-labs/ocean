@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -78,28 +79,6 @@ class TestMergeRequestClientMethods:
 
         assert [commit["id"] for commit in result] == ["newest", "oldest"]
         mock_paginated.assert_called_once_with("123", "merge_requests/2/commits")
-
-    async def test_get_open_merge_requests_for_source_branch(
-        self, client: GitLabClient
-    ) -> None:
-        page_one = [_merge_request(mr_id=1, iid=2)]
-        page_two = [_merge_request(mr_id=3, iid=4)]
-
-        with patch.object(
-            client.rest,
-            "get_paginated_project_resource",
-            return_value=async_mock_generator([page_one, page_two]),
-        ) as mock_paginated:
-            result = await client.get_open_merge_requests_for_source_branch(
-                123, "feature"
-            )
-
-        assert [merge_request["iid"] for merge_request in result] == [2, 4]
-        mock_paginated.assert_called_once_with(
-            "123",
-            "merge_requests",
-            params={"state": "opened", "source_branch": "feature"},
-        )
 
     async def test_get_merge_request_notes_paginates_fully(
         self, client: GitLabClient
@@ -499,7 +478,9 @@ async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
         "pipelines/42/bridges": [[{"name": "downstream", "status": "success"}]],
     }
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         return async_mock_generator(pages[resource])
 
     # Act
@@ -514,9 +495,26 @@ async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
         GitlabPipelineJob(name="lint", status="success"),
         GitlabPipelineJob(name="downstream", status="success"),
     ]
-    assert {call.args for call in mock_paginated.call_args_list} == {
-        ("123", "pipelines/42/jobs"),
-        ("123", "pipelines/42/bridges"),
+    params_by_path = {
+        call.args[1]: call.kwargs["params"] for call in mock_paginated.call_args_list
+    }
+    assert params_by_path == {
+        "pipelines/42/jobs": {
+            "scope[]": [
+                "canceled",
+                "canceling",
+                "created",
+                "failed",
+                "manual",
+                "pending",
+                "preparing",
+                "running",
+                "scheduled",
+                "waiting_for_callback",
+                "waiting_for_resource",
+            ]
+        },
+        "pipelines/42/bridges": None,
     }
 
 
@@ -529,7 +527,9 @@ async def test_get_pipeline_jobs_and_bridges_keeps_jobs_when_bridges_fail() -> N
         raise RuntimeError("forbidden")
         yield
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         if resource == "pipelines/42/bridges":
             return failing_bridges()
         return async_mock_generator([[{"name": "unit", "status": "failed"}]])
@@ -553,7 +553,9 @@ async def test_get_pipeline_jobs_and_bridges_raises_when_jobs_fail() -> None:
         raise RuntimeError("forbidden")
         yield
 
-    def paginated(project: str, resource: str) -> AsyncGenerator[Any, None]:
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
         if resource == "pipelines/42/jobs":
             return failing_jobs()
         return async_mock_generator([[{"name": "downstream", "status": "failed"}]])
@@ -706,6 +708,80 @@ async def test_get_merge_request_keeps_job_names_from_enrichment() -> None:
 
     # Assert
     assert result["__checksSummary"]["required_checks_failing"] == ["unit-tests"]
+
+
+@pytest.mark.asyncio
+async def test_head_checks_run_concurrently_with_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [_merge_request()]
+    commits_started = asyncio.Event()
+
+    async def head_checks(*args: Any, **kwargs: Any) -> list[GitlabPipelineJob]:
+        await commits_started.wait()
+        return []
+
+    async def commits(project_id: int, iid: int) -> list[dict[str, Any]]:
+        commits_started.set()
+        return []
+
+    with (
+        patch.object(client, "_get_head_checks_jobs", side_effect=head_checks),
+        patch.object(client, "get_merge_request_commits", side_effect=commits),
+    ):
+        # Act
+        result = await asyncio.wait_for(
+            client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True, enrichWithHeadChecks=True
+                ),
+            ),
+            timeout=1,
+        )
+
+    # Assert
+    assert result[0]["__commits"] == []
+
+
+@pytest.mark.asyncio
+async def test_head_checks_failure_does_not_drop_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [
+        {
+            **_merge_request(),
+            "head_pipeline": {"id": 42, "project_id": 123, "status": "failed"},
+        }
+    ]
+    commits = [
+        {
+            "id": "sha",
+            "authored_date": "2026-09-09T18:25:11.000+00:00",
+            "author_name": "Author",
+        }
+    ]
+
+    with (
+        patch.object(
+            client,
+            "_get_head_checks_jobs",
+            AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        patch.object(
+            client, "get_merge_request_commits", AsyncMock(return_value=commits)
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            batch,
+            selector=_mr_selector(enrichWithCommits=True, enrichWithHeadChecks=True),
+        )
+
+    # Assert
+    assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
+    assert result[0]["__checksSummary"]["checks_status"] == "failure"
+    assert result[0]["__checksSummary"]["required_checks_failing"] is None
 
 
 def _review_note(note_id: int, body: str, created_at: str) -> dict[str, Any]:

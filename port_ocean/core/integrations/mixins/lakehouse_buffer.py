@@ -5,7 +5,11 @@ import uuid
 
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import LakehouseDataEntry, LakehouseDataEntryBatch, LakehouseEventType
+from port_ocean.core.models import (
+    LakehouseDataEntry,
+    LakehouseDataEntryBatch,
+    LakehouseEventType,
+)
 from port_ocean.core.utils.json_compat import make_json_compatible
 
 _DEFAULT_MAX_SIZE_BYTES = 100 * 1024 * 1024  # 100 MB
@@ -26,12 +30,10 @@ class LakehouseBuffer:
     end of the kind.  Empty flushes are skipped so no unnecessary HTTP requests
     are made.
 
-    When ``fatal=False`` (the default, used in ocean-core / non-DSP mode) a
-    flush failure is logged as a warning and the buffer is discarded so the
-    resync can continue — lake writes are supplementary in this mode and entity
-    upserts still go through the standard ocean-core path.  Set ``fatal=True``
-    in DSP mode, where the lake write is the only data-delivery path and a
-    failure must propagate.
+    When ``fatal=False`` (the default) a flush failure is logged at error level
+    and the buffer is discarded so the caller can continue.  Resyncs set
+    ``fatal=True``: the lake write is the only data-delivery path, so a failure
+    must propagate and fail the kind.
     """
 
     def __init__(
@@ -80,7 +82,7 @@ class LakehouseBuffer:
                 event,
             )
         except Exception as e:
-            logger.warning(
+            logger.error(
                 f"Failed to flush lakehouse buffer for kind '{self.kind}': {e}. "
                 f"Discarding {len(self._buffer)} buffered items."
             )

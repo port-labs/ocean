@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.24.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.24.0 (2026-12-23)
+
+
+### Improvements
+
+- >-
+    Merge request __checksSummary now lists the names of the failing and pending
+    required jobs and bridges of the head pipeline (jobs with allow_failure are
+    skipped) instead of the pipeline name when enrichWithHeadChecks is enabled.
+    required_checks_failing and required_checks_pending are null when the jobs of a
+    non-successful pipeline were not read (enrichWithHeadChecks off, or the request
+    failed); use `// []` in mapping JQ where an array is expected. A merge request
+    without a head pipeline now gets a __checksSummary object with checks_status
+    "none" and empty lists, instead of a null __checksSummary; mappings that check
+    `.__checksSummary == null` should check `.__checksSummary.checks_status == "none"`
+    instead
+
+
+## 0.23.2 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.23.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.23.0 (2026-12-22)
+
+
+### Features
+
+- Added the identityOauthUsePortApp setting. On Hosted by Port GitLab installations it makes workflow identity propagation use Port's shared GitLab OAuth app instead of customer-provided credentials.
+
+
 ## 0.22.0 (2026-12-22)
 
 
