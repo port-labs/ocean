@@ -81,3 +81,18 @@ class GitlabSetMergeRequestCommentReactionError(ActionExecutionError):
         cls, response: httpx.Response, prefix: str
     ) -> "GitlabSetMergeRequestCommentReactionError":
         return cls(f"{prefix}: {_response_detail(response)}")
+
+
+class MergeRequestReviewNoteTimestampError(Exception):
+    """Raised when a review-state note has no ``created_at`` with a UTC offset.
+
+    Such a note can't be ordered or compared with the head push, and dropping it
+    could turn a pending request for changes into ``approved`` or ``none``.
+    """
+
+    def __init__(self, note_id: int) -> None:
+        super().__init__(
+            f"Review note {note_id} has no created_at with a UTC offset; "
+            "cannot place it relative to the head push"
+        )
+        self.note_id = note_id
