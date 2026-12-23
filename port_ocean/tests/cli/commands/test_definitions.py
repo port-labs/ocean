@@ -59,7 +59,9 @@ class DemoIntegration(BaseIntegration):
 
 def _integration(tmp_path: Path) -> Path:
     (tmp_path / ".port").mkdir(parents=True)
-    (tmp_path / ".port" / "spec.json").write_text(json.dumps({"description": "demo"}))
+    (tmp_path / ".port" / "spec.json").write_text(
+        json.dumps({"description": "demo", "icon": "Demo", "configurations": []})
+    )
     (tmp_path / "pyproject.toml").write_text(
         '[tool.poetry]\nname = "demo"\nversion = "1.0.0"\n'
     )

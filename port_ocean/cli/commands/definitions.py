@@ -9,27 +9,27 @@ import click
 
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.cli.commands.port_app_config import _load_integration_class
+from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.manifest import (
     MANIFEST_FILE_NAME,
     build_manifest,
 )
 from port_ocean.core.integration_definitions.registry import (
     DEFINITIONS,
-    IntegrationDefinitionSpec,
-    UnknownDefinitionError,
+    DefinitionClass,
     select_definitions,
 )
 
 
 def _parse_only(
     _ctx: click.Context, _param: click.Parameter, value: str | None
-) -> list[IntegrationDefinitionSpec]:
+) -> list[DefinitionClass]:
     types = [item.strip() for item in (value or "").split(",") if item.strip()]
     if value is not None and not types:
         raise click.BadParameter("must contain at least one definition type")
     try:
         return select_definitions(types)
-    except UnknownDefinitionError as error:
+    except ValueError as error:
         raise click.BadParameter(str(error)) from error
 
 
@@ -62,7 +62,7 @@ def _write_json(target: Path, content: dict[str, Any]) -> None:
     help="Comma separated definition types to export. Defaults to all of them.",
 )
 def definitions_export(
-    path: str, output_dir: str, selected: list[IntegrationDefinitionSpec]
+    path: str, output_dir: str, selected: list[DefinitionClass]
 ) -> None:
     """
     Export the integration's definitions as JSON files.
@@ -83,25 +83,25 @@ def definitions_export(
     # A manifest left by an earlier export no longer describes this directory.
     manifest_path.unlink(missing_ok=True)
 
-    exported: dict[str, dict[str, Any]] = {}
+    exported: dict[str, DefinitionModel] = {}
     failed = False
     for definition in selected:
         try:
             content = definition.build(integration_class, Path(path))
         except Exception as error:
             failed = True
-            click.echo(f"Failed to build '{definition.type}': {error}", err=True)
+            click.echo(f"Failed to build '{definition.TYPE}': {error}", err=True)
             continue
         if content is None:
-            click.echo(f"Skipped '{definition.type}': nothing to publish", err=True)
+            click.echo(f"Skipped '{definition.TYPE}': nothing to publish", err=True)
             continue
-        target = output_path / definition.file_name
-        _write_json(target, content)
-        exported[definition.type] = content
-        click.echo(f"Wrote {definition.type} to {target}", err=True)
+        target = output_path / definition.FILE_NAME
+        _write_json(target, content.to_json_dict())
+        exported[definition.TYPE] = content
+        click.echo(f"Wrote {definition.TYPE} to {target}", err=True)
 
     if failed:
         sys.exit(1)
     if len(selected) == len(DEFINITIONS):
-        _write_json(manifest_path, build_manifest(exported))
+        _write_json(manifest_path, build_manifest(exported).model_dump(by_alias=True))
         click.echo(f"Wrote manifest to {manifest_path}", err=True)

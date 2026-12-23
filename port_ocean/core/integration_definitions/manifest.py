@@ -1,4 +1,4 @@
-"""The sha of each definition, and the manifest a release publishes.
+"""The manifest a release publishes: the sha of each of its definitions.
 
 Release CI and the running integration both use this module. Port only compares
 the resulting strings, so the two always agree on how a sha is calculated.
@@ -6,56 +6,45 @@ the resulting strings, so the two always agree on how a sha is calculated.
 
 from __future__ import annotations
 
-import hashlib
-import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
+from pydantic import BaseModel, Field
+
+from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.registry import DEFINITIONS
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.version import __version__
 
 MANIFEST_FILE_NAME = "manifest.json"
 
-# The builder adds these to the spec. Without this, every version bump would look
-# like a change of the spec.
-_SPEC_FIELDS_NOT_IN_SHA = ("type", "version")
+
+class Manifest(BaseModel):
+    ocean_core_version: str = Field(alias="oceanCoreVersion")
+    definitions_sha: dict[str, str] = Field(alias="definitionsSha")
 
 
-def definition_sha(content: dict[str, Any]) -> str:
-    """sha256 of the canonical JSON of *content* (stable across key order)."""
-    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
-def definitions_sha(definitions: dict[str, dict[str, Any]]) -> dict[str, str]:
+def definitions_sha(definitions: Mapping[str, DefinitionModel]) -> dict[str, str]:
     """The sha of each definition, by definition type."""
-    result = {}
-    for definition_type, content in definitions.items():
-        if definition_type == "spec":
-            content = {
-                key: value
-                for key, value in content.items()
-                if key not in _SPEC_FIELDS_NOT_IN_SHA
-            }
-        result[definition_type] = definition_sha(content)
-    return result
+    return {
+        definition_type: definition.sha()
+        for definition_type, definition in definitions.items()
+    }
 
 
 def build_definitions(
     integration_class: type[BaseIntegration], path: Path
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, DefinitionModel]:
     """Every definition the integration has. Raises if any of them fails to build."""
     definitions = {}
     for definition in DEFINITIONS.values():
         content = definition.build(integration_class, path)
         if content is not None:
-            definitions[definition.type] = content
+            definitions[definition.TYPE] = content
     return definitions
 
 
-def build_manifest(definitions: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "oceanCoreVersion": __version__,
-        "definitionsSha": definitions_sha(definitions),
-    }
+def build_manifest(definitions: Mapping[str, DefinitionModel]) -> Manifest:
+    return Manifest(
+        oceanCoreVersion=__version__, definitionsSha=definitions_sha(definitions)
+    )

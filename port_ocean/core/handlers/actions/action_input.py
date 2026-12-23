@@ -28,3 +28,9 @@ class AbstractActionInput(BaseModel):
             for err in error.errors()
         ]
         return "; ".join(messages)
+
+
+# A comment and not a docstring, which would be published as the schema's description.
+# The default ACTION_INPUTS: the action takes no inputs.
+class NoActionInputs(AbstractActionInput):
+    pass

@@ -7,15 +7,20 @@ from pydantic.v1 import Field
 
 from port_ocean.core.integration_definitions.registry import (
     DEFINITIONS,
-    UnknownDefinitionError,
     select_definitions,
 )
+from port_ocean.core.integration_definitions.spec import SpecDefinition
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.config.base import SchemaFormat, formatted_field
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
+from port_ocean.core.handlers.actions.definition import ActionsDefinition
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
+from port_ocean.core.handlers.port_app_config.definition import (
+    PortAppConfigDefinition,
+    PortAppConfigUiDefinition,
+)
 from port_ocean.core.handlers.port_app_config.models import (
     PortAppConfig,
     ResourceConfig,
@@ -45,6 +50,8 @@ def integration_dir(tmp_path: Path) -> Path:
         json.dumps(
             {
                 "description": "demo",
+                "icon": "Demo",
+                "configurations": [],
             }
         )
     )
@@ -61,29 +68,29 @@ def test_spec_builder_requires_a_pyproject(tmp_path: Path) -> None:
 
     # Act / Assert
     with pytest.raises(FileNotFoundError, match="pyproject.toml"):
-        DEFINITIONS["spec"].build(BaseIntegration, tmp_path)
+        SpecDefinition.build(BaseIntegration, tmp_path)
 
 
 def test_select_definitions_defaults_to_all() -> None:
     # Act / Assert
-    assert [d.type for d in select_definitions()] == list(DEFINITIONS)
+    assert [d.TYPE for d in select_definitions()] == list(DEFINITIONS)
 
 
 def test_select_definitions_filters_and_rejects_unknown() -> None:
     # Act / Assert
-    assert [d.type for d in select_definitions(["actions"])] == ["actions"]
-    with pytest.raises(UnknownDefinitionError, match="nope"):
+    assert [d.TYPE for d in select_definitions(["actions"])] == ["actions"]
+    with pytest.raises(ValueError, match="nope"):
         select_definitions(["nope"])
 
 
 def test_spec_builder_adds_type_and_version(integration_dir: Path) -> None:
     # Act
-    spec = DEFINITIONS["spec"].build(BaseIntegration, integration_dir)
+    spec = SpecDefinition.build(BaseIntegration, integration_dir)
 
     # Assert
     assert spec is not None
-    assert spec["type"] == "demo"
-    assert spec["version"] == "1.2.3"
+    assert spec.type == "demo"
+    assert spec.version == "1.2.3"
 
 
 class _Executor(AbstractExecutor):
@@ -113,52 +120,51 @@ class _RunExecutor(_Executor):
     ACTION_DESCRIPTION = "Run"
 
 
-class _UndeclaredExecutor(_Executor):
-    ACTION_NAME = "undeclared"
+class _BareExecutor(_Executor):
+    ACTION_NAME = "bare"
 
 
-def test_actions_builder_publishes_declared_executors_with_input_schema(
-    tmp_path: Path,
-) -> None:
+def test_actions_builder_publishes_every_executor(tmp_path: Path) -> None:
     # Arrange
     class Integration(BaseIntegration):
-        action_executors = [_RunExecutor, _UndeclaredExecutor]
+        action_executors = [_RunExecutor, _BareExecutor]
 
     # Act
-    actions = DEFINITIONS["actions"].build(Integration, tmp_path)
+    actions = ActionsDefinition.build(Integration, tmp_path)
 
     # Assert
     assert actions is not None
-    [action] = actions["actions"]
-    assert action["name"] == "run"
-    assert action["icon"] == "Port"
-    assert action["inputs"]["required"] == ["message"]
-    assert action["inputs"] == _RunInputs.model_json_schema()
+    run, bare = actions.to_json_dict()["actions"]
+    assert run == {
+        "name": "run",
+        "icon": "Port",
+        "description": "Run",
+        "inputs": _RunInputs.model_json_schema(),
+    }
+    assert bare == {
+        "name": "bare",
+        "inputs": {"title": "NoActionInputs", "type": "object", "properties": {}},
+    }
 
 
-def test_actions_builder_returns_none_without_declared_actions(tmp_path: Path) -> None:
-    # Arrange
-    class Integration(BaseIntegration):
-        action_executors = [_UndeclaredExecutor]
-
+def test_actions_builder_returns_none_without_executors(tmp_path: Path) -> None:
     # Act / Assert
-    assert DEFINITIONS["actions"].build(BaseIntegration, tmp_path) is None
-    assert DEFINITIONS["actions"].build(Integration, tmp_path) is None
+    assert ActionsDefinition.build(BaseIntegration, tmp_path) is None
 
 
 def test_port_app_config_builders_return_schemas(tmp_path: Path) -> None:
     # Act
-    schema = DEFINITIONS["port-app-config"].build(DemoIntegration, tmp_path)
-    ui = DEFINITIONS["port-app-config-ui"].build(DemoIntegration, tmp_path)
+    schema = PortAppConfigDefinition.build(DemoIntegration, tmp_path)
+    ui = PortAppConfigUiDefinition.build(DemoIntegration, tmp_path)
 
     # Assert
-    assert schema is not None and "properties" in schema
-    assert ui is not None and "demo" in ui["kinds"]
+    assert schema is not None and schema.properties
+    assert ui is not None and "demo" in ui.kinds
 
 
 def test_port_app_config_builders_skip_the_default_config_class(
     tmp_path: Path,
 ) -> None:
     # Act / Assert
-    assert DEFINITIONS["port-app-config"].build(BaseIntegration, tmp_path) is None
-    assert DEFINITIONS["port-app-config-ui"].build(BaseIntegration, tmp_path) is None
+    assert PortAppConfigDefinition.build(BaseIntegration, tmp_path) is None
+    assert PortAppConfigUiDefinition.build(BaseIntegration, tmp_path) is None
