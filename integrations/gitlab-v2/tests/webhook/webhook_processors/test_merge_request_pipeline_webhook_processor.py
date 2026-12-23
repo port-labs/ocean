@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -80,6 +80,11 @@ def processor(mock_event: WebhookEvent) -> MergeRequestPipelineWebhookProcessor:
     return processor
 
 
+@pytest.fixture
+def client(processor: MergeRequestPipelineWebhookProcessor) -> MagicMock:
+    return cast(MagicMock, processor._gitlab_webhook_client)
+
+
 @pytest.mark.asyncio
 class TestMergeRequestPipelineWebhookProcessor:
     async def test_get_matching_kinds(
@@ -128,7 +133,7 @@ class TestMergeRequestPipelineWebhookProcessor:
         assert await processor.validate_payload(payload) is expected
 
     async def test_skips_when_head_checks_disabled(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
         result = await processor.handle_event(
             _pipeline_payload(merge_request={"id": 99, "iid": 7, "state": "opened"}),
@@ -137,18 +142,18 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
-        processor._gitlab_webhook_client.get_merge_request.assert_not_called()
-        processor._gitlab_webhook_client.get_open_merge_requests_for_source_branch.assert_not_called()
+        client.get_merge_request.assert_not_called()
+        client.get_open_merge_requests_for_source_branch.assert_not_called()
 
     async def test_refreshes_merge_request_from_payload(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
         enriched = {
             "id": 99,
             "iid": 7,
             "__checksSummary": {"checks_status": "failure"},
         }
-        processor._gitlab_webhook_client.get_merge_request.return_value = enriched
+        client.get_merge_request.return_value = enriched
         config = _resource_config()
 
         result = await processor.handle_event(
@@ -166,15 +171,15 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == [enriched]
         assert result.deleted_raw_results == []
-        processor._gitlab_webhook_client.get_merge_request.assert_awaited_once_with(
+        client.get_merge_request.assert_awaited_once_with(
             1, 7, selector=config.selector
         )
-        processor._gitlab_webhook_client.get_open_merge_requests_for_source_branch.assert_not_called()
+        client.get_open_merge_requests_for_source_branch.assert_not_called()
 
     async def test_fork_merge_request_uses_target_project(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
-        processor._gitlab_webhook_client.get_merge_request.return_value = {"id": 99}
+        client.get_merge_request.return_value = {"id": 99}
         config = _resource_config()
 
         await processor.handle_event(
@@ -190,12 +195,12 @@ class TestMergeRequestPipelineWebhookProcessor:
             config,
         )
 
-        processor._gitlab_webhook_client.get_merge_request.assert_awaited_once_with(
+        client.get_merge_request.assert_awaited_once_with(
             2, 7, selector=config.selector
         )
 
     async def test_deletes_merge_request_outside_configured_states(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
         merge_request = {"id": 99, "iid": 7, "state": "merged"}
 
@@ -206,12 +211,11 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == [merge_request]
-        processor._gitlab_webhook_client.get_merge_request.assert_not_called()
+        client.get_merge_request.assert_not_called()
 
     async def test_branch_pipeline_refreshes_open_merge_requests_of_branch(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
-        client = processor._gitlab_webhook_client
         client.get_open_merge_requests_for_source_branch.return_value = [
             {
                 "id": 99,
@@ -242,7 +246,7 @@ class TestMergeRequestPipelineWebhookProcessor:
         ]
 
     async def test_branch_pipeline_without_merge_requests(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
         result = await processor.handle_event(
             _pipeline_payload(ref="main"), _resource_config()
@@ -250,10 +254,10 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
-        processor._gitlab_webhook_client.get_merge_request.assert_not_called()
+        client.get_merge_request.assert_not_called()
 
     async def test_tag_pipeline_is_skipped(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
         result = await processor.handle_event(
             _pipeline_payload(ref="v1.0.0", tag=True), _resource_config()
@@ -261,13 +265,13 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
-        processor._gitlab_webhook_client.get_open_merge_requests_for_source_branch.assert_not_called()
-        processor._gitlab_webhook_client.get_merge_request.assert_not_called()
+        client.get_open_merge_requests_for_source_branch.assert_not_called()
+        client.get_merge_request.assert_not_called()
 
     async def test_missing_merge_request_is_not_upserted(
-        self, processor: MergeRequestPipelineWebhookProcessor
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
     ) -> None:
-        processor._gitlab_webhook_client.get_merge_request.return_value = {}
+        client.get_merge_request.return_value = {}
 
         result = await processor.handle_event(
             _pipeline_payload(merge_request={"id": 99, "iid": 7, "state": "opened"}),
