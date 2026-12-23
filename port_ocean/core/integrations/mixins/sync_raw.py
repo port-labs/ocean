@@ -5,7 +5,6 @@ import inspect
 import typing
 from typing import Any, cast
 from collections.abc import Callable, Awaitable
-import httpx
 import json
 from loguru import logger
 from port_ocean.clients.dsp.lifecycle import GranularityType, SyncType
@@ -238,11 +237,34 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             )
         )
 
+    async def _append_extract_batch_to_lakehouse_buffer(
+        self,
+        buffer: LakehouseBuffer,
+        items: list[dict[Any, Any]],
+        *,
+        resource_config: ResourceConfig,
+        index: int,
+        entry_resource_id: str | None,
+    ) -> None:
+        metadata = LakehouseDataEntryMetadata(
+            operation=LakehouseOperation.UPSERT,
+            resource_index=index,
+            extraction_timestamp=int(datetime.now().timestamp() * 1000),
+            selector_hash=selector_hash_from_resource(resource_config),
+        )
+        if entry_resource_id:
+            metadata["resource_id"] = entry_resource_id
+        lakehouse_data_entry = build_lakehouse_data_entry(
+            items=items,
+            metadata=metadata,
+            export_env_variables=resource_config.selector.export_env_variables,
+        )
+        await buffer.add(lakehouse_data_entry)
+
     @TimeMetric(MetricPhase.RESYNC)
     async def _register_in_batches(
         self,
         resource_config: ResourceConfig,
-        user_agent_type: UserAgentType,
         index: int,
         grouped: bool = False,
     ) -> tuple[list[Entity], list[Exception]]:
@@ -286,45 +308,34 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         number_of_raw_results = 0
 
         if raw_results:
-            metadata = LakehouseDataEntryMetadata(
-                operation=LakehouseOperation.UPSERT,
-                resource_index=index,
-                extraction_timestamp=int(datetime.now().timestamp() * 1000),
-                selector_hash=selector_hash_from_resource(resource_config),
+            await self._append_extract_batch_to_lakehouse_buffer(
+                buffer,
+                raw_results,
+                resource_config=resource_config,
+                index=index,
+                entry_resource_id=entry_resource_id,
             )
-            if entry_resource_id:
-                metadata["resource_id"] = entry_resource_id
-            lakehouse_data_entry = build_lakehouse_data_entry(
-                items=raw_results,
-                metadata=metadata,
-                export_env_variables=resource_config.selector.export_env_variables,
-            )
-            await buffer.add(lakehouse_data_entry)
             number_of_raw_results += len(raw_results)
 
         for generator in async_generators:
             try:
                 async for items in generator:
-                    metadata = LakehouseDataEntryMetadata(
-                        operation=LakehouseOperation.UPSERT,
-                        resource_index=index,
-                        extraction_timestamp=int(datetime.now().timestamp() * 1000),
-                        selector_hash=selector_hash_from_resource(resource_config),
+                    await self._append_extract_batch_to_lakehouse_buffer(
+                        buffer,
+                        items,
+                        resource_config=resource_config,
+                        index=index,
+                        entry_resource_id=entry_resource_id,
                     )
-                    if entry_resource_id:
-                        metadata["resource_id"] = entry_resource_id
-                    lakehouse_data_entry = build_lakehouse_data_entry(
-                        items=items,
-                        metadata=metadata,
-                        export_env_variables=resource_config.selector.export_env_variables,
-                    )
-                    await buffer.add(lakehouse_data_entry)
                     number_of_raw_results += len(items)
             except* OceanAbortException as error:
                 ocean.metrics.sync_state = SyncState.FAILED
                 errors.append(error)
 
         await buffer.flush()
+
+        if errors:
+            ocean.metrics.sync_state = SyncState.FAILED
 
         logger.info(
             f"Finished extracting kind: {resource_config.kind}-{resource.resource.index}, {number_of_raw_results} raw results handed off"
@@ -493,7 +504,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
 
             task = asyncio.create_task(
-                self._register_in_batches(resource, user_agent_type, index, grouped)
+                self._register_in_batches(resource, index, grouped)
             )
             event.on_abort(lambda: task.cancel())
 
@@ -636,7 +647,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         kind_started_at = time.monotonic()
         try:
             with with_active_incremental_cursor(cursor):
-                entities, errors = await self.process_resource(
+                _, errors = await self.process_resource(
                     resource, index, user_agent_type, grouped=grouped
                 )
 
@@ -675,7 +686,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 event_id=event.id,
                 kind=resource.kind,
                 index=index,
-                items_fetched=len(entities),
             )
             return True
         except asyncio.CancelledError:
@@ -911,17 +921,12 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
         user_agent_type: UserAgentType = UserAgentType.exporter,
         silent: bool = True,
     ) -> bool:
-        """Perform a full synchronization of raw entities.
-
-        This method performs a full synchronization of raw entities, including registration, unregistration,
-        and state updates.
+        """Perform a full resync: extract raw data and hand off to the lakehouse / DSP lifecycle.
 
         Args:
-            _ (dict[Any, Any] | None): Unused parameter.
-            trigger_type (TriggerType): The type of trigger for the synchronization.
-            user_agent_type (UserAgentType): The type of user agent.
-            silent (bool): Whether to raise exceptions or handle them silently.
+            silent: Deprecated and ignored. Kept for API compatibility.
         """
+        _ = silent
         logger.info("Resync was triggered")
 
         async with event_context(
@@ -1006,18 +1011,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 self._poll_for_lifecycle_abort(event.id)
             )
 
-            try:
-                # Execute resync_start hooks
-                for resync_start_fn in self.event_strategy.resync_start:
-                    await resync_start_fn()
-
-            except httpx.HTTPError as e:
-                logger.warning(
-                    "A resync_start hook failed with an HTTP error. "
-                    f"Error: {e}\n"
-                    f"Response status code: {e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None}\n"
-                    f"Response content: {e.response.text if isinstance(e, httpx.HTTPStatusError) else None}\n"
-                )
+            for resync_start_fn in self.event_strategy.resync_start:
+                await resync_start_fn()
 
             creation_results: list[tuple[list[Entity], list[Exception]]] = []
 
@@ -1037,7 +1032,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
 
             except asyncio.CancelledError:
                 if event.external_abort:
-                    return
+                    return False
 
                 logger.warning(
                     "Resync aborted successfully, skipping delete phase. This leads to an incomplete state"
@@ -1059,17 +1054,8 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                 )
                 raise
             else:
-                async with metric_resource_context(MetricResourceKind.RECONCILIATION):
-                    ocean.metrics.sync_state = SyncState.SYNCING
-                    ocean.metrics.set_metric(
-                        name=MetricType.SUCCESS_NAME,
-                        labels=[MetricResourceKind.RECONCILIATION, MetricPhase.RESYNC],
-                        value=0,
-                    )
-                    await ocean.metrics.send_metrics_to_webhook(
-                        kind=MetricResourceKind.RECONCILIATION
-                    )
-
+                # In-Ocean reconciliation is a no-op on the DSP path; emit one
+                # COMPLETED metric for consumers that still key off this resource kind.
                 async with metric_resource_context(MetricResourceKind.RECONCILIATION):
                     ocean.metrics.sync_state = SyncState.COMPLETED
                     ocean.metrics.set_metric(

@@ -861,7 +861,6 @@ class TestHandleItemsToParse:
             assert merged_item["item"] == {"sub_id": "a"}
 
 
-@pytest.mark.usefixtures("legacy_processing_path")
 class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
     """Regression test: resync_generator_wrapper must not mutate the lists
     yielded by integration generators.

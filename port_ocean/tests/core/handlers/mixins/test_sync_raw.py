@@ -37,8 +37,6 @@ from port_ocean.clients.dsp.lifecycle import GranularityType
 from port_ocean.helpers.metric.metric import SyncState
 from datetime import datetime, UTC
 
-pytestmark = pytest.mark.usefixtures("legacy_processing_path")
-
 
 class _TestProcessPoolExecutor(ThreadPoolExecutor):
     def __init__(self, *args: Any, mp_context: Any = None, **kwargs: Any) -> None:
@@ -749,7 +747,7 @@ async def test_register_in_batches_sets_extract_etl_phase_in_logger_context(
                 event.port_app_config = mock_port_app_config
                 async with resource_context(mock_resource_config, 0):
                     await mock_sync_raw_mixin._register_in_batches(
-                        mock_resource_config, UserAgentType.exporter, index=0
+                        mock_resource_config, index=0
                     )
     finally:
         logger.remove(sink_id)

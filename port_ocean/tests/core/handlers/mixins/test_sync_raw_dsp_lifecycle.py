@@ -126,7 +126,7 @@ async def test_an_externally_aborted_resync_does_not_report_back(
 
     mixin.process_resource = AsyncMock(side_effect=abort_from_outside)  # type: ignore[method-assign]
 
-    assert await _run(mixin) is None
+    assert await _run(mixin) is False
 
     lifecycle_client.notify_resync_started.assert_awaited_once()
     for name in ("finished", "failed", "aborted"):

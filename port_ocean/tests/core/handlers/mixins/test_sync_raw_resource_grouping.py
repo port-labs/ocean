@@ -265,9 +265,7 @@ async def _register_pages(
     async with event_context(EventType.RESYNC, trigger_type="machine") as event:
         event.port_app_config = PortAppConfig(resources=[resource])
         async with resource_context(resource, 0):
-            await mixin._register_in_batches(
-                resource, UserAgentType.exporter, 0, grouped=grouped
-            )
+            await mixin._register_in_batches(resource, 0, grouped=grouped)
 
 
 async def test_grouped_fetch_stamps_the_resource_id_on_lakehouse_entries(
