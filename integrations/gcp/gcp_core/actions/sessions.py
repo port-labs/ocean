@@ -1,17 +1,13 @@
 from typing import Any
 
+import httpx
 from loguru import logger
 from pydantic import ValidationError
 
 from gcp_core.actions.agent_runtime import create_session, read_session_events
-from gcp_core.actions.exceptions import (
-    CreateAgentSessionIndeterminateError,
-    TRANSPORT_FAILURES,
-    AgentRuntimeError,
-    request_failed,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import AgentSession, ConversationTurn
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, attempt
+from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
 
 
 async def open_session(
@@ -20,19 +16,16 @@ async def open_session(
     body: dict[str, Any],
     token: str,
 ) -> str:
-    session = await attempt(
-        create_session(name, session_id, body, token),
-        f"open a session on agent runtime '{name}'",
-        # A create the caller named is answered with a duplicate id if the first one landed, so
-        # the failure it saw is the whole story. One the API names has no such answer: a retry
-        # opens a second session and the first is left behind unnamed.
-        None if session_id else CreateAgentSessionIndeterminateError,
-    )
+    try:
+        session = await create_session(name, session_id, body, token)
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response, f"Could not open a session on agent runtime '{name}'"
+        )
 
     if session is None:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' finished opening a session without describing it, so "
-            f"whether one exists is unknown"
+            f"Agent runtime '{name}' finished opening a session without describing it"
         )
 
     try:
@@ -72,15 +65,11 @@ async def read_conversation(
         events, complete = await read_session_events(
             name, session_id, wanted, "timestamp desc", token
         )
-    except TimeoutError as error:
-        raise AgentRuntimeError(
-            f"Reading session {session_id} on agent runtime '{name}' outlasted its bound, so the "
-            f"conversation was not read: {error}"
-        ) from error
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(
-            error, f"read session {session_id} on agent runtime '{name}'"
-        ) from error
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        )
 
     try:
         turns = [ConversationTurn.from_event(event) for event in events]

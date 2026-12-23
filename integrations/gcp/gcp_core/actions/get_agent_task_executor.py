@@ -1,3 +1,4 @@
+import httpx
 from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
@@ -6,10 +7,8 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import read_task
 from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
     AgentTaskFailedError,
     AgentRuntimeError,
-    request_failed,
 )
 from gcp_core.actions.models import AgentTask, AgentTaskInputs
 from gcp_core.actions.utils import access_token
@@ -54,10 +53,11 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 f"Agent runtime '{name}' answered task {inputs.taskId} with a shape this action "
                 f"cannot read: {error}"
             ) from error
-        except TRANSPORT_FAILURES as error:
-            raise request_failed(
-                error, f"read task {inputs.taskId} on agent runtime '{name}'"
-            ) from error
+        except httpx.HTTPStatusError as error:
+            raise AgentRuntimeError.from_response(
+                error.response,
+                f"Could not read task {inputs.taskId} on agent runtime '{name}'",
+            )
 
         state = task.state
         said = task.said()

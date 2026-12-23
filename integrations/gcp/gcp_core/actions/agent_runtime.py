@@ -8,11 +8,7 @@ from loguru import logger
 from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 from port_ocean.utils.async_http import http_async_client
 
-from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
-    AgentRuntimeError,
-    error_message,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError, error_message
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
@@ -182,19 +178,10 @@ async def _await_operation(
                     timeout=DEFAULT_REQUEST_TIMEOUT,
                 )
                 operation = _body(response, doing)
-    # The call was accepted before the first poll, so even a connection that never opened leaves
-    # the outcome open: nothing here is a definite failure.
     except httpx.HTTPStatusError as error:
         raise AgentRuntimeError.from_response(
-            error.response,
-            f"Agent runtime '{name}' accepted the call to {doing} but whether it finished is "
-            f"unknown. Check before trying again",
-        ) from error
-    except TRANSPORT_FAILURES as error:
-        raise AgentRuntimeError(
-            f"Agent runtime '{name}' accepted the call to {doing} but whether it finished is "
-            f"unknown. Check before trying again: {error}"
-        ) from error
+            error.response, f"Could not {doing} on agent runtime '{name}'"
+        )
 
     reported = error_message(operation)
     if reported:

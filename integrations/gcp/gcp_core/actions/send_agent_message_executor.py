@@ -2,6 +2,7 @@ import json
 from typing import Any
 from uuid import uuid4
 
+import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
@@ -24,15 +25,12 @@ from gcp_core.actions.agent_runtime import (
     send_message,
 )
 from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
     AgentNotTriggerableError,
     AgentRuntimeError,
     AgentTaskFailedError,
-    SendAgentMessageIndeterminateError,
     SessionNotFoundError,
     SessionNotSupportedError,
     error_message,
-    request_failed,
 )
 from gcp_core.actions.models import (
     ConversationTurn,
@@ -44,7 +42,7 @@ from gcp_core.actions.models import (
     SendAgentMessageInputs,
 )
 from gcp_core.actions.sessions import open_session, read_conversation, transcript
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token, attempt
+from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
@@ -131,20 +129,23 @@ async def _read_engine(name: str, token: str) -> AgentRuntimeEngine:
             f"Agent runtime '{name}' answered its own read with a shape this action cannot "
             f"read: {error}"
         ) from error
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(error, f"read agent runtime '{name}'") from error
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response, f"Could not read agent runtime '{name}'"
+        )
 
 
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
     """A send naming a session the user cannot address answers 200 and lands nowhere."""
-    session = await attempt(
-        read_session(name, session_id, token),
-        f"read session {session_id} on agent runtime '{name}'",
-        # A read, so a failure is definite however far it got.
-        None,
-    )
+    try:
+        session = await read_session(name, session_id, token)
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        )
 
     try:
         held_by = AgentSession.model_validate(session).userId
@@ -245,18 +246,19 @@ async def _send(
     timeout: float,
     via: str,
 ) -> Any:
-    body = await attempt(
-        send_message(name, endpoint, payload, token, timeout),
-        f"send a message to agent runtime '{name}' via {via}",
-        SendAgentMessageIndeterminateError,
-    )
+    try:
+        body = await send_message(name, endpoint, payload, token, timeout)
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not send a message to agent runtime '{name}' via {via}",
+        )
 
     if endpoint == STREAM_QUERY_ENDPOINT and body is None:
-        raise SendAgentMessageIndeterminateError(
-            f"Agent runtime '{name}' took the message via {via} and answered with no bytes at "
-            f"all, so whether it acted on the message is unknown: a turn the agent itself failed "
-            f"answers the same way. An async_stream method reports such a failure rather than "
-            f"swallowing it; name one with classMethod."
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered the message via {via} with no bytes at all, which "
+            f"is how a turn the agent itself failed answers. An async_stream method reports "
+            f"such a failure rather than swallowing it; name one with classMethod."
         )
     return body
 

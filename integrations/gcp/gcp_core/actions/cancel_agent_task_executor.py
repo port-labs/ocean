@@ -1,3 +1,4 @@
+import httpx
 from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
@@ -5,12 +6,9 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import cancel_task
-from gcp_core.actions.exceptions import CancelAgentTaskIndeterminateError
-from gcp_core.actions.exceptions import (
-    AgentRuntimeError,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import AgentTask, AgentTaskInputs
-from gcp_core.actions.utils import access_token, attempt
+from gcp_core.actions.utils import access_token
 
 CANCELLING_STATUS_LABEL = "Cancelling task"
 CANCELLED_STATUS_LABEL = "Task cancelled"
@@ -42,11 +40,13 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        cancelled = await attempt(
-            cancel_task(name, inputs.taskId, token),
-            f"cancel task {inputs.taskId} on agent runtime '{name}'",
-            CancelAgentTaskIndeterminateError,
-        )
+        try:
+            cancelled = await cancel_task(name, inputs.taskId, token)
+        except httpx.HTTPStatusError as error:
+            raise AgentRuntimeError.from_response(
+                error.response,
+                f"Could not cancel task {inputs.taskId} on agent runtime '{name}'",
+            )
 
         try:
             task = AgentTask.model_validate(cancelled)
