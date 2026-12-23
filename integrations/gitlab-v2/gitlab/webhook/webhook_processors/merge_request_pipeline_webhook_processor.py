@@ -1,5 +1,6 @@
 from typing import Any, cast
 
+import httpx
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -78,12 +79,26 @@ class MergeRequestPipelineWebhookProcessor(_MergeRequestWebhookProcessorBase):
 
         updated: list[dict[str, Any]] = []
         deleted: list[dict[str, Any]] = []
+        errors: list[httpx.HTTPError] = []
+        # Merge requests of one branch are independent: one failed refresh must not drop the others.
         for context in contexts:
-            result = await self._dispatch_merge_request_webhook(
-                resource_config, context
-            )
+            try:
+                result = await self._dispatch_merge_request_webhook(
+                    resource_config, context
+                )
+            except httpx.HTTPError as e:
+                logger.warning(
+                    f"Failed to refresh merge request {context.project_id}!"
+                    f"{context.merge_request_iid} for pipeline "
+                    f"{event.object_attributes.id}: {e}"
+                )
+                errors.append(e)
+                continue
             updated.extend(result.updated_raw_results)
             deleted.extend(result.deleted_raw_results)
+
+        if errors and len(errors) == len(contexts):
+            raise errors[0]
 
         return WebhookEventRawResults(
             updated_raw_results=updated, deleted_raw_results=deleted
