@@ -382,7 +382,12 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 turns, turns_complete = await read_conversation(
                     name, session_id, DEFAULT_EVENT_COUNT, token
                 )
-            except (AgentRuntimeError, httpx.HTTPError, TimeoutError) as error:
+            except (
+                AgentRuntimeError,
+                httpx.HTTPError,
+                TimeoutError,
+                json.JSONDecodeError,
+            ) as error:
                 logger.warning(
                     f"Sent a message to agent runtime {name} but could not read the conversation "
                     f"in session {session_id}: {error}"

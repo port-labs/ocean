@@ -480,7 +480,9 @@ async def test_a_body_with_no_documented_answer_reports_the_send(
     )
 
     completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["message"] == f"Sent a message to {ENGINE} via stream_query"
+    assert completed["message"].startswith(
+        f"Sent a message to {ENGINE} via stream_query"
+    )
     assert completed["status_label"] == "Message sent"
 
 
@@ -1967,4 +1969,66 @@ async def test_a_conversation_that_cannot_be_read_does_not_fail_a_delivered_send
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
+    assert "turnCount" not in run.output
+
+
+async def test_an_action_run_is_given_the_session_it_can_continue_in(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A send that opened its own session can only be continued or closed if the id reaches the
+    caller, and the message is the only channel an action run has."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="jason")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        create=AsyncMock(return_value={"name": f"{ENGINE}/sessions/opened-1"}),
+        send_body={"output": "the answer"},
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "opened-1" in message
+    assert "jason" in message
+
+
+async def test_an_action_run_is_given_the_task_it_can_poll_or_cancel(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The same gap for an A2A agent, where the task is what a later action addresses."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={
+            "task": {"id": "t-1", "contextId": "ctx-1", "status": {"state": "working"}}
+        },
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "t-1" in message
+    assert "ctx-1" in message
+
+
+async def test_a_conversation_body_that_is_not_json_does_not_fail_a_delivered_send(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`_body` raises JSONDecodeError before anything translates it, and the send has already
+    landed by the time the conversation is read."""
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=json.JSONDecodeError("no json", "", 0),
+    )
+
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
     assert "turnCount" not in run.output
