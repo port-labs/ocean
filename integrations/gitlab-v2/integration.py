@@ -571,7 +571,10 @@ class GitlabMergeRequestSelector(GroupSelector):
         description=(
             "On full resync, re-fetch each open merge request via GET to attach "
             "head_pipeline and __checksSummary (the list endpoint omits head_pipeline). "
-            "Adds one GET per open merge request when enabled. Defaults to false."
+            "When the head pipeline is failing or pending, also lists its jobs and "
+            "bridges to name the failing and pending checks. Adds one GET per open "
+            "merge request, plus two paginated GETs per failing or pending head "
+            "pipeline, when enabled. Defaults to false."
         ),
     )
 

@@ -1,8 +1,11 @@
+import asyncio
 from typing import Any
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+from gitlab.helpers.merge_request_checks import GitlabPipelineJob
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
@@ -454,3 +457,321 @@ class TestEnrichMergeRequests:
 
         assert result == fetched
         mock_enrich.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_pipeline_jobs_and_bridges_paginates_both_endpoints() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    pages = {
+        "pipelines/42/jobs": [
+            [{"name": "unit", "status": "success"}],
+            [{"name": "lint", "status": "success"}],
+        ],
+        "pipelines/42/bridges": [[{"name": "downstream", "status": "success"}]],
+    }
+
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
+        return async_mock_generator(pages[resource])
+
+    # Act
+    with patch.object(
+        client.rest, "get_paginated_project_resource", side_effect=paginated
+    ) as mock_paginated:
+        result = await client.get_pipeline_jobs_and_bridges(123, 42)
+
+    # Assert
+    assert result == [
+        GitlabPipelineJob(name="unit", status="success"),
+        GitlabPipelineJob(name="lint", status="success"),
+        GitlabPipelineJob(name="downstream", status="success"),
+    ]
+    params_by_path = {
+        call.args[1]: call.kwargs["params"] for call in mock_paginated.call_args_list
+    }
+    assert params_by_path == {
+        "pipelines/42/jobs": {
+            "scope[]": [
+                "canceled",
+                "canceling",
+                "created",
+                "failed",
+                "manual",
+                "pending",
+                "preparing",
+                "running",
+                "scheduled",
+                "waiting_for_callback",
+                "waiting_for_resource",
+            ]
+        },
+        "pipelines/42/bridges": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_pipeline_jobs_and_bridges_keeps_jobs_when_bridges_fail() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    async def failing_bridges() -> AsyncGenerator[Any, None]:
+        raise RuntimeError("forbidden")
+        yield
+
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
+        if resource == "pipelines/42/bridges":
+            return failing_bridges()
+        return async_mock_generator([[{"name": "unit", "status": "failed"}]])
+
+    # Act
+    with patch.object(
+        client.rest, "get_paginated_project_resource", side_effect=paginated
+    ):
+        result = await client.get_pipeline_jobs_and_bridges(123, 42)
+
+    # Assert
+    assert result == [GitlabPipelineJob(name="unit", status="failed")]
+
+
+@pytest.mark.asyncio
+async def test_get_pipeline_jobs_and_bridges_raises_when_jobs_fail() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    async def failing_jobs() -> AsyncGenerator[Any, None]:
+        raise RuntimeError("forbidden")
+        yield
+
+    def paginated(
+        project: str, resource: str, params: dict[str, Any] | None = None
+    ) -> AsyncGenerator[Any, None]:
+        if resource == "pipelines/42/jobs":
+            return failing_jobs()
+        return async_mock_generator([[{"name": "downstream", "status": "failed"}]])
+
+    # Act + Assert
+    with (
+        patch.object(
+            client.rest, "get_paginated_project_resource", side_effect=paginated
+        ),
+        pytest.raises(RuntimeError, match="forbidden"),
+    ):
+        await client.get_pipeline_jobs_and_bridges(123, 42)
+
+
+@pytest.mark.asyncio
+async def test_head_checks_on_resync_name_failing_jobs_of_head_pipeline() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [{**_merge_request(), "state": "opened"}]
+    detail = {"head_pipeline": {"id": 42, "project_id": 456, "status": "failed"}}
+    jobs = [
+        GitlabPipelineJob(name="unit-tests", status="failed"),
+        GitlabPipelineJob(name="build", status="success"),
+    ]
+
+    with (
+        patch.object(
+            client.rest, "send_api_request", AsyncMock(return_value=detail)
+        ) as mock_detail,
+        patch.object(
+            client,
+            "get_pipeline_jobs_and_bridges",
+            AsyncMock(return_value=jobs),
+        ) as mock_jobs,
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            batch,
+            selector=_mr_selector(enrichWithHeadChecks=True),
+            resync=True,
+        )
+
+    # Assert
+    mock_detail.assert_awaited_once_with("GET", "projects/123/merge_requests/2")
+    mock_jobs.assert_awaited_once_with(456, 42)
+    assert result[0]["__checksSummary"] == {
+        "checks_status": "failure",
+        "required_checks_failing": ["unit-tests"],
+        "required_checks_pending": [],
+        "pipeline_id": 42,
+        "pipeline_status": "failed",
+    }
+
+
+@pytest.mark.asyncio
+async def test_head_checks_skip_jobs_fetch_for_successful_pipeline() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [
+        {
+            **_merge_request(),
+            "head_pipeline": {"id": 42, "project_id": 123, "status": "success"},
+        }
+    ]
+
+    with patch.object(
+        client, "get_pipeline_jobs_and_bridges", AsyncMock()
+    ) as mock_jobs:
+        # Act
+        result = await client.enrich_merge_requests(
+            batch, selector=_mr_selector(enrichWithHeadChecks=True)
+        )
+
+    # Assert
+    mock_jobs.assert_not_called()
+    assert result[0]["__checksSummary"]["checks_status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_head_checks_without_head_pipeline_report_none() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [{**_merge_request(), "state": "merged"}]
+
+    with (
+        patch.object(client.rest, "send_api_request", AsyncMock()) as mock_detail,
+        patch.object(client, "get_pipeline_jobs_and_bridges", AsyncMock()) as mock_jobs,
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            batch,
+            selector=_mr_selector(enrichWithHeadChecks=True),
+            resync=True,
+        )
+
+    # Assert
+    mock_detail.assert_not_called()
+    mock_jobs.assert_not_called()
+    assert result[0]["__checksSummary"]["checks_status"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_head_checks_jobs_failure_keeps_pipeline_status() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [
+        {
+            **_merge_request(),
+            "head_pipeline": {"id": 42, "project_id": 123, "status": "running"},
+        }
+    ]
+
+    with patch.object(
+        client,
+        "get_pipeline_jobs_and_bridges",
+        AsyncMock(side_effect=RuntimeError("forbidden")),
+    ) as mock_jobs:
+        # Act
+        result = await client.enrich_merge_requests(
+            batch, selector=_mr_selector(enrichWithHeadChecks=True)
+        )
+
+    # Assert
+    mock_jobs.assert_awaited_once_with(123, 42)
+    assert result[0]["__checksSummary"]["checks_status"] == "pending"
+    assert result[0]["__checksSummary"]["required_checks_failing"] is None
+    assert result[0]["__checksSummary"]["required_checks_pending"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_merge_request_keeps_job_names_from_enrichment() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    fetched = {
+        **_merge_request(),
+        "head_pipeline": {"id": 42, "project_id": 123, "status": "failed"},
+    }
+    jobs = [GitlabPipelineJob(name="unit-tests", status="failed")]
+
+    with (
+        patch.object(client.rest, "send_api_request", AsyncMock(return_value=fetched)),
+        patch.object(
+            client, "get_pipeline_jobs_and_bridges", AsyncMock(return_value=jobs)
+        ),
+    ):
+        # Act
+        result = await client.get_merge_request(
+            123, 2, selector=_mr_selector(enrichWithHeadChecks=True)
+        )
+
+    # Assert
+    assert result["__checksSummary"]["required_checks_failing"] == ["unit-tests"]
+
+
+@pytest.mark.asyncio
+async def test_head_checks_run_concurrently_with_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [_merge_request()]
+    commits_started = asyncio.Event()
+
+    async def head_checks(*args: Any, **kwargs: Any) -> list[GitlabPipelineJob]:
+        await commits_started.wait()
+        return []
+
+    async def commits(project_id: int, iid: int) -> list[dict[str, Any]]:
+        commits_started.set()
+        return []
+
+    with (
+        patch.object(client, "_get_head_checks_jobs", side_effect=head_checks),
+        patch.object(client, "get_merge_request_commits", side_effect=commits),
+    ):
+        # Act
+        result = await asyncio.wait_for(
+            client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True, enrichWithHeadChecks=True
+                ),
+            ),
+            timeout=1,
+        )
+
+    # Assert
+    assert result[0]["__commits"] == []
+
+
+@pytest.mark.asyncio
+async def test_head_checks_failure_does_not_drop_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [
+        {
+            **_merge_request(),
+            "head_pipeline": {"id": 42, "project_id": 123, "status": "failed"},
+        }
+    ]
+    commits = [
+        {
+            "id": "sha",
+            "authored_date": "2026-09-09T18:25:11.000+00:00",
+            "author_name": "Author",
+        }
+    ]
+
+    with (
+        patch.object(
+            client,
+            "_get_head_checks_jobs",
+            AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        patch.object(
+            client, "get_merge_request_commits", AsyncMock(return_value=commits)
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            batch,
+            selector=_mr_selector(enrichWithCommits=True, enrichWithHeadChecks=True),
+        )
+
+    # Assert
+    assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
+    assert result[0]["__checksSummary"]["checks_status"] == "failure"
+    assert result[0]["__checksSummary"]["required_checks_failing"] is None

@@ -298,12 +298,40 @@ async def test_send_webhook_raw_data_to_lakehouse_api_failure(
         webhook_results.resource = one_webhook_event_raw_results_for_creation.resource
         webhook_results._webhook_trace_id = webhook_event.trace_id
 
-        # Should not raise exception — best-effort
-        await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
-            [webhook_results]
-        )
+        with pytest.raises(Exception, match="Lakehouse API error"):
+            await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
+                [webhook_results]
+            )
 
         mock_batch.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_send_webhook_raw_data_to_lakehouse_unexpected_failure_logs_error(
+    mock_live_events_mixin: LiveEventsMixin,
+) -> None:
+    webhook_results = WebhookEventRawResults(
+        updated_raw_results=[{"name": "repo-one"}],
+        deleted_raw_results=[],
+    )
+    webhook_results.resource = one_webhook_event_raw_results_for_creation.resource
+    webhook_results._webhook_trace_id = "test-event-id"
+
+    with (
+        patch(
+            "port_ocean.core.integrations.mixins.live_events.build_live_event_entry",
+            side_effect=Exception("boom"),
+        ),
+        patch("port_ocean.core.integrations.mixins.live_events.logger") as log,
+    ):
+        with pytest.raises(Exception, match="boom"):
+            await mock_live_events_mixin._send_webhook_raw_data_to_lakehouse(
+                [webhook_results]
+            )
+
+    log.error.assert_not_called()
+    log.bind.assert_not_called()
+    log.warning.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -392,3 +420,45 @@ async def test_send_webhook_raw_data_to_lakehouse_both_operations(
         assert delete_entry["metadata"]["selector_hash"] == selector_hash_from_resource(
             webhook_results.resource
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "flags_mock",
+    [
+        AsyncMock(side_effect=Exception("timeout")),
+        AsyncMock(return_value=[]),
+    ],
+    ids=["flag_fetch_raises", "flags_missing"],
+)
+async def test_sync_raw_results_use_lakehouse_when_settings_and_flags_disagree(
+    mock_live_events_mixin: LiveEventsMixin,
+    mock_ocean: Ocean,
+    flags_mock: AsyncMock,
+) -> None:
+    """Live events go to the lakehouse and skip entity processing whatever the settings or flags say."""
+    from port_ocean.core.models import ProcessingMode
+
+    mock_ocean.config.processing_mode = ProcessingMode.ocean_core
+    mock_ocean.config.lakehouse_enabled = False
+    mock_ocean.port_client.get_organization_feature_flags = flags_mock  # type: ignore[method-assign]
+    mock_batch = AsyncMock()
+    mock_live_events_mixin._parse_raw_event_results_to_entities = AsyncMock()  # type: ignore[method-assign]
+
+    webhook_results = WebhookEventRawResults(
+        updated_raw_results=[{"name": "repo-one"}],
+        deleted_raw_results=[],
+    )
+    webhook_results.resource = one_webhook_event_raw_results_for_creation.resource
+    webhook_results._webhook_trace_id = "test-event-id"
+
+    with (
+        patch("port_ocean.core.integrations.mixins.utils.ocean", mock_ocean),
+        patch.object(
+            mock_ocean.port_client, "post_integration_raw_data_batch", mock_batch
+        ),
+    ):
+        await mock_live_events_mixin.sync_raw_results([webhook_results])
+
+    mock_batch.assert_called_once()
+    mock_live_events_mixin._parse_raw_event_results_to_entities.assert_not_called()

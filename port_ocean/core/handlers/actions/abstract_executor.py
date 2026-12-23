@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
+from typing import ClassVar
 
-
+from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
 )
@@ -23,13 +24,19 @@ class AbstractExecutor(ABC):
         WEBHOOK_PROCESSOR_CLASS (Optional[Type[AbstractWebhookProcessor]]): The webhook processor
             class used to handle asynchronous action status updates.
         WEBHOOK_PATH (str): The URL path where webhook events for this action should be sent.
+        ACTION_INPUTS (Optional[Type[AbstractActionInput]]): The action's inputs. When set,
+            the action is published in the integration's actions.json with ACTION_ICON,
+            ACTION_DESCRIPTION and the JSON schema of these inputs.
 
     Implementation Requirements:
         1. Set ACTION_NAME to match the action name in the integration's `.port/spec.json`.
-        2. Implement rate limit checking methods to prevent API quota exhaustion.
-        3. Implement the execute method to perform the actual action logic.
-        4. Optionally set PARTITION_KEY to control concurrent execution.
-        5. Optionally provide WEBHOOK_PROCESSOR_CLASS and WEBHOOK_PATH for async updates.
+        2. Set ACTION_INPUTS (with optional ACTION_ICON and ACTION_DESCRIPTION) and list
+           this executor in the integration's `action_executors`. That publishes it in
+           `actions.json` and registers it at runtime; do not also call register_action_executor.
+        3. Implement rate limit checking methods to prevent API quota exhaustion.
+        4. Implement the execute method to perform the actual action logic.
+        5. Optionally set PARTITION_KEY to control concurrent execution.
+        6. Optionally provide WEBHOOK_PROCESSOR_CLASS and WEBHOOK_PATH for async updates.
 
     Example:
         ```python
@@ -54,6 +61,10 @@ class AbstractExecutor(ABC):
     """
 
     ACTION_NAME: str
+    ACTION_ICON: ClassVar[str | None] = None
+    ACTION_DESCRIPTION: ClassVar[str | None] = None
+    ACTION_INPUTS: ClassVar[type[AbstractActionInput] | None] = None
+
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None
     WEBHOOK_PATH: str
 

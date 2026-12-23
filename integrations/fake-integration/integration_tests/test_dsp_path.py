@@ -8,7 +8,11 @@ from typing import Any
 
 import pytest
 
-from port_ocean.integration_testing import IntegrationTestHarness, ResyncResult
+from port_ocean.integration_testing import (
+    BaseIntegrationTest,
+    IntegrationTestHarness,
+    ResyncResult,
+)
 
 from test_integration_resync import (
     TestFakeIntegrationErrorHandling,
@@ -19,8 +23,6 @@ from test_integration_resync import (
 
 class TestDspResync(TestFakeIntegrationResync):
     """The entity assertions of the regular resync test, through the DSP path."""
-
-    dsp_enabled = True
 
     @pytest.mark.asyncio
     async def test_raw_batches_describe_each_kind(
@@ -96,13 +98,9 @@ class TestDspResync(TestFakeIntegrationResync):
 class TestDspSelectorFilter(TestFakeIntegrationSelectorFilter):
     """Selector filtering, through the DSP path."""
 
-    dsp_enabled = True
-
 
 class TestDspKindFailure(TestFakeIntegrationErrorHandling):
     """A failing third-party call is reported through the lifecycle API."""
-
-    dsp_enabled = True
 
     @pytest.mark.asyncio
     async def test_no_persons_on_api_error(self, resync: ResyncResult) -> None:
@@ -132,3 +130,27 @@ class TestDspKindFailure(TestFakeIntegrationErrorHandling):
         ]
 
         assert resync_level == ["started", "finished"]
+
+
+class TestDspIngestRejectsData(BaseIntegrationTest):
+    """A failed delivery of raw data fails the kind instead of being dropped."""
+
+    lake_write_status = 403
+
+    create_third_party_transport = (
+        TestFakeIntegrationResync.create_third_party_transport
+    )
+    create_mapping_config = TestFakeIntegrationResync.create_mapping_config
+    create_integration_config = TestFakeIntegrationResync.create_integration_config
+
+    @pytest.mark.asyncio
+    async def test_every_kind_is_reported_failed_and_no_entities_are_created(
+        self, resync: ResyncResult
+    ) -> None:
+        assert resync.upserted_entities == []
+        assert resync.errors
+        assert not resync.reconciliation_success
+
+        failed_kinds = {event["kind_identifier"] for event in resync.lifecycle_failures}
+        mapping = self.create_mapping_config()["resources"]
+        assert failed_kinds == {f"{r['kind']}-{i}" for i, r in enumerate(mapping)}

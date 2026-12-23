@@ -7,6 +7,22 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.69.0 (2026-12-23)
+
+
+### Improvements
+
+- Ocean now always processes through the DSP path. The processing_mode and lakehouse_enabled settings are accepted but ignored, and outbound access to the Port ingest endpoint is required. Live-event webhook processing fails when lakehouse ingest fails instead of dropping the batch silently.
+
+
+## 0.68.0 (2026-12-23)
+
+
+### Features
+
+- Action executors can declare ACTION_INPUTS, ACTION_ICON and ACTION_DESCRIPTION and integrations list them in `action_executors`, so their actions can be published with the JSON schema of their inputs. A new `JqObject` input type renders as format jqObject. The port_app_config schema generation moved into shared builders with no change in output
+
+
 ## 0.67.5 (2026-12-21)
 
 

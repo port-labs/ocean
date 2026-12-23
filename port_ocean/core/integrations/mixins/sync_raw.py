@@ -549,6 +549,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             batch_index += 1
             number_of_raw_results += len(raw_results)
 
+            # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
             if not await is_dsp_mode_enabled():
                 calculation_result = await self._register_resource_raw(
                     resource_config,
@@ -586,6 +587,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                         await buffer.add(lakehouse_data_entry)
                     number_of_raw_results += len(items)
 
+                    # Deprecated: ocean-core processing path, never taken now; will be removed in an upcoming change.
                     if not await is_dsp_mode_enabled():
                         calculation_result = await self._register_resource_raw(
                             resource_config,

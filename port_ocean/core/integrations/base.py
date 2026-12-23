@@ -1,4 +1,5 @@
 import asyncio
+from typing import ClassVar
 
 from loguru import logger
 
@@ -10,10 +11,14 @@ from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.event_listener.factory import (
     EventListenerFactory,
 )
+from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.integrations.mixins import SyncRawMixin, SyncMixin
 from port_ocean.core.probe import ProbeConfig, ProbeContext, ProbeStatus
 from port_ocean.core.probe.reporters import REPORTER_MODES
-from port_ocean.exceptions.core import IntegrationAlreadyStartedException, ModeNotSupportedException
+from port_ocean.exceptions.core import (
+    IntegrationAlreadyStartedException,
+    ModeNotSupportedException,
+)
 from port_ocean.exceptions.probe import ProbeFailedError
 
 
@@ -43,6 +48,9 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         ModeNotSupportedException: Raised if probe mode is invoked but no ``on_probe``
             handler is registered.
     """
+
+    # Executor classes whose actions are published in actions.json.
+    action_executors: ClassVar[list[type[AbstractExecutor]]] = []
 
     def __init__(self, context: PortOceanContext):
         SyncRawMixin.__init__(self)
@@ -78,6 +86,7 @@ class BaseIntegration(SyncRawMixin, SyncMixin):
         self.started = True
 
         if self.event_strategy.start:
+
             async def run_on_start_tasks() -> None:
                 try:
                     async with event_context(

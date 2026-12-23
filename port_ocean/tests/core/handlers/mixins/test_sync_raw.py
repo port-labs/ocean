@@ -41,6 +41,8 @@ from dataclasses import dataclass
 from datetime import datetime, UTC
 from port_ocean.tests.core.conftest import create_entity, no_op_event_context
 
+pytestmark = pytest.mark.usefixtures("legacy_processing_path")
+
 
 class _TestProcessPoolExecutor(ThreadPoolExecutor):
     def __init__(self, *args: Any, mp_context: Any = None, **kwargs: Any) -> None:
