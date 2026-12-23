@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.16 (2026-12-23)
+
+
+### Bug Fixes
+
+- Fix incremental sync failing when a batch of projects exceeds Cloud Logging's 200 log view limit
+
+
 ## 0.6.15 (2026-12-23)
 
 

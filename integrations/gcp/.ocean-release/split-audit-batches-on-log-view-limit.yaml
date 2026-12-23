@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Fix incremental sync failing when a batch of projects exceeds Cloud Logging's 200 log view limit
