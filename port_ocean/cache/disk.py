@@ -1,6 +1,6 @@
 import pickle
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from port_ocean.cache.base import CacheProvider
 from port_ocean.cache.errors import FailedToReadCacheError, FailedToWriteCacheError
@@ -27,7 +27,7 @@ class DiskCacheProvider(CacheProvider):
     def _get_cache_path(self, key: str) -> Path:
         return self._cache_dir / f"{key}.pkl"
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get(self, key: str) -> Any | None:
         cache_path = self._get_cache_path(key)
         if not cache_path.exists():
             return None
@@ -45,7 +45,7 @@ class DiskCacheProvider(CacheProvider):
         try:
             with open(cache_path, "wb") as f:
                 pickle.dump(value, f)
-        except (pickle.PickleError, IOError) as e:
+        except (OSError, pickle.PickleError) as e:
             raise FailedToWriteCacheFileError(
                 f"Failed to write cache file: {cache_path}: {str(e)}"
             )

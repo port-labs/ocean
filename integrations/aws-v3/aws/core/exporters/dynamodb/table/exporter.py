@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.dynamodb.table.actions import (
@@ -19,8 +20,8 @@ from aws.utils import RegionHelper
 
 class DynamoDBTableExporter(IResourceExporter[DynamoDBTableActionInput]):
     _service_name: SupportedServices = "dynamodb"
-    _model_cls: Type[Table] = Table
-    _actions_map: Type[DynamoDBTableActionsMap] = DynamoDBTableActionsMap
+    _model_cls: type[Table] = Table
+    _actions_map: type[DynamoDBTableActionsMap] = DynamoDBTableActionsMap
 
     async def get_resource(self, options: SingleTableRequest) -> dict[str, Any]:
         async with AioBaseClientProxy(

@@ -1,15 +1,17 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from types import SimpleNamespace
-from typing import Any, AsyncIterator, Iterator
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from typing import Any
+from collections.abc import AsyncIterator, Iterator
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 import httpx
 import pytest
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from port_ocean.utils.ttl_cache import TTLCache
 from claude_managed_agents.actions.trigger_agent_executor import (
     PORT_IDENTITY_ID_KEY,
     PortMcpWorkflowContext,
@@ -17,12 +19,18 @@ from claude_managed_agents.actions.trigger_agent_executor import (
     TriggerAgentExecutor,
     TriggerAgentInputs,
     port_mcp_workflow_context,
+    session_mcp_urls,
 )
 from claude_managed_agents.actions.prompt_images import PromptImages
 from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
+    port_family_mcp_urls_on_agent,
+    port_mcp_binding_cache_key,
+)
+from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+    BetaManagedAgentsMCPServerURLDefinition,
 )
 from anthropic.types.beta.beta_managed_agents_session_usage import (
     BetaManagedAgentsSessionUsage,
@@ -108,50 +116,76 @@ def test_trigger_agent_session_output_url_only() -> None:
     ).model_dump() == {"url": "https://platform.claude.com/"}
 
 
-def test_port_mcp_workflow_context_enters_when_agent_already_has_port_family() -> None:
-    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
-        BetaManagedAgentsMCPServerURLDefinition,
+def session_overrides_with_port_mcp(
+    agent_id: str, version: int | None
+) -> dict[str, Any]:
+    return {
+        "type": "agent_with_overrides",
+        "id": agent_id,
+        "version": version,
+        "mcp_servers": [
+            {
+                "type": "url",
+                "name": PORT_MCP_SERVER_NAME,
+                "url": "https://mcp.getport.io/v1",
+            }
+        ],
+        "tools": [
+            {
+                "type": "mcp_toolset",
+                "mcp_server_name": PORT_MCP_SERVER_NAME,
+                "default_config": {
+                    "enabled": True,
+                    "permission_policy": {"type": "always_allow"},
+                },
+            }
+        ],
+    }
+
+
+def _trigger_inputs(**kwargs: Any) -> TriggerAgentInputs:
+    return TriggerAgentInputs(
+        agentId="agent_1", prompt="hi", environmentId="env_1", **kwargs
     )
 
-    agent = port_mcp_agent()
-    agent.mcp_servers = [
-        *agent.mcp_servers,
-        BetaManagedAgentsMCPServerURLDefinition(
-            type="url",
-            name="port-virtual-mcp-payments",
-            url="https://mcp.getport.io/v1/virtual-server/payments",
-        ),
-    ]
+
+def test_session_mcp_urls_defaults_to_port_mcp_with_execution_identity() -> None:
+    urls = session_mcp_urls(_trigger_inputs(), workflow_run_with_port_mcp())
+
+    assert urls == ["https://mcp.getport.io/v1"]
+
+
+def test_session_mcp_urls_is_none_without_execution_identity() -> None:
     run = workflow_run_with_port_mcp()
-    # Inputs ask for nothing; existing Port/virtual on the agent still remints.
-    inputs = TriggerAgentInputs(
-        agentId="agent_1",
-        prompt="hi",
-        environmentId="env_1",
-        enablePortMcp=False,
-        virtualMcpServerIds=[],
+    run.execution_identity = None
+
+    assert session_mcp_urls(_trigger_inputs(), run) is None
+    assert session_mcp_urls(_trigger_inputs(), MagicMock()) is None
+
+
+@pytest.mark.parametrize(
+    "mcp_servers", [[], ["https://example.com/mcp", "https://mcp.getport.io/v1"]]
+)
+def test_session_mcp_urls_uses_explicit_mcp_servers(mcp_servers: list[str]) -> None:
+    inputs = _trigger_inputs(mcpServers=mcp_servers)
+
+    assert session_mcp_urls(inputs, workflow_run_with_port_mcp()) == mcp_servers
+
+
+def test_port_mcp_workflow_context_requires_port_urls_and_identity() -> None:
+    inputs = _trigger_inputs()
+    run = workflow_run_with_port_mcp()
+    no_identity = workflow_run_with_port_mcp()
+    no_identity.execution_identity = None
+
+    assert port_mcp_workflow_context(inputs, run, []) is None
+    assert (
+        port_mcp_workflow_context(inputs, no_identity, ["https://mcp.getport.io/v1"])
+        is None
     )
-
-    ctx = port_mcp_workflow_context(inputs, run, agent)
-
+    ctx = port_mcp_workflow_context(inputs, run, ["https://mcp.getport.io/v1"])
     assert ctx is not None
-    assert ctx.enable_port_mcp is False
-    assert ctx.virtual_mcp_server_ids == []
-
-
-def test_port_mcp_workflow_context_skips_when_disabled_and_agent_has_no_port_family() -> (
-    None
-):
-    run = workflow_run_with_port_mcp()
-    inputs = TriggerAgentInputs(
-        agentId="agent_1",
-        prompt="hi",
-        environmentId="env_1",
-        enablePortMcp=False,
-        virtualMcpServerIds=[],
-    )
-
-    assert port_mcp_workflow_context(inputs, run, sdk_agent()) is None
+    assert ctx.execution_identity is run.execution_identity
 
 
 @pytest.mark.asyncio
@@ -186,10 +220,11 @@ async def test_resolve_port_mcp_binding_ensures_on_miss_remints_on_hit() -> None
             AsyncMock(),
         ) as remint,
     ):
-        ctx_1 = PortMcpWorkflowContext(run_1, run_1.execution_identity, None, True, [])
-        ctx_2 = PortMcpWorkflowContext(run_2, run_2.execution_identity, None, True, [])
-        first = await executor._ensure_port_mcp_vault_ready(ctx_1, agent)
-        second = await executor._ensure_port_mcp_vault_ready(ctx_2, agent)
+        ctx_1 = PortMcpWorkflowContext(run_1, run_1.execution_identity, None)
+        ctx_2 = PortMcpWorkflowContext(run_2, run_2.execution_identity, None)
+        urls = port_family_mcp_urls_on_agent(agent.mcp_servers or [])
+        first = await executor._ensure_port_mcp_vault_ready(ctx_1, urls)
+        second = await executor._ensure_port_mcp_vault_ready(ctx_2, urls)
 
     assert first == second == "vault_1"
     get_vault.assert_awaited_once()
@@ -253,14 +288,10 @@ async def test_resolve_port_mcp_skips_vault_fetch_when_any_url_cached() -> None:
             AsyncMock(),
         ) as remint,
     ):
-        ctx = PortMcpWorkflowContext(
-            run,
-            run.execution_identity,
-            None,
-            True,
-            ["payments"],
+        ctx = PortMcpWorkflowContext(run, run.execution_identity, None)
+        vault_id = await executor._ensure_port_mcp_vault_ready(
+            ctx, [port_url, virtual_url]
         )
-        vault_id = await executor._ensure_port_mcp_vault_ready(ctx, agent)
 
     assert vault_id == "vault_1"
     get_vault.assert_not_awaited()
@@ -293,13 +324,53 @@ async def test_ensure_port_mcp_vault_ready_remints_each_cached_url_once() -> Non
         "claude_managed_agents.actions.trigger_agent_executor.remint_port_mcp_credential",
         AsyncMock(),
     ) as remint:
+        agent = port_mcp_agent()
         vault_id = await executor._ensure_port_mcp_vault_ready(
-            PortMcpWorkflowContext(run, run.execution_identity, None, True, []),
-            port_mcp_agent(),
+            PortMcpWorkflowContext(run, run.execution_identity, None),
+            port_family_mcp_urls_on_agent(agent.mcp_servers or []),
         )
 
     assert vault_id == "vault_1"
     assert remint.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_ensure_port_mcp_vault_ready_resolves_a_cached_credential_deleted_since() -> (
+    None
+):
+    url = "https://mcp.getport.io/v1/virtual-server/_factory_executer?skills=a"
+    run = workflow_run_with_port_mcp()
+    cache_key = port_mcp_binding_cache_key(run.execution_identity.identifier, url)
+    cached = PortMcpBinding(mcp_server_url=url, vault_id="vault_1", credential_id="old")
+    created = PortMcpBinding(
+        mcp_server_url=url, vault_id="vault_1", credential_id="new"
+    )
+    executor = build_executor(TriggerAgentExecutor, MagicMock())
+    executor._port_mcp_cache = TTLCache[PortMcpBinding](ttl_seconds=120, max_items=100)
+    executor._port_mcp_cache.set(cache_key, cached)
+    not_found = NotFoundError(
+        "not found",
+        response=httpx.Response(404, request=httpx.Request("POST", "https://x")),
+        body=None,
+    )
+
+    with (
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.remint_port_mcp_credential",
+            AsyncMock(side_effect=not_found),
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.ensure_port_mcp_credential",
+            AsyncMock(return_value=created),
+        ) as ensure,
+    ):
+        vault_id = await executor._ensure_port_mcp_vault_ready(
+            PortMcpWorkflowContext(run, run.execution_identity, None), [url]
+        )
+
+    assert vault_id == "vault_1"
+    ensure.assert_awaited_once_with(executor.client, run, "vault_1", url)
+    assert executor._port_mcp_cache.get(cache_key) == created
 
 
 @pytest.mark.asyncio
@@ -328,9 +399,10 @@ async def test_trigger_agent_managed_port_mcp_attaches_vault_on_create() -> None
     ):
         await executor.execute(run)
 
-    resolve_binding.assert_awaited_once()
+    resolve_binding.assert_awaited_once_with(ANY, ["https://mcp.getport.io/v1"])
+    client_mock.update_agent.assert_not_called()
     client_mock.create_session.assert_awaited_once_with(
-        "agent_1",
+        session_overrides_with_port_mcp("agent_1", None),
         "env_1",
         extra={
             "metadata": {PORT_IDENTITY_ID_KEY: "user@example.com"},
@@ -340,18 +412,17 @@ async def test_trigger_agent_managed_port_mcp_attaches_vault_on_create() -> None
 
 
 @pytest.mark.asyncio
-async def test_trigger_agent_enable_port_mcp_wires_agent_without_existing_mcp() -> None:
-    from port_ocean.utils.ttl_cache import TTLCache
-
-    agent = sdk_agent(agent_id="agent_wire_mcp", version=3)
-    updated_agent = port_mcp_agent(agent_id="agent_wire_mcp", version=4)
+async def test_trigger_agent_default_port_mcp_on_agent_without_mcp_never_updates_agent() -> (
+    None
+):
     client_mock = MagicMock()
-    client_mock.get_agent = AsyncMock(return_value=agent)
-    client_mock.update_agent = AsyncMock(return_value=updated_agent)
+    client_mock.get_agent = AsyncMock(
+        return_value=sdk_agent(agent_id="agent_wire_mcp", version=3)
+    )
+    client_mock.update_agent = AsyncMock()
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache(max_items=100, ttl_seconds=120)
 
     run = workflow_run_with_port_mcp(
         execution_properties={
@@ -378,18 +449,16 @@ async def test_trigger_agent_enable_port_mcp_wires_agent_without_existing_mcp() 
     ):
         await executor.execute(run)
 
-    client_mock.update_agent.assert_awaited_once()
-    update_kwargs = client_mock.update_agent.await_args.kwargs
-    assert update_kwargs["version"] == 3
-    assert PORT_MCP_SERVER_NAME in str(update_kwargs["payload"])
+    client_mock.update_agent.assert_not_called()
+    assert client_mock.create_session.await_args.args[
+        0
+    ] == session_overrides_with_port_mcp("agent_wire_mcp", 3)
 
 
 @pytest.mark.asyncio
-async def test_trigger_agent_enable_port_mcp_false_skips_when_agent_has_no_port_family() -> (
-    None
-):
+async def test_trigger_agent_empty_mcp_servers_opts_out_of_port_mcp() -> None:
     client_mock = MagicMock()
-    client_mock.get_agent = AsyncMock(return_value=sdk_agent())
+    client_mock.get_agent = AsyncMock(return_value=port_mcp_agent())
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     client_mock.update_agent = AsyncMock()
@@ -400,7 +469,7 @@ async def test_trigger_agent_enable_port_mcp_false_skips_when_agent_has_no_port_
             "agentId": "agent_1",
             "environmentId": "env_1",
             "prompt": "go",
-            "enablePortMcp": False,
+            "mcpServers": [],
             "reportSessionStatus": True,
         }
     )
@@ -423,30 +492,33 @@ async def test_trigger_agent_enable_port_mcp_false_skips_when_agent_has_no_port_
 
     client_mock.update_agent.assert_not_called()
     resolve_binding.assert_not_awaited()
+    session_agent = client_mock.create_session.await_args.args[0]
+    assert session_agent["mcp_servers"] == []
     extra = client_mock.create_session.await_args.kwargs.get("extra") or {}
     assert "vault_ids" not in extra
 
 
 @pytest.mark.asyncio
-async def test_trigger_agent_enable_port_mcp_false_still_remints_existing_port_family() -> (
+async def test_trigger_agent_default_port_mcp_drops_virtual_servers_bound_on_agent() -> (
     None
 ):
+    agent = port_mcp_agent()
+    agent.mcp_servers = [
+        *agent.mcp_servers,
+        BetaManagedAgentsMCPServerURLDefinition(
+            type="url",
+            name="port-virtual-mcp-payments",
+            url="https://mcp.getport.io/v1/virtual-server/payments",
+        ),
+    ]
     client_mock = MagicMock()
-    client_mock.get_agent = AsyncMock(return_value=port_mcp_agent())
+    client_mock.get_agent = AsyncMock(return_value=agent)
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     client_mock.update_agent = AsyncMock()
     executor = build_executor(TriggerAgentExecutor, client_mock)
 
-    run = workflow_run_with_port_mcp(
-        execution_properties={
-            "agentId": "agent_1",
-            "environmentId": "env_1",
-            "prompt": "go",
-            "enablePortMcp": False,
-            "reportSessionStatus": True,
-        }
-    )
+    run = workflow_run_with_port_mcp()
     mock_ocean = build_mock_ocean()
     mock_ocean.port_client.update_run_started = AsyncMock()
 
@@ -465,9 +537,30 @@ async def test_trigger_agent_enable_port_mcp_false_still_remints_existing_port_f
         await executor.execute(run)
 
     client_mock.update_agent.assert_not_called()
-    resolve_binding.assert_awaited_once()
+    resolve_binding.assert_awaited_once_with(ANY, ["https://mcp.getport.io/v1"])
+    assert client_mock.create_session.await_args.args[
+        0
+    ] == session_overrides_with_port_mcp("agent_1", None)
     extra = client_mock.create_session.await_args.kwargs.get("extra") or {}
     assert extra.get("vault_ids") == ["vault_port"]
+
+
+@pytest.mark.asyncio
+async def test_trigger_agent_mcp_servers_port_url_requires_execution_identity() -> None:
+    executor = build_executor(TriggerAgentExecutor, MagicMock())
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.execution_identity = None
+    run.execution_properties = {
+        "agentId": "agent_1",
+        "environmentId": "env_1",
+        "prompt": "go",
+        "mcpServers": ["https://mcp.getport.io/v1/virtual-server/_factory_executer"],
+    }
+    with patch(
+        "claude_managed_agents.actions.trigger_agent_executor.ocean", build_mock_ocean()
+    ):
+        with pytest.raises(ActionExecutionError, match="require executionIdentity"):
+            await executor.execute(run)
 
 
 @pytest.mark.asyncio
@@ -511,7 +604,9 @@ async def test_trigger_agent_managed_port_mcp_skips_vault_without_execution_iden
 
     resolve_binding.assert_not_awaited()
     client_mock.update_agent.assert_not_called()
+    client_mock.get_agent.assert_not_called()
     client_mock.create_session.assert_awaited_once()
+    assert client_mock.create_session.await_args.args[0] == "agent_1"
     extra = client_mock.create_session.await_args.kwargs.get("extra") or {}
     assert "vault_ids" not in extra
 
@@ -567,6 +662,7 @@ async def test_trigger_agent_managed_port_mcp_continue_remints_and_checks_identi
     session = sdk_session(
         metadata={PORT_IDENTITY_ID_KEY: "user@example.com"},
         vault_ids=["vault_port"],
+        session_agent_mcp_servers=port_mcp_agent().mcp_servers,
     )
     client_mock = MagicMock()
     client_mock.get_agent = AsyncMock(return_value=port_mcp_agent())
@@ -605,6 +701,61 @@ async def test_trigger_agent_managed_port_mcp_continue_remints_and_checks_identi
     client_mock.send_user_message.assert_awaited_once_with("sess_1", "follow up", [])
 
 
+@pytest.mark.asyncio
+async def test_trigger_agent_continue_remints_session_port_mcp_when_mcp_servers_empty() -> (
+    None
+):
+    factory_url = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+    session = sdk_session(
+        metadata={PORT_IDENTITY_ID_KEY: "user@example.com"},
+        session_agent_mcp_servers=[
+            BetaManagedAgentsMCPServerURLDefinition(
+                type="url",
+                name="port-virtual-mcp-_factory_executer",
+                url=factory_url,
+            )
+        ],
+    )
+    client_mock = MagicMock()
+    client_mock.get_agent = AsyncMock(return_value=sdk_agent())
+    client_mock.get_session = AsyncMock(return_value=session)
+    client_mock.get_session_events = empty_session_events
+    client_mock.send_user_message = AsyncMock(return_value=user_message_event("msg_2"))
+    executor = build_executor(TriggerAgentExecutor, client_mock)
+
+    run = workflow_run_with_port_mcp(
+        execution_properties={
+            "agentId": "agent_1",
+            "sessionId": "sess_1",
+            "prompt": "follow up",
+            "mcpServers": [],
+            "reportSessionStatus": True,
+        }
+    )
+    mock_ocean = build_mock_ocean()
+    mock_ocean.port_client.update_run_started = AsyncMock()
+
+    with (
+        patch("claude_managed_agents.actions.trigger_agent_executor.ocean", mock_ocean),
+        patch("claude_managed_agents.actions.abstract_executor.ocean", mock_ocean),
+        patch(
+            "claude_managed_agents.actions.abstract_executor.event_context",
+            mock_event_context,
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.TriggerAgentExecutor._ensure_port_mcp_vault_ready",
+            AsyncMock(return_value="vault_port"),
+        ) as resolve_binding,
+    ):
+        await executor.execute(run)
+
+    resolve_binding.assert_awaited_once()
+    assert resolve_binding.await_args is not None
+    remint_urls = resolve_binding.await_args.args[1]
+    assert factory_url in remint_urls
+    client_mock.create_session.assert_not_called()
+
+
 async def execute_continuing(
     prompt: str, images: PromptImages, send_effect: Any = None
 ) -> tuple[Any, Any]:
@@ -615,14 +766,7 @@ async def execute_continuing(
     client_mock.send_user_message = AsyncMock(
         return_value=user_message_event("msg_2"), side_effect=send_effect
     )
-    from port_ocean.utils.ttl_cache import TTLCache
-
-    from anthropic.types.beta import BetaManagedAgentsAgent
-
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache[BetaManagedAgentsAgent](
-        ttl_seconds=120, max_items=100
-    )
     run = workflow_run_with_port_mcp(
         execution_properties={
             "agentId": "agent_1",
@@ -801,7 +945,6 @@ async def test_trigger_agent_executor_starts_session() -> None:
         "agentId": "agent_1",
         "environmentId": "env_1",
         "prompt": "go",
-        "enablePortMcp": False,
         "reportSessionStatus": True,
     }
 
@@ -855,7 +998,6 @@ async def test_trigger_agent_executor_passes_config_on_new_session() -> None:
             "vault_ids": ["vault_1"],
             "resources": [{"type": "memory_store", "memory_store_id": "ms_1"}],
         },
-        "enablePortMcp": False,
         "reportSessionStatus": True,
     }
 
@@ -920,7 +1062,6 @@ async def test_trigger_agent_executor_ignores_session_create_fields_when_continu
         "sessionId": "sess_1",
         "prompt": "follow up",
         "config": {"title": "Should be ignored"},
-        "enablePortMcp": False,
         "reportSessionStatus": True,
     }
 
@@ -971,7 +1112,6 @@ async def test_trigger_agent_continues_idle_session() -> None:
         "agentId": "agent_1",
         "sessionId": "sess_1",
         "prompt": "follow up",
-        "enablePortMcp": False,
         "reportSessionStatus": True,
     }
 
@@ -1008,7 +1148,6 @@ async def test_trigger_agent_rejects_non_idle_session() -> None:
         "agentId": "agent_1",
         "sessionId": "sess_1",
         "prompt": "go",
-        "enablePortMcp": False,
     }
 
     with patch(
@@ -1034,7 +1173,7 @@ async def test_trigger_agent_rejects_requires_action_idle() -> None:
     idle_event = BetaManagedAgentsSessionStatusIdleEvent(
         id="idle_1",
         type="session.status_idle",
-        processed_at=datetime(2026, 6, 15, 8, 0, tzinfo=timezone.utc),
+        processed_at=datetime(2026, 6, 15, 8, 0, tzinfo=UTC),
         stop_reason=BetaManagedAgentsSessionRequiresAction(
             type="requires_action", event_ids=["evt_1"]
         ),
@@ -1056,7 +1195,6 @@ async def test_trigger_agent_rejects_requires_action_idle() -> None:
         "agentId": "agent_1",
         "sessionId": "sess_1",
         "prompt": "go",
-        "enablePortMcp": False,
     }
 
     with patch(
@@ -1101,7 +1239,6 @@ async def test_trigger_agent_executor_injects_github_pat_into_session_config() -
                 {"type": "github_repository", "url": "https://github.com/org/repo"}
             ]
         },
-        "enablePortMcp": False,
         "reportSessionStatus": True,
     }
 
@@ -1151,7 +1288,6 @@ async def test_trigger_agent_executor_completes_run_synchronously_when_report_st
         "agentId": "agent_1",
         "environmentId": "env_1",
         "prompt": "go",
-        "enablePortMcp": False,
         "reportSessionStatus": False,
     }
 
@@ -1190,7 +1326,6 @@ async def test_trigger_agent_executor_completes_run_synchronously_by_default() -
         "agentId": "agent_1",
         "environmentId": "env_1",
         "prompt": "go",
-        "enablePortMcp": False,
     }
 
     mock_ocean = build_mock_ocean()
@@ -1241,22 +1376,19 @@ async def test_continue_allows_session_without_port_owner() -> None:
 
 @pytest.mark.asyncio
 async def test_trigger_agent_git_token_injects_mount() -> None:
-    from port_ocean.utils.ttl_cache import TTLCache
-
     client_mock = MagicMock()
     client_mock.get_agent = AsyncMock(return_value=sdk_agent())
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
     client_mock.update_agent = AsyncMock()
     executor = build_executor(TriggerAgentExecutor, client_mock)
-    executor._agent_cache = TTLCache(max_items=100, ttl_seconds=120)
 
     run = workflow_run_with_port_mcp(
         execution_properties={
             "agentId": "agent_1",
             "environmentId": "env_1",
             "prompt": "push a branch",
-            "enablePortMcp": False,
+            "mcpServers": [],
             "gitAccessToken": "ghp_test",
             "config": {
                 "resources": [

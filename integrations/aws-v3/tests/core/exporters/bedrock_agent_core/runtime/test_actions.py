@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -24,7 +24,7 @@ SAMPLE_LIST_ITEM: AgentRuntimeRecord = {
     "agentRuntimeVersion": "1",
     "description": "Test runtime",
     "status": "READY",
-    "lastUpdatedAt": datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc),
+    "lastUpdatedAt": datetime(2025, 6, 1, 12, 0, tzinfo=UTC),
 }
 
 SAMPLE_GET_RESPONSE: dict[str, Any] = {

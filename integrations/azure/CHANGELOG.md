@@ -7,6 +7,166 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.10.10 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.10.9 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.10.8 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.10.7 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.10.6 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.10.5 (2026-12-17)
+
+
+### Improvements
+
+- Security fix - bumped the transitive dependency oauthlib from 3.3.1 to 4.0.1 to fix CVE-2026-118669 and CVE-2026-49272
+
+
+## 0.10.4 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.10.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.10.2 (2026-12-15)
+
+
+### Improvements
+
+- Copilot Studio agent components expose raw Dataverse definition YAML on the rawData catalog property
+
+
+## 0.10.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.10.0 (2026-12-14)
+
+
+### Improvements
+
+- Enrich Copilot Studio agents with model series, web search, channels, template and publish status, and parse agent component definitions to expose tool, MCP server, skill, capability and knowledge source details.
+
+
+## 0.9.0 (2026-12-13)
+
+
+### Features
+
+- Add Copilot Studio environment, agent, and agent component kinds to sync Power Platform environments and Copilot Studio agents with their components into Port.
+
+
+## 0.8.9 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.8.8 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.8.7 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.8.6 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.8.5 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.8.4 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.8.3 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.8.2 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
 ## 0.8.1 (2026-12-01)
 
 

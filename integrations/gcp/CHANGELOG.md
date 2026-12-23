@@ -7,6 +7,150 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.17 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.6.16 (2026-12-23)
+
+
+### Bug Fixes
+
+- Fix incremental sync failing when a batch of projects exceeds Cloud Logging's 200 log view limit
+
+
+## 0.6.15 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.6.14 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.6.13 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.6.12 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.6.11 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.6.10 (2026-12-15)
+
+
+### Bug Fixes
+
+- Bump pyasn1 and setuptools to resolve CRITICAL and HIGH CVEs blocking customer image import (PORT-18969)
+
+
+## 0.6.9 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.6.8 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.6.7 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.6.6 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.6.5 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.6.4 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.6.3 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.6.2 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.6.1 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.6.0 (2026-12-02)
+
+
+### Features
+
+- Added incremental sync, which asks Cloud Audit Logs which projects changed since the last run and re-reads only those projects, so changes reach Port within the incremental interval instead of at the next full resync.
+
+
 ## 0.5.9 (2026-12-01)
 
 

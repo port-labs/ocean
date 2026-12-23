@@ -3,7 +3,6 @@ from typing import Any, Literal
 
 from port_ocean.clients.port.client import PortClient
 from port_ocean.context.ocean import ocean
-from port_ocean.core.integrations.mixins.utils import is_dsp_mode_enabled
 from port_ocean.helpers.metric.metric import MetricPhase, MetricType
 from port_ocean.utils.misc import IntegrationStateStatus
 from port_ocean.utils.time import get_next_occurrence
@@ -12,7 +11,7 @@ from port_ocean.utils.time import get_next_occurrence
 class ResyncStateUpdater:
     def __init__(self, port_client: PortClient, scheduled_resync_interval: int | None):
         self.port_client = port_client
-        self.initiated_at = datetime.datetime.now(tz=datetime.timezone.utc)
+        self.initiated_at = datetime.datetime.now(tz=datetime.UTC)
         self.scheduled_resync_interval = scheduled_resync_interval
 
         # This is used to differ between integration changes that require a full resync and state changes
@@ -36,11 +35,11 @@ class ResyncStateUpdater:
     async def update_after_superseded_resync(
         self, resync_id: str | None = None
     ) -> None:
-        """Aborted resyncState for a cancelled run, plus lifecycle when DSP is on."""
+        """Aborted resyncState for a cancelled run, plus lifecycle notification."""
         await self.update_after_resync(IntegrationStateStatus.Aborted)
 
         resync_id_normalized = resync_id.strip() if resync_id else ""
-        if not resync_id_normalized or not await is_dsp_mode_enabled():
+        if not resync_id_normalized:
             return
 
         await ocean.app.lifecycle_client.notify_resync_aborted(
@@ -61,9 +60,7 @@ class ResyncStateUpdater:
         state: dict[str, Any] = {
             "status": IntegrationStateStatus.Running.value,
             "lastResyncEnd": None,
-            "lastResyncStart": datetime.datetime.now(
-                tz=datetime.timezone.utc
-            ).isoformat(),
+            "lastResyncStart": datetime.datetime.now(tz=datetime.UTC).isoformat(),
             "nextResync": nest_resync,
             "intervalInMinuets": _interval,
         }
@@ -92,9 +89,7 @@ class ResyncStateUpdater:
         )
         state: dict[str, Any] = {
             "status": status.value,
-            "lastResyncEnd": datetime.datetime.now(
-                tz=datetime.timezone.utc
-            ).isoformat(),
+            "lastResyncEnd": datetime.datetime.now(tz=datetime.UTC).isoformat(),
             "nextResync": nest_resync,
             "intervalInMinuets": _interval,
         }
@@ -117,10 +112,6 @@ class ResyncStateUpdater:
 
         await ocean.metrics.send_metrics_to_webhook(
             kind=ocean.metrics.current_resource_kind()
-        )
-        await ocean.metrics.report_sync_metrics(
-            kinds=[ocean.metrics.current_resource_kind()],
-            dsp_enabled=await is_dsp_mode_enabled(),
         )
 
         ocean.metrics.clear_sync_context()

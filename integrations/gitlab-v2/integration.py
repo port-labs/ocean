@@ -1,4 +1,4 @@
-from typing import ClassVar, Literal, Any, Type, List, Optional
+from typing import ClassVar, Literal, Any
 from loguru import logger
 from pydantic.v1 import BaseModel, Field, validator
 
@@ -24,7 +24,7 @@ from gitlab.helpers.skill_plugin import (
 )
 from gitlab.entity_processors.file_entity_processor import FileEntityProcessor
 from gitlab.entity_processors.search_entity_processor import SearchEntityProcessor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 FILE_PROPERTY_PREFIX = "file://"
 SEARCH_PROPERTY_PREFIX = "search://"
@@ -165,7 +165,7 @@ class PipelineQueryParams(BaseModel):
 
 
 class GroupSelector(Selector):
-    include_only_active_groups: Optional[bool] = Field(
+    include_only_active_groups: bool | None = Field(
         default=None,
         alias="includeOnlyActiveGroups",
         title="Include Only Active Groups",
@@ -180,7 +180,7 @@ class ProjectSelector(Selector):
         default=False,
         description="Whether to include the languages of the project, defaults to false",
     )
-    include_only_active_projects: Optional[bool] = Field(
+    include_only_active_projects: bool | None = Field(
         default=None,
         alias="includeOnlyActiveProjects",
         title="Include Only Active Projects",
@@ -205,18 +205,18 @@ class ProjectSelector(Selector):
 
 
 class BranchSelector(Selector):
-    include_only_active_projects: Optional[bool] = Field(
+    include_only_active_projects: bool | None = Field(
         default=None,
         alias="includeOnlyActiveProjects",
         title="Include Only Active Projects",
         description="Only fetch branches from projects with the specified status",
     )
-    regex: Optional[str] = Field(
+    regex: str | None = Field(
         default=None,
         title="Regex",
         description="Return list of branches with names matching a <a href='https://github.com/google/re2/wiki/Syntax' target='_blank'>re2</a> regular expression. Cannot be used together with search.",
     )
-    search: Optional[str] = Field(
+    search: str | None = Field(
         default=None,
         title="Search",
         description="Return list of branches containing the search string. You can use ^term to find branches that begin with term, and term$ to find branches that end with term. If regex is also set, regex takes precedence and this field is ignored.",
@@ -311,7 +311,7 @@ class GitlabMemberResourceConfig(ResourceConfig):
 
 
 class GitlabProjectMemberSelector(Selector):
-    include_only_active_projects: Optional[bool] = Field(
+    include_only_active_projects: bool | None = Field(
         default=None,
         alias="includeOnlyActiveProjects",
         title="Include Only Active Projects",
@@ -516,7 +516,7 @@ class GitlabFolderSelector(ProjectSelector):
 
 
 class GitlabMergeRequestSelector(GroupSelector):
-    states: List[Literal["opened", "closed", "merged"]] = Field(
+    states: list[Literal["opened", "closed", "merged"]] = Field(
         alias="states",
         title="States",
         description="Specify the state of the merge request to match. Allowed values: opened, closed, merged",
@@ -533,15 +533,30 @@ class GitlabMergeRequestSelector(GroupSelector):
         ),
         default=90,
     )
+    coding_agent_usernames: list[str] = Field(
+        default_factory=list,
+        alias="codingAgentUsernames",
+        title="Coding Agent Usernames",
+        description=(
+            "GitLab usernames to mark as coding agents on normalized merge request "
+            "comments (__authorRole) and commits (author_role). GitLab does not expose "
+            "agent identity on notes or commits; "
+            "list accounts your agents use when you need factory autonomy heuristics. "
+            "GitLab bot accounts (including project bots and service accounts) are "
+            "classified as bot before this list is checked. Defaults to empty."
+        ),
+    )
     enrich_with_commits: bool = Field(
         default=False,
         alias="enrichWithCommits",
         title="Enrich With Commits",
         description=(
-            "Fetch and attach the merge request's commits under __commits as returned by "
-            "GitLab. Derive commit fields in mapping JQ. Adds one extra GitLab API call "
-            "per page of commits for each merge request on resync and live events "
-            "(100 commits per page). Defaults to false."
+            "Fetch merge request commits and attach them under __commits normalized for "
+            "software factory _pull_request (sha, authored_at, author_role, "
+            "co_author_emails, is_merge, and related author fields). Uses "
+            "codingAgentUsernames for author_role. Adds one extra GitLab API call per page "
+            "of commits for each merge request on resync and live events (100 commits per "
+            "page). Defaults to false."
         ),
     )
     enrich_with_review_discussion: bool = Field(
@@ -549,17 +564,47 @@ class GitlabMergeRequestSelector(GroupSelector):
         alias="enrichWithReviewDiscussion",
         title="Enrich With Review Discussion",
         description=(
-            "Fetch and attach the merge request's notes under __notes as returned by "
-            "GitLab. Derive review and approval fields in mapping JQ. Adds one extra "
-            "GitLab API call per page of notes for each merge request on resync and live "
-            "events (100 notes per page). Defaults to false."
+            "Fetch merge request notes once: attach raw notes under __notes and "
+            "normalized comments under __comments for itemsToParse (review-state "
+            "system notes only; other system activity notes stay in __notes). Also "
+            "fetches the approval state to attach __reviewSummary (review_status "
+            "relative to the head commit and last_changes_requested_at). Adds one extra "
+            "GitLab API call per page of notes plus one approvals call for each merge "
+            "request on resync and live events (100 notes per page), and lists the "
+            "merge request's diff versions when a request for changes is pending. "
+            "Defaults to false."
+        ),
+    )
+    enrich_with_head_checks: bool = Field(
+        default=False,
+        alias="enrichWithHeadChecks",
+        title="Enrich With Head Checks",
+        description=(
+            "On full resync, re-fetch each open merge request via GET to attach "
+            "head_pipeline and __checksSummary (the list endpoint omits head_pipeline). "
+            "When the head pipeline is failing or pending, also lists its jobs and "
+            "bridges to name the failing and pending checks. Adds one GET per open "
+            "merge request, plus two paginated GETs per failing or pending head "
+            "pipeline, when enabled. Defaults to false."
         ),
     )
 
     @property
+    def needs_enrichment(self) -> bool:
+        return (
+            self.enrich_with_commits
+            or self.enrich_with_review_discussion
+            or self.enrich_with_head_checks
+        )
+
+    @property
     def updated_after_datetime(self) -> datetime:
         """Convert the created_after days to a timezone-aware datetime object."""
-        return datetime.now(timezone.utc) - timedelta(days=self.updated_after)
+        return datetime.now(UTC) - timedelta(days=self.updated_after)
+
+    @validator("coding_agent_usernames")
+    def _normalize_coding_agent_usernames(cls, value: list[str]) -> list[str]:
+        return [stripped for item in value if (stripped := item.strip().lower())]
 
 
 class GitlabMergeRequestResourceConfig(ResourceConfig):
@@ -611,13 +656,13 @@ class GitLabFoldersResourceConfig(ResourceConfig):
 
 
 class IssueSelector(GroupSelector):
-    issue_type: Optional[Literal["issue", "incident", "test_case", "task"]] = Field(
+    issue_type: Literal["issue", "incident", "test_case", "task"] | None = Field(
         default=None,
         alias="issueType",
         title="Issue Type",
         description="Filter issues by type",
     )
-    labels: Optional[str] = Field(
+    labels: str | None = Field(
         default=None,
         alias="labels",
         title="Labels",
@@ -629,13 +674,13 @@ class IssueSelector(GroupSelector):
         title="Non Archived",
         description="Return issues from non archived projects. Default value is true",
     )
-    state: Optional[Literal["opened", "closed"]] = Field(
+    state: Literal["opened", "closed"] | None = Field(
         default=None,
         alias="state",
         title="State",
         description="Filter issues by state",
     )
-    updated_after: Optional[float] = Field(
+    updated_after: float | None = Field(
         default=None,
         alias="updatedAfter",
         title="Updated After (Days)",
@@ -648,11 +693,11 @@ class IssueSelector(GroupSelector):
     )
 
     @property
-    def updated_after_datetime(self) -> Optional[datetime]:
+    def updated_after_datetime(self) -> datetime | None:
         """Selector window as a UTC datetime, or None when ``updatedAfter`` is unset."""
         if self.updated_after is None:
             return None
-        return datetime.now(timezone.utc) - timedelta(days=self.updated_after)
+        return datetime.now(UTC) - timedelta(days=self.updated_after)
 
 
 class GitlabIssueResourceConfig(ResourceConfig):
@@ -879,7 +924,7 @@ class GitManipulationHandler(JQEntityProcessor):
     async def _search(
         self, data: dict[str, Any], pattern: str, field: str | None = None
     ) -> Any:
-        entity_processor: Type[JQEntityProcessor]
+        entity_processor: type[JQEntityProcessor]
 
         if pattern.startswith(FILE_PROPERTY_PREFIX):
             logger.warning(

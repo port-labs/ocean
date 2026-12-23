@@ -63,12 +63,13 @@
       "name": "create_agent",
       "icon": "Cursor",
       "description": "Launch a new Cursor cloud agent with an initial prompt. Cursor's create API always starts a run and billable work immediately - there is no config-only create. On apiVersion v1, the merged request body must include repository, config.repos, or config.env (Port policy). On apiVersion v0, Cursor requires source.repository or source.prUrl in the merged body.",
+      "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
           "name": "apiVersion",
           "title": "API version",
           "type": "string",
-          "description": "Which Cursor create API to use. v0 supports optional webhook completion tracking via reportCompletion and v0 target options under config.target (branchName, openAsCursorGithubApp, skipReviewerRequest, autoBranch). v1 supports richer create-time options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) but has no webhooks - the Port run always completes after launch. Use v0 when you need to wait for agent completion in Port; use v1 for richer agent configuration.",
+          "description": "Which Cursor create API to use. v0 supports reportCompletion (webhook-based wait), v0 target options under config.target (branchName, openAsCursorGithubApp, skipReviewerRequest, autoBranch), and related launch fields. v1 supports richer create-time options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
           "default": "v1",
           "required": true
         },
@@ -119,7 +120,15 @@
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "Only applies when apiVersion is v0. When true, attaches a webhook owned by the integration and keeps the Port run IN_PROGRESS until the agent reaches a terminal status (requires Ocean to have a reachable public URL - OCEAN__BASE_URL). When true, config.webhook is rejected. When false on v0, launches without an integration webhook (you may set config.webhook yourself) and completes the Port run immediately after launch. Rejected when apiVersion is v1 (v1 has no webhooks).",
+          "description": "When true, keeps the Port run IN_PROGRESS until the initial agent run reaches a terminal status. On apiVersion v0: attaches an integration webhook (requires a reachable public URL — OCEAN__BASE_URL); config.webhook is rejected when this is true. On false for v0, launches without the integration webhook (you may set config.webhook yourself) and completes the Port run immediately after launch. On apiVersion v1: polls progress about every 5 seconds (times out after about 10 minutes); no public URL required.",
+          "default": false,
+          "required": false
+        },
+        {
+          "name": "enablePortMcp",
+          "title": "Enable Port MCP",
+          "type": "boolean",
+          "description": "When true, injects an HTTP MCP server named port into config.mcpServers with this run's Port access token so the cloud agent can call Port MCP (for example report_work_item). Requires executionIdentity on the node. Applies on apiVersion v0 and v1 create.",
           "default": false,
           "required": false
         },
@@ -136,6 +145,7 @@
       "name": "trigger_agent",
       "icon": "Cursor",
       "description": "Start a new Cursor cloud agent or send a follow-up to an existing one.",
+      "allowedExecutionIdentities": ["actor", "service_account"],
       "inputs": [
         {
           "name": "agentId",
@@ -148,7 +158,7 @@
           "name": "apiVersion",
           "title": "API version",
           "type": "string",
-          "description": "Only when agentId is omitted. Which Cursor launch API to use. v0 supports optional webhook completion tracking via reportCompletion and v0 target options under config.target (branchName, openAsCursorGithubApp, skipReviewerRequest, autoBranch). v1 supports richer launch options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) but has no webhooks — the Port run always completes after launch. Use v0 when you need to wait for agent completion in Port; use v1 for richer agent configuration.",
+          "description": "Only when agentId is omitted. Which Cursor launch API to use. v0 supports reportCompletion via webhooks and v0 target options under config.target. v1 supports richer launch options (mcpServers, envVars, customSubagents, env, workOnCurrentBranch, name, prompt.images, skipReviewerRequest, multi-repo) and reportCompletion via run polling.",
           "default": "v1",
           "required": false
         },
@@ -199,7 +209,15 @@
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "When agentId is omitted: only applies when apiVersion is v0. When true, attaches a webhook owned by the integration and keeps the Port run IN_PROGRESS until the agent reaches a terminal status (requires Ocean to have a reachable public URL — OCEAN__BASE_URL). When true, config.webhook is rejected. When false on v0, launches without an integration webhook (you may set config.webhook yourself) and completes the Port run immediately after launch. Rejected when apiVersion is v1 (v1 has no webhooks). When agentId is set: on follow-up, when true, keeps the Port run IN_PROGRESS until a terminal agent status only if the agent already has a webhook registered at v0 launch time. Follow-ups always use the v1 Create Run API.",
+          "description": "When true, keeps the Port run IN_PROGRESS until the agent run reaches a terminal status. When agentId is omitted: on apiVersion v0, uses an integration webhook (requires OCEAN__BASE_URL); on apiVersion v1, polls progress. When agentId is set (follow-up), always polls the new v1 run. When false, the Port run completes right after Cursor accepts the request.",
+          "default": false,
+          "required": false
+        },
+        {
+          "name": "enablePortMcp",
+          "title": "Enable Port MCP",
+          "type": "boolean",
+          "description": "When true, injects an HTTP MCP server named port into config.mcpServers with this run's Port access token. Requires executionIdentity on the node. Applies on v0/v1 launch (when agentId is omitted) and on v1 follow-up (when agentId is set).",
           "default": false,
           "required": false
         },
@@ -208,6 +226,35 @@
           "title": "Additional configuration",
           "type": "jqObject",
           "description": "Optional advanced configuration shallow-merged onto the top-level Cursor request body (nested objects and arrays replace the whole value). When agentId is omitted: use the Cursor API shape for the selected apiVersion — with v0, target (for example {\"branchName\": \"...\", \"autoCreatePr\": true}), model as a model ID string, optional webhook ({url, secret}) unless reportCompletion is true; with v1, model as an object ({id, params}), mcpServers, customSubagents, envVars, mode, env, workOnCurrentBranch, name, prompt.images, repos, autoCreatePR, skipReviewerRequest. When agentId is set: v1 follow-up shape — mcpServers, mode, prompt.images (under config.prompt). Reference workflow data with double brackets, for example {{ .trigger.by.user.email }}.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "cancel_agent",
+      "icon": "Cursor",
+      "description": "Cancel the active run on a Cursor cloud agent (v1) or stop a running legacy v0 agent. Cancellation is terminal — start a new run to continue the conversation. Refreshes the agent (and run, on v1) in the catalog when readable.",
+      "inputs": [
+        {
+          "name": "agentId",
+          "title": "Agent ID",
+          "type": "string",
+          "description": "Cursor cloud agent to cancel or stop. Concurrent cancel_agent runs targeting the same agentId are serialized.",
+          "required": true
+        },
+        {
+          "name": "apiVersion",
+          "title": "API version",
+          "type": "string",
+          "description": "v1 (default) cancels the active run via POST /v1/agents/{id}/runs/{runId}/cancel. v0 stops a running legacy agent via POST /v0/agents/{id}/stop.",
+          "default": "v1",
+          "required": false
+        },
+        {
+          "name": "runId",
+          "title": "Run ID",
+          "type": "string",
+          "description": "Only for apiVersion v1. Run to cancel. When omitted, uses latestRunId from Get Agent.",
           "required": false
         }
       ]

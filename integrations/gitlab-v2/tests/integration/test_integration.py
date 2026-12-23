@@ -120,6 +120,7 @@ def test_gitlab_port_app_config_schema_generation_includes_all_resource_kinds() 
     assert not missing_kinds, f"Missing resource kinds in schema: {missing_kinds}"
     assert "enrichWithCommits" in schema_str
     assert "enrichWithReviewDiscussion" in schema_str
+    assert "enrichWithHeadChecks" in schema_str
 
 
 def test_files_selector_defaults_to_repository_tree_strategy() -> None:
@@ -357,3 +358,14 @@ def test_merge_request_selector_enrichment_flags_accept_aliases() -> None:
 
     assert selector.enrich_with_commits is True
     assert selector.enrich_with_review_discussion is True
+
+
+def test_merge_request_selector_normalizes_coding_agent_usernames() -> None:
+    selector = GitlabMergeRequestSelector.parse_obj(
+        {
+            "query": "true",
+            "codingAgentUsernames": [" CursorAgent ", "human", "  "],
+        }
+    )
+
+    assert selector.coding_agent_usernames == ["cursoragent", "human"]

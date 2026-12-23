@@ -1,6 +1,7 @@
 import base64
 from collections.abc import Collection
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger

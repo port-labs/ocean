@@ -11,7 +11,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 from integration import ObjectKind
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 class _TestableBaseProcessor(BaseSonarQubeWebhookProcessor):
@@ -27,7 +27,7 @@ class _TestableBaseProcessor(BaseSonarQubeWebhookProcessor):
         mock_event._original_request.body = AsyncMock(return_value=b"")
         return mock_event
 
-    async def get_matching_kinds(self, event: WebhookEvent) -> List[str]:
+    async def get_matching_kinds(self, event: WebhookEvent) -> list[str]:
         return [ObjectKind.PROJECTS]
 
     async def handle_event(
@@ -43,8 +43,8 @@ class TestBaseWebhookProcessor:
 
     def _create_test_event(
         self,
-        payload: Optional[Dict[str, Any]] = None,
-        headers: Optional[Dict[str, str]] = None,
+        payload: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         body: bytes = b"",
     ) -> WebhookEvent:
         event = MagicMock(spec=WebhookEvent)
@@ -60,7 +60,7 @@ class TestBaseWebhookProcessor:
     ) -> None:
         ocean.integration_config["webhook_secret"] = "12345"
         body = b"test_body"
-        signature = hmac.new("12345".encode("utf-8"), body, hashlib.sha256).hexdigest()
+        signature = hmac.new(b"12345", body, hashlib.sha256).hexdigest()
 
         event = self._create_test_event(
             payload={"project": "test-project"},

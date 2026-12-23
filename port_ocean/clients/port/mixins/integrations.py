@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, TypedDict
+from datetime import datetime, UTC
+from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import quote_plus
 
 import httpx
@@ -113,7 +113,7 @@ class IntegrationClientMixin:
 
     async def get_provision_enabled_integrations(
         self, should_raise: bool = True, should_log: bool = True
-    ) -> List[str]:
+    ) -> list[str]:
         logger.info("Fetching provision enabled integrations")
         response = await self.client.get(
             f"{self.auth.api_url}/integration/provision-enabled",
@@ -186,7 +186,7 @@ class IntegrationClientMixin:
 
     async def poll_integration_until_default_provisioning_is_complete(
         self,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         attempts = 0
         current_interval_seconds = INTEGRATION_POLLING_INTERVAL_INITIAL_SECONDS
 
@@ -216,11 +216,11 @@ class IntegrationClientMixin:
         self,
         _type: str,
         changelog_destination: dict[str, Any],
-        port_app_config: Optional["PortAppConfig"] = None,
+        port_app_config: PortAppConfig | None = None,
         create_port_resources_origin: CreatePortResourcesOrigin = CreatePortResourcesOrigin.Ocean,
-        actions_processing_enabled: Optional[bool] = False,
-        incremental_sync_enabled: Optional[bool] = False,
-    ) -> Dict[str, Any]:
+        actions_processing_enabled: bool | None = False,
+        incremental_sync_enabled: bool | None = False,
+    ) -> dict[str, Any]:
         logger.info(f"Creating integration with id: {self.integration_identifier}")
         headers = await self.auth.headers()
         json = {
@@ -259,10 +259,10 @@ class IntegrationClientMixin:
         self,
         _type: str | None = None,
         changelog_destination: dict[str, Any] | None = None,
-        port_app_config: Optional["PortAppConfig"] = None,
-        actions_processing_enabled: Optional[bool] = None,
-        incremental_sync_enabled: Optional[bool] = None,
-        are_port_resources_initialized: Optional[bool] = None,
+        port_app_config: PortAppConfig | None = None,
+        actions_processing_enabled: bool | None = None,
+        incremental_sync_enabled: bool | None = None,
+        are_port_resources_initialized: bool | None = None,
         processing_mode: ProcessingMode | None = None,
         oauth_broker_url: str | None = None,
         spec: dict[str, Any] | None = None,
@@ -343,23 +343,6 @@ class IntegrationClientMixin:
         handle_port_status_code(response)
         return response.json()["integration"]
 
-    async def post_integration_sync_metrics(
-        self, metrics: list[dict[str, Any]]
-    ) -> None:
-        logger.debug("starting POST metrics request", metrics=metrics)
-        metrics_attributes = await self.get_metrics_attributes()
-        headers = await self.auth.headers()
-        url = metrics_attributes["ingestUrl"] + "/syncMetrics"
-        response = await self.client.post(
-            url,
-            headers=headers,
-            json={
-                "syncKindsMetrics": metrics,
-            },
-        )
-        handle_port_status_code(response, should_log=False)
-        logger.debug("Finished POST metrics request")
-
     async def post_integration_metrics_heartbeat(self, event_id: str) -> None:
         logger.debug("starting PUT metrics heartbeat request", event_id=event_id)
         metrics_attributes = await self.get_metrics_attributes()
@@ -372,26 +355,6 @@ class IntegrationClientMixin:
         )
         handle_port_status_code(response, should_log=False)
         logger.debug("Finished PUT metrics heartbeat request")
-
-    async def put_integration_sync_metrics(self, kind_metrics: dict[str, Any]) -> None:
-        logger.debug("starting PUT metrics request", kind_metrics=kind_metrics)
-        metrics_attributes = await self.get_metrics_attributes()
-        event_id = quote_plus(kind_metrics["eventId"])
-        kind_identifier = quote_plus(kind_metrics["kindIdentifier"])
-        url = (
-            metrics_attributes["ingestUrl"]
-            + f"/syncMetrics/resync/{event_id}/kind/{kind_identifier}"
-        )
-        headers = await self.auth.headers()
-        response = await self.client.put(
-            url,
-            headers=headers,
-            json={
-                "syncKindMetrics": kind_metrics,
-            },
-        )
-        handle_port_status_code(response, should_log=False)
-        logger.debug("Finished PUT metrics request")
 
     async def ingest_integration_logs(self, logs: list[dict[str, Any]]) -> None:
         logger.debug("Ingesting logs")
@@ -448,11 +411,11 @@ class IntegrationClientMixin:
             # Normalize both timestamps to UTC for comparison
             # If resync_start_time is naive, treat it as UTC
             if resync_start_time.tzinfo is None:
-                resync_time_utc = resync_start_time.replace(tzinfo=timezone.utc)
+                resync_time_utc = resync_start_time.replace(tzinfo=UTC)
             else:
                 resync_time_utc = resync_start_time
 
-            now_utc = datetime.now(timezone.utc)
+            now_utc = datetime.now(UTC)
             if resync_time_utc > now_utc:
                 raise ValueError(
                     f"resync_start_time cannot be in the future: {resync_start_time}"
@@ -537,7 +500,7 @@ class IntegrationClientMixin:
         handle_port_status_code(response, should_raise=True, should_log=True)
         logger.debug("Finished POST raw data batch request")
 
-    async def get_integration_cursor(self, kind: str, index: int) -> Optional[datetime]:
+    async def get_integration_cursor(self, kind: str, index: int) -> datetime | None:
         """Return the stored cursor for a (kind, index) pair, or None if not yet created."""
         logger.debug("Fetching incremental cursor", kind=kind, index=index)
         response = await self.client.get(

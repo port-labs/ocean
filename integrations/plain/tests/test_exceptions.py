@@ -44,3 +44,16 @@ def test_http_error_includes_status_and_body() -> None:
     assert error.status_code == 401
     assert error.body == '{"message":"Unauthorized"}'
     assert str(error) == 'Plain API HTTP 401: {"message":"Unauthorized"}'
+
+
+def test_mutation_error_does_not_repeat_permission_already_in_message() -> None:
+    from plain.exceptions import PlainMutationError
+
+    error = PlainMutationError(
+        {
+            "message": 'Insufficient permissions, missing "thread:create".',
+            "code": "forbidden",
+            "permissionDenials": [{"permission": "thread:create"}],
+        }
+    )
+    assert str(error) == 'Insufficient permissions, missing "thread:create"'

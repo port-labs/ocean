@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 from contextlib import suppress
 import pytest
-from typing import Dict, Any
+from typing import Any
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
@@ -29,5 +29,5 @@ def mock_ocean_context() -> None | MagicMock:
 
 
 @pytest.fixture
-def okta_event_payload_base() -> Dict[str, Any]:
+def okta_event_payload_base() -> dict[str, Any]:
     return {"data": {"events": []}}

@@ -1,6 +1,7 @@
 import asyncio
 from abc import abstractmethod
-from typing import TypedDict, Callable, Any, Awaitable
+from typing import TypedDict, Any
+from collections.abc import Callable, Awaitable
 
 from loguru import logger
 from pydantic import ConfigDict

@@ -1,3 +1,4 @@
+from datetime import datetime
 from itertools import batched
 from typing import cast, Any
 
@@ -33,6 +34,10 @@ from gitlab.helpers.incremental import (
     build_project_list_params,
     resolve_effective_datetime,
 )
+from gitlab.incremental.files import search_changed_files
+from gitlab.incremental.folders import get_changed_repository_folders
+from gitlab.incremental.plugins import resync_plugins_incremental
+from gitlab.incremental.skills import resync_skills_incremental
 from gitlab.helpers.skill_plugin_resync import resync_plugins, resync_skills
 from gitlab.probe import GitLabPermissionProbe
 from integration import (
@@ -56,6 +61,9 @@ from integration import (
 )
 
 from gitlab.webhook.constants import WEBHOOK_PATH
+from gitlab.webhook.webhook_processors.merge_request_comment_webhook_processor import (
+    MergeRequestCommentWebhookProcessor,
+)
 from gitlab.webhook.webhook_processors.merge_request_webhook_processor import (
     MergeRequestWebhookProcessor,
 )
@@ -332,10 +340,6 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     sync_cursor = active_incremental_cursor()
     lookback_updated_after = selector.updated_after_datetime
     include_only_active_groups = selector.include_only_active_groups
-    enrich_with_commits = selector.enrich_with_commits
-    enrich_with_review_discussion = selector.enrich_with_review_discussion
-    needs_enrichment = enrich_with_commits or enrich_with_review_discussion
-
     async for groups_batch in client.get_groups(
         params=build_group_params(include_only_active_groups=include_only_active_groups)
     ):
@@ -350,12 +354,12 @@ async def on_resync_merge_requests(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             async for merge_requests_batch in client.get_groups_resource(
                 groups_batch, "merge_requests", params=params
             ):
-                if needs_enrichment:
+                if selector.needs_enrichment:
                     merge_requests_batch = await client.enrich_merge_requests(
                         merge_requests_batch,
-                        enrich_with_commits=enrich_with_commits,
-                        enrich_with_review_discussion=enrich_with_review_discussion,
+                        selector=selector,
                         max_concurrent=DEFAULT_MAX_CONCURRENT,
+                        resync=True,
                     )
                 yield merge_requests_batch
 
@@ -520,6 +524,7 @@ async def on_resync_projects_with_members(kind: str) -> ASYNC_GENERATOR_RESYNC_T
             yield list(results)
 
 
+@ocean.on_incremental_resync(ObjectKind.FILE)
 @ocean.on_resync(ObjectKind.FILE)
 async def on_resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = create_gitlab_client()
@@ -532,6 +537,7 @@ async def on_resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     scope = "blobs"
     skip_parsing = selector.files.skip_parsing
     search_strategy = selector.files.search_strategy
+    sync_cursor = active_incremental_cursor()
 
     repositories = (
         selector.files.repos
@@ -556,20 +562,40 @@ async def on_resync_files(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                 file_entity["__includedFiles"] = files_cache[repo_key]
         return enriched_batch
 
+    # groupSearch lists groups, which aren't filtered by the cursor.
     params = (
-        build_project_params(include_only_active_projects=include_only_active_groups)
+        build_incremental_project_params(
+            build_project_params(
+                include_only_active_projects=include_only_active_groups
+            ),
+            sync_cursor,
+        )
         if search_strategy in ("projectSearch", "repositoryTree")
         else build_group_params(include_only_active_groups=include_only_active_groups)
     )
 
-    async for files_batch in client.search_files(
-        scope,
-        build_search_query(search_path),
-        skip_parsing=skip_parsing,
-        repositories=repositories,
-        params=params,
-        strategy=search_strategy,
-    ):
+    query = build_search_query(search_path)
+    # Only the repository tree strategy can read a diff; the others re-search in full.
+    if sync_cursor is not None and search_strategy == "repositoryTree":
+        files = search_changed_files(
+            client,
+            scope,
+            query,
+            sync_cursor,
+            skip_parsing=skip_parsing,
+            repositories=repositories,
+            params=params,
+        )
+    else:
+        files = client.search_files(
+            scope,
+            query,
+            skip_parsing=skip_parsing,
+            repositories=repositories,
+            params=params,
+            strategy=search_strategy,
+        )
+    async for files_batch in files:
         enriched_batch = await _enrich_and_yield(files_batch)
         if enriched_batch:
             yield enriched_batch
@@ -586,6 +612,23 @@ async def on_resync_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield batch
 
 
+@ocean.on_incremental_resync(ObjectKind.SKILL)
+async def on_incremental_resync_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    client = create_gitlab_client()
+    selector = cast(GitLabSkillResourceConfig, event.resource_config).selector
+    sync_cursor = cast(datetime, active_incremental_cursor())
+    project_params = build_incremental_project_params(
+        build_project_params(
+            include_only_active_projects=selector.include_only_active_groups
+        ),
+        sync_cursor,
+    )
+    async for batch in resync_skills_incremental(
+        client, selector, project_params, sync_cursor
+    ):
+        yield batch
+
+
 @ocean.on_resync(ObjectKind.PLUGIN)
 async def on_resync_plugins(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = create_gitlab_client()
@@ -597,6 +640,24 @@ async def on_resync_plugins(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield batch
 
 
+@ocean.on_incremental_resync(ObjectKind.PLUGIN)
+async def on_incremental_resync_plugins(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    client = create_gitlab_client()
+    selector = cast(GitLabPluginResourceConfig, event.resource_config).selector
+    sync_cursor = cast(datetime, active_incremental_cursor())
+    project_params = build_incremental_project_params(
+        build_project_params(
+            include_only_active_projects=selector.include_only_active_groups
+        ),
+        sync_cursor,
+    )
+    async for batch in resync_plugins_incremental(
+        client, selector, project_params, sync_cursor
+    ):
+        yield batch
+
+
+@ocean.on_incremental_resync(ObjectKind.FOLDER)
 @ocean.on_resync(ObjectKind.FOLDER)
 async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = create_gitlab_client()
@@ -604,9 +665,12 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     included_files = selector.included_files or []
 
     include_only_active_projects = selector.include_only_active_projects
-    projects_params = build_project_params(
-        include_only_active_projects=include_only_active_projects
+    sync_cursor = active_incremental_cursor()
+    projects_params = build_incremental_project_params(
+        build_project_params(include_only_active_projects=include_only_active_projects),
+        sync_cursor,
     )
+
     for folder_selector in selector.folders:
         path = folder_selector.path
         repos = folder_selector.repos
@@ -623,11 +687,15 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
                 include_languages=False,
             ):
                 for project in projects_batch:
-                    async for folders_batch in client.get_repository_folders(
-                        path=path,
-                        repository=project["path_with_namespace"],
-                        branch=None,
-                    ):
+                    repository = project["path_with_namespace"]
+                    folders = (
+                        client.get_repository_folders(path, repository)
+                        if sync_cursor is None
+                        else get_changed_repository_folders(
+                            client, path, repository, sync_cursor
+                        )
+                    )
+                    async for folders_batch in folders:
                         if folders_batch:
                             if included_files:
                                 from gitlab.enrichments.included_files import (
@@ -652,9 +720,14 @@ async def on_resync_folders(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         else:
             # Process specific repos
             for repo in repos:
-                async for folders_batch in client.get_repository_folders(
-                    path=path, repository=repo.name, branch=repo.branch
-                ):
+                folders = (
+                    client.get_repository_folders(path, repo.name, repo.branch)
+                    if sync_cursor is None
+                    else get_changed_repository_folders(
+                        client, path, repo.name, sync_cursor, repo.branch
+                    )
+                )
+                async for folders_batch in folders:
                     if included_files and folders_batch:
                         from gitlab.enrichments.included_files import (
                             IncludedFilesEnricher,
@@ -717,6 +790,7 @@ async def on_resync_deployments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 
 ocean.add_webhook_processor(WEBHOOK_PATH, GroupWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestWebhookProcessor)
+ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestCommentWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, IssueWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PushWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PipelineWebhookProcessor)

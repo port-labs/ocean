@@ -1,4 +1,5 @@
-from typing import AsyncGenerator, Any
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import pytest
 from botocore.exceptions import ClientError

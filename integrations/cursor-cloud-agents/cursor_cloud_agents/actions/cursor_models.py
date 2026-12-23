@@ -1,10 +1,64 @@
-from pydantic import BaseModel, ConfigDict
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# Cursor v1 run lifecycle (see Cloud Agents API + catalog blueprint).
+_V1_TERMINAL_RUN_STATUSES = frozenset({"FINISHED", "ERROR", "CANCELLED", "EXPIRED"})
+
+_PORT_RUN_OUTPUT_KEYS = frozenset(
+    {"result", "git", "durationMs", "createdAt", "updatedAt"}
+)
+
+
+class V1Agent(BaseModel):
+    """Agent object on Cursor v1 create responses."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    id: str = Field(min_length=1)
+    url: str | None = None
 
 
 class V1AgentRun(BaseModel):
-    """Run object on Cursor v1 agent create and follow-up responses."""
+    """Run resource on v1 create, follow-up, and ``GET …/runs/{runId}`` (poll) responses."""
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     id: str | None = None
     agentId: str | None = None
+    status: str | None = None
+    createdAt: str | None = None
+    updatedAt: str | None = None
+    durationMs: int | None = None
+    result: str | None = None
+    git: Any | None = None
+
+    def status_is_terminal(self) -> bool:
+        return self.status in _V1_TERMINAL_RUN_STATUSES
+
+    def reported_status(self) -> str:
+        return self.status or "UNKNOWN"
+
+    def completion_message(self, agent_id: str, run_id: str) -> str:
+        if self.result and self.result.strip():
+            return self.result
+        status = self.reported_status()
+        return f"Cursor agent {agent_id} run {run_id} finished with status {status}"
+
+    def port_output_extras(self) -> dict[str, object]:
+        return {
+            key: value
+            for key in _PORT_RUN_OUTPUT_KEYS
+            if (value := getattr(self, key)) is not None
+        }
+
+
+class CreateAgentV1Response(BaseModel):
+    """Body from ``POST /v1/agents``."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    agent: V1Agent
+    run: V1AgentRun | None = None

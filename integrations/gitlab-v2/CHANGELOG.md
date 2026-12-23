@@ -7,6 +7,225 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.25.0 (2026-12-23)
+
+
+### Features
+
+- >-
+    Attach __reviewSummary to merge requests when enrichWithReviewDiscussion is
+    enabled, with review_status (approved, changes_requested, review_required, none
+    or unknown) relative to the head commit and last_changes_requested_at, for the
+    software factory _pull_request. Adds one approvals call per merge request, and
+    lists diff versions only while a request for changes is pending. Normalized
+    __comments now report created_at as ISO 8601 with a +00:00 offset (for
+    example 2026-10-01T00:00:00+00:00) instead of GitLab's Z suffix
+
+
+## 0.24.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.24.0 (2026-12-23)
+
+
+### Improvements
+
+- >-
+    Merge request __checksSummary now lists the names of the failing and pending
+    required jobs and bridges of the head pipeline (jobs with allow_failure are
+    skipped) instead of the pipeline name when enrichWithHeadChecks is enabled.
+    required_checks_failing and required_checks_pending are null when the jobs of a
+    non-successful pipeline were not read (enrichWithHeadChecks off, or the request
+    failed); use `// []` in mapping JQ where an array is expected. A merge request
+    without a head pipeline now gets a __checksSummary object with checks_status
+    "none" and empty lists, instead of a null __checksSummary; mappings that check
+    `.__checksSummary == null` should check `.__checksSummary.checks_status == "none"`
+    instead
+
+
+## 0.23.2 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.23.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.23.0 (2026-12-22)
+
+
+### Features
+
+- Added the identityOauthUsePortApp setting. On Hosted by Port GitLab installations it makes workflow identity propagation use Port's shared GitLab OAuth app instead of customer-provided credentials.
+
+
+## 0.22.0 (2026-12-22)
+
+
+### Features
+
+- >-
+    Normalize merge request __commits for software factory _pull_request (sha,
+    authored_at, author_role, co_author_emails, is_merge) when enrichWithCommits
+    is enabled. Custom JQ that read raw GitLab fields (for example id or
+    authored_date) on __commits will break; use the normalized field names instead.
+    is_merge follows parent_ids when GitLab returns them.
+
+
+## 0.21.4 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.21.3 (2026-12-20)
+
+
+### Bug Fixes
+
+- Exclude non-review GitLab system notes from merge request __comments while keeping approval and review-state system notes
+
+
+## 0.21.2 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.21.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.21.0 (2026-12-17)
+
+
+### Breaking Changes
+
+- >-
+    Normalize merge request __comments for software factory: DiffNote items use
+    __commentType review_comment (was review), and add __reviewState, __authorRole,
+    and inline path/commit_sha where available
+
+
+## 0.20.0 (2026-12-17)
+
+
+### Features
+
+- Added incremental sync for file, folder, skill and plugin kinds. Each run only reads projects updated since the last sync, and for each one compares the default branch from the first push after the cursor to its current tip, processing only the changed paths. A project falls back to a full listing when the diff cannot be trusted. Deletions are not processed incrementally; the next full resync removes them.
+
+
+## 0.19.2 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.19.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.19.0 (2026-12-15)
+
+
+### Features
+
+- >-
+    Add enrichWithHeadChecks on merge-request to attach head_pipeline detail on
+    resync and derive factory-oriented __checksSummary.
+
+
+## 0.18.28 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.18.27 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.18.26 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.18.25 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.18.24 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.18.23 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.18.22 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.18.21 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
 ## 0.18.20 (2026-12-01)
 
 

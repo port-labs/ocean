@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, Iterator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -71,7 +72,7 @@ async def test_get_users_multiple_pages(mock_datadog_client: DatadogClient) -> N
 
 
 AUDIT_SEARCH_URL = "https://api.datadoghq.com/api/v2/audit/events/search"
-SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc)
+SINCE = datetime(2026, 11, 5, 10, 0, tzinfo=UTC)
 
 
 def _audit_event(user_id: str, path: str = "/api/v2/users") -> dict[str, Any]:

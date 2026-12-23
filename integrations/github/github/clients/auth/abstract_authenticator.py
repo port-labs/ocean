@@ -1,6 +1,7 @@
 from http import HTTPStatus
-from typing import Any, Callable, Coroutine, Dict, Optional
-from datetime import datetime, timezone, timedelta
+from typing import Any
+from collections.abc import Callable, Coroutine
+from datetime import datetime, timedelta, UTC
 from abc import ABC, abstractmethod
 from github.clients.auth.retry_transport import GitHubRetryTransport
 from pydantic.v1 import BaseModel, PrivateAttr, Field
@@ -21,7 +22,7 @@ GITHUB_RETRY_MAX_BACKOFF = 30 * 60 * 1.25
 
 class GitHubToken(BaseModel):
     token: str
-    expires_at: Optional[str] = None
+    expires_at: str | None = None
     _time_buffer: timedelta = PrivateAttr(default_factory=lambda: timedelta(minutes=5))
 
     @property
@@ -30,7 +31,7 @@ class GitHubToken(BaseModel):
             return False
 
         expires_at_dt = parse(self.expires_at)
-        return datetime.now(timezone.utc) >= (expires_at_dt - self._time_buffer)
+        return datetime.now(UTC) >= (expires_at_dt - self._time_buffer)
 
 
 class GitHubAppToken(GitHubToken):
@@ -44,7 +45,7 @@ class GitHubHeaders(BaseModel):
         alias="X_GitHub_Api_Version", default="2022-11-28"
     )
 
-    def as_dict(self) -> Dict[str, str]:
+    def as_dict(self) -> dict[str, str]:
         headers = self.dict(by_alias=True)
         headers["X-GitHub-Api-Version"] = headers.pop("X_GitHub_Api_Version")
         return headers
@@ -52,10 +53,10 @@ class GitHubHeaders(BaseModel):
 
 class AbstractGitHubAuthenticator(ABC):
     organization: str | None = None
-    _http_client: Optional[httpx.AsyncClient] = None
-    _rate_limit_notifier: Optional[
-        Callable[[httpx.Response], Coroutine[Any, Any, None]]
-    ] = None
+    _http_client: httpx.AsyncClient | None = None
+    _rate_limit_notifier: (
+        Callable[[httpx.Response], Coroutine[Any, Any, None]] | None
+    ) = None
 
     @property
     @abstractmethod
@@ -86,7 +87,7 @@ class AbstractGitHubAuthenticator(ABC):
             return self._rate_limit_notifier
         return rate_limiter.notify_transport_rate_limit_retry
 
-    async def _get_headers_dict(self) -> Dict[str, str]:
+    async def _get_headers_dict(self) -> dict[str, str]:
         return (await self.get_headers()).as_dict()
 
     def _make_client(

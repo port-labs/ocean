@@ -4,10 +4,12 @@ import os
 import re
 import time
 import uuid
+import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, AsyncGenerator, Awaitable, Callable, Generator, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 
 from loguru import logger
 
@@ -15,6 +17,7 @@ from port_ocean.clients.dsp.lifecycle_http import (
     _lifecycle_http_client as _dsp_lifecycle_http_client,
 )
 from port_ocean.clients.port.utils import _http_client as _port_http_client
+from port_ocean.config.settings import IntegrationConfiguration
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers import JQEntityProcessor
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -117,7 +120,7 @@ async def post_live_event_batch_to_lakehouse(
     """Post a LIVE_EVENT lakehouse batch. Shared by live events and raw APIs.
 
     Returns True if sent (or nothing to send), False if a non-fatal failure was
-    swallowed. When ``fatal`` is True (DSP raw APIs), failures propagate so
+    swallowed. When ``fatal`` is True (raw APIs), failures propagate so
     callers do not drop the only delivery path.
 
     ``event_id`` is written onto the batch as-is when provided (including
@@ -144,7 +147,7 @@ async def post_live_event_batch_to_lakehouse(
     try:
         await ocean.port_client.post_integration_raw_data_batch(sync_id, batch)
     except Exception as e:
-        logger.warning(
+        logger.error(
             f"Failed to post live-event lakehouse batch for kind '{kind}': {e}",
             event_id=sync_id,
             kind=kind,
@@ -167,7 +170,7 @@ async def post_raw_kind_to_lakehouse(
     """Post raw items for a kind to lakehouse as a LIVE_EVENT batch.
 
     When ``fatal`` is False, post failures are logged and swallowed. When
-    ``fatal`` is True (DSP mode), failures propagate.
+    ``fatal`` is True, failures propagate.
     """
     if not results or not resource_mappings:
         return
@@ -206,44 +209,26 @@ def raw_kind_resource_mappings(
     ]
 
 
-async def post_raw_to_lakehouse_and_should_skip_ocean_core(
+async def post_raw_to_lakehouse(
     kind: str,
     results: list[dict[Any, Any]],
     operation: LakehouseOperation,
     resource_mappings: list[tuple[int, ResourceConfig]],
-) -> bool:
-    """Post raw items to lakehouse when enabled. Returns True to skip Ocean-core.
+) -> None:
+    """Post raw items to the lakehouse for the DSP to process.
 
     Posts with a dedicated ``sync_id`` (never the ambient event/resync id) so
-    LIVE_EVENT batches are not attributed to an in-flight resync.
-
-    ``is_dsp_mode_enabled()`` already requires lakehouse config +
-    ``LAKEHOUSE_ELIGIBLE``. The extra ``lakehouse_enabled`` check is defensive
-    against disagreeing flag reads (cache expiry / fetch errors between calls).
-    Unlike live events, raw posts are ``fatal`` when DSP is on so a failed
-    lakehouse write cannot skip Ocean-core and drop data.
+    LIVE_EVENT batches are not attributed to an in-flight resync. A failed
+    post is fatal so data is never silently dropped.
     """
-    lakehouse_enabled = await is_lakehouse_data_enabled()
-    dsp_enabled = await is_dsp_mode_enabled()
-
-    if lakehouse_enabled:
-        await post_raw_kind_to_lakehouse(
-            kind,
-            results,
-            operation,
-            resource_mappings,
-            event_id=str(uuid.uuid4()),
-            fatal=dsp_enabled,
-        )
-
-    if dsp_enabled and lakehouse_enabled:
-        action = "upsert" if operation == LakehouseOperation.UPSERT else "delete"
-        logger.debug(
-            f"DSP mode active: skipping Ocean-core {action} for "
-            f"{operation.value} kind '{kind}' ({len(results)} raw items)"
-        )
-        return True
-    return False
+    await post_raw_kind_to_lakehouse(
+        kind,
+        results,
+        operation,
+        resource_mappings,
+        event_id=str(uuid.uuid4()),
+        fatal=True,
+    )
 
 
 def selector_query_from_resource(resource: ResourceConfig) -> str | None:
@@ -314,20 +299,14 @@ def _fetch_settings(resource: ResourceConfig) -> tuple[str | None, str, bool]:
     )
 
 
-def group_resources_for_fetch(
-    resources: list[ResourceConfig], dsp_enabled: bool
-) -> list[FetchUnit]:
+def group_resources_for_fetch(resources: list[ResourceConfig]) -> list[FetchUnit]:
     """The fetches of a resync, in block order.
 
-    In DSP mode, blocks sharing a ``resource_id`` are one resource: it is fetched once,
-    under its first (head) block, and the DSP maps the pages through every block of
-    the resource. A resource whose blocks disagree on ``itemsToParse*`` is not grouped:
-    each of its blocks is fetched on its own, as are blocks without an id. Outside DSP
-    mode every block is fetched on its own, as before.
+    Blocks sharing a ``resource_id`` are one resource: it is fetched once, under its
+    first (head) block, and the DSP maps the pages through every block of the
+    resource. A resource whose blocks disagree on ``itemsToParse*`` is not grouped:
+    each of its blocks is fetched on its own, as are blocks without an id.
     """
-    if not dsp_enabled:
-        return [FetchUnit(index, block) for index, block in enumerate(resources)]
-
     groups: dict[str, list[int]] = {}
     for index, block in enumerate(resources):
         if block.resource_id:
@@ -346,70 +325,26 @@ def group_resources_for_fetch(
     return units
 
 
-async def is_lakehouse_data_enabled() -> bool:
-    """Check if lakehouse data is enabled.
-
-    This function checks the organization feature flags and config to determine
-    if lakehouse data sending is enabled. It handles errors gracefully since
-    lakehouse sending is intended to be best-effort and should not block core
-    processing flows.
-
-    Returns:
-        bool: True if lakehouse data is enabled, False otherwise (including on error)
-    """
-    try:
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and ocean.config.lakehouse_enabled
-        ):
-            return True
-        return False
-    except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check lakehouse feature flags, assuming disabled: {e}"
+def warn_if_deprecated_dsp_settings_overridden(
+    config: IntegrationConfiguration,
+) -> None:
+    """Warn once when the deprecated, ignored settings differ from their defaults."""
+    with warnings.catch_warnings():
+        # Reading a deprecated field warns; the point here is to read it.
+        warnings.simplefilter("ignore", DeprecationWarning)
+        processing_mode = config.processing_mode
+        lakehouse_enabled = config.lakehouse_enabled
+    overridden = []
+    if processing_mode != ProcessingMode.dsp:
+        overridden.append("processing_mode")
+    if not lakehouse_enabled:
+        overridden.append("lakehouse_enabled")
+    if overridden:
+        verb = "is" if len(overridden) == 1 else "are"
+        logger.warning(
+            f"{', '.join(overridden)} {verb} deprecated and ignored: "
+            "processing always uses the DSP path"
         )
-        return False
-
-
-async def is_dsp_mode_enabled() -> bool:
-    """Check if DSP (Data Source Processor) mode is active.
-
-    DSP mode offloads all transform/load/reconciliation to an external service.
-    Ocean still extracts raw data and forwards it to the lakehouse, but skips
-    all entity processing.  Requires processing_mode=dsp (the default), lakehouse
-    enabled, and the right org feature flags.  Errors are swallowed so this never
-    blocks core flows.
-
-    Returns:
-        bool: True only when all four conditions are met, False otherwise.
-    """
-    try:
-        if ocean.config.processing_mode != ProcessingMode.dsp:
-            return False
-        if not ocean.config.lakehouse_enabled:
-            logger.bind(local_only=True).warning(
-                "DSP mode requested but lakehouse_enabled is False, falling back to ocean-core"
-            )
-            return False
-        flags = await ocean.port_client.get_organization_feature_flags()
-        if (
-            IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags
-            and IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags
-        ):
-            return True
-        logger.bind(local_only=True).warning(
-            "DSP mode requested but required feature flags are missing "
-            f"(LAKEHOUSE_ELIGIBLE={IntegrationFeatureFlag.LAKEHOUSE_ELIGIBLE in flags}, "
-            f"DATA_SOURCE_PROCESSOR_ENABLED={IntegrationFeatureFlag.DATA_SOURCE_PROCESSOR_ENABLED in flags}), "
-            "falling back to ocean-core"
-        )
-        return False
-    except Exception as e:
-        logger.bind(local_only=True).warning(
-            f"Failed to check DSP mode, falling back to ocean-core: {e}"
-        )
-        return False
 
 
 async def is_live_event_payload_logging_enabled() -> bool:
@@ -608,9 +543,6 @@ async def send_raw_data_examples(result: RAW_RESULT, kind: str, amount: int) -> 
 async def resync_generator_wrapper(
     fn: Callable[[str], ASYNC_GENERATOR_RESYNC_TYPE],
     kind: str,
-    items_to_parse_name: str,
-    items_to_parse: str | None = None,
-    items_to_parse_top_level_transform: bool = True,
     send_raw_data_examples_amount: int = 0,
 ) -> ASYNC_GENERATOR_RESYNC_TYPE:
     generator = fn(kind)
@@ -628,18 +560,7 @@ async def resync_generator_wrapper(
                         0, remaining_examples_to_send - sent_examples
                     )
 
-                    if items_to_parse and not await is_dsp_mode_enabled():
-                        items_to_parse_generator = handle_items_to_parse(
-                            result,
-                            items_to_parse_name,
-                            items_to_parse,
-                            items_to_parse_top_level_transform,
-                        )
-                        del result
-                        async for batch in items_to_parse_generator:
-                            yield batch
-                    else:
-                        yield result
+                    yield result
 
             except OceanAbortException as error:
                 errors.append(error)

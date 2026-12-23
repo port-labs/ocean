@@ -21,12 +21,18 @@ class PortMockResponder:
         integration_identifier: str = "test-integration",
         blueprints: dict[str, dict[str, Any]] | None = None,
         search_entities_response: list[dict[str, Any]] | None = None,
+        feature_flags: list[str] | None = None,
     ) -> None:
         self.transport = InterceptTransport(strict=False)
         self.upserted_entities: list[dict[str, Any]] = []
         self.deleted_entity_ids: list[str] = []
         self.deleted_entities: list[dict[str, Any]] = []
+        # Raw batches posted to the lakehouse ingest endpoint, in arrival order.
+        self.raw_batches: list[dict[str, Any]] = []
+        # Lifecycle notifications Ocean posted as (url path, body), in arrival order.
+        self.lifecycle_requests: list[tuple[str, dict[str, Any]]] = []
         self.mapping_config = mapping_config
+        self.feature_flags = feature_flags or []
         self.integration_identifier = integration_identifier
         self.blueprints = blueprints or {}
         self.search_entities_response = search_entities_response or []
@@ -44,6 +50,20 @@ class PortMockResponder:
                     "tokenType": "Bearer",
                 }
             },
+        )
+
+        # Lifecycle API (resync / kind / batch status notifications)
+        self.transport.add_route(
+            None,
+            "/v1/lifecycle/",
+            self._handle_lifecycle,
+        )
+
+        # Lakehouse ingest: raw data posted by Ocean, captured for the harness
+        self.transport.add_route(
+            "POST",
+            "/lake/write/",
+            self._handle_raw_batch,
         )
 
         # Integration config (returns mapping config)
@@ -122,7 +142,9 @@ class PortMockResponder:
         self.transport.add_route(
             "GET",
             "/v1/organization",
-            {"json": {"organization": {"featureFlags": []}}},
+            lambda request: {
+                "json": {"organization": {"featureFlags": self.feature_flags}}
+            },
         )
 
         # Metrics endpoints - must be before generic integration route
@@ -151,6 +173,38 @@ class PortMockResponder:
             "/v1/blueprints/",
             self._handle_blueprint,
         )
+
+    @property
+    def lifecycle_events(self) -> list[dict[str, Any]]:
+        """Bodies of the lifecycle notifications Ocean posted, in arrival order."""
+        return [body for _, body in self.lifecycle_requests]
+
+    # Status reported to Ocean when it polls the lifecycle API; set to "aborted"
+    # in a test to exercise abort handling.
+    lifecycle_status: str = "running"
+
+    # HTTP status the lakehouse ingest endpoint answers with. Set to an error
+    # status (a non-retryable one such as 403 fails fast) in a test to exercise
+    # delivery failures; the batch is not recorded in that case.
+    lake_write_status: int = 200
+
+    def _handle_lifecycle(self, request: httpx.Request) -> dict[str, Any]:
+        """Handle /v1/lifecycle/*: record posted notifications, report `lifecycle_status`."""
+        if request.method == "POST" and request.content:
+            self.lifecycle_requests.append(
+                (request.url.path, json_lib.loads(request.content.decode("utf-8")))
+            )
+        return {"json": {"ok": True, "status": self.lifecycle_status}}
+
+    def _handle_raw_batch(self, request: httpx.Request) -> dict[str, Any]:
+        """Handle POST .../lake/write/... and record the raw batch."""
+        if self.lake_write_status >= 400:
+            return {
+                "status_code": self.lake_write_status,
+                "json": {"ok": False, "error": "ingest_rejected"},
+            }
+        self.raw_batches.append(json_lib.loads(request.content.decode("utf-8")))
+        return {"json": {"ok": True}}
 
     def _handle_search_entities(self, request: httpx.Request) -> dict[str, Any]:
         """Handle POST /v1/entities/search — returns entities for reconciliation diff."""

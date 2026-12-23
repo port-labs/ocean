@@ -7,6 +7,215 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.36.3 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 6.36.2 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 6.36.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 6.36.0 (2026-12-22)
+
+
+### Features
+
+- `ci-agent` kind now also detects agent CLIs run headless in `run:` steps (Claude, Codex, Gemini, Copilot, Cursor), compiled GitHub Agentic Workflows (`.lock.yml`) and jobs that assign the Copilot coding agent, and records `workflow_dispatch` inputs and `repository_dispatch` types
+- `ci-agent` kind now also detects repository scripts that import an agent SDK (Claude Agent SDK, Vercel AI SDK, Pydantic AI) and local composite actions wrapping an agent, and enriches GitHub Agentic Workflows from their `.md` source. These files are fetched on demand from the synced branch, and a change to one of them re-reads the repository's workflows on incremental resync
+
+
+## 6.35.0 (2026-12-22)
+
+
+### Features
+
+- New Hosted by Port GitHub installations now use the GitHub App's own OAuth client id and secret for workflow identity propagation.
+
+
+## 6.34.1 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 6.34.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.33.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 6.33.0 (2026-12-17)
+
+
+### Features
+
+- Added `ci-agent` kind to catalog AI agents running in GitHub Actions workflows (Claude Code, Claude Code Security Review, Codex, Gemini CLI) and Copilot custom agent profiles under `.github/agents`
+
+
+## 6.32.0 (2026-12-17)
+
+
+### Features
+
+- Added a create_repository action that creates a repository in a GitHub organization (private by default) and returns its id, full name and URL
+
+
+## 6.31.1 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 6.31.0 (2026-12-17)
+
+
+### Features
+
+- Attach pull request commits under __commits with includeCommits, using the REST list commits API for api rest and a separate GraphQL commits query for api graphql
+
+
+## 6.30.0 (2026-12-16)
+
+
+### Features
+
+- Add includeReviewAndCheckStatus to attach pull request reviewDecision and checksStatus for detecting changes requested and CI failures
+
+
+## 6.29.4 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 6.29.3 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 6.29.2 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 6.29.1 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 6.29.0 (2026-12-09)
+
+
+### Features
+
+- Attach pull request comments with includeComments, keep empty-body reviews, and refresh comments on pull request webhooks
+
+
+## 6.28.12 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 6.28.11 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 6.28.10 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 6.28.9 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 6.28.8 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 6.28.7 (2026-12-07)
+
+
+### Bug Fixes
+
+- When includeRequiredChecksStatus is enabled, skip the required checks GraphQL enrichment for draft, closed and merged pull requests, so it only costs API quota for open pull requests that are ready for review.
+
+
+## 6.28.6 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 6.28.5 (2026-12-03)
+
+
+### Features
+
+- Added the in-flight concurrency hooks to the GitHub rate limit wrapper, so the REST and GraphQL in-flight caps apply while the Redis rate limiter is on.
+
+
 ## 6.28.4 (2026-12-01)
 
 

@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator, Iterator
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, tzinfo, UTC
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -35,7 +35,7 @@ class _FrozenDateTime(datetime):
         return DISPATCH_NOW
 
 
-DISPATCH_NOW = _FrozenDateTime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=timezone.utc)
+DISPATCH_NOW = _FrozenDateTime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=UTC)
 
 
 def _parse_github_datetime(value: str) -> datetime:

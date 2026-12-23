@@ -1,4 +1,4 @@
-from typing import Dict, Literal
+from typing import Literal
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -127,7 +127,7 @@ class TestCodeScanningAlertWebhookProcessor:
     async def test_validate_payload(
         self,
         code_scanning_webhook_processor: CodeScanningAlertWebhookProcessor,
-        payload: Dict[str, str],
+        payload: dict[str, str],
         expected: bool,
     ) -> None:
         result = await code_scanning_webhook_processor._validate_payload(payload)

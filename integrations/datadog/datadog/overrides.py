@@ -1,4 +1,4 @@
-from typing import ClassVar, Literal, Optional
+from typing import ClassVar, Literal
 
 from port_ocean.core.handlers import APIPortAppConfig
 from port_ocean.core.handlers.port_app_config.models import (
@@ -26,7 +26,7 @@ class SLOHistorySelector(Selector):
         ge=1,
         le=12,
     )
-    period_of_time_in_days: Optional[int] = Field(
+    period_of_time_in_days: int | None = Field(
         alias="periodOfTimeInDays",
         default=None,
         title="Period of Time in Days",
