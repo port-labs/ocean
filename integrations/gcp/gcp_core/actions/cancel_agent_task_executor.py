@@ -56,8 +56,7 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         await self._complete(
             run,
-            message=f"Sent a cancel for task {inputs.taskId} on {name}"
-            + (f", which now reads {task.state}" if task.state else ""),
+            message=f"Sent a cancel for task {inputs.taskId} on {name}",
             status_label=CANCELLED_STATUS_LABEL,
             output={
                 key: value

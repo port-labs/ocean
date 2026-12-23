@@ -419,8 +419,7 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
 
         await self._complete(
             run,
-            message=f"Sent a message to {name} via {via}"
-            + (f". {answer}" if answer else ""),
+            message=f"Sent a message to {name} via {via}",
             status_label=SENT_STATUS_LABEL,
             output=output,
         )

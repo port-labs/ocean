@@ -891,3 +891,28 @@ async def test_every_call_that_reads_an_object_goes_through_the_check(
             await getattr(module, call)(*args)
 
     assert "rather than an object" in str(error.value)
+
+
+async def test_the_wait_outlasts_the_window_it_is_waiting_on() -> None:
+    """`acquire` tests its timeout at the top of each turn, before it tests whether the window
+    reset. A wait of exactly one window can therefore expire on the reset it was waiting for, so
+    the bound has to clear the window rather than match it."""
+    import gcp_core.actions.agent_runtime as module
+
+    seen: list[float] = []
+
+    class Window:
+        time_period = 60.0
+
+        async def acquire(self, timeout: float | None = None) -> None:
+            assert timeout is not None
+            seen.append(timeout)
+
+    async def window(quota_id: str, project: str, region: str) -> Any:
+        return Window()
+
+    with patch.object(module, "_limiter_for", window):
+        await wait_for_quota(ENGINE, module.A2A_MESSAGE_SEND_ENDPOINT)
+
+    assert seen == [60.0 + module.QUOTA_WAIT_MARGIN]
+    assert seen[0] > Window.time_period

@@ -261,6 +261,8 @@ async def read_session_events(
 A2A_POST_QUOTA = "A2AAgentPostRequestsPerMinutePerProjectPerRegion"
 QUERY_QUOTA = "QueryReasoningEngineRequestsPerMinutePerProjectPerRegion"
 
+QUOTA_WAIT_MARGIN = 1.0
+
 # Held here rather than taken from `register`, whose cache lives in the running event: every
 # action run is its own event, so a limiter fetched per run would count from zero each time.
 _LIMITERS: dict[tuple[str, str, str], FixedWindowLimiter] = {}
@@ -304,7 +306,9 @@ async def _wait_for_quota(name: str, endpoint: str) -> None:
     project, region = name.split("/")[1], name.split("/")[3]
     limiter = await _limiter_for(quota_id, project, region)
     try:
-        await limiter.acquire(timeout=limiter.time_period)
+        # A margin over the window: `acquire` tests its timeout before it tests whether the
+        # window reset, so a wait of exactly one window loses the slot it waited for.
+        await limiter.acquire(timeout=limiter.time_period + QUOTA_WAIT_MARGIN)
     except TimeoutError as error:
         raise AgentRuntimeError(
             f"The integration's own share of {quota_id} for {project} in {region} stayed "

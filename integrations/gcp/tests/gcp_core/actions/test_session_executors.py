@@ -127,7 +127,9 @@ async def test_a_session_is_opened_and_both_halves_of_its_address_reported(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session opened"
-    assert completed["message"] == f"Opened session {SESSION} on {ENGINE} for {USER}"
+    assert completed["message"].startswith(
+        f"Opened session {SESSION} on {ENGINE} for {USER}"
+    )
 
 
 async def test_the_seeded_memory_reaches_the_create(
@@ -203,7 +205,7 @@ async def test_a_session_is_closed_with_everything_said_in_it(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session closed"
-    assert completed["message"] == f"Closed session {SESSION} on {ENGINE}"
+    assert completed["message"].startswith(f"Closed session {SESSION} on {ENGINE}")
 
 
 async def test_a_refused_close_is_reported_rather_than_raised_raw(

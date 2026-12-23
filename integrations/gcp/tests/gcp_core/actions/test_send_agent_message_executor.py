@@ -2032,3 +2032,30 @@ async def test_a_conversation_body_that_is_not_json_does_not_fail_a_delivered_se
 
     assert port_client.report_run_completed.await_args.kwargs["success"] is True
     assert "turnCount" not in run.output
+
+
+async def test_a_count_whose_digits_appear_in_the_engine_name_still_reaches_an_action_run(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A resource name is mostly digits, so any small count is a substring of the message it would
+    be appended to. A missing turnCount is also the signal that the conversation was not read.
+    """
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        sessionId="s-1",
+        userId="jason",
+        includeConversation=True,
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=([turn("user", "hello")], True),
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "turnCount: 1" in message

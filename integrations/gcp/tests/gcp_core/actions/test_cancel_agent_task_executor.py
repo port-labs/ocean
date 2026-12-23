@@ -357,8 +357,6 @@ async def test_the_cancel_reports_the_same_act_whatever_state_comes_back(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
+    assert completed["message"] == f"Sent a cancel for task {TASK} on {ENGINE}"
     assert completed["status_label"] == "Cancel sent"
     assert run.output.get("state") == state
-    if state:
-        assert state in completed["message"]

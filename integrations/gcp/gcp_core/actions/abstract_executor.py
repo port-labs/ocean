@@ -40,7 +40,7 @@ class AbstractGCPExecutor(AbstractExecutor):
             carried = ", ".join(
                 f"{key}: {value}"
                 for key, value in output.items()
-                if isinstance(value, str | int | bool) and str(value) not in message
+                if isinstance(value, str | int | bool)
             )
             if carried:
                 message = f"{message} ({carried})"

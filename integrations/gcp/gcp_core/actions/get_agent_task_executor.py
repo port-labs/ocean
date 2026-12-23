@@ -59,9 +59,7 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
 
         await self._complete(
             run,
-            message=f"Task {inputs.taskId} on {name}"
-            + (f" reads {task.state}" if task.state else " answered with no state")
-            + (f": {said}" if said else ""),
+            message=f"Read task {inputs.taskId} on {name}",
             status_label=READ_STATUS_LABEL,
             output={
                 key: value
