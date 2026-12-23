@@ -19,16 +19,8 @@ from gcp_core.actions.agent_runtime import (
     TASK_ID_PATTERN,
 )
 
-# A run holds one of the pod's action workers until it ends. Both chosen rather than derived.
+# A run holds one of the pod's action workers until it ends. Chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
-MAX_CONVERSATION_TURNS = 1000
-
-
-def _whole_number(value: Any) -> Any:
-    """Port types a numeric input as `number`; these reach the API as counts."""
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    return value
 
 
 class PublishedMethod(BaseModel):
@@ -111,9 +103,9 @@ class TaskStatus(BaseModel):
 FAILED_TASK_STATES = frozenset(
     {
         "TASK_STATE_FAILED",
+        "TASK_STATE_REJECTED",
         "TASK_STATE_CANCELED",
         "TASK_STATE_CANCELLED",
-        "TASK_STATE_REJECTED",
     }
 )
 
@@ -179,6 +171,26 @@ class SessionEvent(BaseModel):
         )
 
 
+class ConversationTurn(BaseModel):
+    """One turn as this action reports it, which is not the shape the listing answers with."""
+
+    author: str
+    timestamp: str
+    text: str
+
+    @classmethod
+    def from_event(cls, event: dict[str, Any]) -> "ConversationTurn":
+        turn = SessionEvent.model_validate(event)
+        said = turn.said()
+        if turn.errorMessage:
+            said = f"{said} [{turn.errorMessage}]" if said else f"[{turn.errorMessage}]"
+        return cls(
+            author=turn.author,
+            timestamp=turn.timestamp,
+            text=said[:MAX_AGENT_TEXT_CHARS],
+        )
+
+
 class AbstractAgentRuntimeInput(AbstractActionInput):
     """The agent every session action names, validated once where it is interpolated."""
 
@@ -218,6 +230,7 @@ class SendAgentMessageInputs(AbstractSessionInput):
     classMethod: str | None = Field(default=None, min_length=1)
     apiMode: str | None = Field(default=None, min_length=1)
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
+    includeConversation: bool = False
 
     @field_validator("apiMode")
     @classmethod
@@ -295,15 +308,3 @@ class CreateAgentSessionInputs(AbstractSessionInput):
 
 class DeleteAgentSessionInputs(AbstractSessionInput):
     sessionId: str = Field(min_length=1)
-
-
-class ReadAgentConversationInputs(AbstractSessionInput):
-    sessionId: str = Field(min_length=1)
-    pageSize: int | None = Field(default=None, ge=1, le=MAX_CONVERSATION_TURNS)
-    orderBy: str | None = Field(default=None, min_length=1)
-    filter: str | None = Field(default=None, min_length=1)
-
-    @field_validator("pageSize", mode="before")
-    @classmethod
-    def whole_numbers_are_counts(cls, value: Any) -> Any:
-        return _whole_number(value)

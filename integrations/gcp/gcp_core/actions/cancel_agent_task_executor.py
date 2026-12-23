@@ -1,21 +1,16 @@
-from loguru import logger
+import httpx
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import cancel_task
-from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
-    AgentRuntimeError,
-    request_failed,
-)
+from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import AgentTask, AgentTaskInputs
 from gcp_core.actions.utils import access_token
 
 CANCELLING_STATUS_LABEL = "Cancelling task"
-CANCELLED_STATUS_LABEL = "Task cancelled"
-UNENDED_STATUS_LABEL = "Still running"
+CANCELLED_STATUS_LABEL = "Cancel sent"
 
 
 class CancelAgentTaskExecutor(AbstractGCPExecutor):
@@ -45,55 +40,33 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         try:
             cancelled = await cancel_task(name, inputs.taskId, token)
-        except TRANSPORT_FAILURES as error:
-            raise request_failed(
-                error,
-                f"cancel task {inputs.taskId} on agent runtime '{name}'",
-                "whether it stopped is unknown. Read the task before cancelling it again",
-            ) from error
+        except httpx.HTTPStatusError as error:
+            raise AgentRuntimeError.from_response(
+                error.response,
+                f"Could not cancel task {inputs.taskId} on agent runtime '{name}'",
+            )
 
         try:
             task = AgentTask.model_validate(cancelled)
         except ValidationError as error:
             raise AgentRuntimeError(
-                f"Agent runtime '{name}' cancelled task {inputs.taskId} and described it in a "
-                f"shape this action cannot read: {error}"
+                f"Agent runtime '{name}' answered the cancel of task {inputs.taskId} in a shape "
+                f"this action cannot read: {error}"
             ) from error
 
-        state = task.state
-        said = task.said()
-        logger.info(f"Task {inputs.taskId} on agent runtime {name} now reads {state}")
-
-        if state is None:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' took the cancel of task {inputs.taskId} and answered "
-                f"without a state, so whether it stopped cannot be reported."
-            )
-
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
+        await self._complete(
+            run,
+            message=f"Sent a cancel for task {inputs.taskId} on {name}",
+            status_label=CANCELLED_STATUS_LABEL,
+            output={
                 key: value
                 for key, value in (
                     ("agentRuntime", name),
                     ("taskId", inputs.taskId),
-                    ("state", state),
+                    ("state", task.state),
                     ("contextId", task.contextId),
+                    ("answer", task.said()),
                 )
                 if value
-            }
-
-        # The agent answers a cancel it accepted with the task, so a state that has not ended says
-        # the cancel was taken and the work was not stopped.
-        ended = task.failed()
-        message = (
-            f"Task {inputs.taskId} on {name} was cancelled"
-            if ended
-            else f"Task {inputs.taskId} on {name} took the cancel and still reads {state}"
-        )
-
-        await ocean.port_client.report_run_completed(
-            run,
-            success=True,
-            message=message + (f": {said}" if said else ""),
-            status_label=CANCELLED_STATUS_LABEL if ended else UNENDED_STATUS_LABEL,
+            },
         )

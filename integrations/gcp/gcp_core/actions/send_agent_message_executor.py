@@ -2,13 +2,15 @@ import json
 from typing import Any
 from uuid import uuid4
 
+import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.core.models import IntegrationRun
 from pydantic import ValidationError
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import (
+    DEFAULT_EVENT_COUNT,
     A2A_API_MODE,
     KNOWN_API_MODES,
     UNARY_API_MODE,
@@ -22,17 +24,15 @@ from gcp_core.actions.agent_runtime import (
     send_message,
 )
 from gcp_core.actions.exceptions import (
-    TRANSPORT_FAILURES,
     AgentNotTriggerableError,
     AgentRuntimeError,
     AgentTaskFailedError,
-    SendAgentMessageIndeterminateError,
     SessionNotFoundError,
     SessionNotSupportedError,
     error_message,
-    request_failed,
 )
 from gcp_core.actions.models import (
+    ConversationTurn,
     AgentSession,
     AgentTask,
     TaskMessage,
@@ -40,12 +40,11 @@ from gcp_core.actions.models import (
     PublishedMethod,
     SendAgentMessageInputs,
 )
-from gcp_core.actions.sessions import open_session
+from gcp_core.actions.sessions import open_session, read_conversation
 from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS, access_token
 
 SENDING_STATUS_LABEL = "Sending message"
 SENT_STATUS_LABEL = "Message sent"
-ANSWERED_STATUS_LABEL = "Agent answered"
 
 
 def _select_method(
@@ -128,8 +127,10 @@ async def _read_engine(name: str, token: str) -> AgentRuntimeEngine:
             f"Agent runtime '{name}' answered its own read with a shape this action cannot "
             f"read: {error}"
         ) from error
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(error, f"read agent runtime '{name}'") from error
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response, f"Could not read agent runtime '{name}'"
+        )
 
 
 async def _require_session(
@@ -138,10 +139,11 @@ async def _require_session(
     """A send naming a session the user cannot address answers 200 and lands nowhere."""
     try:
         session = await read_session(name, session_id, token)
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(
-            error, f"read session {session_id} on agent runtime '{name}'"
-        ) from error
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        )
 
     try:
         held_by = AgentSession.model_validate(session).userId
@@ -219,7 +221,9 @@ async def _query_payload(
             None,
             {"userId": user_id},
             token,
-            "the message was not sent and whether a session was left behind is unknown",
+        )
+        logger.info(
+            f"Opened session {session_id} on agent runtime {name} for this send"
         )
 
     method_input: dict[str, Any] = {"message": inputs.message}
@@ -245,20 +249,17 @@ async def _send(
 ) -> Any:
     try:
         body = await send_message(name, endpoint, payload, token, timeout)
-    except TRANSPORT_FAILURES as error:
-        raise request_failed(
-            error,
-            f"send a message to agent runtime '{name}' via {via}",
-            "whether the message arrived is unknown. Check the agent before resending",
-            SendAgentMessageIndeterminateError,
-        ) from error
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not send a message to agent runtime '{name}' via {via}",
+        )
 
     if endpoint == STREAM_QUERY_ENDPOINT and body is None:
-        raise SendAgentMessageIndeterminateError(
-            f"Agent runtime '{name}' took the message via {via} and answered with no bytes at "
-            f"all, so whether it acted on the message is unknown: a turn the agent itself failed "
-            f"answers the same way. An async_stream method reports such a failure rather than "
-            f"swallowing it; name one with classMethod."
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered the message via {via} with no bytes at all, which "
+            f"is how a turn the agent itself failed answers. An async_stream method reports "
+            f"such a failure rather than swallowing it; name one with classMethod."
         )
     return body
 
@@ -276,7 +277,7 @@ def _task(body: Any, name: str) -> AgentTask | None:
         ) from error
 
 
-def _answer(body: Any) -> str | None:
+def _answer(body: Any, name: str) -> str | None:
     """What the agent said: the query endpoints carry it under `output`, A2A under `message`.
 
     `:streamQuery` answers with an arbitrary body, so anything else is reported as a send rather
@@ -288,36 +289,17 @@ def _answer(body: Any) -> str | None:
     if isinstance(spoken, dict):
         try:
             return TaskMessage.model_validate(spoken).said() or None
-        except ValidationError:
+        except ValidationError as error:
+            logger.warning(
+                f"Agent runtime {name} answered with a message this action cannot read, so the "
+                f"send is reported without it: {error}"
+            )
             return None
     output = body.get("output")
     if output is None:
         return None
     text = output if isinstance(output, str) else json.dumps(output)
     return text[:MAX_AGENT_TEXT_CHARS]
-
-
-def _summary(
-    name: str,
-    via: str,
-    session_id: str | None,
-    task: AgentTask | None,
-    answer: str | None,
-) -> str:
-    summary = (
-        f"The agent on {name} answered via {via}"
-        if answer
-        else f"Message sent to {name} via {via}"
-    )
-    if session_id:
-        summary = f"{summary}, session {session_id}"
-    if task and task.id:
-        summary = f"{summary}, task {task.id}"
-        if task.state:
-            summary = f"{summary} ({task.state})"
-    if answer:
-        summary = f"{summary}: {answer}"
-    return summary
 
 
 class SendAgentMessageExecutor(AbstractGCPExecutor):
@@ -386,29 +368,58 @@ class SendAgentMessageExecutor(AbstractGCPExecutor):
                 + (f": {said}" if said else "")
             )
 
-        answer = _answer(body)
+        answer = _answer(body, name)
 
-        # Published so a later step can read the task back or continue the conversation.
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
-                key: value
-                for key, value in (
-                    ("agentRuntime", name),
-                    ("transport", via),
-                    ("taskId", task.id if task else None),
-                    (
-                        "contextId",
-                        (task.contextId if task else None) or inputs.contextId,
-                    ),
-                    ("sessionId", session_id),
-                    ("userId", user_id),
+        turns: list[ConversationTurn] | None = None
+        turns_complete = True
+        if inputs.includeConversation and not session_id:
+            logger.warning(
+                f"Sent a message to agent runtime {name} without a session, so there is no "
+                "conversation to read"
+            )
+        elif inputs.includeConversation and session_id:
+            try:
+                turns, turns_complete = await read_conversation(
+                    name, session_id, DEFAULT_EVENT_COUNT, token
                 )
-                if value
-            }
+            except (
+                AgentRuntimeError,
+                httpx.HTTPError,
+                TimeoutError,
+                json.JSONDecodeError,
+            ) as error:
+                logger.warning(
+                    f"Sent a message to agent runtime {name} but could not read the conversation "
+                    f"in session {session_id}: {error}"
+                )
 
-        await ocean.port_client.report_run_completed(
+        output: dict[str, Any] = {
+            key: value
+            for key, value in (
+                ("agentRuntime", name),
+                ("transport", via),
+                ("taskId", task.id if task else None),
+                ("state", task.state if task else None),
+                ("contextId", (task.contextId if task else None) or inputs.contextId),
+                ("sessionId", session_id),
+                ("userId", user_id),
+                ("answer", answer),
+            )
+            if value
+        }
+        if turns is not None:
+            # Both published even when the conversation is empty, so a step branching on
+            # whether anything was said can read either.
+            output["turnCount"] = len(turns)
+            output["turns"] = [turn.model_dump() for turn in turns]
+            if not turns_complete:
+                # The session holds more than was asked for, so a step counting turns is not
+                # looking at the whole conversation.
+                output["turnsTruncated"] = True
+
+        await self._complete(
             run,
-            success=True,
-            message=_summary(name, via, session_id, task, answer),
-            status_label=ANSWERED_STATUS_LABEL if answer else SENT_STATUS_LABEL,
+            message=f"Sent a message to {name} via {via}",
+            status_label=SENT_STATUS_LABEL,
+            output=output,
         )

@@ -130,6 +130,25 @@ def make_run(**execution_properties: Any) -> ActionRun:
     )
 
 
+def make_node_run(**execution_properties: Any) -> WorkflowNodeRun:
+    return WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                **execution_properties,
+            },
+        ),
+    )
+
+
 def http_error(body: Any, status_code: int = 404) -> httpx.HTTPStatusError:
     response = httpx.Response(
         status_code, json=body, request=httpx.Request("GET", "https://x")
@@ -146,6 +165,7 @@ async def run_executor(
     send_body: Any = {},
     session: Any = None,
     create: Any = None,
+    conversation: Any = None,
 ) -> MagicMock:
     read = (
         AsyncMock(side_effect=engine)
@@ -163,18 +183,28 @@ async def run_executor(
             "updateTime": "2026-12-22T14:26:59.735625Z",
         }
     )
+    session_mock = (
+        AsyncMock(side_effect=session)
+        if isinstance(session, Exception)
+        else AsyncMock(
+            return_value=session if session is not None else {"userId": "jason"}
+        )
+    )
+    events_mock = (
+        AsyncMock(side_effect=conversation)
+        if isinstance(conversation, Exception)
+        else AsyncMock(
+            return_value=conversation if conversation is not None else ([], True)
+        )
+    )
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", read),
         patch.object(module, "send_message", send_mock),
         patch("gcp_core.actions.sessions.create_session", create_mock),
-        patch.object(
-            module,
-            "read_session",
-            AsyncMock(
-                return_value=session if session is not None else {"userId": "jason"}
-            ),
-        ),
+        patch("gcp_core.actions.sessions.read_session_events", events_mock),
+        patch.object(module, "read_session", session_mock),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -207,7 +237,7 @@ async def test_an_agent_that_streams_is_reached_through_stream_query(
 async def test_an_agent_that_speaks_a2a_is_reached_through_message_send(
     module: Any, port_client: MagicMock
 ) -> None:
-    run = make_run(agentRuntime=ENGINE, message="hello")
+    run = make_node_run()
 
     send = await run_executor(
         module,
@@ -226,16 +256,17 @@ async def test_an_agent_that_speaks_a2a_is_reached_through_message_send(
     assert payload["message"]["role"] == "ROLE_USER"
     assert payload["message"]["content"] == [{"text": "hello"}]
     assert payload["message"]["messageId"]
-    assert port_client.report_run_completed.await_args.kwargs["message"].endswith(
-        "task task-1 (TASK_STATE_SUBMITTED)"
-    )
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["message"] == f"Sent a message to {ENGINE} via A2A"
+    assert run.output["taskId"] == "task-1"
+    assert run.output["state"] == "TASK_STATE_SUBMITTED"
 
 
 async def test_an_agent_publishing_only_the_unary_method_is_reached_through_query(
     module: Any, port_client: MagicMock
 ) -> None:
     """A framework that publishes `query` and nothing streamed is still a messageable agent."""
-    run = make_run(agentRuntime=ENGINE, message="hello")
+    run = make_node_run()
 
     send = await run_executor(
         module, port_client, run, UNARY_ENGINE, send_body={"output": "the answer"}
@@ -245,8 +276,9 @@ async def test_an_agent_publishing_only_the_unary_method_is_reached_through_quer
     assert endpoint == ":query"
     assert payload["classMethod"] == "query"
     completed = port_client.report_run_completed.await_args.kwargs
-    assert "the answer" in completed["message"]
-    assert completed["status_label"] == "Agent answered"
+    assert completed["message"].startswith(f"Sent a message to {ENGINE} via query")
+    assert completed["status_label"] == "Message sent"
+    assert run.output["answer"] == "the answer"
 
 
 async def test_the_transport_is_pinned_to_the_api_mode_values(module: Any) -> None:
@@ -294,6 +326,7 @@ async def test_a_class_method_naming_an_a2a_method_is_refused(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=A2A_ENGINE)),
         patch.object(module, "send_message", send),
         patch(
@@ -335,6 +368,7 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
         patch.object(module, "send_message", send),
         patch.object(
@@ -386,52 +420,20 @@ async def test_an_error_inside_a_successful_send_is_not_a_delivery(
     "failure",
     [
         pytest.param(httpx.ConnectError("no route"), id="connect"),
-        pytest.param(httpx.ConnectTimeout("no answer"), id="connect timeout"),
-        pytest.param(httpx.PoolTimeout("no connection"), id="pool"),
-    ],
-)
-async def test_a_send_that_never_left_is_a_failure_not_an_unknown_outcome(
-    module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    run = make_run(agentRuntime=ENGINE, message="hello")
-
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
-
-    assert not isinstance(error.value, module.SendAgentMessageIndeterminateError)
-
-
-async def test_a_read_that_was_cut_off_does_not_claim_the_message_arrived(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A reset partway through the response proves the request was written, not that the agent
-    acted on it, so it is reported the same way as every other cut-off send."""
-    run = make_run(agentRuntime=ENGINE, message="hello")
-
-    with pytest.raises(module.SendAgentMessageIndeterminateError):
-        await run_executor(
-            module, port_client, run, ADK_ENGINE, send=httpx.ReadError("dropped")
-        )
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.WriteTimeout("stalled"), id="lost before it was written"),
-        # The whole-turn bound wraps connect, the pool wait and the write as well as the read, and
-        # `timeoutSeconds` can be shorter than the connect bound, so it cannot claim delivery.
+        pytest.param(httpx.ReadError("dropped"), id="read"),
+        pytest.param(httpx.WriteTimeout("stalled"), id="write timeout"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
         pytest.param(TimeoutError("outlasted its bound"), id="the turn bound"),
     ],
 )
-async def test_a_send_whose_outcome_cannot_be_established_says_so(
+async def test_a_transport_failure_on_a_send_propagates_unchanged(
     module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
+    with pytest.raises(type(failure)):
         await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
 
-    assert error.value.status_label == "Outcome unknown"
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -443,11 +445,10 @@ async def test_an_empty_stream_query_body_is_not_reported_as_a_delivered_message
     async method answers the same failure with a readable error body."""
     run = make_run(agentRuntime=ENGINE, message="hello")
 
-    with pytest.raises(module.SendAgentMessageIndeterminateError) as error:
+    with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE, send_body=None)
 
     assert "no bytes at all" in str(error.value)
-    assert error.value.status_label == "Outcome unknown"
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -479,7 +480,9 @@ async def test_a_body_with_no_documented_answer_reports_the_send(
     )
 
     completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["message"] == f"Message sent to {ENGINE} via stream_query"
+    assert completed["message"].startswith(
+        f"Sent a message to {ENGINE} via stream_query"
+    )
     assert completed["status_label"] == "Message sent"
 
 
@@ -570,6 +573,7 @@ async def test_invalid_inputs_fail_before_any_call(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -629,7 +633,6 @@ async def test_an_engine_shape_this_cannot_read_is_reported_not_raised_raw(
 @pytest.mark.parametrize(
     "failure",
     [
-        pytest.param(httpx.ConnectError("no route"), id="unreachable"),
         pytest.param(http_error({"error": {"message": "denied"}}, 403), id="refused"),
     ],
 )
@@ -654,6 +657,7 @@ async def test_a_credential_failure_is_typed_not_raised_raw(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -674,6 +678,7 @@ async def test_a_credential_yielding_no_token_is_typed(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock()),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -690,17 +695,14 @@ async def test_an_answer_does_not_cost_the_run_its_session(
 ) -> None:
     """The caller still needs to know which conversation the turn landed in, so reporting the
     agent's words must not replace the context around them."""
-    run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="sess-1", userId="jason"
-    )
+    run = make_node_run(sessionId="sess-1", userId="jason")
 
     await run_executor(
         module, port_client, run, UNARY_ENGINE, send_body={"output": "the answer"}
     )
 
-    message = port_client.report_run_completed.await_args.kwargs["message"]
-    assert "session sess-1" in message
-    assert "the answer" in message
+    assert run.output["sessionId"] == "sess-1"
+    assert run.output["answer"] == "the answer"
 
 
 @pytest.mark.parametrize("value", [42, 42.0])
@@ -722,11 +724,15 @@ async def test_the_pair_is_proved_whatever_the_engine_publishes(
     a method to ask with."""
     checked = AsyncMock(return_value={"userId": "jason"})
     run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+        agentRuntime=ENGINE,
+        message="hello",
+        sessionId="s-1",
+        userId="jason",
     )
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
         patch.object(module, "send_message", AsyncMock(return_value={"output": "hi"})),
         patch.object(module, "read_session", checked),
@@ -844,6 +850,7 @@ async def test_a_context_is_refused_where_it_cannot_act(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=UNARY_ENGINE)),
         patch.object(module, "send_message", send),
         patch(
@@ -994,6 +1001,7 @@ async def test_an_expression_that_resolved_to_nothing_is_refused(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
         patch.object(module, "send_message", send),
         patch(
@@ -1006,24 +1014,6 @@ async def test_an_expression_that_resolved_to_nothing_is_refused(
             await module.SendAgentMessageExecutor().execute(run)
 
     send.assert_not_awaited()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.WriteTimeout("stalled mid-write"), id="write timed out"),
-        pytest.param(httpx.WriteError("broke mid-write"), id="write failed"),
-        pytest.param(httpx.RemoteProtocolError("server hung up"), id="server hung up"),
-    ],
-)
-async def test_a_send_that_may_have_left_is_never_a_definite_failure(
-    module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    """httpx has twelve transport failures and only six of them prove the request never left."""
-    run = make_run(agentRuntime=ENGINE, message="hello")
-
-    with pytest.raises(module.SendAgentMessageIndeterminateError):
-        await run_executor(module, port_client, run, ADK_ENGINE, send=failure)
 
 
 async def test_a_named_method_is_sent_even_when_the_spec_lists_none(
@@ -1113,6 +1103,7 @@ async def test_an_unusable_api_mode_fails_before_any_call(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -1142,11 +1133,6 @@ async def test_an_unusable_api_mode_fails_before_any_call(
             "Session not found: sess-1",
             id="the API refuses the read and names the session",
         ),
-        pytest.param(
-            httpx.ConnectError("no route"),
-            "no route",
-            id="the read never reaches the API",
-        ),
     ],
 )
 async def test_a_session_that_cannot_be_proved_stops_the_send(
@@ -1161,6 +1147,7 @@ async def test_a_session_that_cannot_be_proved_stops_the_send(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", AsyncMock(return_value=ADK_ENGINE)),
         patch.object(module, "send_message", send),
         patch.object(module, "read_session", AsyncMock(side_effect=failure)),
@@ -1207,16 +1194,15 @@ async def test_naming_a_method_the_engine_lacks_is_answered_with_the_ones_it_has
     assert "stream_query" in str(error.value)
 
 
-async def test_an_engine_read_that_is_not_json_is_named_as_such(
+async def test_an_engine_read_that_is_not_json_propagates(
     module: Any, port_client: MagicMock
 ) -> None:
     run = make_run(agentRuntime=ENGINE, message="hello")
-    failure = json.JSONDecodeError("not json", "doc", 0)
 
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, failure)
-
-    assert "not JSON" in str(error.value)
+    with pytest.raises(json.JSONDecodeError):
+        await run_executor(
+            module, port_client, run, json.JSONDecodeError("not json", "doc", 0)
+        )
 
 
 async def test_a_refused_send_carries_the_api_s_own_message(
@@ -1283,7 +1269,10 @@ async def test_a_session_read_in_an_unreadable_shape_is_reported_not_raised(
     module: Any, port_client: MagicMock
 ) -> None:
     run = make_run(
-        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+        agentRuntime=ENGINE,
+        message="hello",
+        sessionId="s-1",
+        userId="jason",
     )
 
     with pytest.raises(module.AgentRuntimeError) as error:
@@ -1528,12 +1517,235 @@ async def test_no_session_is_opened_when_no_user_was_named(
     assert "session_id" not in send.await_args.args[2]["input"]
 
 
-async def test_what_an_a2a_agent_answered_is_reported(
+# One session event, as the events listing answers it.
+def turn(author: str, text: str, error: str | None = None) -> dict[str, Any]:
+    event: dict[str, Any] = {
+        "author": author,
+        "timestamp": "2026-12-23T10:00:00Z",
+        "content": {"parts": [{"text": text}]},
+    }
+    if error is not None:
+        event["errorMessage"] = error
+    return event
+
+
+async def test_a_send_does_not_read_the_conversation_unless_asked(
     module: Any, port_client: MagicMock
 ) -> None:
-    """An A2A send answers under `message` and carries no `output`, so reading only `output`
-    reports a send and drops the reply the action was asked for."""
-    run = make_run(agentRuntime=ENGINE, message="hello from ocean")
+    run = make_node_run(sessionId="s-1", userId="jason")
+
+    # The executor imports the helper into its own namespace, so the patch has to land there.
+    spy = AsyncMock(return_value=([], True))
+    with patch.object(module, "read_conversation", spy):
+        await run_executor(module, port_client, run, ADK_ENGINE)
+
+    spy.assert_not_awaited()
+    assert "turns" not in run.output
+
+
+async def test_a_send_asked_for_the_conversation_publishes_what_was_said(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        ADK_ENGINE,
+        conversation=([turn("agent", "hi back"), turn("user", "hello")], True),
+    )
+
+    assert [(t["author"], t["text"]) for t in run.output["turns"]] == [
+        ("user", "hello"),
+        ("agent", "hi back"),
+    ]
+    assert (
+        port_client.report_run_completed.await_args.kwargs["message"]
+        == f"Sent a message to {ENGINE} via stream_query"
+    )
+
+
+async def test_a_turn_that_failed_says_why_in_the_conversation(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        ADK_ENGINE,
+        conversation=([turn("agent", "", error="model unreachable")], True),
+    )
+
+    assert run.output["turns"][0]["text"] == "[model unreachable]"
+
+
+async def test_a_conversation_that_cannot_be_read_still_reports_the_message_as_sent(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The message was delivered before the conversation was asked for, so a read the API refuses
+    afterwards cannot turn a send that worked into a failed run."""
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        ADK_ENGINE,
+        conversation=http_error({"error": {"message": "no such session"}}),
+    )
+
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+    assert "turnCount" not in run.output
+
+
+async def test_a_send_with_no_session_has_no_conversation_to_read(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello", includeConversation=True)
+    reads = AsyncMock(return_value=([], True))
+
+    with patch("gcp_core.actions.sessions.read_session_events", reads):
+        await run_executor(module, port_client, run, A2A_ENGINE)
+
+    reads.assert_not_awaited()
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_the_conversation_is_published_for_a_later_step(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "sessionId": "s-1",
+                "userId": "jason",
+                "includeConversation": True,
+            },
+        ),
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        ADK_ENGINE,
+        conversation=([turn("user", "hello")], True),
+    )
+
+    assert run.output["turnCount"] == 1
+    assert run.output["turns"] == [
+        {"author": "user", "timestamp": "2026-12-23T10:00:00Z", "text": "hello"}
+    ]
+
+
+async def test_an_empty_conversation_is_still_published_as_empty(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A read that found nothing is not the same as no read, and a step branching on whether
+    anything was said has to be able to tell them apart."""
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "sessionId": "s-1",
+                "userId": "jason",
+                "includeConversation": True,
+            },
+        ),
+    )
+
+    await run_executor(module, port_client, run, ADK_ENGINE, conversation=([], True))
+
+    assert run.output["turnCount"] == 0
+    assert run.output["turns"] == []
+
+
+async def test_a_conversation_asked_for_without_a_session_publishes_none(
+    module: Any, port_client: MagicMock
+) -> None:
+    """An A2A send is addressed by context rather than by a session, so there is no conversation
+    to read."""
+    run = make_node_run(includeConversation=True)
+    reads = AsyncMock(return_value=([], True))
+
+    with patch("gcp_core.actions.sessions.read_session_events", reads):
+        await run_executor(module, port_client, run, A2A_ENGINE)
+
+    reads.assert_not_awaited()
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+    assert "turnCount" not in run.output
+
+
+@pytest.mark.parametrize(
+    "code",
+    [pytest.param(500, id="server error"), pytest.param(504, id="gateway timeout")],
+)
+async def test_a_server_error_on_a_send_raises_the_runtime_error(
+    module: Any, port_client: MagicMock, code: int
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, A2A_ENGINE, send=http_error("upstream", code)
+        )
+
+    assert str(error.value).startswith("Could not send a message")
+    assert error.value.status_label == "Request failed"
+
+
+async def test_a_refusal_on_a_send_raises_the_runtime_error(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentRuntimeError) as error:
+        await run_executor(
+            module, port_client, run, A2A_ENGINE, send=http_error("no such agent", 404)
+        )
+
+    assert str(error.value).startswith("Could not send a message")
+
+
+async def test_the_answer_is_published_for_a_later_step(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A workflow step after the send has to be able to read what the agent said."""
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+            },
+        ),
+    )
 
     await run_executor(
         module,
@@ -1542,13 +1754,308 @@ async def test_what_an_a2a_agent_answered_is_reported(
         A2A_ENGINE,
         send_body={
             "message": {
-                "messageId": "30ad2c8b-6a28-4b97-8179-f25c66bb6567",
+                "messageId": "6a1b1f0e-0000-4000-8000-000000000001",
                 "role": "ROLE_AGENT",
-                "content": [{"text": "echo: hello from ocean"}],
+                "content": [{"text": "the answer"}],
             }
         },
     )
 
+    assert run.output["answer"] == "the answer"
+
+
+async def test_the_latest_turns_are_the_ones_read_not_the_oldest() -> None:
+    """The listing answers oldest-first and caps at 100, so a plain read of a long session would
+    report its opening as if it were the conversation that just happened."""
+    import gcp_core.actions.sessions as sessions
+
+    page = [
+        {"author": "user", "timestamp": "2026-12-21T13:00:00Z"},
+        {"author": "model", "timestamp": "2026-12-21T12:00:00Z"},
+    ]
+    with patch.object(
+        sessions, "read_session_events", AsyncMock(return_value=(page, True))
+    ) as listing:
+        turns, _ = await sessions.read_conversation(ENGINE, "s-1", 100, "tok")
+
+    assert listing.await_args is not None
+    assert listing.await_args.args[3] == "timestamp desc"
+    # Read newest-first, handed back in the order they were said.
+    assert [turn.timestamp for turn in turns] == [
+        "2026-12-21T12:00:00Z",
+        "2026-12-21T13:00:00Z",
+    ]
+
+
+async def test_a_conversation_longer_than_the_cap_is_marked_truncated(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A step counting turns must be able to tell a short conversation from a cut one."""
+    from gcp_core.actions.models import ConversationTurn
+
+    run = WorkflowNodeRun(
+        id="wf-run-2",
+        node_uid="node-2",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "message": "hello",
+                "sessionId": "s-1",
+                "userId": "jason",
+                "includeConversation": True,
+            },
+        ),
+    )
+
+    with patch.object(
+        module,
+        "read_conversation",
+        AsyncMock(
+            return_value=(
+                [
+                    ConversationTurn(
+                        author="user", timestamp="2026-12-21T13:00:00Z", text="hi"
+                    )
+                ],
+                False,
+            )
+        ),
+    ):
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, send_body={"output": "hi"}
+        )
+
+    assert run.output["turnsTruncated"] is True
+
+
+async def test_a_long_turn_is_cut_to_the_reported_bound() -> None:
+    """A turn goes into the run's output and its message, so one runaway reply would crowd out
+    every other turn in the conversation."""
+    from gcp_core.actions.models import ConversationTurn
+    from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
+
+    turn = ConversationTurn.from_event(
+        {
+            "author": "model",
+            "timestamp": "2026-12-21T13:00:00Z",
+            "content": {"parts": [{"text": "x" * (MAX_AGENT_TEXT_CHARS + 50)}]},
+        }
+    )
+
+    assert len(turn.text) == MAX_AGENT_TEXT_CHARS
+
+
+async def test_an_agent_that_fails_inside_a_2xx_raises_its_own_error_unchanged(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`:streamQuery` reports a failure in a successful response, so the send returns and the run
+    fails afterwards."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="u-1")
+
+    with patch.object(module, "open_session", AsyncMock(return_value="opened-2")):
+        with pytest.raises(module.AgentRuntimeError) as error:
+            await run_executor(
+                module,
+                port_client,
+                run,
+                ADK_ENGINE,
+                send_body={"error": {"message": "the model refused"}},
+            )
+
+    assert str(error.value) == (
+        f"Agent runtime '{ENGINE}' answered the message with an error: the model refused"
+    )
+
+
+async def test_a_task_that_ends_failed_fails_the_run(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with pytest.raises(module.AgentTaskFailedError) as error:
+        await run_executor(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send_body={"task": {"id": "t-9", "status": {"state": "TASK_STATE_FAILED"}}},
+        )
+
+    assert "TASK_STATE_FAILED" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+async def test_an_unreadable_answer_is_logged_rather_than_dropped_silently(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The run reports a send with no answer, so without a log nothing records that the agent
+    did answer and that this action could not read it."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    with patch.object(module.logger, "warning") as warned:
+        await run_executor(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send_body={"message": {"content": "not a list of parts"}},
+        )
+
+    assert warned.called
+    assert "cannot read" in warned.call_args.args[0]
+
+
+async def test_a_transport_failure_reading_the_session_propagates_unchanged(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(
+        agentRuntime=ENGINE, message="hello", sessionId="s-1", userId="jason"
+    )
+
+    with pytest.raises(httpx.ReadTimeout):
+        await run_executor(
+            module, port_client, run, ADK_ENGINE, session=httpx.ReadTimeout("no answer")
+        )
+
+
+async def test_an_action_run_is_told_what_the_agent_answered(
+    module: Any, port_client: MagicMock
+) -> None:
+    """Only a workflow node run carries `output`, so for a plain action run the message is the only
+    channel. Without the answer in it, the one thing the action exists to deliver is missing.
+    """
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the capital is Paris"},
+    )
+
+    message = port_client.report_run_completed.call_args.kwargs["message"]
+    assert "the capital is Paris" in message
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ReadTimeout("slow"), id="timeout"),
+        pytest.param(httpx.ConnectError("refused"), id="unreachable"),
+        pytest.param(TimeoutError(), id="bound"),
+    ],
+)
+async def test_a_conversation_that_cannot_be_read_does_not_fail_a_delivered_send(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    """The conversation is enrichment on a send that already landed. Failing the run tells the
+    caller the message never arrived, which is the opposite of what happened."""
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=failure,
+    )
+
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"].endswith("answered via A2A: echo: hello from ocean")
+    assert "turnCount" not in run.output
+
+
+async def test_an_action_run_is_given_the_session_it_can_continue_in(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A send that opened its own session can only be continued or closed if the id reaches the
+    caller, and the message is the only channel an action run has."""
+    run = make_run(agentRuntime=ENGINE, message="hello", userId="jason")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        create=AsyncMock(return_value={"name": f"{ENGINE}/sessions/opened-1"}),
+        send_body={"output": "the answer"},
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "opened-1" in message
+    assert "jason" in message
+
+
+async def test_an_action_run_is_given_the_task_it_can_poll_or_cancel(
+    module: Any, port_client: MagicMock
+) -> None:
+    """The same gap for an A2A agent, where the task is what a later action addresses."""
+    run = make_run(agentRuntime=ENGINE, message="hello")
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={
+            "task": {"id": "t-1", "contextId": "ctx-1", "status": {"state": "working"}}
+        },
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "t-1" in message
+    assert "ctx-1" in message
+
+
+async def test_a_conversation_body_that_is_not_json_does_not_fail_a_delivered_send(
+    module: Any, port_client: MagicMock
+) -> None:
+    """`_body` raises JSONDecodeError before anything translates it, and the send has already
+    landed by the time the conversation is read."""
+    run = make_node_run(sessionId="s-1", userId="jason", includeConversation=True)
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=json.JSONDecodeError("no json", "", 0),
+    )
+
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+    assert "turnCount" not in run.output
+
+
+async def test_a_count_whose_digits_appear_in_the_engine_name_still_reaches_an_action_run(
+    module: Any, port_client: MagicMock
+) -> None:
+    """A resource name is mostly digits, so any small count is a substring of the message it would
+    be appended to. A missing turnCount is also the signal that the conversation was not read.
+    """
+    run = make_run(
+        agentRuntime=ENGINE,
+        message="hello",
+        sessionId="s-1",
+        userId="jason",
+        includeConversation=True,
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        UNARY_ENGINE,
+        send_body={"output": "the answer"},
+        conversation=([turn("user", "hello")], True),
+    )
+
+    message = port_client.report_run_completed.await_args.kwargs["message"]
+    assert "turnCount: 1" in message

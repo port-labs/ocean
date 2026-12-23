@@ -9,18 +9,6 @@ from port_ocean.exceptions.execution_manager import ActionExecutionError
 MAX_DETAIL_CHARS = 1000
 
 
-# A request that never left cannot have changed anything. Every other transport failure may have
-# been applied, so a call that mutates must not report it as a definite failure.
-NEVER_SENT = (
-    httpx.ConnectError,
-    httpx.ConnectTimeout,
-    httpx.PoolTimeout,
-    httpx.ProxyError,
-    httpx.UnsupportedProtocol,
-    httpx.LocalProtocolError,
-)
-
-
 def error_message(body: Any) -> str | None:
     """The message out of a Vertex AI error body, in either spelling this API uses.
 
@@ -96,13 +84,6 @@ class AgentTaskFailedError(ActionExecutionError):
     DEFAULT_STATUS_LABEL = "Agent failed"
 
 
-class SendAgentMessageIndeterminateError(ActionExecutionError):
-    """Raised when the request reached the agent and its response did not come back, so whether
-    the agent acted on the message is unknown."""
-
-    DEFAULT_STATUS_LABEL = "Outcome unknown"
-
-
 class AgentRuntimeError(ActionExecutionError):
     """Raised when Vertex AI refuses, or cannot be reached, on any call this package makes.
 
@@ -115,34 +96,3 @@ class AgentRuntimeError(ActionExecutionError):
     @classmethod
     def from_response(cls, response: httpx.Response, prefix: str) -> Self:
         return cls(f"{prefix}: {_response_detail(response)}")
-
-
-# `TimeoutError` is asyncio's bound on a whole call, which `httpx.HTTPError` does not cover.
-TRANSPORT_FAILURES = (httpx.HTTPError, TimeoutError, json.JSONDecodeError)
-
-
-def _failure_detail(error: Exception) -> str:
-    """A parse failure names a line and a column of a body nobody will see."""
-    if isinstance(error, json.JSONDecodeError):
-        return "the answer was not JSON"
-    return str(error)
-
-
-def request_failed(
-    error: Exception,
-    doing: str,
-    unknown: str | None = None,
-    cut_off: type[ActionExecutionError] = AgentRuntimeError,
-) -> ActionExecutionError:
-    """`unknown` is what a call that may already have been applied cannot promise, so only a call
-    that changes something passes one. Without it the failure is reported as definite, which a
-    read can always claim and a write cannot. A request that never left is definite either way.
-    """
-    if isinstance(error, httpx.HTTPStatusError):
-        return AgentRuntimeError.from_response(error.response, f"Could not {doing}")
-    detail = _failure_detail(error)
-    if unknown is None or isinstance(error, NEVER_SENT):
-        return AgentRuntimeError(f"Could not {doing}: {detail}")
-    return cut_off(
-        f"The request to {doing} was not seen through, so {unknown}: {detail}"
-    )

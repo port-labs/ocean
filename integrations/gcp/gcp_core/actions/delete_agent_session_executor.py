@@ -1,10 +1,11 @@
+import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
-from gcp_core.actions.exceptions import TRANSPORT_FAILURES, request_failed
+from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import DeleteAgentSessionInputs
 from gcp_core.actions.utils import access_token
 
@@ -41,20 +42,17 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
 
         try:
             await delete_session(name, inputs.sessionId, token)
-        except TRANSPORT_FAILURES as error:
-            raise request_failed(
-                error,
-                f"close session {inputs.sessionId} on agent runtime '{name}'",
-                "whether it closed is unknown. Check before closing it again",
-            ) from error
+        except httpx.HTTPStatusError as error:
+            raise AgentRuntimeError.from_response(
+                error.response,
+                f"Could not close session {inputs.sessionId} on agent runtime '{name}'",
+            )
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
 
-        await ocean.port_client.report_run_completed(
+        await self._complete(
             run,
-            success=True,
-            message=(
-                f"Closed session {inputs.sessionId} on {name}, with everything said in it."
-            ),
+            message=f"Closed session {inputs.sessionId} on {name}",
             status_label=CLOSED_STATUS_LABEL,
+            output={"agentRuntime": name, "sessionId": inputs.sessionId},
         )

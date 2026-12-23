@@ -1,6 +1,9 @@
 from google.auth import exceptions as auth_exceptions
 
-from gcp_core.actions.exceptions import AccessTokenError, MissingAccessTokenError
+from gcp_core.actions.exceptions import (
+    AccessTokenError,
+    MissingAccessTokenError,
+)
 from gcp_core.utils import cloud_platform_token
 
 # The agent's own words reach a Port run message untruncated.

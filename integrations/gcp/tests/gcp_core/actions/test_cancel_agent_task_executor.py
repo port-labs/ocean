@@ -1,3 +1,4 @@
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -89,6 +90,7 @@ async def run_executor(
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "cancel_task", cancel),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -100,11 +102,9 @@ async def run_executor(
     return cancel
 
 
-async def test_a_cancelled_task_is_reported_as_stopped(
+async def test_a_cancel_is_reported_as_made(
     module: Any, port_client: MagicMock
 ) -> None:
-    """The live cancel answers `TASK_STATE_CANCELLED`, with two l's, which the discovery document
-    does not publish in any spelling."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
     cancel = await run_executor(module, port_client, run, CANCELLED)
@@ -113,28 +113,11 @@ async def test_a_cancelled_task_is_reported_as_stopped(
     assert cancel.await_args.args[1] == TASK
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Task cancelled"
-    assert "was cancelled" in completed["message"]
-
-
-async def test_a_task_that_took_the_cancel_and_kept_running_is_not_called_stopped(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The agent decides when to act on a cancel, so a task still working after one is reported as
-    it reads rather than as stopped."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    await run_executor(
-        module,
-        port_client,
-        run,
-        {**CANCELLED, "status": {"state": "TASK_STATE_WORKING"}},
+    assert completed["status_label"] == "Cancel sent"
+    assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
+    port_client.post_run_log.assert_awaited_with(
+        run, completed["message"], should_raise=False
     )
-
-    completed = port_client.report_run_completed.await_args.kwargs
-    assert completed["success"] is True
-    assert completed["status_label"] == "Still running"
-    assert "still reads TASK_STATE_WORKING" in completed["message"]
 
 
 async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
@@ -188,32 +171,25 @@ async def test_a_task_the_instance_never_saw_is_reported_as_the_agent_put_it(
     port_client.report_run_completed.assert_not_awaited()
 
 
-async def test_a_cancel_that_may_have_landed_is_never_a_definite_failure(
-    module: Any, port_client: MagicMock
-) -> None:
-    """The request was written, so the task may be stopped. A caller told it was not would cancel
-    again and be refused with the state it reached."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, httpx.ReadError("dropped"))
-
-    message = str(error.value)
-    assert "unknown" in message.lower()
-    assert "Read the task before cancelling it again" in message
-
-
-async def test_a_cancel_that_never_left_says_the_task_is_untouched(
-    module: Any, port_client: MagicMock
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(httpx.ConnectError("no route"), id="no route"),
+        pytest.param(httpx.ReadTimeout("no answer"), id="read timed out"),
+        pytest.param(httpx.RemoteProtocolError("server hung up"), id="hung up"),
+        pytest.param(json.JSONDecodeError("not json", "doc", 0), id="non-JSON"),
+        pytest.param(TimeoutError("waited too long"), id="outlasted its bound"),
+    ],
+)
+async def test_a_transport_failure_propagates_unchanged(
+    module: Any, port_client: MagicMock, failure: Exception
 ) -> None:
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, httpx.ConnectError("no route"))
+    with pytest.raises(type(failure)):
+        await run_executor(module, port_client, run, failure)
 
-    message = str(error.value)
-    assert message.startswith("Could not cancel task")
-    assert "unknown" not in message.lower()
+    port_client.report_run_completed.assert_not_awaited()
 
 
 async def test_the_task_is_published_for_a_later_step(
@@ -243,6 +219,41 @@ async def test_the_task_is_published_for_a_later_step(
         "state": "TASK_STATE_CANCELLED",
         "contextId": "e9e74865-9174-458f-8782-8cda7bdd3994",
     }
+
+
+async def test_what_the_agent_said_about_the_task_is_published_as_the_answer(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "taskId": TASK,
+            },
+        ),
+    )
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        {
+            "id": TASK,
+            "status": {
+                "state": "TASK_STATE_CANCELLED",
+                "message": {"parts": [{"text": "stopped on request"}]},
+            },
+        },
+    )
+
+    assert run.output["answer"] == "stopped on request"
 
 
 async def test_a_cancel_in_an_unreadable_shape_is_reported_not_raised_raw(
@@ -277,6 +288,7 @@ async def test_invalid_inputs_fail_before_any_call(
 
     with (
         patch.object(module, "ocean") as mock_ocean,
+        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "cancel_task", cancel),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -301,15 +313,50 @@ async def test_two_cancels_of_one_task_are_queued_behind_each_other(
     assert await executor._get_partition_key(make_run(agentRuntime=ENGINE)) is None
 
 
-async def test_a_cancel_answered_without_a_state_is_not_reported_as_stopped(
-    module: Any, port_client: MagicMock
+@pytest.mark.parametrize(
+    "task, state",
+    [
+        pytest.param({"id": TASK, "status": {}}, None, id="no state"),
+        pytest.param(
+            {"id": TASK, "status": {"state": "TASK_STATE_WORKING"}},
+            "TASK_STATE_WORKING",
+            id="still working",
+        ),
+        pytest.param(
+            {"id": TASK, "status": {"state": "TASK_STATE_FAILED"}},
+            "TASK_STATE_FAILED",
+            id="already failed",
+        ),
+        pytest.param(
+            {"id": TASK, "status": {"state": "TASK_STATE_CANCELED"}},
+            "TASK_STATE_CANCELED",
+            id="one l",
+        ),
+    ],
+)
+async def test_the_cancel_reports_the_same_act_whatever_state_comes_back(
+    module: Any, port_client: MagicMock, task: dict[str, Any], state: str | None
 ) -> None:
-    """The task read refuses the same body rather than report where a task got to. A cancel that
-    claimed it stopped would be a claim the answer never made."""
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    run = WorkflowNodeRun(
+        id="wf-run-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "taskId": TASK,
+            },
+        ),
+    )
 
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(module, port_client, run, {"id": TASK, "status": {}})
+    await run_executor(module, port_client, run, task)
 
-    assert "without a state" in str(error.value)
-    port_client.report_run_completed.assert_not_awaited()
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["message"] == f"Sent a cancel for task {TASK} on {ENGINE}"
+    assert completed["status_label"] == "Cancel sent"
+    assert run.output.get("state") == state
