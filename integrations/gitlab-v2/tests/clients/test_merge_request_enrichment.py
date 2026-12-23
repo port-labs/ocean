@@ -11,6 +11,10 @@ from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedErro
 
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
+from gitlab.helpers.merge_request_review import (
+    GitlabMergeRequestApprovals,
+    GitlabMergeRequestDiffVersion,
+)
 from integration import GitlabMergeRequestSelector
 
 
@@ -134,7 +138,10 @@ class TestMergeRequestClientMethods:
 class TestEnrichMergeRequests:
     @pytest.fixture
     def client(self) -> GitLabClient:
-        return GitLabClient("https://gitlab.example.com", "test-token")
+        client = GitLabClient("https://gitlab.example.com", "test-token")
+        # Review discussion also fetches approvals; stub it so no test hits the network.
+        setattr(client, "get_merge_request_approvals", AsyncMock(return_value=None))
+        return client
 
     async def test_flags_off_makes_no_api_calls_and_attaches_no_fields(
         self, client: GitLabClient
@@ -775,3 +782,256 @@ async def test_head_checks_failure_does_not_drop_commits() -> None:
     assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
     assert result[0]["__checksSummary"]["checks_status"] == "failure"
     assert result[0]["__checksSummary"]["required_checks_failing"] is None
+
+
+def _review_note(note_id: int, body: str, created_at: str) -> dict[str, Any]:
+    return {
+        "id": note_id,
+        "body": body,
+        "system": True,
+        "created_at": created_at,
+        "author": {"username": "dana"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_merge_request_approvals_parses_response() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    response = {
+        "approved": False,
+        "approvals_required": 2,
+        "approvals_left": 1,
+        "approved_by": [
+            {"user": {"username": "root"}, "approved_at": "2016-06-09T01:45:21.720Z"}
+        ],
+    }
+
+    with patch.object(
+        client.rest, "send_api_request", AsyncMock(return_value=response)
+    ) as mock_api:
+        # Act
+        result = await client.get_merge_request_approvals(123, 2)
+
+    # Assert
+    mock_api.assert_awaited_once_with("GET", "projects/123/merge_requests/2/approvals")
+    assert result is not None
+    assert result.approvals_required == 2
+    assert len(result.approved_by) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_merge_request_approvals_returns_none_when_inaccessible() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    with patch.object(client.rest, "send_api_request", AsyncMock(return_value={})):
+        # Act
+        result = await client.get_merge_request_approvals(123, 2)
+
+    # Assert
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_merge_request_diff_versions_paginates_fully() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    pages = [
+        [{"id": 2, "head_commit_sha": "new", "created_at": "2026-09-09T18:10:00Z"}],
+        [{"id": 1, "head_commit_sha": "old", "created_at": "2026-09-09T18:00:00Z"}],
+    ]
+
+    with patch.object(
+        client.rest,
+        "get_paginated_project_resource",
+        return_value=async_mock_generator(pages),
+    ) as mock_paginated:
+        # Act
+        result = await client.get_merge_request_diff_versions(123, 2)
+
+    # Assert
+    assert [version.head_commit_sha for version in result] == ["new", "old"]
+    mock_paginated.assert_called_once_with("123", "merge_requests/2/versions")
+
+
+@pytest.mark.asyncio
+async def test_review_summary_approved_without_pending_requests_skips_versions() -> (
+    None
+):
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    approvals = GitlabMergeRequestApprovals.parse_obj(
+        {"approved": True, "approvals_required": 1, "approved_by": [{"user": {}}]}
+    )
+
+    with (
+        patch.object(client, "get_merge_request_notes", AsyncMock(return_value=[])),
+        patch.object(
+            client, "get_merge_request_approvals", AsyncMock(return_value=approvals)
+        ) as mock_approvals,
+        patch.object(
+            client, "get_merge_request_diff_versions", AsyncMock()
+        ) as mock_versions,
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [_merge_request()],
+            selector=_mr_selector(enrichWithReviewDiscussion=True),
+        )
+
+    # Assert
+    mock_approvals.assert_awaited_once_with(123, 2)
+    mock_versions.assert_not_called()
+    assert result[0]["__reviewSummary"] == {
+        "review_status": "approved",
+        "last_changes_requested_at": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("head_pushed_at", "expected_status"),
+    [
+        pytest.param("2026-09-09T18:00:00Z", "changes_requested", id="push-before"),
+        pytest.param("2026-09-09T18:30:00Z", "review_required", id="push-after"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_review_summary_compares_change_request_with_head_push(
+    head_pushed_at: str, expected_status: str
+) -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    merge_request = {**_merge_request(), "sha": "head"}
+    notes = [_review_note(1, "requested changes", "2026-09-09T18:15:00.000Z")]
+    versions = [
+        GitlabMergeRequestDiffVersion.parse_obj(
+            {"head_commit_sha": "older", "created_at": "2026-09-09T17:00:00Z"}
+        ),
+        GitlabMergeRequestDiffVersion.parse_obj(
+            {"head_commit_sha": "head", "created_at": head_pushed_at}
+        ),
+    ]
+
+    with (
+        patch.object(client, "get_merge_request_notes", AsyncMock(return_value=notes)),
+        patch.object(
+            client, "get_merge_request_approvals", AsyncMock(return_value=None)
+        ),
+        patch.object(
+            client,
+            "get_merge_request_diff_versions",
+            AsyncMock(return_value=versions),
+        ) as mock_versions,
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [merge_request],
+            selector=_mr_selector(enrichWithReviewDiscussion=True),
+        )
+
+    # Assert
+    mock_versions.assert_awaited_once_with(123, 2)
+    assert result[0]["__reviewSummary"] == {
+        "review_status": expected_status,
+        "last_changes_requested_at": "2026-09-09T18:15:00+00:00",
+    }
+
+
+@pytest.mark.asyncio
+async def test_review_summary_versions_failure_keeps_change_request() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    notes = [_review_note(1, "requested changes", "2026-09-09T18:15:00.000Z")]
+
+    with (
+        patch.object(client, "get_merge_request_notes", AsyncMock(return_value=notes)),
+        patch.object(
+            client, "get_merge_request_approvals", AsyncMock(return_value=None)
+        ),
+        patch.object(
+            client,
+            "get_merge_request_diff_versions",
+            AsyncMock(side_effect=RuntimeError("timeout")),
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [{**_merge_request(), "sha": "head"}],
+            selector=_mr_selector(enrichWithReviewDiscussion=True),
+        )
+
+    # Assert
+    assert result[0]["__reviewSummary"]["review_status"] == "changes_requested"
+
+
+@pytest.mark.asyncio
+async def test_review_summary_unknown_when_notes_fail() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    approvals = GitlabMergeRequestApprovals.parse_obj({"approved": True})
+
+    with (
+        patch.object(
+            client,
+            "get_merge_request_notes",
+            AsyncMock(side_effect=RuntimeError("forbidden")),
+        ),
+        patch.object(
+            client, "get_merge_request_approvals", AsyncMock(return_value=approvals)
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [_merge_request()],
+            selector=_mr_selector(enrichWithReviewDiscussion=True),
+        )
+
+    # Assert
+    assert result[0]["__reviewSummary"] == {
+        "review_status": "unknown",
+        "last_changes_requested_at": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_review_summary_approvals_failure_is_unknown_without_requests() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    with (
+        patch.object(client, "get_merge_request_notes", AsyncMock(return_value=[])),
+        patch.object(
+            client,
+            "get_merge_request_approvals",
+            AsyncMock(side_effect=RuntimeError("rate limited")),
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [_merge_request()],
+            selector=_mr_selector(enrichWithReviewDiscussion=True),
+        )
+
+    # Assert
+    assert result[0]["__notes"] == []
+    assert result[0]["__reviewSummary"]["review_status"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_review_summary_not_attached_without_review_discussion() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+
+    with (
+        patch.object(client, "get_merge_request_commits", AsyncMock(return_value=[])),
+        patch.object(client, "get_merge_request_approvals", AsyncMock()) as mock_appr,
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            [_merge_request()], selector=_mr_selector(enrichWithCommits=True)
+        )
+
+    # Assert
+    mock_appr.assert_not_called()
+    assert "__reviewSummary" not in result[0]
