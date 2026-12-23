@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -677,3 +678,77 @@ async def test_get_merge_request_keeps_job_names_from_enrichment() -> None:
 
     # Assert
     assert result["__checksSummary"]["required_checks_failing"] == ["unit-tests"]
+
+
+@pytest.mark.asyncio
+async def test_head_checks_run_concurrently_with_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [_merge_request()]
+    commits_started = asyncio.Event()
+
+    async def head_checks(*args: Any, **kwargs: Any) -> list[GitlabPipelineJob]:
+        await commits_started.wait()
+        return []
+
+    async def commits(project_id: int, iid: int) -> list[dict[str, Any]]:
+        commits_started.set()
+        return []
+
+    with (
+        patch.object(client, "_get_head_checks_jobs", side_effect=head_checks),
+        patch.object(client, "get_merge_request_commits", side_effect=commits),
+    ):
+        # Act
+        result = await asyncio.wait_for(
+            client.enrich_merge_requests(
+                batch,
+                selector=_mr_selector(
+                    enrichWithCommits=True, enrichWithHeadChecks=True
+                ),
+            ),
+            timeout=1,
+        )
+
+    # Assert
+    assert result[0]["__commits"] == []
+
+
+@pytest.mark.asyncio
+async def test_head_checks_failure_does_not_drop_commits() -> None:
+    # Arrange
+    client = GitLabClient("https://gitlab.example.com", "test-token")
+    batch = [
+        {
+            **_merge_request(),
+            "head_pipeline": {"id": 42, "project_id": 123, "status": "failed"},
+        }
+    ]
+    commits = [
+        {
+            "id": "sha",
+            "authored_date": "2026-09-09T18:25:11.000+00:00",
+            "author_name": "Author",
+        }
+    ]
+
+    with (
+        patch.object(
+            client,
+            "_get_head_checks_jobs",
+            AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        patch.object(
+            client, "get_merge_request_commits", AsyncMock(return_value=commits)
+        ),
+    ):
+        # Act
+        result = await client.enrich_merge_requests(
+            batch,
+            selector=_mr_selector(enrichWithCommits=True, enrichWithHeadChecks=True),
+        )
+
+    # Assert
+    assert result[0]["__commits"] == [normalize_merge_request_commit(commits[0])]
+    assert result[0]["__checksSummary"]["checks_status"] == "failure"
+    assert result[0]["__checksSummary"]["required_checks_failing"] is None

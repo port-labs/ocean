@@ -1,6 +1,6 @@
 import asyncio
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from collections.abc import AsyncIterator, Callable, Awaitable, Sequence
 
 import anyio
@@ -332,6 +332,26 @@ class GitLabClient:
             )
             return jobs
         return jobs + bridges
+
+    async def _get_head_checks_jobs(
+        self,
+        merge_request: dict[str, Any],
+        project_id: int,
+        iid: int,
+        *,
+        selector: "GitlabMergeRequestSelector",
+        resync: bool,
+    ) -> list[GitlabPipelineJob] | None:
+        """Attach ``head_pipeline`` on resync, then fetch its jobs when it is failing or pending."""
+        if resync and should_fetch_head_detail_on_resync(merge_request, selector):
+            try:
+                await self._merge_head_detail_from_api(merge_request, project_id, iid)
+            except Exception as e:
+                logger.warning(
+                    f"Head pipeline enrichment failed for merge request "
+                    f"{project_id}!{iid}: {e}"
+                )
+        return await self._get_head_pipeline_jobs(merge_request, project_id, iid)
 
     async def _get_head_pipeline_jobs(
         self, merge_request: dict[str, Any], project_id: int, iid: int
@@ -1204,24 +1224,25 @@ class GitLabClient:
 
         pipeline_jobs: list[GitlabPipelineJob] | None = None
         try:
+            fetchers: list[
+                tuple[
+                    str,
+                    Awaitable[list[dict[str, Any]] | list[GitlabPipelineJob] | None],
+                ]
+            ] = []
             if selector.enrich_with_head_checks:
-                if resync and should_fetch_head_detail_on_resync(
-                    merge_request, selector
-                ):
-                    try:
-                        await self._merge_head_detail_from_api(
-                            merge_request, project_id, iid
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            f"Head pipeline enrichment failed for merge request "
-                            f"{project_id}!{iid}: {e}"
-                        )
-                pipeline_jobs = await self._get_head_pipeline_jobs(
-                    merge_request, project_id, iid
+                fetchers.append(
+                    (
+                        "head_checks",
+                        self._get_head_checks_jobs(
+                            merge_request,
+                            project_id,
+                            iid,
+                            selector=selector,
+                            resync=resync,
+                        ),
+                    )
                 )
-
-            fetchers: list[tuple[str, Awaitable[list[dict[str, Any]]]]] = []
             if selector.enrich_with_commits:
                 fetchers.append(
                     ("commits", self.get_merge_request_commits(project_id, iid))
@@ -1238,10 +1259,18 @@ class GitLabClient:
 
             agent_logins = frozenset(selector.coding_agent_usernames)
             for (label, _), result in zip(fetchers, results):
-                if label == "commits":
+                if label == "head_checks":
+                    if isinstance(result, BaseException):
+                        logger.warning(
+                            f"Head checks enrichment failed for merge request "
+                            f"{project_id}!{iid}: {result}"
+                        )
+                    else:
+                        pipeline_jobs = cast(list[GitlabPipelineJob] | None, result)
+                elif label == "commits":
                     _apply_merge_request_commits_enrichment(
                         merge_request,
-                        result,
+                        cast(MergeRequestEnrichmentFetchResult, result),
                         project_id=project_id,
                         iid=iid,
                         coding_agent_logins=agent_logins,
@@ -1249,7 +1278,7 @@ class GitLabClient:
                 else:
                     _apply_merge_request_notes_enrichment(
                         merge_request,
-                        result,
+                        cast(MergeRequestEnrichmentFetchResult, result),
                         project_id=project_id,
                         iid=iid,
                         coding_agent_logins=agent_logins,
