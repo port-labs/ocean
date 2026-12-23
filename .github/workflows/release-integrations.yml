@@ -265,6 +265,25 @@ jobs:
           mkdir -p "$staging_root"
           : >"$candidates_file"
 
+          # Integrations whose definitions could not be exported. The others are still
+          # uploaded, and the job fails at the end.
+          failed_exports=()
+
+          upload_file() {
+              aws s3 cp "$1" "s3://$aws_s3_bucket/$2"
+              echo "Successfully uploaded $2 to s3 bucket."
+          }
+
+          # upload_definitions <staging dir> <s3 folder>
+          # Everything except the spec and the manifest, which are uploaded on their own.
+          upload_definitions() {
+              local definition
+              for definition in "$1"/*.json; do
+                  case "${definition##*/}" in spec.json | manifest.json) continue ;; esac
+                  upload_file "$definition" "$2/${definition##*/}"
+              done
+          }
+
           # Only the integrations that were released in this workflow run.
           echo "$INTEGRATIONS_MATRIX" | jq -r '.[]' >file_list.txt
           echo "Uploading specs for released integrations only:"
@@ -286,22 +305,22 @@ jobs:
               integration_spec="$staging_dir/spec.json"
               jq --arg type "$type" --arg version "$version" '. + {type: $type, version: $version}' "$file" >"$integration_spec"
 
-              has_schemas=false
-              SCHEMA_CLI_COMMANDS=(
+              EXPORT_CLI_COMMAND=(
                 docker run --platform linux/amd64 --rm
                   -v "$(pwd)/$staging_dir":/artifacts
                   "ghcr.io/port-labs/port-ocean-$type:$version"
-                  sh -c "ocean port-app-config schema -o /artifacts/port_app_config.json && \
-                          ocean port-app-config schema -f ui -o /artifacts/port_app_config.ui.json"
+                  ocean definitions export -o /artifacts/exported
                 )
 
-              if "${SCHEMA_CLI_COMMANDS[@]}"; then
-                  has_schemas=true
-              else
-                echo "::warning:: Docker port-app-config schema command failed for $type:$version, skipping schema upload to s3."
+              mkdir -p "$staging_dir/exported"
+              if ! "${EXPORT_CLI_COMMAND[@]}"; then
+                echo "::error:: Definitions export failed for $type:$version."
+                failed_exports+=("$type:$version")
               fi
+              # A failed export still writes the definitions that did build.
+              find "$staging_dir/exported" -name '*.json' -exec cp {} "$staging_dir/" \;
 
-              printf '%s\t%s\t%s\t%s\t%s\n' "$type" "$version" "$staging_dir" "$integration_dir" "$has_schemas" >>"$candidates_file"
+              printf '%s\t%s\t%s\t%s\n' "$type" "$version" "$staging_dir" "$integration_dir" >>"$candidates_file"
           done <file_list.txt
 
           # Phase 2: pull index.json late. Must succeed — never bootstrap from [] on a
@@ -316,7 +335,7 @@ jobs:
           # Versioned specs for all versions including -dev.
           # Stable index entries are not overwritten by -dev (see regexp above).
           # integ-service filters -dev from the catalog UI listing.
-          while IFS=$'\t' read -r type version staging_dir integration_dir has_schemas; do
+          while IFS=$'\t' read -r type version staging_dir integration_dir; do
               [[ -n "$type" ]] || continue
 
               integration_folder="$type"
@@ -325,22 +344,16 @@ jobs:
               integration_spec_dest="$version_folder/spec.json"
               integration_latest_spec_dest="$integration_folder/spec.json"
               integration_latest_spec_legacy_dest="$type.json" # TODO: legacy support, remove once not in use
-              port_app_config_schema="$staging_dir/port_app_config.json"
-              port_app_config_ui_schema="$staging_dir/port_app_config.ui.json"
-              port_app_config_schema_dest="$version_folder/port_app_config.json"
-              port_app_config_ui_schema_dest="$version_folder/port_app_config.ui.json"
-              port_app_config_schema_latest_dest="$integration_folder/port_app_config.json"
-              port_app_config_ui_schema_latest_dest="$integration_folder/port_app_config.ui.json"
               static_examples_folder_dest="$integration_folder/examples/"
 
               aws s3 cp "$integration_spec" "s3://$aws_s3_bucket/$integration_spec_dest"
               echo "Successfully uploaded $integration_spec_dest to s3 bucket."
 
-              if [ "$has_schemas" = true ]; then
-                  aws s3 cp "$port_app_config_schema" "s3://$aws_s3_bucket/$port_app_config_schema_dest"
-                  echo "Successfully uploaded $port_app_config_schema_dest to s3 bucket."
-                  aws s3 cp "$port_app_config_ui_schema" "s3://$aws_s3_bucket/$port_app_config_ui_schema_dest"
-                  echo "Successfully uploaded $port_app_config_ui_schema_dest to s3 bucket."
+              upload_definitions "$staging_dir" "$version_folder"
+              # Last, so once it exists everything it lists exists too. Not uploaded as
+              # latest, because it describes one version.
+              if [[ -f "$staging_dir/manifest.json" ]]; then
+                  upload_file "$staging_dir/manifest.json" "$version_folder/manifest.json"
               fi
 
               latest_version=$(jq --arg type "$type" -r '.[] | select(.type == $type) | .version' "$index_file")
@@ -370,17 +383,17 @@ jobs:
                     echo "Successfully uploaded $type/examples/ to s3 bucket."
                 fi
 
-                if [ "$has_schemas" = true ]; then
-                    aws s3 cp "$port_app_config_schema" "s3://$aws_s3_bucket/$port_app_config_schema_latest_dest"
-                    echo "Successfully uploaded $port_app_config_schema_latest_dest to s3 bucket."
-                    aws s3 cp "$port_app_config_ui_schema" "s3://$aws_s3_bucket/$port_app_config_ui_schema_latest_dest"
-                    echo "Successfully uploaded $port_app_config_ui_schema_latest_dest to s3 bucket."
-                fi
+                upload_definitions "$staging_dir" "$integration_folder"
 
                 aws s3 cp "$index_file" "s3://$aws_s3_bucket/$index_file"
                 echo "Successfully uploaded $index_file to s3 bucket."
               fi
           done <"$candidates_file"
+
+          if [[ ${#failed_exports[@]} -gt 0 ]]; then
+              echo "::error:: Released without a definitions manifest: ${failed_exports[*]}. Re-run this job to upload them again."
+              exit 1
+          fi
 
   notify-on-failure:
     runs-on: ubuntu-latest
