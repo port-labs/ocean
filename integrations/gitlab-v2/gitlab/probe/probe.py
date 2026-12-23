@@ -92,24 +92,25 @@ class GitLabPermissionProbe:
             for permission in self.permission_verdict.kind_permissions.get(kind, ())
         }
         try:
-            client = create_gitlab_client()
-        except KeyError as error:
-            await self.context.fail(missing_configuration_message(error.args[0]))
-            return
-
-        try:
+            client = self._create_client()
             groups = await self._authenticate(client)
             if groups:
                 await asyncio.gather(
                     *(self._probe_group(client, group, required) for group in groups)
                 )
-            elif not await self._probe_own_namespace(client, required):
-                return
+            else:
+                await self._probe_own_namespace(client, required)
         except AuthenticationFailedError as error:
             await self.context.fail(error.message)
-            return
 
-        await self.context.update_progress()
+    @staticmethod
+    def _create_client() -> GitLabClient:
+        try:
+            return create_gitlab_client()
+        except KeyError as error:
+            raise AuthenticationFailedError(
+                missing_configuration_message(error.args[0])
+            ) from error
 
     @staticmethod
     async def _authenticate(client: GitLabClient) -> list[dict[str, Any]]:
@@ -165,20 +166,19 @@ class GitLabPermissionProbe:
 
     async def _probe_own_namespace(
         self, client: GitLabClient, required: set[str]
-    ) -> bool:
+    ) -> None:
         """Probe a token that belongs to no group through one project it is a member
         of: the project's namespace (the user's own, or the group it lives in) is the
         scope. The project kinds are read from the project; the group kinds can't be
-        verified without a group, so they are UNKNOWN. Returns False when the probe
-        failed and there is nothing more to do."""
+        verified without a group, so they are UNKNOWN."""
         try:
             projects = await client.list_member_projects_sample(REPORTER_ACCESS_LEVEL)
         except (HTTPStatusError, RequestError) as error:
             await self.context.fail(self._unverified_reason("projects", error))
-            return False
+            return
         if not projects:
             await self.context.fail(nothing_to_verify_message())
-            return False
+            return
 
         project = projects[0]
         namespace = project.get("namespace") or {}
@@ -200,7 +200,6 @@ class GitLabPermissionProbe:
             }
         )
         await self._resolve_checks(checks, {READ_API: True, **granted}, reasons)
-        return True
 
     @classmethod
     async def _check_project_features(
@@ -249,7 +248,6 @@ class GitLabPermissionProbe:
             elif permission == GROUP_ISSUES:
                 await client.list_group_issues_sample(group_id)
             else:
-                assert permission == GROUP_MERGE_REQUESTS
                 await client.list_group_merge_requests_sample(group_id)
         except HTTPStatusError as error:
             if error.response.status_code == HTTPStatus.FORBIDDEN:
