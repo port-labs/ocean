@@ -71,7 +71,7 @@
     {
       "name": "send_agent_message",
       "icon": "GoogleCloud",
-      "description": "Send a message to a Vertex AI Agent Runtime agent and report what comes back. An agent and a message are all this needs: a session is optional, and is for a conversation the agent remembers across more than one message. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, and aiplatform.sessions.get when a session is named, plus aiplatform.sessions.create when one is opened for the caller, neither of which the read-only roles used for syncing include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out. Given a userId and no session, the send opens one and reports its id, so the conversation can be continued without opening a session first.",
+      "description": "Send a message to a Vertex AI Agent Runtime agent and publish what comes back in the run output. An agent and a message are all this needs: a session is optional, and is for a conversation the agent remembers across more than one message. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query on the project holding the agent, and aiplatform.sessions.get when a session is named, plus aiplatform.sessions.create when one is opened for the caller, neither of which the read-only roles used for syncing include. The agent's own published methods decide how it is reached, so an agent that publishes no method taking a message is refused by name rather than timing out. Given a userId and no session, the send opens one and publishes its id, so the conversation can be continued without opening a session first.",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -91,7 +91,7 @@
           "name": "sessionId",
           "title": "Session ID",
           "type": "string",
-          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and the session is read before the send to prove the pair, since a send naming a session the user does not hold answers normally and lands nowhere. Left out with a userId set, a session is opened for the send and its id reported, where the agent's method names a session of its own. Not supported for agents reached over A2A, which thread by task context instead. Refused when the agent's method declares no session, because the API would fail the send rather than apply it. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
+          "description": "Optional session to continue. Requires userId, because a session is addressed by both together and the session is read before the send to prove the pair, since a send naming a session the user does not hold answers normally and lands nowhere. Left out with a userId set, a session is opened for the send and its id published, where the agent's method names a session of its own. Not supported for agents reached over A2A, which thread by task context instead. Refused when the agent's method declares no session, because the API would fail the send rather than apply it. Runs of this action sharing a session are executed in order, though an action of another name on the same session is not held back, and a turn started outside Port cannot be detected.",
           "required": false
         },
         {
@@ -133,7 +133,7 @@
           "name": "includeConversation",
           "title": "Include conversation",
           "type": "boolean",
-          "description": "Read the session's most recent turns after the message is sent, and report them with the answer. Needs a session: a send without one has no conversation to read. A long conversation is reported from its latest turns rather than in full. Reading is best effort, so a send that worked is still reported as sent if the conversation cannot be read.",
+          "description": "Read the session's most recent turns after the message is sent, and publish them in the run output. Needs a session: a send without one has no conversation to read. A long conversation is published from its latest turns rather than in full, with turnsTruncated set. A read the API refuses does not fail a send that worked.",
           "default": false
         }
       ]
@@ -162,7 +162,7 @@
     {
       "name": "cancel_agent_task",
       "icon": "GoogleCloud",
-      "description": "Stop a task that send_agent_message started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task so the run reports where it got to. An agent that keeps its tasks in memory serves several instances behind one address, so a cancel can reach an instance that never saw the task and report that it was not found.",
+      "description": "Stop a task that send_agent_message started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task, so the run's output carries the state it reached. An agent that keeps its tasks in memory serves several instances behind one address, so a cancel can reach an instance that never saw the task and report that it was not found.",
       "inputs": [
         {
           "name": "agentRuntime",
