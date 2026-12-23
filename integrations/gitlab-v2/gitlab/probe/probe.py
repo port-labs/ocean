@@ -9,6 +9,7 @@ from port_ocean.core.probe import ProbeCheck, ProbeCheckStatus, ProbeContext
 from gitlab.clients.client_factory import create_gitlab_client
 from gitlab.clients.gitlab_client import GitLabClient
 from gitlab.probe.permissions import (
+    FEATURE_NAMES,
     GROUP_ACCESS,
     GROUP_ISSUES,
     GROUP_MEMBERS,
@@ -22,19 +23,6 @@ from gitlab.probe.permissions import (
     REPORTER_ACCESS_LEVEL,
     GitLabKindPermissionVerdict,
     accepted_scopes,
-    authentication_failure_message,
-    authentication_unreachable_message,
-    connection_unverified_message,
-    feature_disabled_message,
-    feature_unreported_message,
-    host_not_found_message,
-    missing_configuration_message,
-    no_group_membership_message,
-    nothing_to_verify_message,
-    no_reporter_projects_message,
-    scope_denied_message,
-    unexpected_status_message,
-    unreachable_message,
 )
 
 # What a group's checks learned: the permissions it confirmed or denied, and the
@@ -108,8 +96,10 @@ class GitLabPermissionProbe:
         try:
             return create_gitlab_client()
         except KeyError as error:
+            setting = error.args[0].removeprefix("gitlab_")
             raise AuthenticationFailedError(
-                missing_configuration_message(error.args[0])
+                f"GitLab {setting} is not configured. "
+                "Set it in the integration config."
             ) from error
 
     @staticmethod
@@ -122,18 +112,30 @@ class GitLabPermissionProbe:
             status_code = error.response.status_code
             if status_code == HTTPStatus.UNAUTHORIZED:
                 raise AuthenticationFailedError(
-                    authentication_failure_message()
+                    "Failed to verify GitLab authentication. "
+                    "Ensure the token is valid and the GitLab host matches the "
+                    "instance that issued it."
                 ) from error
             if status_code == HTTPStatus.FORBIDDEN:
-                raise AuthenticationFailedError(
-                    scope_denied_message(accepted_scopes(error.response))
-                ) from error
+                message = (
+                    "Failed to verify GitLab authentication. "
+                    "Ensure the token has the read_api (or api) scope."
+                )
+                if accepted := accepted_scopes(error.response):
+                    message += f" Required scope(s): {accepted}."
+                raise AuthenticationFailedError(message) from error
             if status_code == HTTPStatus.NOT_FOUND:
-                raise AuthenticationFailedError(host_not_found_message()) from error
-            raise AuthenticationFailedError(connection_unverified_message()) from error
+                raise AuthenticationFailedError(
+                    "Could not find the GitLab API at the configured GitLab host, "
+                    "please ensure the GitLab host is correct."
+                ) from error
+            raise AuthenticationFailedError(
+                "Could not verify the connection to GitLab. "
+                "Ensure the GitLab host is correct and that GitLab is reachable."
+            ) from error
         except RequestError as error:
             raise AuthenticationFailedError(
-                authentication_unreachable_message(error)
+                f"GitLab could not be reached while verifying authentication: {error}"
             ) from error
         return _top_level_groups(groups)
 
@@ -177,7 +179,10 @@ class GitLabPermissionProbe:
             await self.context.fail(self._unverified_reason("projects", error))
             return
         if not projects:
-            await self.context.fail(nothing_to_verify_message())
+            await self.context.fail(
+                "The token is not a member of any GitLab group and has no project "
+                "with Reporter or higher access, so there is nothing to verify."
+            )
             return
 
         project = projects[0]
@@ -194,7 +199,11 @@ class GitLabPermissionProbe:
         )
         reasons.update(
             {
-                p: no_group_membership_message()
+                p: (
+                    "The token is not a member of any GitLab group, so group access "
+                    "couldn't be verified. The checks cover the namespace of the "
+                    "token's own project."
+                )
                 for p in GROUP_PERMISSIONS
                 if p in required
             }
@@ -218,7 +227,11 @@ class GitLabPermissionProbe:
             reason = cls._unverified_reason(f"groups/{group_id}/projects", error)
             return {}, {p: reason for p in needed}
         if not projects:
-            return {}, {p: no_reporter_projects_message() for p in needed}
+            reason = (
+                "No project with Reporter or higher access was found in this group, "
+                "so project access couldn't be verified."
+            )
+            return {}, {p: reason for p in needed}
         return cls._feature_outcome(projects[0], needed)
 
     @staticmethod
@@ -230,9 +243,17 @@ class GitLabPermissionProbe:
             if level in ("enabled", "private"):
                 granted[permission] = True
             elif level == "disabled":
-                reasons[permission] = feature_disabled_message(permission)
+                reasons[permission] = (
+                    f"The {FEATURE_NAMES[permission]} feature is disabled on the "
+                    "sample project of the group (a project with Reporter or higher "
+                    "access), so access couldn't be verified."
+                )
             else:
-                reasons[permission] = feature_unreported_message(permission)
+                reasons[permission] = (
+                    f"GitLab didn't report whether the {FEATURE_NAMES[permission]} "
+                    "feature is enabled on the sample project, so access couldn't "
+                    "be verified."
+                )
         return granted, reasons
 
     @classmethod
@@ -262,13 +283,23 @@ class GitLabPermissionProbe:
         """Why a call left the permission unverified. A rejected token still fails
         the whole probe."""
         if isinstance(error, RequestError):
-            return unreachable_message(resource, error)
+            return (
+                f"GitLab could not be reached while checking GET /{resource}: {error}"
+            )
 
         status_code = error.response.status_code
         if status_code == HTTPStatus.UNAUTHORIZED:
-            raise AuthenticationFailedError(authentication_failure_message()) from error
+            raise AuthenticationFailedError(
+                "Failed to verify GitLab authentication. "
+                "Ensure the token is valid and the GitLab host matches the "
+                "instance that issued it."
+            ) from error
         logger.warning(f"GitLab probe of {resource}: HTTP {status_code}")
-        return unexpected_status_message(resource, status_code)
+        if status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            return (
+                f"GitLab rate limited GET /{resource}, so access couldn't be verified."
+            )
+        return f"GET /{resource} returned HTTP {status_code}, so access couldn't be verified."
 
     async def _resolve_checks(
         self,

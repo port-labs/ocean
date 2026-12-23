@@ -1,6 +1,5 @@
 import re
 from collections.abc import Mapping
-from http import HTTPStatus
 
 import httpx
 from port_ocean.core.handlers.port_app_config.validators import (
@@ -48,103 +47,12 @@ GROUP_RESOURCES = {
     GROUP_MERGE_REQUESTS: "groups/:id/merge_requests",
 }
 
-CONFIGURATION_NAMES = {"gitlab_token": "token", "gitlab_host": "host"}
-
-
-def missing_configuration_message(setting: str) -> str:
-    name = CONFIGURATION_NAMES.get(setting, setting)
-    return f"GitLab {name} is not configured. Set it in the integration config."
-
-
-def authentication_failure_message() -> str:
-    return (
-        "Failed to verify GitLab authentication. "
-        "Ensure the token is valid and the GitLab host matches the instance "
-        "that issued it."
-    )
-
-
-def host_not_found_message() -> str:
-    return (
-        "Could not find the GitLab API at the configured GitLab host, "
-        "please ensure the GitLab host is correct."
-    )
-
-
-def connection_unverified_message() -> str:
-    return (
-        "Could not verify the connection to GitLab. "
-        "Ensure the GitLab host is correct and that GitLab is reachable."
-    )
-
-
-def authentication_unreachable_message(error: Exception) -> str:
-    return f"GitLab could not be reached while verifying authentication: {error}"
-
 
 def accepted_scopes(response: httpx.Response) -> str | None:
     """The scopes GitLab says would have worked, from the ``WWW-Authenticate``
     header of an ``insufficient_scope`` 403 (``scope="api read_api"``)."""
     match = re.search(r'scope="([^"]+)"', response.headers.get("www-authenticate", ""))
     return match.group(1) if match else None
-
-
-def scope_denied_message(accepted: str | None) -> str:
-    message = (
-        "Failed to verify GitLab authentication. "
-        "Ensure the token has the read_api (or api) scope."
-    )
-    if not accepted:
-        return message
-    return f"{message} Required scope(s): {accepted}."
-
-
-def unexpected_status_message(resource: str, status_code: int) -> str:
-    if status_code == HTTPStatus.TOO_MANY_REQUESTS:
-        return f"GitLab rate limited GET /{resource}, so access couldn't be verified."
-    return (
-        f"GET /{resource} returned HTTP {status_code}, so access couldn't be verified."
-    )
-
-
-def unreachable_message(resource: str, error: Exception) -> str:
-    return f"GitLab could not be reached while checking GET /{resource}: {error}"
-
-
-def nothing_to_verify_message() -> str:
-    return (
-        "The token is not a member of any GitLab group and has no project with "
-        "Reporter or higher access, so there is nothing to verify."
-    )
-
-
-def no_group_membership_message() -> str:
-    return (
-        "The token is not a member of any GitLab group, so group access couldn't be "
-        "verified. The checks cover the namespace of the token's own project."
-    )
-
-
-def no_reporter_projects_message() -> str:
-    return (
-        "No project with Reporter or higher access was found in this group, so "
-        "project access couldn't be verified."
-    )
-
-
-def feature_disabled_message(permission: str) -> str:
-    return (
-        f"The {FEATURE_NAMES[permission]} feature is disabled on the sample project "
-        "of the group (a project with Reporter or higher access), so access couldn't "
-        "be verified."
-    )
-
-
-def feature_unreported_message(permission: str) -> str:
-    return (
-        f"GitLab didn't report whether the {FEATURE_NAMES[permission]} feature is "
-        "enabled on the sample project, so access couldn't be verified."
-    )
 
 
 class GitLabKindPermissionVerdict(KindPermissionVerdict):

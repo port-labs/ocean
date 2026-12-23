@@ -12,7 +12,6 @@ from gitlab.probe.permissions import (
     REPOSITORY,
     GitLabKindPermissionVerdict,
     accepted_scopes,
-    scope_denied_message,
 )
 from integration import GitlabPortAppConfig
 from tests.probe.conftest import (
@@ -91,7 +90,3 @@ def test_accepted_scopes_come_from_the_www_authenticate_header() -> None:
 
     assert accepted_scopes(response) == "api read_api"
     assert accepted_scopes(httpx.Response(403)) is None
-    assert scope_denied_message("api read_api").endswith(
-        "Required scope(s): api read_api."
-    )
-    assert "Required scope(s)" not in scope_denied_message(None)
