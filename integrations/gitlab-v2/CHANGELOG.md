@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.23.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.23.0 (2026-12-22)
+
+
+### Features
+
+- Added the identityOauthUsePortApp setting. On Hosted by Port GitLab installations it makes workflow identity propagation use Port's shared GitLab OAuth app instead of customer-provided credentials.
+
+
 ## 0.22.0 (2026-12-22)
 
 

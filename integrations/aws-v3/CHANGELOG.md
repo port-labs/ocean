@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 3.6.17 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 3.6.16 (2026-12-22)
+
+
+### Bug Fixes
+
+- Reduced memory usage on multi-account setups by sharing the botocore service-model cache across per-account sessions instead of caching it once per account. Credentials remain per account.
+
+
 ## 3.6.15 (2026-12-21)
 
 
