@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Self
 
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
 from anthropic.types.beta.session_create_params import Agent as SessionAgentParam
 from anthropic.types.beta.sessions.beta_managed_agents_user_message_event import (
@@ -208,9 +208,13 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                 if cached is None:
                     continue
                 vault_id = vault_id or cached.vault_id
-                await remint_port_mcp_credential(
-                    self.client, port_mcp.workflow_run, cached
-                )
+                try:
+                    await remint_port_mcp_credential(
+                        self.client, port_mcp.workflow_run, cached
+                    )
+                except NotFoundError:
+                    # Pruned by another replica since it was cached: resolve it again.
+                    continue
                 urls_to_resolve.discard(url)
 
             if vault_id is None:

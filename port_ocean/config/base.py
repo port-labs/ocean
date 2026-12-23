@@ -1,3 +1,4 @@
+from enum import StrEnum
 import os
 import re
 from pathlib import Path
@@ -211,4 +212,14 @@ def _get_sensitive_information(
 def sensitive_field(**kwargs: Any) -> Any:
     extra = dict(kwargs.pop("json_schema_extra", None) or {})
     extra["sensitive"] = True
+    return Field(**kwargs, json_schema_extra=extra)
+
+
+class SchemaFormat(StrEnum):
+    JQ_OBJECT = "jqObject"
+
+
+def formatted_field(format: SchemaFormat, **kwargs: Any) -> Any:
+    extra = dict(kwargs.pop("json_schema_extra", None) or {})
+    extra["format"] = format.value
     return Field(**kwargs, json_schema_extra=extra)
