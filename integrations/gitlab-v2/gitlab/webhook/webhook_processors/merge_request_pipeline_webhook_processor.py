@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, cast
 
 import httpx
@@ -14,6 +15,9 @@ from gitlab.webhook.webhook_processors._merge_request_webhook_processor_base imp
     _MergeRequestWebhookProcessorBase,
 )
 from integration import GitlabMergeRequestResourceConfig
+
+# Each refresh fans out into several GitLab calls when enrichments are enabled.
+_MAX_CONCURRENT_MERGE_REQUEST_REFRESHES = 5
 
 
 class PipelineMergeRequestRef(BaseModel):
@@ -77,23 +81,35 @@ class MergeRequestPipelineWebhookProcessor(_MergeRequestWebhookProcessorBase):
         event = PipelineHookPayload.parse_obj(payload)
         contexts = await self._get_dispatch_contexts(event)
 
+        semaphore = asyncio.Semaphore(_MAX_CONCURRENT_MERGE_REQUEST_REFRESHES)
+
+        async def refresh(
+            context: MergeRequestWebhookDispatchContext,
+        ) -> WebhookEventRawResults:
+            async with semaphore:
+                return await self._dispatch_merge_request_webhook(
+                    resource_config, context
+                )
+
+        # Merge requests of one branch are independent: one failed refresh must not drop the others.
+        results = await asyncio.gather(
+            *(refresh(context) for context in contexts), return_exceptions=True
+        )
+
         updated: list[dict[str, Any]] = []
         deleted: list[dict[str, Any]] = []
         errors: list[httpx.HTTPError] = []
-        # Merge requests of one branch are independent: one failed refresh must not drop the others.
-        for context in contexts:
-            try:
-                result = await self._dispatch_merge_request_webhook(
-                    resource_config, context
-                )
-            except httpx.HTTPError as e:
+        for context, result in zip(contexts, results):
+            if isinstance(result, httpx.HTTPError):
                 logger.warning(
                     f"Failed to refresh merge request {context.project_id}!"
                     f"{context.merge_request_iid} for pipeline "
-                    f"{event.object_attributes.id}: {e}"
+                    f"{event.object_attributes.id}: {result}"
                 )
-                errors.append(e)
+                errors.append(result)
                 continue
+            if isinstance(result, BaseException):
+                raise result
             updated.extend(result.updated_raw_results)
             deleted.extend(result.deleted_raw_results)
 

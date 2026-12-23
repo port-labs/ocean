@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call
@@ -9,6 +10,7 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from gitlab.helpers.utils import ObjectKind
+from gitlab.webhook.webhook_processors import merge_request_pipeline_webhook_processor
 from gitlab.webhook.webhook_processors.merge_request_pipeline_webhook_processor import (
     MergeRequestPipelineWebhookProcessor,
 )
@@ -344,3 +346,94 @@ class TestMergeRequestPipelineWebhookProcessor:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
+
+
+def _open_merge_requests(count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": 100 + iid,
+            "iid": iid,
+            "state": "opened",
+            "updated_at": "2026-12-01T00:00:00Z",
+        }
+        for iid in range(1, count + 1)
+    ]
+
+
+@pytest.mark.asyncio
+class TestMergeRequestPipelineRefreshConcurrency:
+    async def test_branch_merge_requests_refresh_concurrently(
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
+    ) -> None:
+        client.get_open_merge_requests_for_source_branch.return_value = (
+            _open_merge_requests(2)
+        )
+        both_started = asyncio.Event()
+        started: list[int] = []
+
+        async def get_merge_request(
+            project_id: int, iid: int, **_: Any
+        ) -> dict[str, Any]:
+            started.append(iid)
+            if len(started) == 2:
+                both_started.set()
+            # Deadlocks (and times out) if the refreshes run one after another.
+            await asyncio.wait_for(both_started.wait(), timeout=1)
+            return {"id": 100 + iid}
+
+        client.get_merge_request.side_effect = get_merge_request
+
+        result = await processor.handle_event(
+            _pipeline_payload(ref="feature"), _resource_config()
+        )
+
+        assert result.updated_raw_results == [{"id": 101}, {"id": 102}]
+
+    async def test_concurrent_refreshes_are_bounded(
+        self,
+        processor: MergeRequestPipelineWebhookProcessor,
+        client: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(
+            merge_request_pipeline_webhook_processor,
+            "_MAX_CONCURRENT_MERGE_REQUEST_REFRESHES",
+            2,
+        )
+        client.get_open_merge_requests_for_source_branch.return_value = (
+            _open_merge_requests(5)
+        )
+        in_flight = 0
+        peak = 0
+
+        async def get_merge_request(
+            project_id: int, iid: int, **_: Any
+        ) -> dict[str, Any]:
+            nonlocal in_flight, peak
+            in_flight += 1
+            peak = max(peak, in_flight)
+            await asyncio.sleep(0.01)
+            in_flight -= 1
+            return {"id": 100 + iid}
+
+        client.get_merge_request.side_effect = get_merge_request
+
+        result = await processor.handle_event(
+            _pipeline_payload(ref="feature"), _resource_config()
+        )
+
+        assert len(result.updated_raw_results) == 5
+        assert peak == 2
+
+    async def test_non_http_error_propagates(
+        self, processor: MergeRequestPipelineWebhookProcessor, client: MagicMock
+    ) -> None:
+        client.get_open_merge_requests_for_source_branch.return_value = (
+            _open_merge_requests(2)
+        )
+        client.get_merge_request.side_effect = [KeyError("iid"), {"id": 102}]
+
+        with pytest.raises(KeyError):
+            await processor.handle_event(
+                _pipeline_payload(ref="feature"), _resource_config()
+            )
