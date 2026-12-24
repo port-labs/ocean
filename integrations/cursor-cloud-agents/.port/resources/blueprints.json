@@ -1,8 +1,8 @@
 [
     {
         "identifier": "cursor_agent",
-        "title": "Cursor Agent",
-        "icon": "Cursor",
+        "title": "Grok Build Agent",
+        "icon": "Grok",
         "schema": {
             "properties": {
                 "status": {
@@ -21,7 +21,7 @@
                 },
                 "url": {
                     "type": "string",
-                    "title": "Cursor URL",
+                    "title": "Grok Build URL",
                     "format": "url"
                 },
                 "repoUrls": {
@@ -49,8 +49,8 @@
     },
     {
         "identifier": "cursor_run",
-        "title": "Cursor Run",
-        "icon": "Cursor",
+        "title": "Grok Build Run",
+        "icon": "Grok",
         "schema": {
             "properties": {
                 "status": {

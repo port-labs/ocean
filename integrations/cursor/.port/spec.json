@@ -1,7 +1,7 @@
 {
-  "title": "Cursor",
-  "description": "Cursor integration for Port Ocean",
-  "icon": "Cursor",
+  "title": "Grok Build",
+  "description": "Grok Build (formerly Cursor) integration for Port Ocean",
+  "icon": "Grok",
   "formMappingEnabled": true,
   "recommendedInstallationMethod": "Saas",
   "features": [
@@ -36,21 +36,21 @@
       "type": "string",
       "required": true,
       "sensitive": true,
-      "description": "Cursor API key used for both analytics and team usage endpoints."
+      "description": "Grok Build API key used for both analytics and team usage endpoints."
     },
     {
       "name": "cursorApiHost",
       "required": false,
       "type": "url",
       "default": "https://api.cursor.com",
-      "description": "Base URL of the Cursor API."
+      "description": "Base URL of the Grok Build API."
     },
     {
       "name": "cursorPageSize",
       "required": false,
       "type": "integer",
       "default": 500,
-      "description": "Number of records fetched per page for paginated Cursor endpoints. Lower values reduce per-request load and tighten error scoping; higher values reduce sync duration."
+      "description": "Number of records fetched per page for paginated Grok Build endpoints. Lower values reduce per-request load and tighten error scoping; higher values reduce sync duration."
     }
   ]
 }
