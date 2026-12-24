@@ -5,14 +5,19 @@ integration's own actions, so the contract only names those actions and the few
 things the factory cannot infer.
 
 Action I/O convention:
-    - start / resume receive ``task``, a ``FactoryTaskEnvelope``, with the session to
-      continue in ``task.session``. They should return ``sessionId``, the
-      ``external_id`` of the session's ``_agent_session`` entity: the factory uses it
-      to link the stage run to that entity. Without it the stage run has no link, and
-      its session cannot be continued or cancelled.
+    - start receives ``prompt``, and resume receives ``prompt`` and ``sessionId``, the
+      session to continue. Both also receive each setting of the stage as its own
+      input, and ``task``, a ``FactoryTaskEnvelope`` with the details behind the prompt.
+      An action that does not need ``task`` can leave the input out.
+    - start and resume should return ``sessionId``, the ``external_id`` of the session's
+      ``_agent_session`` entity: the factory uses it to link the stage run to that
+      entity. Without it the stage run has no link, and its session cannot be continued
+      or cancelled.
     - cancel receives ``sessionId``.
-    - Every action also receives ``settings``, all the settings of the stage as one
-      object. An action that does not need them can leave the input out.
+
+A setting that holds a secret is declared with ``sensitive_field()``, in the settings and
+in the inputs of the actions. The stage then names an organization secret, and Port sends
+its value encrypted.
 
 A stage can have an execution identity. The factory then runs every action with it, also
 cancel, and Port rejects an identity that is not in ``ACTION_EXECUTION_IDENTITIES``.
@@ -20,19 +25,24 @@ cancel, and Port rejects an identity that is not in ``ACTION_EXECUTION_IDENTITIE
 
 from typing import Any, Self
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    ValidationInfo,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 
+# What the factory sends itself, so a setting cannot have one of these names.
+FACTORY_INPUTS = frozenset({"task", "prompt", "sessionId"})
+
+
+def _properties(model: type[BaseModel]) -> dict[str, Any]:
+    return model.model_json_schema().get("properties", {})
+
+
+def _is_sensitive(schema: dict[str, Any]) -> bool:
+    return schema.get("sensitive") is True
+
 
 def _require_input(executor: type[AbstractExecutor], name: str) -> None:
-    if name not in executor.ACTION_INPUTS.model_fields:
+    if name not in _properties(executor.ACTION_INPUTS):
         raise ValueError(f"Action '{executor.ACTION_NAME}' must have a '{name}' input")
 
 
@@ -40,10 +50,10 @@ class FactoryExecutor(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True, extra="forbid")
 
     title: str
-    # Its ACTION_INPUTS must have a ``task: FactoryTaskEnvelope`` field, and a
-    # ``settings`` field when the executor has settings.
+    # Its ACTION_INPUTS must have a ``prompt`` field, and a field for each setting.
     start: type[AbstractExecutor]
-    # Same input as ``start``. None: ``start`` is called again, with the session.
+    # Its ACTION_INPUTS must have ``prompt`` and ``sessionId`` fields.
+    # None: ``start`` is called again, with the session, so it must have both.
     resume: type[AbstractExecutor] | None = None
     # Its ACTION_INPUTS must have a ``sessionId`` field.
     # None: the factory cancels the workflow run only.
@@ -53,21 +63,31 @@ class FactoryExecutor(BaseModel):
     # Extra guidance appended to the agent's report instructions.
     instructions: str | None = None
 
-    @field_validator("start", "resume", "cancel")
-    @classmethod
-    def _validate_required_input(
-        cls, executor: type[AbstractExecutor] | None, info: ValidationInfo
-    ) -> type[AbstractExecutor] | None:
-        if executor:
-            _require_input(
-                executor, "sessionId" if info.field_name == "cancel" else "task"
-            )
-        return executor
+    @model_validator(mode="after")
+    def _validate_actions_read_what_the_factory_sends(self) -> Self:
+        _require_input(self.start, "prompt")
+        resume = self.resume or self.start
+        _require_input(resume, "prompt")
+        _require_input(resume, "sessionId")
+        if self.cancel:
+            _require_input(self.cancel, "sessionId")
+        return self
 
     @model_validator(mode="after")
-    def _validate_settings_are_read(self) -> Self:
-        if self.settings:
-            _require_input(self.start, "settings")
+    def _validate_settings(self) -> Self:
+        settings = _properties(self.settings) if self.settings else {}
+        if reserved := sorted(FACTORY_INPUTS & settings.keys()):
+            raise ValueError(f"Settings {reserved} have the name of a factory input")
+        for name in settings:
+            _require_input(self.start, name)
+        for executor in {self.start, self.resume or self.start}:
+            inputs = _properties(executor.ACTION_INPUTS)
+            for name in settings.keys() & inputs.keys():
+                if _is_sensitive(settings[name]) and not _is_sensitive(inputs[name]):
+                    raise ValueError(
+                        f"The '{name}' input of action '{executor.ACTION_NAME}' must be "
+                        "sensitive, like the setting"
+                    )
         return self
 
     @property
