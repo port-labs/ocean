@@ -39,8 +39,10 @@ PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
 VIRTUAL_MCP_SERVER_NAME_PREFIX = "port-virtual-mcp-"
 # The most credentials Claude keeps in one vault.
-VAULT_CREDENTIALS_CAP = 20
-# The longest factory stage timeout: a credential unused for longer has no running session.
+VAULT_CREDENTIALS_LIMIT = 20
+# Pruned to below the limit, so replicas that add at the same time don't overflow the vault.
+VAULT_CREDENTIALS_CAP = 18
+# The longest factory stage timeout, so no factory session still uses a credential unused for longer.
 VIRTUAL_MCP_CREDENTIAL_MAX_IDLE = timedelta(days=7)
 _REMINT_ATTEMPTS = 3
 _vault_locks: dict[str, asyncio.Lock] = {}
@@ -314,14 +316,14 @@ async def prune_virtual_mcp_credentials(
     stale = [c for c in virtual if now - c.updated_at > VIRTUAL_MCP_CREDENTIAL_MAX_IDLE]
     over_cap = max(0, len(active) - len(stale) + 1 - VAULT_CREDENTIALS_CAP)
     evicted = virtual[len(stale) :][:over_cap]
-    if len(evicted) < over_cap:
+    if len(active) - len(stale) - len(evicted) >= VAULT_CREDENTIALS_LIMIT:
         raise RuntimeError(
-            f"Vault {vault_id} holds {VAULT_CREDENTIALS_CAP} credentials, the most it "
+            f"Vault {vault_id} holds {VAULT_CREDENTIALS_LIMIT} credentials, the most it "
             "can, and has no Port virtual MCP credential left to delete"
         )
     for credential in evicted:
         logger.warning(
-            f"Vault {vault_id} is full; deleting {credential.id}, last used "
+            f"Vault {vault_id} is nearly full; deleting {credential.id}, last used "
             f"{now - credential.updated_at} ago. A session still using it loses that "
             "MCP server"
         )

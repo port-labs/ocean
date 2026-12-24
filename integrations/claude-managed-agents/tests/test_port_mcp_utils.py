@@ -20,6 +20,7 @@ from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
     VAULT_CREDENTIALS_CAP,
+    VAULT_CREDENTIALS_LIMIT,
     _is_vault_credential_url_matching,
     build_session_agent_overrides,
     ensure_port_mcp_credential,
@@ -649,11 +650,37 @@ async def test_prune_fails_when_a_full_vault_has_nothing_it_may_delete() -> None
     client = _delete_client()
     credentials = [
         _credential(f"cred_{n}", f"https://example.com/mcp/{n}", timedelta(days=30))
-        for n in range(VAULT_CREDENTIALS_CAP)
+        for n in range(VAULT_CREDENTIALS_LIMIT)
     ]
 
     with pytest.raises(RuntimeError, match="holds 20 credentials"):
         await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == []
+
+
+@pytest.mark.asyncio
+async def test_prune_evicts_nothing_recent_when_a_stale_credential_makes_room() -> None:
+    client = _delete_client()
+    credentials = [
+        *_recent_factory_credentials(VAULT_CREDENTIALS_CAP - 1),
+        _factory_credential(99, timedelta(days=8)),
+    ]
+
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == ["cred_99"]
+
+
+@pytest.mark.asyncio
+async def test_prune_allows_adding_over_the_cap_while_claude_has_room() -> None:
+    client = _delete_client()
+    credentials = [
+        _credential(f"cred_{n}", f"https://example.com/mcp/{n}", timedelta(days=30))
+        for n in range(VAULT_CREDENTIALS_LIMIT - 1)
+    ]
+
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
 
     assert _deleted(client) == []
 
