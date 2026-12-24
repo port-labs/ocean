@@ -84,7 +84,7 @@ async def run_create(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
-        patch("gcp_core.actions.sessions.create_session", create),
+        patch("gcp_core.actions.agent_runtime.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -268,7 +268,7 @@ async def test_an_invalid_create_fails_before_any_call(
     with (
         patch.object(create_module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
-        patch("gcp_core.actions.sessions.create_session", create),
+        patch("gcp_core.actions.agent_runtime.create_session", create),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),
@@ -541,7 +541,10 @@ async def test_a_create_that_described_no_session_is_not_reported_as_opened(
     with (
         patch.object(create_module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
-        patch("gcp_core.actions.sessions.create_session", AsyncMock(return_value=None)),
+        patch(
+            "gcp_core.actions.agent_runtime.create_session",
+            AsyncMock(return_value=None),
+        ),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
             AsyncMock(return_value="tok"),

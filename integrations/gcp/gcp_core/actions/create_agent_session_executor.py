@@ -3,7 +3,7 @@ from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.models import CreateAgentSessionInputs
-from gcp_core.actions.sessions import open_session
+from gcp_core.actions.agent_runtime import open_session
 from gcp_core.actions.utils import access_token
 
 OPENING_STATUS_LABEL = "Opening session"

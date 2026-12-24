@@ -202,8 +202,8 @@ async def run_executor(
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
         patch.object(module, "read_engine", read),
         patch.object(module, "send_message", send_mock),
-        patch("gcp_core.actions.sessions.create_session", create_mock),
-        patch("gcp_core.actions.sessions.read_session_events", events_mock),
+        patch("gcp_core.actions.agent_runtime.create_session", create_mock),
+        patch("gcp_core.actions.agent_runtime.read_session_events", events_mock),
         patch.object(module, "read_session", session_mock),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -1607,7 +1607,7 @@ async def test_a_send_with_no_session_has_no_conversation_to_read(
     run = make_run(agentRuntime=ENGINE, message="hello", includeConversation=True)
     reads = AsyncMock(return_value=([], True))
 
-    with patch("gcp_core.actions.sessions.read_session_events", reads):
+    with patch("gcp_core.actions.agent_runtime.read_session_events", reads):
         await run_executor(module, port_client, run, A2A_ENGINE)
 
     reads.assert_not_awaited()
@@ -1688,7 +1688,7 @@ async def test_a_conversation_asked_for_without_a_session_publishes_none(
     run = make_node_run(includeConversation=True)
     reads = AsyncMock(return_value=([], True))
 
-    with patch("gcp_core.actions.sessions.read_session_events", reads):
+    with patch("gcp_core.actions.agent_runtime.read_session_events", reads):
         await run_executor(module, port_client, run, A2A_ENGINE)
 
     reads.assert_not_awaited()
@@ -1767,7 +1767,7 @@ async def test_the_answer_is_published_for_a_later_step(
 async def test_the_latest_turns_are_the_ones_read_not_the_oldest() -> None:
     """The listing answers oldest-first and caps at 100, so a plain read of a long session would
     report its opening as if it were the conversation that just happened."""
-    import gcp_core.actions.sessions as sessions
+    import gcp_core.actions.agent_runtime as sessions
 
     page = [
         {"author": "user", "timestamp": "2026-12-21T13:00:00Z"},
@@ -1837,7 +1837,7 @@ async def test_a_long_turn_is_cut_to_the_reported_bound() -> None:
     """A turn goes into the run's output and its message, so one runaway reply would crowd out
     every other turn in the conversation."""
     from gcp_core.actions.models import ConversationTurn
-    from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
+    from gcp_core.actions.models import MAX_AGENT_TEXT_CHARS
 
     turn = ConversationTurn.from_event(
         {

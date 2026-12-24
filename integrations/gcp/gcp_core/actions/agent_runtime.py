@@ -1,14 +1,15 @@
 import asyncio
 import json
-import re
 from typing import Any
 
 import httpx
 from loguru import logger
+from pydantic import ValidationError
 from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.actions.exceptions import AgentRuntimeError, error_message
+from gcp_core.actions.models import AgentSession, ConversationTurn
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
@@ -28,20 +29,6 @@ A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 # classMethods as a free-form array and names none of these.
 AIPLATFORM_HOST = "aiplatform.googleapis.com"
 GLOBAL_LOCATION = "global"
-
-A2A_API_MODE = "a2a_extension"
-UNARY_API_MODE = ""
-STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
-
-# The location segment is interpolated into the request host, and the ids into the request path.
-RESOURCE_NAME_PATTERN = re.compile(
-    r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
-)
-TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-# What `sessions.create` documents for an id it has not issued, which is narrower than the above.
-NEW_SESSION_ID_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def _api_url(name: str, path: str) -> str:
@@ -360,3 +347,83 @@ async def send_message(
             f"Agent runtime {name!r} answered {endpoint!r} with a body that is not JSON"
         )
         return response.text
+
+
+async def open_session(
+    name: str,
+    session_id: str | None,
+    body: dict[str, Any],
+    token: str,
+) -> str:
+    try:
+        session = await create_session(name, session_id, body, token)
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response, f"Could not open a session on agent runtime '{name}'"
+        )
+
+    if session is None:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' finished opening a session without describing it"
+        )
+
+    try:
+        opened = AgentSession.model_validate(session).session_id
+    except ValidationError as error:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' opened a session and described it in a shape this action "
+            f"cannot read: {error}"
+        ) from error
+    if not opened:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' opened a session but named no id for it"
+        )
+
+    logger.info(f"Opened session {opened} on agent runtime {name}")
+    return opened
+
+
+async def read_conversation(
+    name: str,
+    session_id: str,
+    wanted: int,
+    token: str,
+) -> tuple[list[ConversationTurn], bool]:
+    """The last `wanted` turns of a session, oldest first, and whether that is all of them.
+
+    The listing answers oldest-first, so asking for a cap of it would answer with the opening of a
+    long conversation rather than what was just said.
+    """
+    try:
+        events, complete = await read_session_events(
+            name, session_id, wanted, "timestamp desc", token
+        )
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not read session {session_id} on agent runtime '{name}'",
+        )
+
+    try:
+        turns = [ConversationTurn.from_event(event) for event in events]
+    except ValidationError as error:
+        raise AgentRuntimeError(
+            f"Agent runtime '{name}' answered session {session_id} with a turn this action "
+            f"cannot read: {error}"
+        ) from error
+
+    if not turns and not complete:
+        # Nothing was read at all, so calling the conversation empty would be a false claim.
+        raise AgentRuntimeError(
+            f"The conversation in session {session_id} on agent runtime '{name}' could not be "
+            "read: the listing offered another page but returned no turns."
+        )
+
+    # Read newest-first so a cap keeps the latest turns, then put them back in the order they
+    # were said.
+    turns.reverse()
+
+    logger.info(
+        f"Read {len(turns)} turns from session {session_id} on agent runtime {name}"
+    )
+    return turns, complete

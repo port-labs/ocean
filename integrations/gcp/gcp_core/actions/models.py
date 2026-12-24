@@ -1,3 +1,4 @@
+import re
 from typing import Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
@@ -10,14 +11,24 @@ from pydantic import (
     model_validator,
 )
 
-from gcp_core.actions.utils import MAX_AGENT_TEXT_CHARS
-from gcp_core.actions.agent_runtime import (
-    STREAMING_API_MODES,
-    NEW_SESSION_ID_PATTERN,
-    RESOURCE_NAME_PATTERN,
-    SESSION_ID_PATTERN,
-    TASK_ID_PATTERN,
+# The agent's own words reach a Port run message untruncated.
+MAX_AGENT_TEXT_CHARS = 2000
+
+# How an engine says a method answers. Taken from live engines; the discovery document types
+# classMethods as a free-form array and names none of these.
+A2A_API_MODE = "a2a_extension"
+UNARY_API_MODE = ""
+STREAMING_API_MODES = frozenset({"stream", "async_stream"})
+KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
+
+# The location segment is interpolated into the request host, and the ids into the request path.
+RESOURCE_NAME_PATTERN = re.compile(
+    r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
 )
+TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+# What `sessions.create` documents for an id it has not issued, which is narrower than the above.
+NEW_SESSION_ID_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 # A run holds one of the pod's action workers until it ends. Chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600

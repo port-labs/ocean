@@ -6,9 +6,6 @@ from gcp_core.actions.exceptions import (
 )
 from gcp_core.utils import cloud_platform_token
 
-# The agent's own words reach a Port run message untruncated.
-MAX_AGENT_TEXT_CHARS = 2000
-
 
 async def access_token() -> str:
     """The credential every action reads, shared with the resync.
