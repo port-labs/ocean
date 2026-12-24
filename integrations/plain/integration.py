@@ -133,6 +133,19 @@ class ThreadSelector(PlainSelector):
     )
 
 
+class ThreadResourceSelector(ThreadSelector):
+    include_links: bool = Field(
+        default=False,
+        alias="includeLinks",
+        description=(
+            "Fetch the issues and threads linked to each thread (Jira, Linear and "
+            "others) into a `links` list, up to 25 per thread. Needs the "
+            "threadLink:read permission. Off by default."
+        ),
+        title="Include links",
+    )
+
+
 class DiscussionSelector(ThreadSelector):
     exclude_ai_discussions: bool = Field(
         default=False,
@@ -150,7 +163,7 @@ class ThreadResourceConfig(ResourceConfig):
         description="Plain thread",
         title="Thread",
     )
-    selector: ThreadSelector = Field(
+    selector: ThreadResourceSelector = Field(
         description="Thread selector",
         title="Selector",
     )

@@ -14,7 +14,7 @@ Ocean integration that syncs [Plain](https://www.plain.com/) support data into P
 | `user` | `users` | `user:read`, `roles:read` |
 | `machine-user` | `machineUsers` | `machineUser:read` |
 | `customer` | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` |
-| `thread` | `threads` | `thread:read`, `tier:read`, `account:read` |
+| `thread` | `threads` | `thread:read`, `tier:read`, `account:read` (plus `threadLink:read` when `includeLinks` is true) |
 | `thread-message` | `thread.timelineEntries` | `thread:read`, `timeline:read` |
 | `discussion` | `discussions` filtered by thread | `thread:read`, `threadDiscussion:read` |
 | `discussion-message` | `discussion.messages` | `thread:read`, `threadDiscussion:read`, `threadDiscussionMessage:read` |
@@ -40,6 +40,26 @@ The account selector supports, besides `pageSize`:
 
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
+
+### Thread links (optional)
+
+Set `includeLinks: true` on the `thread` selector to fetch the issues and threads linked to each thread, such as Jira or Linear issues. Each thread then has a `links` list with up to 25 entries. Each entry has `id`, `sourceType` (for example `jira_issue`, `linear_issue`, `plain_thread`), `sourceId`, `title`, `url`, `status` and `linkType` (for example `RELATED_TO`, or `MERGED_INTO` for a merged thread). It is off by default, the default mapping and the `plainThread` blueprint do not use it, and it needs the `threadLink:read` permission in addition to `thread:read`. Without the flag the thread query is unchanged and no link permission is needed.
+
+To use it, add a property such as `links` (array) to the `plainThread` blueprint and map it, for example:
+
+```yaml
+- kind: thread
+  selector:
+    query: "true"
+    includeLinks: true
+  port:
+    entity:
+      mappings:
+        properties:
+          links: '[.links[]? | select(.sourceType == "jira_issue") | .url]'
+```
+
+For Jira, `sourceId` is Jira's internal numeric id; the readable issue key is the last part of the `url` (`.url | split("/") | last`). Links are fetched only for the first 25 per thread; a warning is logged when a thread has more. Live thread events refetch the thread with its links, but Plain may not emit an event when only a link changes, in which case the change appears on the next resync or the next thread event.
 
 ## Thread status
 

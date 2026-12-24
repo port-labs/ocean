@@ -9,7 +9,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
-from integration import ThreadResourceConfig, ThreadSelector
+from integration import ThreadResourceConfig, ThreadResourceSelector
 from plain.utils import ObjectKind
 from webhook_processors.thread_webhook_processor import ThreadWebhookProcessor
 
@@ -27,10 +27,16 @@ def _event(
     return event
 
 
-def _resource_config(*, exclude_done: bool = False) -> ThreadResourceConfig:
+def _resource_config(
+    *, exclude_done: bool = False, include_links: bool = False
+) -> ThreadResourceConfig:
     return ThreadResourceConfig(
         kind=ObjectKind.THREAD,
-        selector=ThreadSelector(query="true", excludeDoneThreads=exclude_done),
+        selector=ThreadResourceSelector(
+            query="true",
+            excludeDoneThreads=exclude_done,
+            includeLinks=include_links,
+        ),
         port=PortResourceConfig(
             entity=MappingsConfig(
                 mappings=EntityMapping(
@@ -70,6 +76,27 @@ async def test_thread_webhook_upserts_via_get_thread() -> None:
         {"id": "th_1", "status": "TODO", "title": "Help"}
     ]
     assert result.deleted_raw_results == []
+
+
+@pytest.mark.asyncio
+async def test_thread_webhook_fetches_links_only_when_selector_enables_them() -> None:
+    processor = ThreadWebhookProcessor(
+        event=_event(
+            {
+                "type": "thread.thread_created",
+                "payload": {"thread": {"id": "th_1"}},
+            }
+        )
+    )
+    with patch("webhook_processors.thread_webhook_processor.PlainClient") as client_cls:
+        client = client_cls.return_value
+        client.get_thread = AsyncMock(return_value={"id": "th_1", "status": "TODO"})
+        await processor.handle_event(processor.event.payload, _resource_config())
+        client.get_thread.assert_awaited_with("th_1", include_links=False)
+        await processor.handle_event(
+            processor.event.payload, _resource_config(include_links=True)
+        )
+        client.get_thread.assert_awaited_with("th_1", include_links=True)
 
 
 @pytest.mark.asyncio
