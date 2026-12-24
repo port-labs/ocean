@@ -10,6 +10,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from port_ocean.core.integrations.base import BaseIntegration
 
+from actions.trigger_agent_executor import TriggerAgentExecutor
 from kinds import ObjectKind
 
 
@@ -83,5 +84,7 @@ class GithubCopilotPortAppConfig(PortAppConfig):
 
 
 class GithubCopilotIntegration(BaseIntegration):
+    action_executors = [TriggerAgentExecutor]
+
     class AppConfigHandlerClass(APIPortAppConfig):
         CONFIG_CLASS = GithubCopilotPortAppConfig
