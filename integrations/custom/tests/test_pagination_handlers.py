@@ -1451,6 +1451,89 @@ class TestHeaderLinkPagination:
         assert captured_urls[0] == f"{snowflake_base}/api/v2/statements"
         assert captured_urls[1] == f"{snowflake_base}{relative_next}"
 
+    async def test_post_follow_up_pages_use_get_without_body_or_params(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """After POST page 1, Link follow-ups use GET with no body or params."""
+        snowflake_base = "https://acct.snowflakecomputing.com"
+        statement_id = "01bca5e1-0001-1234-0000-000000000000"
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+        page3 = [{"id": "3"}]
+        link_page2 = f"/api/v2/statements/{statement_id}?partition=1"
+        link_page3 = f"/api/v2/statements/{statement_id}?partition=2"
+
+        responses = [
+            (page1, {"next": {"url": link_page2}}),
+            (page2, {"next": {"url": link_page3}}),
+            (page3, {}),
+        ]
+        response_index = 0
+        captured_requests: list[
+            tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]
+        ] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_requests.append((url, method, params, body))
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        request_body = {"statement": "SELECT * FROM features", "timeout": 60}
+        request_params = {"async": "true"}
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": snowflake_base},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url=f"{snowflake_base}/api/v2/statements",
+            method="POST",
+            params=request_params,
+            headers={},
+            body=request_body,
+        ):
+            results.append(batch)
+
+        assert len(results) == 3
+        assert len(captured_requests) == 3
+
+        url0, method0, params0, body0 = captured_requests[0]
+        assert url0 == f"{snowflake_base}/api/v2/statements"
+        assert method0 == "POST"
+        assert params0 == request_params
+        assert body0 == request_body
+
+        url1, method1, params1, body1 = captured_requests[1]
+        assert url1 == f"{snowflake_base}{link_page2}"
+        assert method1 == "GET"
+        assert params1 is None
+        assert body1 is None
+
+        url2, method2, params2, body2 = captured_requests[2]
+        assert url2 == f"{snowflake_base}{link_page3}"
+        assert method2 == "GET"
+        assert params2 is None
+        assert body2 is None
+
     async def test_absolute_link_header_unchanged(
         self,
         mock_client: MagicMock,

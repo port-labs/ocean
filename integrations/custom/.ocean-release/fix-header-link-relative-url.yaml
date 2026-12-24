@@ -1,3 +1,6 @@
 bump: patch
 changelog-type: bugfix
-changelog: Resolve relative URLs in header_link pagination against the integration base URL, matching next_link behavior (fixes blank-host errors for APIs such as Snowflake SQL API).
+changelog: >-
+  Fix header_link pagination for APIs such as Snowflake SQL API - resolve relative
+  Link URLs against base_url (matching next_link), and fetch follow-up pages with
+  GET and no request body.
