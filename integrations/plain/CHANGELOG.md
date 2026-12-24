@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.4.0-beta (2026-12-24)
+
+
+### Features
+
+- Added a mark_customer_as_spam action, and a threadId input on send_discussion_message that sends the message to every open Slack discussion of a thread
+
+
 ## 2.3.0-beta (2026-12-24)
 
 
