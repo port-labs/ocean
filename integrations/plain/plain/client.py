@@ -187,19 +187,18 @@ mutation_retry_listener: ContextVar[MutationRetryReporter | None] = ContextVar(
 class PlainClient:
     """Authenticated client for Plain's GraphQL API.
 
-    ``for_actions`` is for integration actions. It uses the optional
-    ``actionsApiToken`` when one is configured and the main ``apiToken`` otherwise.
+    ``api_token`` overrides the configured ``apiToken``; without it the client uses
+    ``apiToken``.
     """
 
     def __init__(
         self,
         http_client: httpx.AsyncClient | None = None,
         *,
-        for_actions: bool = False,
+        api_token: str | None = None,
     ) -> None:
         config = ocean.integration_config
-        actions_token = config.get("actions_api_token") if for_actions else None
-        self._api_token = str(actions_token or config["api_token"])
+        self._api_token = str(api_token or config["api_token"])
         api_url = config.get("api_url")
         if not api_url:
             raise OceanAbortException(

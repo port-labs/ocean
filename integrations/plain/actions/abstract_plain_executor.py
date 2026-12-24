@@ -43,8 +43,11 @@ class AbstractPlainExecutor(AbstractExecutor):
     PROGRESS_LABEL: ClassVar[str]
 
     def __init__(self) -> None:
-        # Actions use the optional actionsApiToken, falling back to apiToken.
-        self.client = PlainClient(for_actions=True)
+        # Actions use the optional actionsApiToken; without it the client falls
+        # back to apiToken.
+        self.client = PlainClient(
+            api_token=ocean.integration_config.get("actions_api_token")
+        )
 
     # Syncs, live events and actions share one Plain quota per workspace, also when
     # actions use their own API key. With the
