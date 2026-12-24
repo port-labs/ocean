@@ -1391,6 +1391,120 @@ class TestHeaderLinkPagination:
 
         assert len(results) == 2
 
+    async def test_relative_link_header_resolved_against_base_url(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """Relative Link header URLs are resolved against integration base_url"""
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+
+        snowflake_base = "https://acct.snowflakecomputing.com"
+        relative_next = (
+            "/api/v2/statements/01bca5e1-0001-1234-0000-000000000000" "?partition=1"
+        )
+
+        responses = [
+            (page1, {"next": {"url": relative_next}}),
+            (page2, {}),
+        ]
+        response_index = 0
+        captured_urls: list[str] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_urls.append(url)
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": snowflake_base},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url=f"{snowflake_base}/api/v2/statements",
+            method="POST",
+            params={},
+            headers={},
+            body={"statement": "SELECT * FROM features"},
+        ):
+            results.append(batch)
+
+        assert len(results) == 2
+        assert captured_urls[0] == f"{snowflake_base}/api/v2/statements"
+        assert captured_urls[1] == f"{snowflake_base}{relative_next}"
+
+    async def test_absolute_link_header_unchanged(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """Absolute Link header URLs are used as-is (no regression)"""
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+        absolute_next = "https://api.github.com/repos?page=2"
+
+        responses = [
+            (page1, {"next": {"url": absolute_next}}),
+            (page2, {}),
+        ]
+        response_index = 0
+        captured_urls: list[str] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_urls.append(url)
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": "https://api.github.com"},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url="https://api.github.com/users/octocat/repos",
+            method="GET",
+            params={"per_page": "100"},
+            headers={},
+        ):
+            results.append(batch)
+
+        assert len(results) == 2
+        assert captured_urls[1] == absolute_next
+
 
 class TestPagePagination:
     """Test cases for PagePagination handler"""
