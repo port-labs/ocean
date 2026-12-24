@@ -67,6 +67,9 @@ from gitlab.webhook.webhook_processors.merge_request_comment_webhook_processor i
 from gitlab.webhook.webhook_processors.merge_request_webhook_processor import (
     MergeRequestWebhookProcessor,
 )
+from gitlab.webhook.webhook_processors.merge_request_pipeline_webhook_processor import (
+    MergeRequestPipelineWebhookProcessor,
+)
 from gitlab.webhook.webhook_processors.issue_webhook_processor import (
     IssueWebhookProcessor,
 )
@@ -794,6 +797,7 @@ ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestCommentWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, IssueWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PushWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, PipelineWebhookProcessor)
+ocean.add_webhook_processor(WEBHOOK_PATH, MergeRequestPipelineWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, JobWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, MemberWebhookProcessor)
 ocean.add_webhook_processor(WEBHOOK_PATH, GroupWithMemberWebhookProcessor)
