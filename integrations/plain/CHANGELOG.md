@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.1.0-beta (2026-12-24)
+
+
+### Features
+
+- >-
+    Added an optional `includeLinks` selector option on the thread kind. When it is set to true, each thread gets a `links` list (up to 25 entries) with the Jira, Linear and other issues and threads linked to it, including their `sourceType`, `sourceId`, `title`, `url`, `status` and `linkType`. It is off by default, is not part of the default mapping, and needs the `threadLink:read` API key permission when enabled.
+
+
+## 2.0.6-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
 ## 2.0.5-beta (2026-12-23)
 
 

@@ -29,6 +29,14 @@ from gitlab.helpers.merge_request_comments import (
     should_include_merge_request_note_in_comments,
 )
 from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
+from gitlab.helpers.merge_request_review import (
+    GitlabMergeRequestApprovals,
+    GitlabMergeRequestDiffVersion,
+    MergeRequestChangeRequests,
+    MergeRequestReviewSummary,
+    ReviewStatus,
+    head_pushed_at,
+)
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
     build_search_query,
@@ -408,6 +416,34 @@ class GitLabClient:
         ):
             notes.extend(batch)
         return notes
+
+    async def get_merge_request_approvals(
+        self, project_id: str | int, merge_request_iid: str | int
+    ) -> GitlabMergeRequestApprovals | None:
+        """Return the approval state of a merge request; ``None`` when inaccessible."""
+        encoded_project = quote(str(project_id), safe="")
+        encoded_iid = quote(str(merge_request_iid), safe="")
+        response = await self.rest.send_api_request(
+            "GET",
+            f"projects/{encoded_project}/merge_requests/{encoded_iid}/approvals",
+        )
+        if not response:
+            return None
+        return GitlabMergeRequestApprovals.parse_obj(response)
+
+    async def get_merge_request_diff_versions(
+        self, project_id: str | int, merge_request_iid: str | int
+    ) -> list[GitlabMergeRequestDiffVersion]:
+        """Return every diff version (one per push) of a merge request."""
+        encoded_iid = quote(str(merge_request_iid), safe="")
+        versions: list[GitlabMergeRequestDiffVersion] = []
+        async for batch in self.rest.get_paginated_project_resource(
+            str(project_id), f"merge_requests/{encoded_iid}/versions"
+        ):
+            versions.extend(
+                GitlabMergeRequestDiffVersion.parse_obj(item) for item in batch
+            )
+        return versions
 
     async def get_issue(self, project_id: int, issue_id: int) -> dict[str, Any]:
         return await self.rest.send_api_request(
@@ -1231,12 +1267,7 @@ class GitLabClient:
 
         pipeline_jobs: list[GitlabPipelineJob] | None = None
         try:
-            fetchers: list[
-                tuple[
-                    str,
-                    Awaitable[list[dict[str, Any]] | list[GitlabPipelineJob] | None],
-                ]
-            ] = []
+            fetchers: list[tuple[str, Awaitable[Any]]] = []
             if selector.enrich_with_head_checks:
                 fetchers.append(
                     (
@@ -1258,6 +1289,9 @@ class GitLabClient:
                 fetchers.append(
                     ("notes", self.get_merge_request_notes(project_id, iid))
                 )
+                fetchers.append(
+                    ("approvals", self.get_merge_request_approvals(project_id, iid))
+                )
 
             results = await asyncio.gather(
                 *(coro for _, coro in fetchers),
@@ -1265,6 +1299,8 @@ class GitLabClient:
             )
 
             agent_logins = frozenset(selector.coding_agent_usernames)
+            notes_result: MergeRequestEnrichmentFetchResult | None = None
+            approvals_result: GitlabMergeRequestApprovals | None = None
             for (label, _), result in zip(fetchers, results):
                 if label == "head_checks":
                     if isinstance(result, BaseException):
@@ -1282,7 +1318,8 @@ class GitLabClient:
                         iid=iid,
                         coding_agent_logins=agent_logins,
                     )
-                else:
+                elif label == "notes":
+                    notes_result = result
                     _apply_merge_request_notes_enrichment(
                         merge_request,
                         cast(MergeRequestEnrichmentFetchResult, result),
@@ -1290,6 +1327,23 @@ class GitLabClient:
                         iid=iid,
                         coding_agent_logins=agent_logins,
                     )
+                else:
+                    if isinstance(result, BaseException):
+                        logger.warning(
+                            f"approvals enrichment failed for merge request "
+                            f"{project_id}!{iid}: {result}"
+                        )
+                    else:
+                        approvals_result = result
+
+            if selector.enrich_with_review_discussion:
+                await self._attach_merge_request_review_summary(
+                    merge_request,
+                    notes_result,
+                    approvals_result,
+                    project_id=project_id,
+                    iid=iid,
+                )
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "
@@ -1298,6 +1352,41 @@ class GitLabClient:
 
         attach_checks_summary(merge_request, pipeline_jobs)
         return merge_request
+
+    async def _attach_merge_request_review_summary(
+        self,
+        merge_request: dict[str, Any],
+        notes: MergeRequestEnrichmentFetchResult | None,
+        approvals: GitlabMergeRequestApprovals | None,
+        *,
+        project_id: int,
+        iid: int,
+    ) -> None:
+        """Attach ``__reviewSummary`` (review status relative to the head commit).
+
+        The diff versions, which date the head push, are fetched only when a request
+        for changes is still pending, since only then does the push time matter.
+        """
+        if not isinstance(notes, list):
+            summary = MergeRequestReviewSummary(review_status=ReviewStatus.UNKNOWN)
+        else:
+            change_requests = MergeRequestChangeRequests.from_notes(notes)
+            pushed_at = None
+            if change_requests.pending_requested_at:
+                try:
+                    versions = await self.get_merge_request_diff_versions(
+                        project_id, iid
+                    )
+                    pushed_at = head_pushed_at(versions, merge_request.get("sha"))
+                except Exception as e:
+                    logger.warning(
+                        f"diff versions enrichment failed for merge request "
+                        f"{project_id}!{iid}: {e}"
+                    )
+            summary = MergeRequestReviewSummary.build(
+                change_requests, approvals, pushed_at
+            )
+        merge_request["__reviewSummary"] = summary.dict()
 
     async def _enrich_batch(
         self,

@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.70.0 (2026-12-23)
+
+
+### Improvements
+
+- Remove the in-Ocean transform, load, and reconcile path; resync and live events only extract raw data and deliver it via lakehouse ingest and DSP lifecycle.
+
+
 ## 0.69.0 (2026-12-23)
 
 

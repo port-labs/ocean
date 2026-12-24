@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: improvement
-changelog: Remove the in-Ocean transform, load, and reconcile path; resync and live events only extract raw data and deliver it via lakehouse ingest and DSP lifecycle.
