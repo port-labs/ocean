@@ -334,6 +334,41 @@ Notes on the shape above:
   fields out of it.
 - The log and completion `message` carry all the detail a user sees, so spend the words there.
 
+**Identity propagation.** When the integration runs actions as the triggering user, every
+third-party call in `execute` (and in helpers, streams, or background work the action starts)
+must go through the abstract executor's **per-run client**, not `self.client`. Using
+`self.client` still works but runs as the integration, which is the silent failure described in
+[add-identity-propagation](../add-identity-propagation/SKILL.md).
+
+Check before you write the executor:
+
+- `<pkg>/oauth/registry.py` exists, or `.port/spec.json` already has `identityOauth*` settings.
+- The abstract executor defines a per-run helper (`_api_client_for_run`, `_foundry_client_for_run`,
+  `_rest_client_for_org` in `github`, or similar).
+
+If those are in place, follow the GitLab pattern: open the helper for the whole block that talks
+to the third party, and pass that client into any code that outlives `execute`.
+
+```python
+        async with self._api_client_for_run(run) as api_client:
+            try:
+                pipeline = await api_client.trigger_pipeline(project, ref, variables)
+            except httpx.HTTPStatusError as e:
+                raise TriggerPipelineError.from_response(
+                    e.response, f"Could not trigger pipeline for '{project}'"
+                )
+```
+
+Do not catch errors from `resolve_user_token` and fall back to `self.client`. Let them propagate
+so Port can pause the run for sign-in or fail it.
+
+If you are adding the first action on an integration that does not have identity propagation yet,
+ship the action with `self.client` only when the user is not asking for per-user credentials. If
+they are, finish [add-identity-propagation](../add-identity-propagation/SKILL.md) first (OAuth
+provider, settings, per-run helper on the abstract executor), then wire this action through that
+helper. For webhook actions, also read Step 7 in that skill: completion processors must not filter
+on the integration account when the external run was started with a user token.
+
 A pydantic model beats dict access once inputs are structured (nested objects or lists),
 following whatever pydantic version the integration already imports. Keep it beside the executor
 and subclass `AbstractActionInput` for `from_execution_properties`;
@@ -489,6 +524,10 @@ make lint
 - [ ] `actionsProcessingEnabled: true` present in `.port/spec.json`
 - [ ] Executor under `<pkg>/actions/`, registered in `registry.py`, and `register_action_executors()` called from `main.py`
 - [ ] `__init__` is safe at import time, or the client is resolved lazily
+- [ ] When identity propagation is enabled (`identityOauth*` in spec, `<pkg>/oauth/registry.py`,
+      or a per-run helper on the abstract executor): every third-party call uses that helper, not
+      `self.client`; helpers and async work get the user's client passed in. See Step 5 and
+      [add-identity-propagation](../add-identity-propagation/SKILL.md)
 
 **Async completion:**
 
