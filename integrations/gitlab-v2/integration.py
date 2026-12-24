@@ -577,7 +577,10 @@ class GitlabMergeRequestSelector(GroupSelector):
             "When the head pipeline is failing or pending, also lists its jobs and "
             "bridges to name the failing and pending checks. Adds one GET per open "
             "merge request, plus two paginated GETs per failing or pending head "
-            "pipeline, when enabled. Defaults to false."
+            "pipeline, when enabled. Pipeline webhook events also refresh the merge "
+            "request they run for: the one in the event for merge request pipelines, "
+            "or the open merge requests of the branch for branch pipelines (one extra "
+            "list call per branch pipeline event). Defaults to false."
         ),
     )
 

@@ -431,6 +431,19 @@ class GitLabClient:
             return None
         return GitlabMergeRequestApprovals.parse_obj(response)
 
+    async def get_open_merge_requests_for_source_branch(
+        self, project_id: str | int, source_branch: str
+    ) -> list[dict[str, Any]]:
+        """Return the open merge requests of a project whose source branch is ``source_branch``."""
+        merge_requests: list[dict[str, Any]] = []
+        async for batch in self.rest.get_paginated_project_resource(
+            str(project_id),
+            "merge_requests",
+            params={"state": "opened", "source_branch": source_branch},
+        ):
+            merge_requests.extend(batch)
+        return merge_requests
+
     async def get_merge_request_diff_versions(
         self, project_id: str | int, merge_request_iid: str | int
     ) -> list[GitlabMergeRequestDiffVersion]:
