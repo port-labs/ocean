@@ -8,7 +8,7 @@ import httpx
 import pytest
 from loguru import logger
 
-from port_ocean.clients.port.mixins.integrations import IntegrationClientMixin
+from port_ocean.clients.port.client import PortClient
 from port_ocean.core.handlers.actions.definition import ActionsModel
 from port_ocean.core.integration_definitions import syncer
 from port_ocean.core.integration_definitions.base import DefinitionModel
@@ -72,7 +72,7 @@ class FakePort:
             if feature_flags is None
             else feature_flags
         )
-        self._client: Any | None = None
+        self._client: PortClient | None = None
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -82,13 +82,25 @@ class FakePort:
         status, body = reply
         return httpx.Response(status, json=body)
 
-    def client(self) -> Any:
+    def client(self) -> PortClient:
         if self._client is not None:
             return self._client
         auth = MagicMock(api_url="https://port/v1")
         auth.headers = AsyncMock(return_value={"Authorization": "Bearer t"})
         http_client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
-        port = IntegrationClientMixin("my-installation", "1.0.0", auth, http_client)
+        with patch(
+            "port_ocean.clients.port.client.get_internal_http_client",
+            return_value=http_client,
+        ):
+            port = PortClient(
+                "https://port",
+                "client-id",
+                "client-secret",
+                "my-installation",
+                "demo",
+                "1.0.0",
+            )
+        port.auth = auth
         port.get_organization_feature_flags = AsyncMock(  # type: ignore[method-assign]
             return_value=self.feature_flags
         )
