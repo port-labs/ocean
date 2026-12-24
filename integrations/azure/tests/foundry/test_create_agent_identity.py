@@ -1,11 +1,12 @@
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import Response
 from pytest_httpx import HTTPXMock
 
 from port_ocean.core.models import (
+    IntegrationRun,
     WorkflowIntegrationActionConfig,
     WorkflowNodeRun,
     WorkflowNodeRunStatus,
@@ -41,6 +42,13 @@ def _run() -> WorkflowNodeRun:
     )
 
 
+@asynccontextmanager
+async def _user_api_client_for_run(
+    user_client: FoundryHttpClient, _run: IntegrationRun
+) -> AsyncIterator[FoundryHttpClient]:
+    yield user_client
+
+
 @pytest.mark.asyncio
 async def test_create_agent_runs_as_the_user(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(
@@ -54,19 +62,25 @@ async def test_create_agent_runs_as_the_user(httpx_mock: HTTPXMock) -> None:
     executor = CreateAgentExecutor()
     executor.client = integration_client
 
-    @asynccontextmanager
-    async def _api_client_for_run(_run: WorkflowNodeRun):
-        yield user_client
-
-    executor._api_client_for_run = _api_client_for_run  # type: ignore[method-assign]
-
     mock_ocean = MagicMock()
     mock_ocean.port_client.post_run_log = AsyncMock()
     mock_ocean.port_client.report_run_completed = AsyncMock()
     mock_ocean.register_raw = AsyncMock()
 
+    def _patched_api_client_for_run(
+        run: IntegrationRun,
+    ) -> AbstractAsyncContextManager[FoundryHttpClient]:
+        return _user_api_client_for_run(user_client, run)
+
     with (
-        patch("azure_integration.foundry.actions.create_agent_executor.ocean", mock_ocean),
+        patch.object(
+            executor,
+            "_api_client_for_run",
+            new=_patched_api_client_for_run,
+        ),
+        patch(
+            "azure_integration.foundry.actions.create_agent_executor.ocean", mock_ocean
+        ),
         patch("azure_integration.foundry.actions.abstract_executor.ocean", mock_ocean),
         patch(
             "azure_integration.foundry.actions.create_agent_executor.prepare_agent_for_catalog",

@@ -1,9 +1,10 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from port_ocean.core.models import (
+    IntegrationRun,
     WorkflowIntegrationActionConfig,
     WorkflowNodeRun,
     WorkflowNodeRunStatus,
@@ -21,6 +22,18 @@ _PROJECT_ARM = (
     "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.CognitiveServices/"
     "accounts/acct/projects/proj"
 )
+
+
+def _api_client_stub(
+    client_mock: MagicMock,
+) -> Callable[[IntegrationRun], AbstractAsyncContextManager[MagicMock]]:
+    @asynccontextmanager
+    async def _api_client_for_run(
+        _run: IntegrationRun,
+    ) -> AsyncIterator[MagicMock]:
+        yield client_mock
+
+    return _api_client_for_run
 
 
 def _run(execution_properties: dict[str, object]) -> WorkflowNodeRun:
@@ -45,12 +58,6 @@ async def test_cancel_response_posts_to_openai_cancel_route() -> None:
         return_value={"id": "resp_1", "status": "cancelled"}
     )
     executor = CancelResponseExecutor()
-
-    @asynccontextmanager
-    async def _api_client_for_run(_run: WorkflowNodeRun) -> AsyncIterator[MagicMock]:
-        yield client_mock
-
-    executor._api_client_for_run = _api_client_for_run  # type: ignore[method-assign]
     mock_ocean = MagicMock()
     mock_ocean.port_client.post_run_log = AsyncMock()
     mock_ocean.port_client.report_run_completed = AsyncMock()
@@ -62,8 +69,16 @@ async def test_cancel_response_posts_to_openai_cancel_route() -> None:
         }
     )
 
-    with patch(
-        "azure_integration.foundry.actions.cancel_response_executor.ocean", mock_ocean
+    with (
+        patch.object(
+            executor,
+            "_api_client_for_run",
+            new=_api_client_stub(client_mock),
+        ),
+        patch(
+            "azure_integration.foundry.actions.cancel_response_executor.ocean",
+            mock_ocean,
+        ),
     ):
         await executor.execute(run)
 
@@ -131,12 +146,6 @@ async def test_cancel_response_cancels_all_in_flight_for_conversation() -> None:
     client_mock.send_cursor_paginated_request = MagicMock(side_effect=_pages)
     client_mock.send_api_request = AsyncMock(return_value={"status": "cancelled"})
     executor = CancelResponseExecutor()
-
-    @asynccontextmanager
-    async def _api_client_for_run(_run: WorkflowNodeRun) -> AsyncIterator[MagicMock]:
-        yield client_mock
-
-    executor._api_client_for_run = _api_client_for_run  # type: ignore[method-assign]
     mock_ocean = MagicMock()
     mock_ocean.port_client.post_run_log = AsyncMock()
     mock_ocean.port_client.report_run_completed = AsyncMock()
@@ -148,8 +157,16 @@ async def test_cancel_response_cancels_all_in_flight_for_conversation() -> None:
         }
     )
 
-    with patch(
-        "azure_integration.foundry.actions.cancel_response_executor.ocean", mock_ocean
+    with (
+        patch.object(
+            executor,
+            "_api_client_for_run",
+            new=_api_client_stub(client_mock),
+        ),
+        patch(
+            "azure_integration.foundry.actions.cancel_response_executor.ocean",
+            mock_ocean,
+        ),
     ):
         await executor.execute(run)
 

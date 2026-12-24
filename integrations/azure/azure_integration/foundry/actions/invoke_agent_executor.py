@@ -132,7 +132,10 @@ class InvokeAgentExecutor(AbstractFoundryExecutor, ResponsesInvokeMixin):
                 running_status_label=INVOKE_RUNNING_STATUS_LABEL,
             )
         finally:
-            if ephemeral_client is not None and stream_key not in get_stream_manager()._tasks:
+            if (
+                ephemeral_client is not None
+                and stream_key not in get_stream_manager()._tasks
+            ):
                 await ephemeral_client.close()
 
     async def _ensure_mcp_before_invoke(

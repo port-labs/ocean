@@ -42,7 +42,9 @@ def _ocean() -> MagicMock:
 
 
 @asynccontextmanager
-async def _mock_foundry_client_for_run(_run: WorkflowNodeRun) -> AsyncIterator[MagicMock]:
+async def _mock_foundry_client_for_run(
+    _run: WorkflowNodeRun,
+) -> AsyncIterator[MagicMock]:
     yield MagicMock()
 
 
