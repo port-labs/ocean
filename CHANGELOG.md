@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.74.0 (2026-12-24)
+
+
+### Features
+
+- Added the FactoryExecutor contract (start, resume and cancel actions, settings and instructions) that an integration sets as `factory_executor` to run as a factory executor, published as the `factory-executor` definition, and the `FactoryTaskEnvelope` model of the task that its start and resume actions receive. Added `ACTION_EXECUTION_IDENTITIES` to action executors, published in the `actions` definition as the execution identities Port lets the action run with
+
+
 ## 0.73.0 (2026-12-24)
 
 
