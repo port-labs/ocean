@@ -9,7 +9,10 @@ from port_ocean.clients.port.types import UserAgentType
 from port_ocean.config.settings import IntegrationConfiguration
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.defaults.common import Defaults
-from port_ocean.core.defaults.initialization.initialize import _initialize_defaults
+from port_ocean.core.defaults.initialization.initialize import (
+    _initialize_defaults,
+    _verify_integration_configuration,
+)
 from port_ocean.core.handlers.port_app_config.models import PortAppConfig
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import (
@@ -911,3 +914,27 @@ async def test_verify_patches_incremental_sync_enabled_when_diverged(
     ]
     assert len(verify_calls) == 1
     assert verify_calls[0].kwargs["incremental_sync_enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_processing_mode_is_always_patched_as_dsp(
+    mock_port_client: PortClient,
+    mock_integration_config: IntegrationConfiguration,
+) -> None:
+    mock_integration_config.processing_mode = ProcessingMode.ocean_core
+    integration = {
+        "installationAppType": "test-integration",
+        "version": "1.0.0",
+        "actionsProcessingEnabled": False,
+        "incrementalSyncEnabled": False,
+        "changelogDestination": {},
+        "processingMode": ProcessingMode.ocean_core,
+    }
+
+    await _verify_integration_configuration(mock_integration_config, integration)
+
+    mock_port_client.patch_integration.assert_awaited_once()  # type: ignore[attr-defined]
+    assert (
+        mock_port_client.patch_integration.call_args.kwargs["processing_mode"]  # type: ignore[attr-defined]
+        == ProcessingMode.dsp
+    )

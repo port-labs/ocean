@@ -324,37 +324,16 @@ class TestFakeIntegrationErrorHandling(BaseIntegrationTest):
         ]
         assert len(person_entities) == 0
 
-        # The resync should have encountered an HTTP error
-        assert len(resync.errors) > 0, (
-            f"Expected resync to encounter an HTTP error, but got: {resync.errors}. "
-            f"The fake-integration should raise HTTPStatusError when the API returns 500."
+        # A failed kind is reported to the lifecycle API instead of being raised
+        failed_kinds = {
+            event.get("kind_identifier")
+            for event in resync.lifecycle_failures
+            if event.get("kind_identifier")
+        }
+        assert any("fake-person" in str(kind) for kind in failed_kinds), (
+            f"Expected the person kind to be reported as failed, got: "
+            f"{resync.lifecycle_failures}"
         )
-
-        # Extract all exceptions, recursively unwrapping ExceptionGroups
-        def extract_exceptions(errors: list[Exception]) -> list[Exception]:
-            """Recursively extract exceptions from ExceptionGroups."""
-            result = []
-            for error in errors:
-                if isinstance(error, ExceptionGroup) and hasattr(error, "exceptions"):
-                    result.extend(extract_exceptions(list(error.exceptions)))
-                else:
-                    result.append(error)
-            return result
-
-        all_errors = extract_exceptions(resync.errors)
-
-        # Verify at least one error is HTTP-related
-        http_errors = [
-            e
-            for e in all_errors
-            if any(
-                keyword in str(e).lower()
-                for keyword in ["500", "internal server error", "http", "httpx"]
-            )
-        ]
-        assert (
-            len(http_errors) > 0
-        ), f"Expected at least one HTTP-related error, but got: {all_errors}"
 
 
 class TestFakeIntegrationDeletions(BaseIntegrationTest):

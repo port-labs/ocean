@@ -5,14 +5,17 @@ Main entry point for the HTTP server integration with resync handlers.
 """
 
 import functools
+from http import HTTPStatus
 from typing import cast, Any
 from collections.abc import AsyncGenerator
 
+import httpx
 from loguru import logger
 
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
+from port_ocean.exceptions.core import OceanAbortException
 
 from initialize_client import get_client
 from http_server.overrides import HttpServerResourceConfig
@@ -28,6 +31,30 @@ from http_server.helpers.utils import (
     process_endpoints_concurrently,
     DEFAULT_CONCURRENCY_LIMIT,
 )
+
+MAX_FAILURES_IN_ABORT_MESSAGE = 5
+FailedEndpoint = tuple[str, str]
+
+
+def _format_fetch_error(error: Exception) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"{error.response.status_code} {error.response.reason_phrase}"
+    return str(error)
+
+
+def _failed_endpoints_abort_message(
+    failed_endpoints: list[FailedEndpoint], kind: str
+) -> str:
+    total = len(failed_endpoints)
+    shown_entries = failed_endpoints[:MAX_FAILURES_IN_ABORT_MESSAGE]
+    details = "; ".join(f"{endpoint}: {err}" for endpoint, err in shown_entries)
+    remaining = total - len(shown_entries)
+    if remaining > 0:
+        details = f"{details}; and {remaining} more"
+    return (
+        f"Failed to fetch {total} endpoint(s) for kind {kind}, "
+        f"skipping deletion to preserve existing entities: {details}"
+    )
 
 
 @ocean.on_resync_start()
@@ -71,6 +98,7 @@ async def fetch_endpoint_data(
     headers: dict[str, str],
     body: dict[str, Any] | None,
     data_path: str,
+    failed_endpoints: list[FailedEndpoint] | None = None,
 ) -> AsyncGenerator[list[dict[str, Any]], None]:
     """Fetch and process data from a single endpoint
 
@@ -83,9 +111,18 @@ async def fetch_endpoint_data(
         headers: HTTP headers for the request
         body: Optional request body
         data_path: JQ path to extract data from response
+        failed_endpoints: Collects ``(endpoint, error)`` pairs for path-parameter
+            endpoints that failed, so the caller can fail the kind after the
+            remaining endpoints finish. When not provided, every error is re-raised.
 
     Yields:
         Batches of processed data from the endpoint
+
+    Raises:
+        Exception: Any fetch error for a static endpoint, or for a path-parameter
+            endpoint when ``failed_endpoints`` is not provided. Swallowing these
+            would make the kind look like a successful empty sync and let
+            reconciliation delete existing entities.
     """
     logger.info(f"Fetching data from: {method} {endpoint}")
 
@@ -131,7 +168,24 @@ async def fetch_endpoint_data(
                 yield processed_batch
 
     except Exception as e:
-        logger.error(f"Error fetching data from {endpoint}: {str(e)}")
+        if not path_params or failed_endpoints is None:
+            logger.error(f"Error fetching data from {endpoint}: {str(e)}")
+            raise
+
+        if (
+            isinstance(e, httpx.HTTPStatusError)
+            and e.response.status_code == HTTPStatus.NOT_FOUND
+        ):
+            logger.warning(
+                f"Endpoint {endpoint} returned 404, treating it as removed: {str(e)}"
+            )
+            return
+
+        logger.error(
+            f"Error fetching data from {endpoint}, skipping it and failing the kind "
+            f"after the remaining endpoints finish: {str(e)}"
+        )
+        failed_endpoints.append((endpoint, _format_fetch_error(e)))
 
 
 @ocean.on_resync()
@@ -149,6 +203,7 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     body = getattr(selector, "body", None)
     data_path = getattr(selector, "data_path", None) or "."
 
+    failed_endpoints: list[FailedEndpoint] = []
     fetch_fn = functools.partial(
         fetch_endpoint_data,
         http_client=http_client,
@@ -157,6 +212,7 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         headers=headers,
         body=body,
         data_path=data_path,
+        failed_endpoints=failed_endpoints,
     )
 
     async for endpoint_batch in resolve_dynamic_endpoints(selector, kind):
@@ -166,3 +222,8 @@ async def resync_resources(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
             concurrency_limit=DEFAULT_CONCURRENCY_LIMIT,
         ):
             yield batch
+
+    if failed_endpoints:
+        raise OceanAbortException(
+            _failed_endpoints_abort_message(failed_endpoints, kind)
+        )

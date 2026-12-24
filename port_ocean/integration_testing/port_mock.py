@@ -183,6 +183,11 @@ class PortMockResponder:
     # in a test to exercise abort handling.
     lifecycle_status: str = "running"
 
+    # HTTP status the lakehouse ingest endpoint answers with. Set to an error
+    # status (a non-retryable one such as 403 fails fast) in a test to exercise
+    # delivery failures; the batch is not recorded in that case.
+    lake_write_status: int = 200
+
     def _handle_lifecycle(self, request: httpx.Request) -> dict[str, Any]:
         """Handle /v1/lifecycle/*: record posted notifications, report `lifecycle_status`."""
         if request.method == "POST" and request.content:
@@ -193,6 +198,11 @@ class PortMockResponder:
 
     def _handle_raw_batch(self, request: httpx.Request) -> dict[str, Any]:
         """Handle POST .../lake/write/... and record the raw batch."""
+        if self.lake_write_status >= 400:
+            return {
+                "status_code": self.lake_write_status,
+                "json": {"ok": False, "error": "ingest_rejected"},
+            }
         self.raw_batches.append(json_lib.loads(request.content.decode("utf-8")))
         return {"json": {"ok": True}}
 

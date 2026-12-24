@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.9 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.19.8 (2026-12-23)
+
+
+### Improvements
+
+- Prune the vault credentials of the software factory executer MCP server before adding one, deleting those unused for 7 days and keeping at most 10, so a vault doesn't reach its limit of 20 credentials
+
+
+## 0.19.7 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.19.6 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
 ## 0.19.5 (2026-12-21)
 
 
