@@ -1,11 +1,26 @@
 import asyncio
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any, Literal
 from collections.abc import AsyncGenerator
+from itertools import batched
 
 import httpx
 from loguru import logger
 from consts import ALL_EVENTS
+from clients.incremental import (
+    AUDIT_TRAIL_RESOURCE_TYPES,
+    CHANGE_FEED_OVERLAP,
+    LIST_ONLY_FILTERS,
+    PagerDutyChangeFeedTooLargeError,
+    get_resource_ids_changed_between,
+    resource_matches_list_filters,
+)
+from integration import (
+    PagerdutyEscalationPolicyAPIQueryParams,
+    PagerdutyScheduleAPIQueryParams,
+    PagerdutyServiceAPIQueryParams,
+)
 from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
@@ -29,6 +44,13 @@ PAGE_SIZE = 100
 OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
+
+SCHEDULES_RESOURCE = "schedules"
+SERVICES_RESOURCE = "services"
+ESCALATION_POLICIES_RESOURCE = "escalation_policies"
+
+# Changed resources are fetched this many at a time, and each batch is yielded as one.
+CHANGED_RESOURCES_FETCH_BATCH_SIZE = 100
 
 
 class PagerDutyEndpointNotFoundError(Exception):
@@ -128,12 +150,130 @@ class PagerDutyClient(OAuthClient):
                 )
                 raise
 
+    async def paginate_schedules(
+        self,
+        query_params: PagerdutyScheduleAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        async for schedules in self._paginate_audited_resource(
+            SCHEDULES_RESOURCE, "schedule", query_params, changed_since
+        ):
+            yield schedules
+
+    async def paginate_services(
+        self,
+        query_params: PagerdutyServiceAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        async for services in self._paginate_audited_resource(
+            SERVICES_RESOURCE, "service", query_params, changed_since
+        ):
+            yield services
+
+    async def paginate_escalation_policies(
+        self,
+        query_params: PagerdutyEscalationPolicyAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        async for policies in self._paginate_audited_resource(
+            ESCALATION_POLICIES_RESOURCE,
+            "escalation_policy",
+            query_params,
+            changed_since,
+        ):
+            yield policies
+
+    async def _paginate_audited_resource(
+        self,
+        resource: str,
+        response_key: str,
+        query_params: (
+            PagerdutyScheduleAPIQueryParams
+            | PagerdutyServiceAPIQueryParams
+            | PagerdutyEscalationPolicyAPIQueryParams
+            | None
+        ),
+        changed_since: datetime | None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """`resource`, narrowed to what the audit trail says changed since `changed_since`.
+
+        `None` means no narrowing: every resource the list endpoint returns. The list
+        is also the fallback when the audit trail cannot be read for the window.
+        `response_key` is the key the single-resource endpoint wraps its body in.
+        """
+        request_params = (
+            query_params.generate_request_params() if query_params else None
+        )
+        changed_ids = (
+            await self._get_changed_resource_ids(resource, changed_since)
+            if changed_since
+            else None
+        )
+        if changed_ids is None:
+            async for resources in self.paginate_request_to_pager_duty(
+                resource=resource, params=request_params
+            ):
+                yield resources
+            return
+
+        logger.info(
+            f"{len(changed_ids)} {resource} created or updated since {changed_since}"
+        )
+        single_params = {
+            key: value
+            for key, value in (request_params or {}).items()
+            if key not in LIST_ONLY_FILTERS
+        }
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
+            responses = await asyncio.gather(
+                *(
+                    self.get_single_resource(resource, resource_id, single_params)
+                    for resource_id in batch
+                )
+            )
+            resources = []
+            for resource_id, response in zip(batch, responses):
+                # A deleted resource answers 404, which comes back as an empty body.
+                if found := response.get(response_key):
+                    if resource_matches_list_filters(found, request_params):
+                        resources.append(found)
+                else:
+                    logger.warning(
+                        f"Skipping {resource} {resource_id}, it no longer exists in PagerDuty"
+                    )
+            if resources:
+                yield resources
+
+    async def _get_changed_resource_ids(
+        self, resource: str, since: datetime
+    ) -> list[str] | None:
+        """Ids of `resource` changed since `since`, or `None` if the audit trail can't be read."""
+        try:
+            return await get_resource_ids_changed_between(
+                self,
+                AUDIT_TRAIL_RESOURCE_TYPES[resource],
+                since - CHANGE_FEED_OVERLAP,
+                datetime.now(UTC),
+                PAGE_SIZE,
+            )
+        except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+            logger.warning(
+                f"Could not read the audit trail since {since}, "
+                f"listing every {resource} instead: {err}"
+            )
+            return None
+
     async def get_single_resource(
-        self, object_type: str, identifier: str
+        self,
+        object_type: str,
+        identifier: str,
+        query_params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             data = await self.send_api_request(
-                endpoint=f"{object_type}/{identifier}", method="GET"
+                endpoint=f"{object_type}/{identifier}",
+                method="GET",
+                query_params=query_params,
             )
             return data
         except (httpx.HTTPStatusError, httpx.HTTPError) as e:

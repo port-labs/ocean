@@ -5,6 +5,7 @@ from webhook_processors.incidents import IncidentWebhookProcessor
 from webhook_processors.services import ServiceWebhookProcessor
 from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
+from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 from port_ocean.core.probe import ProbeContext
 
@@ -73,6 +74,7 @@ async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield incidents
 
 
+@ocean.on_incremental_resync(Kinds.SERVICES)
 @ocean.on_resync(Kinds.SERVICES)
 async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     logger.info(f"Listing Pagerduty resource: {kind}")
@@ -82,13 +84,11 @@ async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyServiceResourceConfig, event.resource_config
     ).selector
 
-    async for services in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.SERVICES,
-        params=(
-            selector.api_query_params.generate_request_params()
-            if selector.api_query_params
-            else None
-        ),
+    # None on a full resync.
+    sync_cursor = active_incremental_cursor()
+
+    async for services in pager_duty_client.paginate_services(
+        selector.api_query_params, changed_since=sync_cursor
     ):
         logger.info(f"Received batch with {len(services)} services")
 
@@ -105,6 +105,7 @@ async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield await pager_duty_client.update_oncall_users(services)
 
 
+@ocean.on_incremental_resync(Kinds.SCHEDULES)
 @ocean.on_resync(Kinds.SCHEDULES)
 async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     logger.info(f"Listing Pagerduty resource: {kind}")
@@ -113,9 +114,11 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyScheduleResourceConfig, event.resource_config
     ).selector.api_query_params
 
-    async for schedules in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.SCHEDULES,
-        params=query_params.generate_request_params() if query_params else None,
+    # None on a full resync.
+    sync_cursor = active_incremental_cursor()
+
+    async for schedules in pager_duty_client.paginate_schedules(
+        query_params, changed_since=sync_cursor
     ):
         yield await pager_duty_client.transform_user_ids_to_emails(schedules)
 
@@ -136,6 +139,7 @@ async def on_oncalls_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         yield oncalls
 
 
+@ocean.on_incremental_resync(Kinds.ESCALATION_POLICIES)
 @ocean.on_resync(Kinds.ESCALATION_POLICIES)
 async def on_escalation_policies_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     pager_duty_client = PagerDutyClient.from_ocean_configuration()
@@ -144,13 +148,11 @@ async def on_escalation_policies_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYP
         PagerdutyEscalationPolicyResourceConfig, event.resource_config
     ).selector
 
-    async for escalation_policies in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.ESCALATION_POLICIES,
-        params=(
-            selector.api_query_params.generate_request_params()
-            if selector.api_query_params
-            else None
-        ),
+    # None on a full resync.
+    sync_cursor = active_incremental_cursor()
+
+    async for escalation_policies in pager_duty_client.paginate_escalation_policies(
+        selector.api_query_params, changed_since=sync_cursor
     ):
         if selector.attach_oncall_users:
             logger.info("Fetching oncall users for escalation policies")
