@@ -413,6 +413,13 @@
       "description": "Plain API key sent as a Bearer token"
     },
     {
+      "name": "actionsApiToken",
+      "required": false,
+      "type": "string",
+      "sensitive": true,
+      "description": "Optional. A second Plain API key used only for integration actions. When unset, apiToken is used for actions too."
+    },
+    {
       "name": "apiUrl",
       "required": false,
       "type": "url",
