@@ -131,6 +131,7 @@ The integration can run these actions from Port self-service actions and workflo
 | `add_thread_labels` | `addLabels` | `threadId`, `labelTypeIds` | `label:create` |
 | `set_thread_fields` | `bulkUpsertThreadFields` | `threadId`, `fields` (`{ key: value }`, up to 25) | `threadField:create`, `threadField:update`, `threadFieldSchema:read` |
 | `send_discussion_message` | `sendDiscussionMessage` | `discussionId`, `markdownContent` | `threadDiscussionMessage:create` |
+| `link_thread` | `createThreadLink` | `threadId`, plus exactly one target: `jiraIssueId`, `linearIssueId` with `linearIssueUrl`, `plainThreadId` (optional `linkType`), `plainTaskId`, or `sourceId` with `sourceType` | `threadLink:create` |
 
 These write permissions go on the API key that runs actions: `actionsApiToken` when it is set, otherwise `apiToken`. With a separate `actionsApiToken`, `apiToken` can stay read-only and the actions key needs only the permissions above. Syncs, live events and webhook setup always use `apiToken`. Both keys draw from the same per-workspace Plain rate limit.
 
@@ -139,6 +140,8 @@ These write permissions are optional. Read-only installations keep syncing, and 
 `set_thread_fields` and `create_thread` (`threadFields`) read the workspace's thread field schemas (`threadFieldSchema:read`) to find each field's type, so values are sent as the right type: `STRING`, `ENUM` (must match an allowed option), `BOOL`, `NUMBER`, `CURRENCY` and `DATE` (ISO 8601). Unknown keys fail the run before anything is written, and clearing a field is not supported.
 
 Field keys are the schema `key` (for example `escalated`), not the display label (`Escalated`). Setting a field needs both `threadField:create` and `threadField:update` on the API key, plus `threadFieldSchema:read` for the schema lookup. Without them the run fails with `Insufficient permissions, missing "threadField:create"` (or the next missing permission).
+`link_thread` links a thread to an external entity. Plain has no update for links, so the action creates the link, and linking again to the same entity with the same type returns the existing link, which makes it safe to repeat. If the thread is already linked to that entity with a different link type, the run fails with a clear message, because Plain cannot change a link's type. For Jira, pass Jira's internal numeric issue ID (for example `105477`), not the readable key (`PORT-19000`). `linkType` (`RELATED_TO`, the default, or `MERGED_INTO`) applies only to `plainThreadId`; `MERGED_INTO` merges the thread into the other one and marks it done. The generic `sourceId` and `sourceType` form needs that issue tracker (for example GitHub) connected to the Plain workspace.
+
 `reply_to_thread` and `send_discussion_message` send messages to customers or external channels (email, Slack, Cursor, agent sessions). Use them deliberately.
 
 Syncs, live events and actions share one Plain API rate limit per API key. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
