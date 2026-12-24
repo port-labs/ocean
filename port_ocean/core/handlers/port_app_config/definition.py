@@ -34,8 +34,6 @@ class PortAppConfigModel(DefinitionModel):
 
 
 class PortAppConfigUiKind(DefinitionModel):
-    """Per resource-kind block inside ``port_app_config.ui.json``."""
-
     title: str | None = None
     description: str | None = None
     selectors: dict[str, Any] | None = None
@@ -52,8 +50,6 @@ class PortAppConfigUiModel(DefinitionModel):
 
 
 class PortAppConfigDefinition(IntegrationDefinition[PortAppConfigModel]):
-    """Builds the port-app-config definition from the integration's config class."""
-
     TYPE = "port-app-config"
     FILE_NAME = "port_app_config.json"
 
@@ -71,8 +67,6 @@ class PortAppConfigDefinition(IntegrationDefinition[PortAppConfigModel]):
 
 
 class PortAppConfigUiDefinition(IntegrationDefinition[PortAppConfigUiModel]):
-    """Builds the port-app-config-ui definition from the integration's config class."""
-
     TYPE = "port-app-config-ui"
     FILE_NAME = "port_app_config.ui.json"
 

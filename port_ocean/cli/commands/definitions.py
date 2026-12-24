@@ -39,36 +39,32 @@ def definitions() -> None:
     pass
 
 
-def _resolve_integration_class(path: str) -> type[BaseIntegration]:
-    """Load the integration class from *path*, falling back to BaseIntegration."""
+def load_integration_class(
+    path: str, fallback: type[BaseIntegration] | None = None
+) -> type[BaseIntegration]:
+    """Load the integration class from *path*. On failure, return *fallback* or exit."""
     should_cleanup_sys_path = False
     if path not in sys.path:
         sys.path.append(path)
         should_cleanup_sys_path = True
     try:
-        integration_class = get_integration_class(path)
-        if integration_class is None:
-            click.echo(
-                f"No integration class found in {path}; using BaseIntegration",
-                err=True,
-            )
-            return BaseIntegration
-        return integration_class
+        cls = get_integration_class(path)
+        if cls is not None:
+            return cls
+        error = f"No integration class found in {path}"
     except FileNotFoundError:
-        click.echo(
-            f"Integration class not found for {path}; using BaseIntegration",
-            err=True,
-        )
-        return BaseIntegration
-    except Exception as error:
-        click.echo(
-            f"Failed to load integration from {path} ({error}); using BaseIntegration",
-            err=True,
-        )
-        return BaseIntegration
+        error = f"Integration class not found for {path}"
+    except Exception as e:
+        error = f"Failed to load integration from {path}: {e}"
     finally:
         if should_cleanup_sys_path:
             sys.path.remove(path)
+
+    if fallback is None:
+        click.echo(error, err=True)
+        sys.exit(1)
+    click.echo(f"{error}; using {fallback.__name__}", err=True)
+    return fallback
 
 
 @definitions.command("export")
@@ -104,7 +100,7 @@ def definitions_export(
     full export (the default) it is written even when some definitions failed;
     a complete run with exit code zero means every definition succeeded.
     """
-    integration_class = _resolve_integration_class(path)
+    integration_class = load_integration_class(path, fallback=BaseIntegration)
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     manifest_path = output_path / MANIFEST_FILE_NAME

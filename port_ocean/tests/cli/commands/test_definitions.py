@@ -7,6 +7,7 @@ from click.testing import CliRunner
 from pydantic.v1 import Field
 
 from port_ocean.cli.commands.definitions import definitions
+from port_ocean.cli.commands.port_app_config import port_app_config
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -72,7 +73,7 @@ def _invoke(  # type: ignore[no-untyped-def]
     *args: str, integration_class: type[BaseIntegration] = DemoIntegration
 ):
     with patch(
-        "port_ocean.cli.commands.definitions._resolve_integration_class",
+        "port_ocean.cli.commands.definitions.load_integration_class",
         return_value=integration_class,
     ):
         return CliRunner().invoke(definitions, list(args))
@@ -204,3 +205,27 @@ def test_manifest_cannot_be_selected(tmp_path: Path) -> None:
 
     # Assert
     assert result.exit_code == 2
+
+
+def test_export_without_integration_class_still_writes_spec(tmp_path: Path) -> None:
+    # Arrange
+    integration = _integration(tmp_path / "integration")
+    out = tmp_path / "out"
+
+    # Act
+    result = CliRunner().invoke(
+        definitions, ["export", str(integration), "-o", str(out)]
+    )
+
+    # Assert
+    assert result.exit_code == 0, result.output
+    assert "using BaseIntegration" in result.output
+    assert _files(out) == ["manifest.json", "spec.json"]
+
+
+def test_schema_command_exits_without_integration_class(tmp_path: Path) -> None:
+    # Act
+    result = CliRunner().invoke(port_app_config, ["schema", str(tmp_path)])
+
+    # Assert
+    assert result.exit_code == 1
