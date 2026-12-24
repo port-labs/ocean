@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "azure"
-version = "0.10.10"
+version = "0.10.11"
 description = "Azure integration"
 authors = ["Tom Tankilevitch <tom@getport.io>"]
 
