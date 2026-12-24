@@ -3,7 +3,7 @@ import base64
 import os
 import typing
 from collections.abc import MutableSequence
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 from gcp_core.errors import ResourceNotFoundError
 from loguru import logger
 import proto  # type: ignore
@@ -26,7 +26,7 @@ import asyncio
 from port_ocean.utils.async_http import http_async_client
 from httpx import HTTPError
 from port_ocean.exceptions.core import OceanAbortException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 search_all_resources_qpm_per_project = SearchAllResourcesQpmPerProject()
 pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerProject()
@@ -163,7 +163,7 @@ def get_credentials_json() -> str:
 
 
 class ApplicationDefaultCredentials(BaseModel):
-    type: str | None = None
+    type: Literal["service_account"]
 
 
 def get_hosted_credentials_json() -> str:
@@ -172,11 +172,12 @@ def get_hosted_credentials_json() -> str:
             "encodedADCConfiguration is required for hosted installs"
         )
     credentials_json = get_credentials_json()
-    credentials = ApplicationDefaultCredentials.model_validate_json(credentials_json)
-    if credentials.type != "service_account":
+    try:
+        ApplicationDefaultCredentials.model_validate_json(credentials_json)
+    except ValidationError as e:
         raise OceanAbortException(
-            f"Hosted installs accept only service_account keys, got {credentials.type!r}"
-        )
+            "Hosted installs accept only service_account credential keys"
+        ) from e
     return credentials_json
 
 

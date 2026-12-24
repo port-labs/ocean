@@ -72,7 +72,7 @@ def written_credentials() -> dict[str, Any]:
 
 
 async def test_hosted_install_refuses_external_account_config() -> None:
-    with pytest.raises(OceanAbortException, match="external_account"):
+    with pytest.raises(OceanAbortException, match="service_account"):
         await run_setup(
             is_saas=True, encoded_adc_configuration=encode(EXTERNAL_ACCOUNT_CONFIG)
         )
