@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.27.0 (2026-12-24)
+
+
+### Features
+
+- Added test connection (probe) support, verifying the GitLab token and the read access of each resource kind in each group the token belongs to
+
+
 ## 0.26.2 (2026-12-24)
 
 

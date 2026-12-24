@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.3.130 (2026-12-24)
+
+
+### Improvements
+
+- Added `vulnerableAsset` (id, name, type, providerUniqueId, cloudPlatform, region, subscriptionExternalId, status) to the vulnerability finding query, and mapped it in the default `wizVulnerabilityFinding` blueprint and mapping
+
+
 ## 0.3.129 (2026-12-24)
 
 

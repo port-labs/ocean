@@ -204,6 +204,19 @@ query VulnerabilityFindingsTable(
       applicationServices {
         id
       }
+      vulnerableAsset {
+        __typename
+        ... on VulnerableAssetBase {
+          id
+          name
+          type
+          providerUniqueId
+          cloudPlatform
+          region
+          subscriptionExternalId
+          status
+        }
+      }
     }
     pageInfo {
       hasNextPage

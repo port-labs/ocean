@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "wiz"
-version = "0.3.129"
+version = "0.3.130"
 description = "Wiz Port integration in Ocean"
 authors = ["Albert Luganga <albertluganga@getport.io>"]
 
