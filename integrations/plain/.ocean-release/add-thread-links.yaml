@@ -1,4 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: >-
-  Added an optional `includeLinks` selector option on the thread kind. When it is set to true, each thread gets a `links` list (up to 25 entries) with the Jira, Linear and other issues and threads linked to it, including their `sourceType`, `sourceId`, `title`, `url`, `status` and `linkType`. It is off by default, is not part of the default mapping, and needs the `threadLink:read` API key permission when enabled.
