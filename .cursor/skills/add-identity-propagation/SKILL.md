@@ -48,6 +48,7 @@ Core: `port_ocean/identity_propagation/token_exchanger.py` (`resolve_user_token`
 - [ ] Step 7: Check completion webhooks
 - [ ] Step 8: Tests
 - [ ] Step 9: Release intent and verification
+- [ ] Step 10: Update this skill with what you learned
 ```
 
 ### Step 1: Check that it applies
@@ -188,6 +189,31 @@ make lint
 If imports from `port_ocean` fail, the integration's virtualenv has an older core. Run
 `make install/local-core`, and don't commit the environment changes it makes.
 
+### Step 10: Update this skill with what you learned
+
+Look back at the work, including review comments and the live test if they came later. Look for:
+
+- Something this skill got wrong, or that no longer matches the code.
+- A problem it didn't warn about, or a question the user had to answer that it should have raised.
+- A client, credential or webhook pattern that none of the reference integrations has.
+
+Then put each finding where it belongs:
+
+| The finding | Where it goes |
+| --- | --- |
+| Would help with a **different** integration | This skill: fix or extend the step it belongs to |
+| True only for this vendor or integration | `integrations/<name>/KNOWLEDGE.md` |
+| A bug in core or another integration | Tell the user. Don't write a workaround into the skill |
+
+- Add only what you confirmed in the code, a test or the vendor's docs. Leave out guesses.
+- Write the general rule, with the integration as a short example at most.
+- Edit the existing text instead of adding a list of lessons at the end. Remove what is out of date.
+- Add the integration to the References table only if it shows something the others don't.
+- This repository is public. Leave out customer names, credentials and internal Port details.
+
+Show the user the changes and the reason for each. If there is nothing to add, say so and change
+nothing.
+
 ## Summary to give the user
 
 - Supported actions, and unsupported ones with the reason for each.
@@ -195,6 +221,7 @@ If imports from `port_ocean` fail, the integration's virtualenv has an older cor
 - Remaining `UNKNOWN` facts.
 - Test results, and whether the live sign-in test ran. If it didn't, say **not run**.
 - Whether Hosted by Port registration is still needed.
+- What you changed in this skill and why, or that nothing needed changing.
 
 ## Checklist
 
