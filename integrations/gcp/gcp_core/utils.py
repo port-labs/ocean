@@ -26,7 +26,7 @@ import asyncio
 from port_ocean.utils.async_http import http_async_client
 from httpx import HTTPError
 from port_ocean.exceptions.core import OceanAbortException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 search_all_resources_qpm_per_project = SearchAllResourcesQpmPerProject()
 pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerProject()
@@ -39,7 +39,6 @@ DEFAULT_CREDENTIALS_FILE_PATH = (
 
 CLOUD_QUOTAS_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
-GOOGLE_OAUTH2_TOKEN_URI = "https://oauth2.googleapis.com/token"
 _QUOTA_PERCENTAGE = 0.8
 _INITIAL_QUOTA_MAX_RETRIES = 3
 _INITIAL_QUOTA_TIMEOUT = 10.0
@@ -164,10 +163,7 @@ def get_credentials_json() -> str:
 
 
 class ApplicationDefaultCredentials(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
     type: str | None = None
-    token_uri: str | None = None
 
 
 def get_hosted_credentials_json() -> str:
@@ -175,16 +171,13 @@ def get_hosted_credentials_json() -> str:
         raise OceanAbortException(
             "encodedADCConfiguration is required for hosted installs"
         )
-    credentials = ApplicationDefaultCredentials.model_validate_json(
-        get_credentials_json()
-    )
+    credentials_json = get_credentials_json()
+    credentials = ApplicationDefaultCredentials.model_validate_json(credentials_json)
     if credentials.type != "service_account":
         raise OceanAbortException(
             f"Hosted installs accept only service_account keys, got {credentials.type!r}"
         )
-    return credentials.model_copy(
-        update={"token_uri": GOOGLE_OAUTH2_TOKEN_URI}
-    ).model_dump_json()
+    return credentials_json
 
 
 def get_service_account_project_id() -> str:

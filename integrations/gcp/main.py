@@ -109,12 +109,6 @@ async def setup_application_default_credentials() -> None:
     logger.info("Created Application Default Credentials configuration")
 
 
-@ocean.on_resync_start()
-async def validate_hosted_credentials() -> None:
-    if ocean.app.is_saas():
-        get_hosted_credentials_json()
-
-
 @ocean.on_probe()
 async def probe(context: ProbeContext) -> ProbeContext:
     logger.info(
