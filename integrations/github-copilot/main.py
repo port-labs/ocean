@@ -1,4 +1,6 @@
+from port_ocean.context.event import event
 from port_ocean.context.ocean import ocean
+from port_ocean.exceptions.context import EventContextNotFoundError
 from clients.client_factory import create_github_client
 from loguru import logger
 
@@ -66,6 +68,44 @@ async def on_resync_enterprise_users_usage_metrics(
         return
     async for batch in github_client.fetch_enterprise_users_usage_metrics():
         yield batch
+
+
+AGENT_KINDS = {ObjectKind.COPILOT_AGENT_TASK, ObjectKind.COPILOT_AGENT_SESSION}
+
+
+def _resync_syncs_both_agent_kinds() -> bool:
+    """Whether the current resync syncs both agent kinds, so they can share one task listing."""
+    try:
+        kinds = {resource.kind for resource in event.port_app_config.resources}
+    except (EventContextNotFoundError, ValueError):
+        return False
+    return AGENT_KINDS <= kinds
+
+
+@ocean.on_resync(ObjectKind.COPILOT_AGENT_TASK)
+async def on_resync_copilot_agent_tasks(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    github_client = create_github_client()
+    async for tasks in github_client.fetch_copilot_agent_tasks(
+        share_across_kinds=_resync_syncs_both_agent_kinds()
+    ):
+        logger.info(f"Received batch of {len(tasks)} Copilot agent tasks")
+        yield tasks
+
+
+@ocean.on_resync(ObjectKind.COPILOT_AGENT_SESSION)
+async def on_resync_copilot_agent_sessions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    github_client = create_github_client()
+    async for sessions in github_client.fetch_copilot_agent_sessions(
+        share_across_kinds=_resync_syncs_both_agent_kinds()
+    ):
+        logger.info(f"Received batch of {len(sessions)} Copilot agent sessions")
+        yield sessions
+
+
+@ocean.on_resync_start()
+async def on_resync_start() -> None:
+    # Logins can change between resyncs, so look users up again each time.
+    create_github_client().clear_user_cache()
 
 
 @ocean.on_start()

@@ -1,0 +1,84 @@
+{
+  "id": "0b6c2f1e-4d3a-4b8e-9c71-2a5d8e6f1b30",
+  "name": "Applying changes from review comment",
+  "state": "completed",
+  "html_url": "https://github.com/my-org/my-repo/tasks/0b6c2f1e-4d3a-4b8e-9c71-2a5d8e6f1b30",
+  "url": "https://api.github.com/agents/repos/my-org/my-repo/tasks/0b6c2f1e-4d3a-4b8e-9c71-2a5d8e6f1b30",
+  "creator": {
+    "id": 1001
+  },
+  "creator_type": "user",
+  "owner": {
+    "id": 2001
+  },
+  "repository": {
+    "id": 3001,
+    "owner": {
+      "id": 2001
+    }
+  },
+  "user_collaborators": [
+    {
+      "id": 1001
+    }
+  ],
+  "session_count": 1,
+  "artifacts": [
+    {
+      "provider": "github",
+      "type": "pull",
+      "data": {
+        "id": 5000000001,
+        "global_id": ""
+      }
+    },
+    {
+      "provider": "github",
+      "type": "branch",
+      "data": {
+        "head_ref": "copilot/fix-review-comment",
+        "base_ref": "main"
+      }
+    }
+  ],
+  "custom_agent": {
+    "id": "my-custom-agent"
+  },
+  "archived_at": null,
+  "created_at": "2026-12-02T19:32:54.159033143Z",
+  "updated_at": "2026-12-02T19:34:46.341890106Z",
+  "__organization": {
+    "login": "my-org",
+    "id": 2001,
+    "node_id": "O_kgDOAAAH0Q",
+    "url": "https://api.github.com/orgs/my-org",
+    "html_url": "https://github.com/my-org",
+    "description": "My organization"
+  },
+  "__repository": "my-repo",
+  "__repository_object": {
+    "id": 3001,
+    "node_id": "R_kgDOAAAAuQ",
+    "name": "my-repo",
+    "full_name": "my-org/my-repo",
+    "private": true,
+    "owner": {
+      "login": "my-org",
+      "id": 2001,
+      "type": "Organization"
+    },
+    "html_url": "https://github.com/my-org/my-repo",
+    "url": "https://api.github.com/repos/my-org/my-repo",
+    "default_branch": "main",
+    "archived": false,
+    "visibility": "private"
+  },
+  "__creator": {
+    "login": "jane-doe",
+    "id": 1001,
+    "node_id": "U_kgDOAAAD6Q",
+    "type": "User",
+    "html_url": "https://github.com/jane-doe",
+    "name": "Jane Doe"
+  }
+}
