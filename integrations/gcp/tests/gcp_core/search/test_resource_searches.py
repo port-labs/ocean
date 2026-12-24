@@ -583,7 +583,7 @@ async def test_search_all_iam_policies_per_project_propagates_permission_denied(
     `PermissionDenied` must propagate, unlike on `search_all_resources_in_project` which
     swallows it. Grant entities drive deletion in Port: an empty yield with an empty error
     list makes Ocean reconcile away every grant it holds for the project and still report
-    the resync successful. Propagating makes `_resync_reconciliation` skip the delete phase.
+    the resync successful. Propagating fails the kind so the integration state reflects the error.
     """
     from google.api_core.exceptions import PermissionDenied
 

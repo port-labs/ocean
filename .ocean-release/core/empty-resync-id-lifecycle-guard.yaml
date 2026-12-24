@@ -1,0 +1,5 @@
+bump: patch
+changelog-type: improvement
+changelog: >-
+  Kind-level lifecycle notifications are no longer skipped silently when the resync event id
+  is missing; the failure is logged at error level instead.
