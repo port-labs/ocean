@@ -37,19 +37,31 @@ _DEFINITIONS: dict[str, DefinitionModel] = {
     "actions": ActionsModel.model_validate(_CONTENT["actions"]),
 }
 
+_SHAS = build_manifest(_DEFINITIONS).definitions_sha
+_URL = "https://port/v1/integration/my-installation/definitions"
+
 Reply = tuple[int, dict[str, Any]] | Exception
 
 
+def _served(**overrides: Any) -> Reply:
+    """What Port answers to GET, by default the definitions the integration has."""
+    return 200, {
+        "ok": True,
+        "source": "release",
+        "version": "1.2.3",
+        "definitionsSha": _SHAS,
+        "definitions": {},
+        "notPublished": [],
+        **overrides,
+    }
+
+
 class FakePort:
-    """Answers with the queued replies and records the request bodies."""
+    """Answers with the queued replies and records the requests."""
 
     def __init__(self, *replies: Reply) -> None:
         self.replies = list(replies)
         self.requests: list[httpx.Request] = []
-
-    @property
-    def bodies(self) -> list[dict[str, Any]]:
-        return [json.loads(request.content) for request in self.requests]
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -90,45 +102,49 @@ async def _sync(
         )
 
 
-@pytest.mark.parametrize("answer", ["released", "unchanged"])
-async def test_sends_only_shas_when_port_does_not_need_the_definitions(
-    answer: str,
-) -> None:
+async def test_sends_nothing_when_port_has_the_same_definitions() -> None:
     # Arrange
-    port = FakePort((200, {"ok": True, "result": answer}))
+    port = FakePort(_served())
 
     # Act
     result = await _sync(port)
 
     # Assert
-    assert result == answer
+    assert result == "unchanged"
     [request] = port.requests
-    assert request.method == "PUT"
-    assert str(request.url) == (
-        "https://port/v1/integration/my-installation/definitions"
-    )
-    [body] = port.bodies
-    assert body == {
-        "version": "1.2.3",
-        "instanceId": body["instanceId"],
-        "definitionsSha": build_manifest(_DEFINITIONS).definitions_sha,
-    }
+    assert request.method == "GET"
+    assert str(request.url) == _URL
 
 
-async def test_sends_the_definitions_when_port_asks_for_them() -> None:
+@pytest.mark.parametrize(
+    "served",
+    [
+        {"definitionsSha": {}},
+        {"definitionsSha": {**_SHAS, "actions": "other"}},
+        {"definitionsSha": {**_SHAS, "factory-executor": "removed since"}},
+        {"version": "1.2.2"},
+    ],
+)
+async def test_sends_all_the_definitions_when_something_differs(
+    served: dict[str, Any],
+) -> None:
     # Arrange
-    port = FakePort(
-        (200, {"result": "definitions_required"}), (200, {"result": "stored"})
-    )
+    port = FakePort(_served(**served), (200, {"ok": True, "result": "stored"}))
 
     # Act
     result = await _sync(port)
 
     # Assert
     assert result == "stored"
-    first, second = port.bodies
-    assert "definitions" not in first
-    assert second == {**first, "definitions": _CONTENT}
+    _, put = port.requests
+    assert put.method == "PUT"
+    assert str(put.url) == _URL
+    body = json.loads(put.content)
+    assert body == {
+        "version": "1.2.3",
+        "instanceId": body["instanceId"],
+        "definitions": _CONTENT,
+    }
 
 
 @pytest.mark.parametrize(
@@ -138,14 +154,19 @@ async def test_retries_temporary_failures_with_the_same_instance_id(
     failure: Reply, sleep: AsyncMock
 ) -> None:
     # Arrange
-    port = FakePort(failure, failure, (200, {"result": "released"}))
+    outdated = _served(definitionsSha={})
+    port = FakePort(
+        failure, outdated, failure, outdated, (200, {"ok": True, "result": "released"})
+    )
 
     # Act
     result = await _sync(port)
 
     # Assert
     assert result == "released"
-    assert len({body["instanceId"] for body in port.bodies}) == 1
+    puts = [json.loads(r.content) for r in port.requests if r.method == "PUT"]
+    assert len(puts) == 2
+    assert puts[0] == puts[1]
     assert [call.args[0] for call in sleep.await_args_list] == [2.0, 4.0]
 
 
@@ -178,7 +199,7 @@ async def test_other_client_errors_are_logged_once_and_not_retried(
 
 async def test_oversized_definitions_get_a_clear_error(logs: list[str]) -> None:
     # Arrange
-    port = FakePort((200, {"result": "definitions_required"}), (413, {}))
+    port = FakePort(_served(definitionsSha={}), (413, {}))
 
     # Act
     result = await _sync(port)

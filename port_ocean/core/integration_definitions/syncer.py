@@ -1,8 +1,8 @@
 """Tells Port which definitions the running integration has.
 
-At startup the integration sends the sha of each of its definitions. Port compares
-them with the release and asks for the content only when they differ, so an
-integration that runs its released code never uploads anything.
+At startup the integration compares the shas of its definitions with the ones Port
+serves for it, and sends all of its definitions only when they differ. An integration
+that runs its released code never uploads anything.
 
 A failure never stops the integration: it is logged and the integration keeps running.
 """
@@ -68,10 +68,10 @@ async def _sync_once(
     shas: dict[str, str],
     content: dict[str, dict[str, Any]],
 ) -> str:
-    result = await port_client.sync_definitions(version, instance_id, shas)
-    if result == "definitions_required":
-        result = await port_client.sync_definitions(version, instance_id, shas, content)
-    return result
+    served = await port_client.get_definitions()
+    if served["version"] == version and served["definitionsSha"] == shas:
+        return "unchanged"
+    return await port_client.put_definitions(version, instance_id, content)
 
 
 async def sync_definitions(
@@ -80,7 +80,7 @@ async def sync_definitions(
     path: Path,
     version: str,
 ) -> str | None:
-    """Sync once, and return Port's answer or None when the sync did not succeed."""
+    """Sync once, and return the result or None when the sync did not succeed."""
     try:
         definitions = build_definitions(integration_class, path)
     except Exception as error:

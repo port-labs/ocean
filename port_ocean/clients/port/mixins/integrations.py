@@ -212,30 +212,33 @@ class IntegrationClientMixin:
 
         raise DefaultsProvisionFailed(INTEGRATION_POLLING_RETRY_LIMIT)
 
-    async def sync_definitions(
-        self,
-        version: str,
-        instance_id: str,
-        definitions_sha: dict[str, str],
-        definitions: dict[str, dict[str, Any]] | None = None,
+    async def get_definitions(self) -> dict[str, Any]:
+        """The definitions Port serves for this installation: their ``version``,
+        ``definitionsSha`` (empty when there are none) and content.
+        """
+        response = await self.client.get(
+            f"{self.auth.api_url}/integration/{self.integration_identifier}/definitions",
+            headers=await self.auth.headers(),
+        )
+        handle_port_status_code(response, should_log=False)
+        return response.json()
+
+    async def put_definitions(
+        self, version: str, instance_id: str, definitions: dict[str, dict[str, Any]]
     ) -> str:
-        """Report the running definitions and return what Port did with them.
+        """Send all the running definitions and return what Port did with them.
 
         ``released``: they match the release. ``unchanged``: they match what Port
-        already stored for this installation. ``definitions_required``: call again
-        with ``definitions``. ``stored``: Port stored the definitions it received.
+        already stored for this installation. ``stored``: Port stored them.
         """
-        body: dict[str, Any] = {
-            "version": version,
-            "instanceId": instance_id,
-            "definitionsSha": definitions_sha,
-        }
-        if definitions is not None:
-            body["definitions"] = definitions
         response = await self.client.put(
             f"{self.auth.api_url}/integration/{self.integration_identifier}/definitions",
             headers=await self.auth.headers(),
-            json=body,
+            json={
+                "version": version,
+                "instanceId": instance_id,
+                "definitions": definitions,
+            },
         )
         handle_port_status_code(response, should_log=False)
         return response.json()["result"]
