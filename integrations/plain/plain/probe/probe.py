@@ -41,12 +41,12 @@ class PlainPermissionProbe:
                 await self.context.fail(authentication_failure_message())
             else:
                 await self.context.fail(
-                    "Failed to verify Plain authentication: " f"{error}"
+                    f"Failed to verify Plain authentication: {error}"
                 )
             return
         except BlockedIPError as error:
             await self.context.fail(
-                "Plain API host was blocked by network security policy: " f"{error}"
+                f"Plain API host was blocked by network security policy: {error}"
             )
             return
         except httpx.ConnectError as error:
@@ -65,7 +65,7 @@ class PlainPermissionProbe:
             return
         except httpx.RequestError as error:
             await self.context.fail(
-                "Plain could not be reached while verifying authentication: " f"{error}"
+                f"Plain could not be reached while verifying authentication: {error}"
             )
             return
 
