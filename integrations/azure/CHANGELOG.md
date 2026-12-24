@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.10.11 (2026-12-24)
+
+
+### Improvements
+
+- Declared the Azure, Azure Foundry and Copilot Studio aliases in the integration spec
+
+
 ## 0.10.10 (2026-12-23)
 
 
