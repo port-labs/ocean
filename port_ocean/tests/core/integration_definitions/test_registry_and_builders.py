@@ -18,7 +18,6 @@ from port_ocean.core.handlers.factory_executor.definition import (
     FactoryExecutorDefinition,
 )
 from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
-from port_ocean.core.handlers.factory_executor.task import FactoryTaskEnvelope
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -159,13 +158,14 @@ def test_actions_builder_returns_none_without_executors(tmp_path: Path) -> None:
     assert ActionsDefinition.build(BaseIntegration, tmp_path) is None
 
 
-class _TaskInputs(AbstractActionInput):
-    task: FactoryTaskEnvelope
+class _StartInputs(AbstractActionInput):
+    prompt: str
+    sessionId: str | None = None
 
 
 class _StartExecutor(_Executor):
     ACTION_NAME = "start"
-    ACTION_INPUTS = _TaskInputs
+    ACTION_INPUTS = _StartInputs
 
 
 def test_factory_executor_builder_returns_none_by_default(tmp_path: Path) -> None:
