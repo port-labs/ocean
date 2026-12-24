@@ -143,7 +143,7 @@ def test_actions_builder_publishes_every_executor(tmp_path: Path) -> None:
     }
     assert bare == {
         "name": "bare",
-        "inputs": {"title": "NoActionInputs", "type": "object", "properties": {}},
+        "inputs": {"title": "DefaultActionInputs", "type": "object", "properties": {}},
     }
 
 

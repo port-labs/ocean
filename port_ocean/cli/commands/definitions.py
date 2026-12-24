@@ -3,12 +3,10 @@
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 import click
 
 from port_ocean.cli.commands.main import cli_start
-from port_ocean.cli.commands.port_app_config import _load_integration_class
 from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.manifest import (
     MANIFEST_FILE_NAME,
@@ -19,6 +17,8 @@ from port_ocean.core.integration_definitions.registry import (
     DefinitionClass,
     select_definitions,
 )
+from port_ocean.core.integrations.base import BaseIntegration
+from port_ocean.utils.misc import get_integration_class
 
 
 def _parse_only(
@@ -39,9 +39,36 @@ def definitions() -> None:
     pass
 
 
-def _write_json(target: Path, content: dict[str, Any]) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(content, indent=2))
+def _resolve_integration_class(path: str) -> type[BaseIntegration]:
+    """Load the integration class from *path*, falling back to BaseIntegration."""
+    should_cleanup_sys_path = False
+    if path not in sys.path:
+        sys.path.append(path)
+        should_cleanup_sys_path = True
+    try:
+        integration_class = get_integration_class(path)
+        if integration_class is None:
+            click.echo(
+                f"No integration class found in {path}; using BaseIntegration",
+                err=True,
+            )
+            return BaseIntegration
+        return integration_class
+    except FileNotFoundError:
+        click.echo(
+            f"Integration class not found for {path}; using BaseIntegration",
+            err=True,
+        )
+        return BaseIntegration
+    except Exception as error:
+        click.echo(
+            f"Failed to load integration from {path} ({error}); using BaseIntegration",
+            err=True,
+        )
+        return BaseIntegration
+    finally:
+        if should_cleanup_sys_path:
+            sys.path.remove(path)
 
 
 @definitions.command("export")
@@ -73,10 +100,11 @@ def definitions_export(
     not have is skipped. A definition that fails to build is reported and the
     others are still written; the exit code is then non-zero.
 
-    manifest.json lists the sha of every definition. It is written last, and only
-    when all definitions were exported, so its presence means the export is complete.
+    manifest.json lists the sha of every definition that was exported. For a
+    full export (the default) it is written even when some definitions failed;
+    a complete run with exit code zero means every definition succeeded.
     """
-    integration_class = _load_integration_class(path)
+    integration_class = _resolve_integration_class(path)
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     manifest_path = output_path / MANIFEST_FILE_NAME
@@ -96,12 +124,19 @@ def definitions_export(
             click.echo(f"Skipped '{definition.TYPE}': nothing to publish", err=True)
             continue
         target = output_path / definition.FILE_NAME
-        _write_json(target, content.to_json_dict())
+        target.write_text(json.dumps(content.to_json_dict(), indent=2))
         exported[definition.TYPE] = content
         click.echo(f"Wrote {definition.TYPE} to {target}", err=True)
 
+    full_export = len(selected) == len(DEFINITIONS)
+    if full_export and exported:
+        manifest_path.write_text(
+            json.dumps(
+                build_manifest(exported).model_dump(by_alias=True),
+                indent=2,
+            )
+        )
+        click.echo(f"Wrote manifest to {manifest_path}", err=True)
+
     if failed:
         sys.exit(1)
-    if len(selected) == len(DEFINITIONS):
-        _write_json(manifest_path, build_manifest(exported).model_dump(by_alias=True))
-        click.echo(f"Wrote manifest to {manifest_path}", err=True)

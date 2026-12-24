@@ -16,7 +16,6 @@ class ActionModel(DefinitionModel):
     name: str
     icon: str | None = None
     description: str | None = None
-    # JSON Schema of the executor's ACTION_INPUTS.
     inputs: dict[str, Any]
 
 

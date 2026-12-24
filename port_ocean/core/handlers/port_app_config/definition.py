@@ -21,7 +21,11 @@ from port_ocean.core.integrations.base import BaseIntegration
 
 
 class PortAppConfigModel(DefinitionModel):
-    """JSON Schema of the integration's config class."""
+    """Published as ``port_app_config.json``: JSON Schema of the integration's ``CONFIG_CLASS``.
+
+    Port uses this to validate the mapping users save in the UI. It describes config
+    fields and resource kinds, not how the form is laid out.
+    """
 
     title: str
     type: str
@@ -30,16 +34,26 @@ class PortAppConfigModel(DefinitionModel):
 
 
 class PortAppConfigUiKind(DefinitionModel):
+    """Per resource-kind block inside ``port_app_config.ui.json``."""
+
     title: str | None = None
     description: str | None = None
     selectors: dict[str, Any] | None = None
 
 
 class PortAppConfigUiModel(DefinitionModel):
+    """Published as ``port_app_config.ui.json``: UI metadata for the mapping form.
+
+    Complements ``PortAppConfigModel``: same integration config, but titles,
+    descriptions, and selectors Port shows when users edit port-app-config.
+    """
+
     kinds: dict[str, PortAppConfigUiKind]
 
 
 class PortAppConfigDefinition(IntegrationDefinition[PortAppConfigModel]):
+    """Builds the port-app-config definition from the integration's config class."""
+
     TYPE = "port-app-config"
     FILE_NAME = "port_app_config.json"
 
@@ -48,6 +62,7 @@ class PortAppConfigDefinition(IntegrationDefinition[PortAppConfigModel]):
         cls, integration_class: type[BaseIntegration], path: Path
     ) -> PortAppConfigModel | None:
         config_class = integration_class.AppConfigHandlerClass.CONFIG_CLASS
+        # Default PortAppConfig has no custom kinds or fields to publish.
         if config_class is PortAppConfig:
             return None
         return PortAppConfigModel.model_validate(
@@ -56,6 +71,8 @@ class PortAppConfigDefinition(IntegrationDefinition[PortAppConfigModel]):
 
 
 class PortAppConfigUiDefinition(IntegrationDefinition[PortAppConfigUiModel]):
+    """Builds the port-app-config-ui definition from the integration's config class."""
+
     TYPE = "port-app-config-ui"
     FILE_NAME = "port_app_config.ui.json"
 

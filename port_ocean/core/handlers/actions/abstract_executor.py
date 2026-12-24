@@ -3,7 +3,7 @@ from typing import ClassVar
 
 from port_ocean.core.handlers.actions.action_input import (
     AbstractActionInput,
-    NoActionInputs,
+    DefaultActionInputs,
 )
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
@@ -67,7 +67,7 @@ class AbstractExecutor(ABC):
     ACTION_NAME: str
     ACTION_ICON: ClassVar[str | None] = None
     ACTION_DESCRIPTION: ClassVar[str | None] = None
-    ACTION_INPUTS: ClassVar[type[AbstractActionInput]] = NoActionInputs
+    ACTION_INPUTS: ClassVar[type[AbstractActionInput]] = DefaultActionInputs
 
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None
     WEBHOOK_PATH: str

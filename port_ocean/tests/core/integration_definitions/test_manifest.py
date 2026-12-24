@@ -9,26 +9,19 @@ from unittest.mock import patch
 import pytest
 
 from port_ocean.core.handlers.actions.definition import ActionsModel
-from port_ocean.core.integration_definitions.manifest import (
-    build_definitions,
-    build_manifest,
-    definitions_sha,
-)
+from port_ocean.core.integration_definitions.manifest import build_manifest
 from port_ocean.core.integration_definitions.spec import SpecModel
-from port_ocean.core.integrations.base import BaseIntegration
 
 _SPEC = {"description": "demo", "icon": "Demo", "configurations": []}
 
 _PRINT_SHA_SCRIPT = """
 import json
 from pathlib import Path
-from port_ocean.core.integration_definitions.manifest import (
-    build_definitions,
-    definitions_sha,
-)
+from port_ocean.core.integration_definitions.spec import SpecDefinition
 from port_ocean.core.integrations.base import BaseIntegration
 
-print(json.dumps(definitions_sha(build_definitions(BaseIntegration, Path(".")))))
+spec = SpecDefinition.build(BaseIntegration, Path("."))
+print(json.dumps({"spec": spec.sha()} if spec else {}))
 """
 
 
@@ -113,27 +106,7 @@ def test_sha_is_the_same_in_processes_with_different_hash_seeds(
     }
 
     # Assert
-    assert len(outputs) == 1
-
-
-def test_build_definitions_leaves_out_what_the_integration_does_not_have(
-    integration_dir: Path,
-) -> None:
-    # Act
-    definitions = build_definitions(BaseIntegration, integration_dir)
-
-    # Assert
-    assert list(definitions) == ["spec"]
-
-
-def test_build_definitions_raises_when_one_fails(tmp_path: Path) -> None:
-    # Arrange: a spec without a pyproject.toml cannot be built
-    (tmp_path / ".port").mkdir()
-    (tmp_path / ".port" / "spec.json").write_text("{}")
-
-    # Act / Assert
-    with pytest.raises(FileNotFoundError):
-        build_definitions(BaseIntegration, tmp_path)
+    assert len(set(outputs)) == 1
 
 
 def test_manifest_has_the_core_version_and_the_shas() -> None:
@@ -147,5 +120,5 @@ def test_manifest_has_the_core_version_and_the_shas() -> None:
     # Assert
     assert manifest.model_dump(by_alias=True) == {
         "oceanCoreVersion": "9.9.9",
-        "definitionsSha": definitions_sha(definitions),
+        "definitionsSha": {"actions": definitions["actions"].sha()},
     }

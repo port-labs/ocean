@@ -72,7 +72,7 @@ def _invoke(  # type: ignore[no-untyped-def]
     *args: str, integration_class: type[BaseIntegration] = DemoIntegration
 ):
     with patch(
-        "port_ocean.cli.commands.definitions._load_integration_class",
+        "port_ocean.cli.commands.definitions._resolve_integration_class",
         return_value=integration_class,
     ):
         return CliRunner().invoke(definitions, list(args))
@@ -161,7 +161,7 @@ def test_export_rejects_unknown_definition(tmp_path: Path) -> None:
     assert "nope" in result.output
 
 
-def test_failed_export_writes_the_rest_but_no_manifest_and_exits_non_zero(
+def test_failed_export_writes_the_rest_partial_manifest_and_exits_non_zero(
     tmp_path: Path,
 ) -> None:
     # Arrange
@@ -179,10 +179,18 @@ def test_failed_export_writes_the_rest_but_no_manifest_and_exits_non_zero(
     # Assert
     assert result.exit_code == 1
     assert _files(out) == [
+        "manifest.json",
         "port_app_config.json",
         "port_app_config.ui.json",
         "spec.json",
     ]
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert "actions" not in manifest["definitionsSha"]
+    assert set(manifest["definitionsSha"]) == {
+        "spec",
+        "port-app-config",
+        "port-app-config-ui",
+    }
 
 
 def test_manifest_cannot_be_selected(tmp_path: Path) -> None:
