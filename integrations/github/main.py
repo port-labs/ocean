@@ -544,7 +544,6 @@ async def resync_workflow_runs(
             async for repositories in repo_exporter.get_paginated_resources(
                 options=repo_options
             ):
-                tasks = []
                 for repo in repositories:
                     repo_name = repo["name"]
                     workflow_options = ListWorkflowOptions(
@@ -584,8 +583,8 @@ async def resync_workflow_runs(
                                 for workflow in workflows
                             ]
 
-                    async for runs in stream_async_iterators_tasks(*tasks):
-                        yield runs
+                        async for runs in stream_async_iterators_tasks(*tasks):
+                            yield runs
 
 
 @ocean.on_incremental_resync(ObjectKind.PULL_REQUEST)
