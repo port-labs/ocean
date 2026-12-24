@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: At startup, integrations compare the sha256 of each of their definitions (spec, port-app-config, port-app-config-ui and actions) with the ones Port has, and send the definitions only when they differ, so Port shows the schemas of the code that is actually running. The sync is gated by the organization feature flag FACTORY_CUSTOM_EXECUTORS. It runs in the background and a failure does not affect the integration

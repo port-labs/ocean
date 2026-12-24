@@ -62,8 +62,8 @@ def get_pyproject_data(path: Path = Path(".")) -> dict[str, Any] | None:
         return None
 
 
-def get_integration_version() -> str:
-    if data := get_pyproject_data():
+def get_integration_version(path: Path = Path(".")) -> str:
+    if data := get_pyproject_data(path):
         return data["version"]
     return ""
 
