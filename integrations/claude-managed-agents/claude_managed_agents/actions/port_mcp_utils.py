@@ -37,11 +37,11 @@ from port_ocean.core.models import WorkflowNodeRun
 
 PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
-# Its URL carries the stage's skills, so each skills change adds a credential. A vault holds 20.
-FACTORY_EXECUTER_MCP_SERVER_NAME = "port-virtual-mcp-_factory_executer"
-FACTORY_CREDENTIALS_CAP = 10
-# The longest factory stage timeout: a factory credential unused for longer has no running session.
-FACTORY_CREDENTIAL_MAX_IDLE = timedelta(days=7)
+VIRTUAL_MCP_SERVER_NAME_PREFIX = "port-virtual-mcp-"
+# The most credentials Claude keeps in one vault.
+VAULT_CREDENTIALS_CAP = 20
+# The longest factory stage timeout: a credential unused for longer has no running session.
+VIRTUAL_MCP_CREDENTIAL_MAX_IDLE = timedelta(days=7)
 _REMINT_ATTEMPTS = 3
 _vault_locks: dict[str, asyncio.Lock] = {}
 _vault_locks_guard = asyncio.Lock()
@@ -105,14 +105,16 @@ def mcp_server_name_for_url(url: str) -> str:
         return PORT_MCP_SERVER_NAME
     if rel is not None and rel.startswith("/virtual-server/"):
         identifier = rel.removeprefix("/virtual-server/").split("/")[0].split("?")[0]
-        return f"port-virtual-mcp-{identifier}"
+        return f"{VIRTUAL_MCP_SERVER_NAME_PREFIX}{identifier}"
     normalized = _normalize_port_mcp_url(url)
     digest = hashlib.sha256(normalized.encode()).hexdigest()[:8]
     return f"mcp-{digest}"
 
 
 def _is_port_family_mcp_name(name: str) -> bool:
-    return name == PORT_MCP_SERVER_NAME or name.startswith("port-virtual-mcp-")
+    return name == PORT_MCP_SERVER_NAME or name.startswith(
+        VIRTUAL_MCP_SERVER_NAME_PREFIX
+    )
 
 
 def _is_vault_name_matching(vault: BetaManagedAgentsVault, name: str) -> bool:
@@ -260,7 +262,7 @@ async def ensure_port_mcp_credential(
     )
     display_name = _credential_display_name(url)
     if credential_match is None:
-        await prune_factory_credentials(client, vault_id, credentials, url)
+        await prune_virtual_mcp_credentials(client, vault_id, credentials)
         logger.info(f"Creating Port MCP credential '{display_name}'")
         raw_credential: Any = await client.beta.vaults.credentials.create(
             vault_id,
@@ -287,42 +289,41 @@ async def ensure_port_mcp_credential(
     )
 
 
-def _is_factory_credential(credential: BetaManagedAgentsCredential) -> bool:
+def _is_virtual_mcp_credential(credential: BetaManagedAgentsCredential) -> bool:
     auth = credential.auth
-    return (
-        credential.archived_at is None
-        and auth.type == "static_bearer"
-        and mcp_server_name_for_url(auth.mcp_server_url)
-        == FACTORY_EXECUTER_MCP_SERVER_NAME
-    )
+    return auth.type == "static_bearer" and mcp_server_name_for_url(
+        auth.mcp_server_url
+    ).startswith(VIRTUAL_MCP_SERVER_NAME_PREFIX)
 
 
-async def prune_factory_credentials(
+async def prune_virtual_mcp_credentials(
     client: AnthropicClient,
     vault_id: str,
     credentials: list[BetaManagedAgentsCredential],
-    adding_url: str,
 ) -> None:
-    """Before the vault gains a credential for ``adding_url``: delete factory credentials
-    unused for FACTORY_CREDENTIAL_MAX_IDLE, then the least recently used over the cap.
+    """Before the vault gains a credential: delete virtual MCP credentials unused for
+    VIRTUAL_MCP_CREDENTIAL_MAX_IDLE, then the least recently used while the vault is full.
     Every run remints its credentials, so ``updated_at`` is when one was last used.
     """
     now = datetime.now(UTC)
-    factory = sorted(
-        (c for c in credentials if _is_factory_credential(c)),
+    active = [c for c in credentials if c.archived_at is None]
+    virtual = sorted(
+        (c for c in active if _is_virtual_mcp_credential(c)),
         key=lambda c: c.updated_at,
     )
-    stale = [c for c in factory if now - c.updated_at > FACTORY_CREDENTIAL_MAX_IDLE]
-    recent = factory[len(stale) :]
-    adding = int(
-        mcp_server_name_for_url(adding_url) == FACTORY_EXECUTER_MCP_SERVER_NAME
-    )
-    evicted = recent[: max(0, len(recent) + adding - FACTORY_CREDENTIALS_CAP)]
+    stale = [c for c in virtual if now - c.updated_at > VIRTUAL_MCP_CREDENTIAL_MAX_IDLE]
+    over_cap = max(0, len(active) - len(stale) + 1 - VAULT_CREDENTIALS_CAP)
+    evicted = virtual[len(stale) :][:over_cap]
+    if len(evicted) < over_cap:
+        raise RuntimeError(
+            f"Vault {vault_id} holds {VAULT_CREDENTIALS_CAP} credentials, the most it "
+            "can, and has no Port virtual MCP credential left to delete"
+        )
     for credential in evicted:
         logger.warning(
-            f"Vault {vault_id} holds {FACTORY_CREDENTIALS_CAP} factory credentials; "
-            f"deleting {credential.id}, last used {now - credential.updated_at} ago. "
-            "A session still using it loses Port MCP access"
+            f"Vault {vault_id} is full; deleting {credential.id}, last used "
+            f"{now - credential.updated_at} ago. A session still using it loses that "
+            "MCP server"
         )
     for credential in stale + evicted:
         try:
@@ -331,7 +332,9 @@ async def prune_factory_credentials(
             )
         except NotFoundError:
             continue
-        logger.info(f"Deleted factory credential {credential.id} from vault {vault_id}")
+        logger.info(
+            f"Deleted virtual MCP credential {credential.id} from vault {vault_id}"
+        )
 
 
 def port_mcp_binding_cache_key(vault_name: str, mcp_server_url: str) -> str:
