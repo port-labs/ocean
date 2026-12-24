@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.26.1 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.26.0 (2026-12-24)
+
+
+### Features
+
+- >-
+    Pipeline webhook events now refresh the related merge-request entities when
+    enrichWithHeadChecks is enabled, so __checksSummary (checks_status,
+    required_checks_failing and required_checks_pending) stays current as
+    pipelines progress. Only open merge requests are refreshed: merge request
+    pipelines refresh the merge request in the event, and branch pipelines
+    refresh the open merge requests of that branch with one extra list call per
+    event
+
+
 ## 0.25.0 (2026-12-23)
 
 
