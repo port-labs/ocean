@@ -89,6 +89,7 @@ For a `TODO` thread with a missing, deprecated or unrecognised `statusDetail`, `
 | Spec name | Required | Default | Purpose |
 |-----------|----------|---------|---------|
 | `apiToken` | yes | | Bearer token for the GraphQL API |
+| `actionsApiToken` | no | unset | Optional second API key used only for integration actions. When unset, `apiToken` is used for actions too, and nothing changes. Stored as a secret in SaaS |
 | `apiUrl` | no | `https://core-api.uk.plain.com/graphql/v1` | GraphQL endpoint |
 | `webhookSecret` | no | unset | Optional. Not required for webhook registration. When set, verifies `Plain-Request-Signature` on inbound events |
 
@@ -130,6 +131,8 @@ The integration can run these actions from Port self-service actions and workflo
 | `add_thread_labels` | `addLabels` | `threadId`, `labelTypeIds` | `label:create` |
 | `set_thread_fields` | `bulkUpsertThreadFields` | `threadId`, `fields` (`{ key: value }`, up to 25) | `threadField:create`, `threadField:update`, `threadFieldSchema:read` |
 | `send_discussion_message` | `sendDiscussionMessage` | `discussionId`, `markdownContent` | `threadDiscussionMessage:create` |
+
+These write permissions go on the API key that runs actions: `actionsApiToken` when it is set, otherwise `apiToken`. With a separate `actionsApiToken`, `apiToken` can stay read-only and the actions key needs only the permissions above. Syncs, live events and webhook setup always use `apiToken`. Both keys draw from the same per-workspace Plain rate limit.
 
 These write permissions are optional. Read-only installations keep syncing, and the connection probe does not check them. When a run lacks a permission, Plain reports which one and the run fails with that message. Plain reports one missing permission at a time, so a further one may appear after the first is granted.
 

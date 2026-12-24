@@ -43,9 +43,11 @@ class AbstractPlainExecutor(AbstractExecutor):
     PROGRESS_LABEL: ClassVar[str]
 
     def __init__(self) -> None:
-        self.client = PlainClient()
+        # Actions use the optional actionsApiToken, falling back to apiToken.
+        self.client = PlainClient(for_actions=True)
 
-    # Syncs, live events and actions share one Plain quota per API key. With the
+    # Syncs, live events and actions share one Plain quota per workspace, also when
+    # actions use their own API key. With the
     # centralized limiter every request already waits on the shared pool, so these
     # return False/0; otherwise a run waits only when the budget is used up.
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:

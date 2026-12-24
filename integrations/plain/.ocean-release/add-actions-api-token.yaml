@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added an optional actionsApiToken setting, a second Plain API key used only for integration actions. When it is not set, apiToken is used for actions as before
