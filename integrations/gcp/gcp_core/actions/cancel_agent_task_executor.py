@@ -1,4 +1,3 @@
-import httpx
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
@@ -38,13 +37,7 @@ class CancelAgentTaskExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            cancelled = await cancel_task(name, inputs.taskId, token)
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response,
-                f"Could not cancel task {inputs.taskId} on agent runtime '{name}'",
-            )
+        cancelled = await cancel_task(name, inputs.taskId, token)
 
         try:
             task = AgentTask.model_validate(cancelled)

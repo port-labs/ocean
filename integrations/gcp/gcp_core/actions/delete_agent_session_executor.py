@@ -1,11 +1,9 @@
-import httpx
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
 from gcp_core.actions.agent_runtime import delete_session
-from gcp_core.actions.exceptions import AgentRuntimeError
 from gcp_core.actions.models import DeleteAgentSessionInputs
 from gcp_core.actions.utils import access_token
 
@@ -40,13 +38,7 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            await delete_session(name, inputs.sessionId, token)
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response,
-                f"Could not close session {inputs.sessionId} on agent runtime '{name}'",
-            )
+        await delete_session(name, inputs.sessionId, token)
 
         logger.info(f"Closed session {inputs.sessionId} on agent runtime {name}")
 

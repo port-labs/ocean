@@ -77,7 +77,9 @@ async def test_a_send_carries_its_own_timeout_and_is_never_marked_retryable() ->
         "gcp_core.actions.agent_runtime.http_async_client.post",
         AsyncMock(return_value=ok({"task": {"id": "t"}})),
     ) as post:
-        body = await send_message(ENGINE, ":streamQuery", {"a": 1}, "tok", 600.0)
+        body = await send_message(
+            ENGINE, ":streamQuery", {"a": 1}, "tok", 600.0, "query"
+        )
 
     assert body == {"task": {"id": "t"}}
     assert post.await_args is not None
@@ -95,7 +97,10 @@ async def test_an_empty_body_is_not_a_failed_send() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.post",
         AsyncMock(return_value=ok(content=b"")),
     ):
-        assert await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0) is None
+        assert (
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
+            is None
+        )
 
 
 async def test_a_body_that_is_not_json_is_answered_as_the_text_it_was() -> None:
@@ -110,7 +115,8 @@ async def test_a_body_that_is_not_json_is_answered_as_the_text_it_was() -> None:
         AsyncMock(return_value=response),
     ):
         assert (
-            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0) == "not json"
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
+            == "not json"
         )
 
 
@@ -438,7 +444,7 @@ async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
 
     with patch("gcp_core.actions.agent_runtime.http_async_client.post", never_finishes):
         with pytest.raises(TimeoutError):
-            await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05)
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05, "query")
 
 
 async def test_a_poll_the_service_refuses_is_reported_as_a_failed_create() -> None:
@@ -552,22 +558,25 @@ async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
 
 async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() -> None:
     """Measured against a deployed engine that serves :query and :streamQuery: the passthrough
-    answers 400, not 404, and its message names what to do. The executor turns the status into that
-    message, so the read must not absorb it."""
+    answers 400, not 404, and its message names what to do. The read turns the status into this
+    action's own error rather than absorbing it, so the reason still reaches Port."""
     from gcp_core.actions.agent_runtime import read_task
 
-    refusal = MagicMock()
-    refusal.status_code = 400
-    refusal.raise_for_status = MagicMock(
-        side_effect=httpx.HTTPStatusError("400", request=MagicMock(), response=refusal)
+    refusal = httpx.Response(
+        400,
+        json={"error": {"message": "A2A is not enabled on this engine"}},
+        request=httpx.Request("GET", "https://x"),
     )
 
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.get",
         AsyncMock(return_value=refusal),
     ):
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(AgentRuntimeError) as error:
             await read_task(ENGINE, "task-1", "tok")
+
+    assert "read task task-1" in str(error.value)
+    assert "A2A is not enabled on this engine" in str(error.value)
 
 
 async def test_a_create_answered_without_an_operation_is_not_reported_as_opened() -> (
@@ -623,8 +632,8 @@ async def test_a_close_the_operation_refuses_says_so_as_a_close() -> None:
         with pytest.raises(AgentRuntimeError) as error:
             await delete_session(ENGINE, "s-1", "tok")
 
-    assert "close the session" in str(error.value)
-    assert "open the session" not in str(error.value)
+    assert "close session s-1" in str(error.value)
+    assert "open a session" not in str(error.value)
 
 
 def test_a_failure_inside_a_success_is_cut_to_the_same_length_as_a_refusal() -> None:
@@ -811,7 +820,7 @@ async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
             AsyncMock(return_value=ok({"done": True})),
         ),
     ):
-        await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0)
+        await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
 
     waited.assert_awaited_once_with(ENGINE, module.QUERY_QUOTA)
 

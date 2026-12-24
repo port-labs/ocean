@@ -130,23 +130,13 @@ async def _read_engine(name: str, token: str) -> AgentRuntimeEngine:
             f"Agent runtime '{name}' answered its own read with a shape this action cannot "
             f"read: {error}"
         ) from error
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response, f"Could not read agent runtime '{name}'"
-        )
 
 
 async def _require_session(
     name: str, session_id: str, user_id: str, token: str
 ) -> None:
     """A send naming a session the user cannot address answers 200 and lands nowhere."""
-    try:
-        session = await read_session(name, session_id, token)
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response,
-            f"Could not read session {session_id} on agent runtime '{name}'",
-        )
+    session = await read_session(name, session_id, token)
 
     try:
         held_by = AgentSession.model_validate(session).userId
@@ -250,14 +240,7 @@ async def _send(
     timeout: float,
     via: str,
 ) -> Any:
-    try:
-        body = await send_message(name, endpoint, payload, token, timeout)
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response,
-            f"Could not send a message to agent runtime '{name}' via {via}",
-        )
-
+    body = await send_message(name, endpoint, payload, token, timeout, via)
     if endpoint == STREAM_QUERY_ENDPOINT and body is None:
         raise AgentRuntimeError(
             f"Agent runtime '{name}' answered the message via {via} with no bytes at all, which "

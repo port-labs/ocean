@@ -16,9 +16,23 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
+from gcp_core.actions.exceptions import AgentRuntimeError
+
 ACTION = "get_agent_task"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
 TASK = "230c2aad-93bc-4dea-b595-cbb9ef4d3385"
+
+
+def read_refused(status_code: int, message: str) -> AgentRuntimeError:
+    """What `read_task` raises once it has turned a refusal into this action's own error."""
+    response = httpx.Response(
+        status_code,
+        json={"error": {"message": message}},
+        request=httpx.Request("GET", "https://x"),
+    )
+    return AgentRuntimeError.from_response(
+        response, f"Could not read task {TASK} on agent runtime '{ENGINE}'"
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -243,15 +257,7 @@ async def test_invalid_inputs_fail_before_any_call(
     "failure",
     [
         pytest.param(
-            httpx.HTTPStatusError(
-                "gone",
-                request=httpx.Request("GET", "https://x"),
-                response=httpx.Response(
-                    404,
-                    json={"error": {"message": "no such task"}},
-                    request=httpx.Request("GET", "https://x"),
-                ),
-            ),
+            read_refused(404, "no such task"),
             id="no such task",
         ),
     ],
@@ -270,15 +276,7 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
 ) -> None:
     """The label reaches Port as it stands, and this action sends nothing."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
-    refused = httpx.HTTPStatusError(
-        "gone",
-        request=httpx.Request("GET", "https://x"),
-        response=httpx.Response(
-            503,
-            json={"error": {"message": "down"}},
-            request=httpx.Request("GET", "https://x"),
-        ),
-    )
+    refused = read_refused(503, "down")
 
     with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(module, port_client, run, refused)

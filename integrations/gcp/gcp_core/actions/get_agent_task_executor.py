@@ -1,4 +1,3 @@
-import httpx
 from loguru import logger
 from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
@@ -42,11 +41,6 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
                 f"Agent runtime '{name}' answered task {inputs.taskId} with a shape this action "
                 f"cannot read: {error}"
             ) from error
-        except httpx.HTTPStatusError as error:
-            raise AgentRuntimeError.from_response(
-                error.response,
-                f"Could not read task {inputs.taskId} on agent runtime '{name}'",
-            )
 
         said = task.said()
         logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {task.state}")

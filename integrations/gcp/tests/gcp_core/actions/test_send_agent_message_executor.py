@@ -17,7 +17,11 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from gcp_core.actions.exceptions import AccessTokenError, MissingAccessTokenError
+from gcp_core.actions.exceptions import (
+    AccessTokenError,
+    AgentRuntimeError,
+    MissingAccessTokenError,
+)
 
 ACTION = "send_agent_message"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/4908008800159531008"
@@ -149,11 +153,20 @@ def make_node_run(**execution_properties: Any) -> WorkflowNodeRun:
     )
 
 
-def http_error(body: Any, status_code: int = 404) -> httpx.HTTPStatusError:
+def http_error(
+    body: Any,
+    status_code: int = 404,
+    prefix: str = "Could not reach the agent runtime",
+) -> AgentRuntimeError:
+    """What `agent_runtime` raises once it has turned a refusal into this action's own error.
+
+    The executors never see `httpx`, so a test that injected one would prove nothing about what
+    reaches Port.
+    """
     response = httpx.Response(
         status_code, json=body, request=httpx.Request("GET", "https://x")
     )
-    return httpx.HTTPStatusError("boom", request=response.request, response=response)
+    return AgentRuntimeError.from_response(response, prefix)
 
 
 async def run_executor(
@@ -222,7 +235,7 @@ async def test_an_agent_that_streams_is_reached_through_stream_query(
 
     send = await run_executor(module, port_client, run, ADK_ENGINE)
 
-    name, endpoint, payload, token, _ = send.await_args.args
+    name, endpoint, payload, token, _, _ = send.await_args.args
     assert name == ENGINE
     assert endpoint == ":streamQuery"
     # The engine publishes stream_query first and both are served by :streamQuery, so the
@@ -1707,7 +1720,15 @@ async def test_a_server_error_on_a_send_raises_the_runtime_error(
 
     with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(
-            module, port_client, run, A2A_ENGINE, send=http_error("upstream", code)
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send=http_error(
+                "upstream",
+                code,
+                f"Could not send a message to agent runtime '{ENGINE}' via A2A",
+            ),
         )
 
     assert str(error.value).startswith("Could not send a message")
@@ -1721,7 +1742,15 @@ async def test_a_refusal_on_a_send_raises_the_runtime_error(
 
     with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(
-            module, port_client, run, A2A_ENGINE, send=http_error("no such agent", 404)
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send=http_error(
+                "no such agent",
+                404,
+                f"Could not send a message to agent runtime '{ENGINE}' via A2A",
+            ),
         )
 
     assert str(error.value).startswith("Could not send a message")

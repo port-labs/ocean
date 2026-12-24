@@ -17,6 +17,8 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
+from gcp_core.actions.exceptions import AgentRuntimeError
+
 ACTION = "cancel_agent_task"
 ENGINE = (
     "projects/308151239094/locations/us-central1/reasoningEngines/8161465630894063616"
@@ -73,11 +75,14 @@ CANCELLED = {
 }
 
 
-def http_error(body: Any, status_code: int) -> httpx.HTTPStatusError:
+def http_error(body: Any, status_code: int) -> AgentRuntimeError:
+    """What `agent_runtime` raises once it has turned a refusal into this action's own error."""
     response = httpx.Response(
         status_code, json=body, request=httpx.Request("POST", "https://x")
     )
-    return httpx.HTTPStatusError("refused", request=response.request, response=response)
+    return AgentRuntimeError.from_response(
+        response, f"Could not cancel task {TASK} on agent runtime '{ENGINE}'"
+    )
 
 
 async def run_executor(

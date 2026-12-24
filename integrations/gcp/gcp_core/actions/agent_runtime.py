@@ -52,8 +52,16 @@ def _body(response: httpx.Response, doing: str) -> dict[str, Any]:
 
     A 200 carrying anything but an object reaches `.get` as a list, a string or null and raises
     where nothing translates it, so the caller is told a call failed that in fact succeeded.
+
+    The only place an HTTP failure becomes an `AgentRuntimeError`, so no caller above this one
+    handles `httpx` and every refusal reaches Port with the upstream body in it.
     """
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response, f"Could not {doing}"
+        ) from error
     body = response.json()
     if not isinstance(body, dict):
         raise AgentRuntimeError(
@@ -84,7 +92,7 @@ async def read_engine(name: str, token: str) -> dict[str, Any]:
 async def read_task(name: str, task_id: str, token: str) -> dict[str, Any]:
     """Read an A2A task. The send wraps its task under `task`; this answers with the task itself."""
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
-    return await _get(url, token, f"read task {task_id}")
+    return await _get(url, token, f"read task {task_id} on agent runtime '{name}'")
 
 
 async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
@@ -101,14 +109,16 @@ async def cancel_task(name: str, task_id: str, token: str) -> dict[str, Any]:
         json={},
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
-    return _body(response, f"cancel task {task_id}")
+    return _body(response, f"cancel task {task_id} on agent runtime '{name}'")
 
 
 async def read_session(name: str, session_id: str, token: str) -> dict[str, Any]:
     """One session, addressed directly. Answers with `userId`, so the caller can prove the pair
     rather than infer it from an empty read."""
     url = _api_url(name, f"{name}/sessions/{session_id}")
-    return await _get(url, token, f"read session {session_id}")
+    return await _get(
+        url, token, f"read session {session_id} on agent runtime '{name}'"
+    )
 
 
 async def create_session(
@@ -134,7 +144,9 @@ async def create_session(
         json=body,
         timeout=DEFAULT_REQUEST_TIMEOUT,
     )
-    return await _await_operation(name, response, token, "open the session")
+    return await _await_operation(
+        name, response, token, f"open a session on agent runtime '{name}'"
+    )
 
 
 async def _await_operation(
@@ -149,30 +161,25 @@ async def _await_operation(
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' accepted the call to {doing} but answered with no "
-            f"operation to wait on, so whether it took effect is unknown"
+            f"The call to {doing} was accepted, but answered with no operation to wait on, "
+            f"so whether it took effect is unknown"
         )
 
     # The operation names itself by project number where the engine was named by project id.
     url = _api_url(name, str(operation_name))
-    try:
-        async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
-            while not operation.get("done"):
-                await asyncio.sleep(OPERATION_POLL_SECONDS)
-                response = await http_async_client.get(
-                    url,
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=DEFAULT_REQUEST_TIMEOUT,
-                )
-                operation = _body(response, doing)
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response, f"Could not {doing} on agent runtime '{name}'"
-        )
+    async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
+        while not operation.get("done"):
+            await asyncio.sleep(OPERATION_POLL_SECONDS)
+            response = await http_async_client.get(
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=DEFAULT_REQUEST_TIMEOUT,
+            )
+            operation = _body(response, doing)
 
     reported = error_message(operation)
     if reported:
-        raise AgentRuntimeError(f"Agent runtime '{name}' could not {doing}: {reported}")
+        raise AgentRuntimeError(f"Could not {doing}: {reported}")
     result = operation.get("response")
     return dict(result) if isinstance(result, dict) else None
 
@@ -186,7 +193,9 @@ async def delete_session(name: str, session_id: str, token: str) -> None:
         timeout=DEFAULT_REQUEST_TIMEOUT,
         extensions={SKIP_RETRY_EXTENSION_KEY: True},
     )
-    await _await_operation(name, response, token, "close the session")
+    await _await_operation(
+        name, response, token, f"close session {session_id} on agent runtime '{name}'"
+    )
 
 
 async def read_session_events(
@@ -222,7 +231,9 @@ async def read_session_events(
             response = await http_async_client.get(
                 url, headers=headers, params=params, timeout=DEFAULT_REQUEST_TIMEOUT
             )
-            body = _body(response, f"read session {session_id}")
+            body = _body(
+                response, f"read session {session_id} on agent runtime '{name}'"
+            )
             page += 1
 
             read = body.get("sessionEvents") or []
@@ -312,7 +323,12 @@ async def _wait_for_quota(name: str, quota_id: str) -> None:
 
 
 async def send_message(
-    name: str, endpoint: str, payload: dict[str, Any], token: str, timeout: float
+    name: str,
+    endpoint: str,
+    payload: dict[str, Any],
+    token: str,
+    timeout: float,
+    via: str,
 ) -> Any:
     """Send a message through whichever endpoint serves the method the engine publishes.
 
@@ -337,7 +353,13 @@ async def send_message(
             json=payload,
             timeout=httpx.Timeout(timeout, connect=DEFAULT_REQUEST_TIMEOUT),
         )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        raise AgentRuntimeError.from_response(
+            error.response,
+            f"Could not send a message to agent runtime '{name}' via {via}",
+        ) from error
     if not response.content:
         return None
     try:
@@ -355,13 +377,7 @@ async def open_session(
     body: dict[str, Any],
     token: str,
 ) -> str:
-    try:
-        session = await create_session(name, session_id, body, token)
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response, f"Could not open a session on agent runtime '{name}'"
-        )
-
+    session = await create_session(name, session_id, body, token)
     if session is None:
         raise AgentRuntimeError(
             f"Agent runtime '{name}' finished opening a session without describing it"
@@ -394,15 +410,9 @@ async def read_conversation(
     The listing answers oldest-first, so asking for a cap of it would answer with the opening of a
     long conversation rather than what was just said.
     """
-    try:
-        events, complete = await read_session_events(
-            name, session_id, wanted, "timestamp desc", token
-        )
-    except httpx.HTTPStatusError as error:
-        raise AgentRuntimeError.from_response(
-            error.response,
-            f"Could not read session {session_id} on agent runtime '{name}'",
-        )
+    events, complete = await read_session_events(
+        name, session_id, wanted, "timestamp desc", token
+    )
 
     try:
         turns = [ConversationTurn.from_event(event) for event in events]

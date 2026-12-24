@@ -24,6 +24,14 @@ SESSION = "8192837465012345678"
 USER = "jason"
 
 
+def refused(status_code: int, body: Any, prefix: str) -> AgentRuntimeError:
+    """What `agent_runtime` raises once it has turned a refusal into this action's own error."""
+    response = httpx.Response(
+        status_code, json=body, request=httpx.Request("POST", "https://x")
+    )
+    return AgentRuntimeError.from_response(response, prefix)
+
+
 @pytest.fixture(autouse=True)
 def mock_ocean_context() -> Generator[None, None, None]:
     mock_app = MagicMock()
@@ -214,14 +222,10 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
     run = make_run(
         "delete_agent_session", agentRuntime=ENGINE, sessionId=SESSION, userId=USER
     )
-    refusal = httpx.HTTPStatusError(
-        "not found",
-        request=httpx.Request("POST", "https://x"),
-        response=httpx.Response(
-            404,
-            json={"error": {"message": "session not found"}},
-            request=httpx.Request("POST", "https://x"),
-        ),
+    refusal = refused(
+        404,
+        {"error": {"message": "session not found"}},
+        f"Could not close session {SESSION} on agent runtime '{ENGINE}'",
     )
 
     with pytest.raises(AgentRuntimeError) as error:
@@ -399,19 +403,15 @@ async def test_a_field_the_api_refuses_creates_no_session(
         labels={"team": "Platform"},
         ttl="86400s",
     )
-    refusal = httpx.HTTPStatusError(
-        "bad request",
-        request=httpx.Request("POST", "https://x"),
-        response=httpx.Response(
-            400,
-            json={
-                "error": {
-                    "message": "Field: session.labels; Message: Label keys and values can only "
-                    "contain lowercase letters, numbers, dashes and underscores."
-                }
-            },
-            request=httpx.Request("POST", "https://x"),
-        ),
+    refusal = refused(
+        400,
+        {
+            "error": {
+                "message": "Field: session.labels; Message: Label keys and values can only "
+                "contain lowercase letters, numbers, dashes and underscores."
+            }
+        },
+        f"Could not open a session on agent runtime '{ENGINE}'",
     )
 
     with pytest.raises(AgentRuntimeError) as error:
@@ -497,14 +497,10 @@ async def test_a_server_error_on_a_create_raises_the_runtime_error(
     create_module: Any, port_client: MagicMock, status_code: int
 ) -> None:
     run = make_run("create_agent_session", agentRuntime=ENGINE, userId=USER)
-    refusal = httpx.HTTPStatusError(
-        "down",
-        request=httpx.Request("POST", "https://x"),
-        response=httpx.Response(
-            status_code,
-            json={"error": {"message": "backend unavailable"}},
-            request=httpx.Request("POST", "https://x"),
-        ),
+    refusal = refused(
+        status_code,
+        {"error": {"message": "backend unavailable"}},
+        f"Could not open a session on agent runtime '{ENGINE}'",
     )
 
     with pytest.raises(AgentRuntimeError) as error:
