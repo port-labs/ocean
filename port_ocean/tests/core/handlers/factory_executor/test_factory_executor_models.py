@@ -9,10 +9,7 @@ from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.factory_executor.definition import (
     FactoryExecutorDefinition,
 )
-from port_ocean.core.handlers.factory_executor.models import (
-    FactoryAction,
-    FactoryExecutor,
-)
+from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.handlers.factory_executor.task import FactoryTaskEnvelope
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
@@ -31,18 +28,22 @@ class _Executor(AbstractExecutor):
         pass
 
 
+class _Settings(BaseModel):
+    agentId: str
+    model: str | None = None
+
+
 class _TaskInputs(AbstractActionInput):
     task: FactoryTaskEnvelope
-    reportSessionStatus: bool = False
+    settings: _Settings
+
+
+class _TaskOnlyInputs(AbstractActionInput):
+    task: FactoryTaskEnvelope
 
 
 class _CancelInputs(AbstractActionInput):
     sessionId: str
-
-
-class _Settings(BaseModel):
-    agentId: str
-    model: str | None = None
 
 
 class _StartExecutor(_Executor):
@@ -52,17 +53,12 @@ class _StartExecutor(_Executor):
 
 class _ResumeExecutor(_Executor):
     ACTION_NAME = "resume_session"
-    ACTION_INPUTS = _TaskInputs
+    ACTION_INPUTS = _TaskOnlyInputs
 
 
 class _CancelExecutor(_Executor):
     ACTION_NAME = "cancel_session"
     ACTION_INPUTS = _CancelInputs
-
-
-_START = FactoryAction(executor=_StartExecutor)
-_RESUME = FactoryAction(executor=_ResumeExecutor)
-_CANCEL = FactoryAction(executor=_CancelExecutor)
 
 
 def _published(contract: FactoryExecutor) -> dict[str, Any]:
@@ -79,11 +75,9 @@ def test_definition_names_the_actions_and_publishes_the_settings() -> None:
     # Arrange
     executor = FactoryExecutor(
         title="Demo",
-        start=FactoryAction(
-            executor=_StartExecutor, pinned_inputs={"reportSessionStatus": True}
-        ),
-        resume=_RESUME,
-        cancel=_CANCEL,
+        start=_StartExecutor,
+        resume=_ResumeExecutor,
+        cancel=_CancelExecutor,
         settings=_Settings,
         instructions="Report with the Port MCP",
     )
@@ -93,10 +87,7 @@ def test_definition_names_the_actions_and_publishes_the_settings() -> None:
 
     # Assert
     assert definition["actions"] == {
-        "start": {
-            "name": "start_session",
-            "pinnedInputs": {"reportSessionStatus": True},
-        },
+        "start": {"name": "start_session"},
         "resume": {"name": "resume_session"},
         "cancel": {"name": "cancel_session"},
     }
@@ -106,53 +97,52 @@ def test_definition_names_the_actions_and_publishes_the_settings() -> None:
 
 
 def test_resume_defaults_to_start_and_cancel_is_left_out() -> None:
-    # Arrange
-    start = FactoryAction(
-        executor=_StartExecutor, pinned_inputs={"reportSessionStatus": True}
-    )
-
     # Act
-    definition = _published(FactoryExecutor(title="Demo", start=start))
+    definition = _published(FactoryExecutor(title="Demo", start=_StartExecutor))
 
     # Assert
-    published = {"name": "start_session", "pinnedInputs": {"reportSessionStatus": True}}
-    assert definition["actions"] == {"start": published, "resume": published}
+    start = {"name": "start_session"}
+    assert definition["actions"] == {"start": start, "resume": start}
 
 
 def test_settings_schema_is_an_empty_object_without_settings() -> None:
     # Act
-    schema = FactoryExecutor(title="Demo", start=_START).settings_schema()
+    schema = FactoryExecutor(title="Demo", start=_StartExecutor).settings_schema()
 
     # Assert
     assert schema == {"type": "object", "properties": {}}
 
 
 @pytest.mark.parametrize(
-    ("actions", "message"),
+    ("fields", "message"),
     [
-        ({"start": _CANCEL}, "'cancel_session' must have a 'task' input"),
+        ({"start": _CancelExecutor}, "'cancel_session' must have a 'task' input"),
         (
-            {"start": _START, "resume": _CANCEL},
+            {"start": _StartExecutor, "resume": _CancelExecutor},
             "'cancel_session' must have a 'task' input",
         ),
         (
-            {"start": _START, "cancel": _RESUME},
+            {"start": _StartExecutor, "cancel": _ResumeExecutor},
             "'resume_session' must have a 'sessionId' input",
+        ),
+        (
+            {"start": _ResumeExecutor, "settings": _Settings},
+            "'resume_session' must have a 'settings' input",
         ),
     ],
 )
 def test_actions_must_accept_what_the_factory_sends(
-    actions: dict[str, FactoryAction], message: str
+    fields: dict[str, Any], message: str
 ) -> None:
     # Act / Assert
     with pytest.raises(ValueError, match=message):
-        FactoryExecutor(title="Demo", **actions)  # type: ignore[arg-type]
+        FactoryExecutor(title="Demo", **fields)
 
 
 @pytest.mark.parametrize("overrides", [{"unknown": 1}, {"title": None}, {"start": "x"}])
 def test_rejects_invalid_fields(overrides: dict[str, Any]) -> None:
     # Arrange
-    fields: dict[str, Any] = {"title": "Demo", "start": _START, **overrides}
+    fields: dict[str, Any] = {"title": "Demo", "start": _StartExecutor, **overrides}
 
     # Act / Assert
     with pytest.raises(ValidationError):

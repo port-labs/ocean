@@ -30,6 +30,10 @@ class AbstractExecutor(ABC):
         ACTION_INPUTS (Type[AbstractActionInput]): The action's inputs, published as a JSON
             schema in the integration's actions.json next to ACTION_ICON and
             ACTION_DESCRIPTION. Defaults to no inputs.
+        ACTION_EXECUTION_IDENTITIES (tuple[str, ...]): The identities a run can have in Port,
+            "actor" and/or "service_account". Port rejects any other. The action gets the
+            identity's Port token from `get_run_access_token`. Defaults to none. An action in
+            `.port/spec.json` declares them there, as `allowedExecutionIdentities`.
 
     Implementation Requirements:
         1. Set ACTION_NAME to match the action name in the integration's `.port/spec.json`.
@@ -68,6 +72,7 @@ class AbstractExecutor(ABC):
     ACTION_ICON: ClassVar[str | None] = None
     ACTION_DESCRIPTION: ClassVar[str | None] = None
     ACTION_INPUTS: ClassVar[type[AbstractActionInput]] = DefaultActionInputs
+    ACTION_EXECUTION_IDENTITIES: ClassVar[tuple[str, ...]] = ()
 
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None
     WEBHOOK_PATH: str

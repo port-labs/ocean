@@ -31,8 +31,6 @@ class TaskStage(_TaskModel):
     identifier: str
     title: str
     instructions: str
-    # The stage settings.
-    config: dict[str, Any] = Field(default_factory=dict)
 
 
 class TaskInputs(_TaskModel):

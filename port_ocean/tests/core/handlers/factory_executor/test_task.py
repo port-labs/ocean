@@ -17,7 +17,6 @@ def _task() -> dict[str, Any]:
             "identifier": "build",
             "title": "Build",
             "instructions": "",
-            "config": {"agentId": "a-1"},
         },
         "inputs": {"artifacts": {"plan": "x"}, "drafts": {}},
         "expected_output": {"type": "object"},
@@ -39,7 +38,6 @@ def test_reads_the_task_the_factory_sends() -> None:
 
     # Assert
     assert task.session.continue_session == "session-1"
-    assert task.stage.config == {"agentId": "a-1"}
     assert task.feedback.previous_reason == "tests failed"
     assert task.attempt.deadline is None
 

@@ -25,12 +25,14 @@ def _decrypt_run_access_token(run: IntegrationRun) -> str:
 
 def _allowed_execution_identities(action_type: str) -> list[str]:
     spec = get_spec_file()
-    if not isinstance(spec, dict):
-        return []
-    for action in spec.get("actions") or []:
+    actions = spec.get("actions") if isinstance(spec, dict) else None
+    for action in actions or []:
         if isinstance(action, dict) and action.get("name") == action_type:
             allowed = action.get("allowedExecutionIdentities") or []
             return [item for item in allowed if isinstance(item, str)]
+    for executor in ocean.integration.action_executors:
+        if executor.ACTION_NAME == action_type:
+            return list(executor.ACTION_EXECUTION_IDENTITIES)
     return []
 
 

@@ -7,7 +7,7 @@ from typing import Any, Self
 
 from pydantic import Field
 
-from port_ocean.core.handlers.factory_executor.models import FactoryAction
+from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.core.integration_definitions.base import (
     DefinitionModel,
     IntegrationDefinition,
@@ -17,14 +17,10 @@ from port_ocean.core.integrations.base import BaseIntegration
 
 class FactoryActionModel(DefinitionModel):
     name: str
-    # Sent as inputs of the action, next to what the factory sends.
-    pinned_inputs: dict[str, Any] | None = Field(default=None, alias="pinnedInputs")
 
     @classmethod
-    def of(cls, action: FactoryAction) -> Self:
-        return cls(
-            name=action.executor.ACTION_NAME, pinned_inputs=action.pinned_inputs or None
-        )
+    def of(cls, executor: type[AbstractExecutor]) -> Self:
+        return cls(name=executor.ACTION_NAME)
 
 
 class FactoryExecutorActions(DefinitionModel):

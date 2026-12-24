@@ -17,10 +17,7 @@ from port_ocean.core.handlers.actions.definition import ActionsDefinition
 from port_ocean.core.handlers.factory_executor.definition import (
     FactoryExecutorDefinition,
 )
-from port_ocean.core.handlers.factory_executor.models import (
-    FactoryAction,
-    FactoryExecutor,
-)
+from port_ocean.core.handlers.factory_executor.models import FactoryExecutor
 from port_ocean.core.handlers.factory_executor.task import FactoryTaskEnvelope
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
@@ -126,6 +123,7 @@ class _RunExecutor(_Executor):
     ACTION_INPUTS = _RunInputs
     ACTION_ICON = "Port"
     ACTION_DESCRIPTION = "Run"
+    ACTION_EXECUTION_IDENTITIES = ("service_account",)
 
 
 class _BareExecutor(_Executor):
@@ -148,6 +146,7 @@ def test_actions_builder_publishes_every_executor(tmp_path: Path) -> None:
         "icon": "Port",
         "description": "Run",
         "inputs": _RunInputs.model_json_schema(),
+        "allowedExecutionIdentities": ["service_account"],
     }
     assert bare == {
         "name": "bare",
@@ -177,9 +176,7 @@ def test_factory_executor_builder_returns_none_by_default(tmp_path: Path) -> Non
 def test_factory_executor_builder_publishes_the_contract(tmp_path: Path) -> None:
     # Arrange
     class ExecutorIntegration(BaseIntegration):
-        factory_executor = FactoryExecutor(
-            title="Demo", start=FactoryAction(executor=_StartExecutor)
-        )
+        factory_executor = FactoryExecutor(title="Demo", start=_StartExecutor)
         action_executors = [_StartExecutor]
 
     # Act
@@ -195,9 +192,7 @@ def test_factory_executor_builder_requires_actions_to_be_listed(
 ) -> None:
     # Arrange
     class ExecutorIntegration(BaseIntegration):
-        factory_executor = FactoryExecutor(
-            title="Demo", start=FactoryAction(executor=_StartExecutor)
-        )
+        factory_executor = FactoryExecutor(title="Demo", start=_StartExecutor)
 
     # Act / Assert
     with pytest.raises(ValueError, match="action_executors"):
