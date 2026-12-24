@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added a mark_customer_as_spam action, and a threadId input on send_discussion_message that sends the message to every open Slack discussion of a thread
