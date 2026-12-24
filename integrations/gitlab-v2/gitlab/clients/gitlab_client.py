@@ -48,10 +48,11 @@ from gitlab.helpers.utils import (
 )
 
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
+from gitlab.clients.probe_models import ProbeGroup, ProbeProject
+from gitlab.clients.rest_client import RestClient
 
 if TYPE_CHECKING:
     from integration import GitlabMergeRequestSelector
-from gitlab.clients.rest_client import RestClient
 
 
 class AwardEmoji(BaseModel):
@@ -205,6 +206,104 @@ class GitLabClient:
         # Groups where Advanced Search (search_type=advanced) returned 400.
         # Avoid re-trying that path for every file pattern in the same process.
         self._groups_without_advanced_search: set[str] = set()
+
+    async def list_member_groups(self) -> list[ProbeGroup]:
+        """The groups the token is a member of, every page. Empty for a token that has
+        no group access (for example a project access token). ``all_available`` is
+        sent as ``false`` on purpose: ``true`` asks GitLab to consider every group
+        visible to the token and can answer 500 on gitlab.com, and an administrator's
+        default is ``true``, which would list every group on the instance. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/groups/#list-groups
+        """
+        groups: list[ProbeGroup] = []
+        page = 1
+        while True:
+            batch = await self.rest.send_probe_request(
+                "groups",
+                params={
+                    "all_available": False,
+                    "per_page": RestClient.DEFAULT_PAGE_SIZE,
+                    "page": page,
+                },
+            )
+            groups.extend(ProbeGroup.parse_obj(group) for group in batch)
+            if len(batch) < RestClient.DEFAULT_PAGE_SIZE:
+                return groups
+            page += 1
+
+    async def list_member_projects_sample(
+        self, min_access_level: int
+    ) -> list[ProbeProject]:
+        """One project the token is a member of where its role is at least
+        *min_access_level*, wherever the project lives (a group, or the user's own
+        namespace). Never retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/projects/#list-all-projects
+        """
+        projects = await self.rest.send_probe_request(
+            "projects",
+            params={
+                "membership": True,
+                "min_access_level": min_access_level,
+                "per_page": 1,
+            },
+        )
+        return [ProbeProject.parse_obj(project) for project in projects]
+
+    async def list_group_projects_sample(
+        self, group_id: int | str, min_access_level: int
+    ) -> list[ProbeProject]:
+        """One project of the group (subgroups included) where the token's member role
+        is at least *min_access_level* (10 Guest, 20 Reporter, 30 Developer,
+        40 Maintainer, 50 Owner). The project carries its ``*_access_level`` fields.
+        ``with_shared`` is false because GitLab defaults it to true, which can return
+        a project shared in from another group. Never retried; raises on every error
+        status.
+        Docs: https://docs.gitlab.com/api/groups/#list-projects
+        """
+        projects = await self.rest.send_probe_request(
+            f"groups/{group_id}/projects",
+            params={
+                "include_subgroups": True,
+                "with_shared": False,
+                "min_access_level": min_access_level,
+                "per_page": 1,
+            },
+        )
+        return [ProbeProject.parse_obj(project) for project in projects]
+
+    async def list_group_members_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One member of the group: proves the members list is readable. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/group_members/
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/members", params={"per_page": 1}
+        )
+
+    async def list_group_issues_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One issue of the group: proves the group issues are readable. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/issues/#list-group-issues
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/issues", params={"per_page": 1}
+        )
+
+    async def list_group_merge_requests_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One merge request of the group: proves the group merge requests are
+        readable. Never retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/merge_requests/#list-group-merge-requests
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/merge_requests", params={"per_page": 1}
+        )
 
     async def get_personal_namespace_projects(
         self,
