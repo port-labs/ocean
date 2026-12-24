@@ -564,6 +564,7 @@ async def resync_workflow_runs(
                                         status=status,
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
+                                        include_jobs=config.selector.include_jobs,
                                     )
                                 )
                                 for workflow in workflows
@@ -579,6 +580,7 @@ async def resync_workflow_runs(
                                         max_runs=None if sync_cursor else 100,
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
+                                        include_jobs=config.selector.include_jobs,
                                     )
                                 )
                                 for workflow in workflows
