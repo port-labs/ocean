@@ -14,6 +14,14 @@ from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 from port_ocean.config.base import SchemaFormat, formatted_field
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from port_ocean.core.handlers.actions.definition import ActionsDefinition
+from port_ocean.core.handlers.factory_executor.definition import (
+    FactoryExecutorDefinition,
+)
+from port_ocean.core.handlers.factory_executor.models import (
+    FactoryAction,
+    FactoryExecutor,
+)
+from port_ocean.core.handlers.factory_executor.task import FactoryTaskEnvelope
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import IntegrationRun
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -150,6 +158,50 @@ def test_actions_builder_publishes_every_executor(tmp_path: Path) -> None:
 def test_actions_builder_returns_none_without_executors(tmp_path: Path) -> None:
     # Act / Assert
     assert ActionsDefinition.build(BaseIntegration, tmp_path) is None
+
+
+class _TaskInputs(AbstractActionInput):
+    task: FactoryTaskEnvelope
+
+
+class _StartExecutor(_Executor):
+    ACTION_NAME = "start"
+    ACTION_INPUTS = _TaskInputs
+
+
+def test_factory_executor_builder_returns_none_by_default(tmp_path: Path) -> None:
+    # Act / Assert
+    assert FactoryExecutorDefinition.build(BaseIntegration, tmp_path) is None
+
+
+def test_factory_executor_builder_publishes_the_contract(tmp_path: Path) -> None:
+    # Arrange
+    class ExecutorIntegration(BaseIntegration):
+        factory_executor = FactoryExecutor(
+            title="Demo", start=FactoryAction(executor=_StartExecutor)
+        )
+        action_executors = [_StartExecutor]
+
+    # Act
+    definition = FactoryExecutorDefinition.build(ExecutorIntegration, tmp_path)
+
+    # Assert
+    assert definition is not None
+    assert definition.actions.start.name == "start"
+
+
+def test_factory_executor_builder_requires_actions_to_be_listed(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    class ExecutorIntegration(BaseIntegration):
+        factory_executor = FactoryExecutor(
+            title="Demo", start=FactoryAction(executor=_StartExecutor)
+        )
+
+    # Act / Assert
+    with pytest.raises(ValueError, match="action_executors"):
+        FactoryExecutorDefinition.build(ExecutorIntegration, tmp_path)
 
 
 def test_port_app_config_builders_return_schemas(tmp_path: Path) -> None:

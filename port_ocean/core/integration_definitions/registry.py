@@ -11,6 +11,9 @@ from collections.abc import Iterable
 from typing import Any
 
 from port_ocean.core.handlers.actions.definition import ActionsDefinition
+from port_ocean.core.handlers.factory_executor.definition import (
+    FactoryExecutorDefinition,
+)
 from port_ocean.core.handlers.port_app_config.definition import (
     PortAppConfigDefinition,
     PortAppConfigUiDefinition,
@@ -25,6 +28,7 @@ _DEFINITION_CLASSES: tuple[DefinitionClass, ...] = (
     SpecDefinition,
     PortAppConfigDefinition,
     PortAppConfigUiDefinition,
+    FactoryExecutorDefinition,
     ActionsDefinition,
 )
 
