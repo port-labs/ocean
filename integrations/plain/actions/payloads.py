@@ -1,5 +1,5 @@
 import json
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import Field, model_validator
@@ -149,3 +149,73 @@ class SetThreadFieldsPayload(AbstractActionInput):
 class SendDiscussionMessagePayload(AbstractActionInput):
     discussionId: str
     markdownContent: str
+
+
+class LinkThreadPayload(AbstractActionInput):
+    """Link a thread to one external entity; Plain takes exactly one target."""
+
+    threadId: str
+    jiraIssueId: str | None = None
+    linearIssueId: str | None = None
+    linearIssueUrl: str | None = None
+    plainThreadId: str | None = None
+    plainTaskId: str | None = None
+    sourceId: str | None = None
+    sourceType: str | None = None
+    # Only a Plain thread link has a choosable type.
+    linkType: Literal["RELATED_TO", "MERGED_INTO"] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "LinkThreadPayload":
+        if bool(self.linearIssueId) != bool(self.linearIssueUrl):
+            raise ValueError("linearIssueId and linearIssueUrl must be set together")
+        if bool(self.sourceId) != bool(self.sourceType):
+            raise ValueError("sourceId and sourceType must be set together")
+        targets = [
+            self.jiraIssueId,
+            self.linearIssueId,
+            self.plainThreadId,
+            self.plainTaskId,
+            self.sourceId,
+        ]
+        if sum(1 for target in targets if target) != 1:
+            raise ValueError(
+                "provide exactly one target: jiraIssueId, linearIssueId with "
+                "linearIssueUrl, plainThreadId, plainTaskId, or sourceId with "
+                "sourceType"
+            )
+        if self.linkType and not self.plainThreadId:
+            raise ValueError("linkType can only be set together with plainThreadId")
+        return self
+
+    def target_description(self) -> str:
+        if self.jiraIssueId:
+            return f"Jira issue {self.jiraIssueId}"
+        if self.linearIssueId:
+            return f"Linear issue {self.linearIssueId}"
+        if self.plainThreadId:
+            return f"Plain thread {self.plainThreadId}"
+        if self.plainTaskId:
+            return f"Plain task {self.plainTaskId}"
+        return f"{self.sourceType} {self.sourceId}"
+
+    def to_input(self) -> dict[str, Any]:
+        mutation_input: dict[str, Any] = {"threadId": self.threadId}
+        if self.jiraIssueId:
+            mutation_input["jiraIssue"] = {"jiraIssueId": self.jiraIssueId}
+        elif self.linearIssueId:
+            mutation_input["linearIssue"] = {
+                "linearIssueId": self.linearIssueId,
+                "linearIssueUrl": self.linearIssueUrl,
+            }
+        elif self.plainThreadId:
+            plain_thread: dict[str, Any] = {"plainThreadId": self.plainThreadId}
+            if self.linkType:
+                plain_thread["linkType"] = self.linkType
+            mutation_input["plainThread"] = plain_thread
+        elif self.plainTaskId:
+            mutation_input["plainTask"] = {"plainTaskId": self.plainTaskId}
+        else:
+            mutation_input["sourceId"] = self.sourceId
+            mutation_input["sourceType"] = self.sourceType
+        return mutation_input

@@ -723,6 +723,24 @@ mutation AssignThread($input: AssignThreadInput!) {{
 }}
 """.strip()
 
+CREATE_THREAD_LINK_MUTATION = f"""
+mutation CreateThreadLink($input: CreateThreadLinkInput!) {{
+  createThreadLink(input: $input) {{
+    threadLink {{
+      id
+      threadId
+      sourceType
+      sourceId
+      title
+      url
+      status
+      linkType
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
 UNASSIGN_THREAD_MUTATION = f"""
 mutation UnassignThread($input: UnassignThreadInput!) {{
   unassignThread(input: $input) {{
