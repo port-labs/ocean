@@ -1,4 +1,4 @@
-name: Port App Config Schema
+name: Integration Definitions
 
 on:
   pull_request:
@@ -42,8 +42,8 @@ jobs:
           echo "Integration candidates: ${filtered}"
           echo "integrations=${filtered}" >> $GITHUB_OUTPUT
 
-  schema:
-    name: ${{ format('schema / {0}', matrix.folder) }}
+  definitions:
+    name: ${{ format('definitions / {0}', matrix.folder) }}
     needs: [detect-changes, prepare-matrix]
     runs-on: ubuntu-latest
     if: needs.prepare-matrix.outputs.integrations != '[]'
@@ -85,29 +85,28 @@ jobs:
           . .venv/bin/activate
           pip install -e '../../[cli]'
 
-      - name: Generate port-app-config schemas
+      - name: Export integration definitions
         if: steps.skip.outputs.skip != 'true'
         working-directory: ${{ format('integrations/{0}', matrix.folder) }}
         run: |
           . .venv/bin/activate
-          ocean port-app-config schema -o /tmp/port-app-config-schema.json
-          ocean port-app-config schema -f ui -o /tmp/port-app-config-ui-schema.json
+          ocean definitions export -o /tmp/integration-definitions
 
   # Stable check name for branch protection. Matrix jobs are named
-  # "schema / <integration>" and cannot be required individually.
+  # "definitions / <integration>" and cannot be required individually.
   required:
-    name: Port App Config Schema
-    needs: [detect-changes, prepare-matrix, schema]
+    name: Integration Definitions
+    needs: [detect-changes, prepare-matrix, definitions]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require schema jobs to pass when they ran
+      - name: Require definitions jobs to pass when they ran
         run: |
           detect="${{ needs.detect-changes.result }}"
           prepare="${{ needs.prepare-matrix.result }}"
-          schema="${{ needs.schema.result }}"
-          echo "detect-changes=$detect prepare-matrix=$prepare schema=$schema"
-          for result in "$detect" "$prepare" "$schema"; do
+          definitions="${{ needs.definitions.result }}"
+          echo "detect-changes=$detect prepare-matrix=$prepare definitions=$definitions"
+          for result in "$detect" "$prepare" "$definitions"; do
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               exit 1
             fi
