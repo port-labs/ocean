@@ -1,0 +1,52 @@
+{
+  "display_name": "Payments",
+  "description": "Card processing, double-entry ledger and merchant payouts.",
+  "admin_privileges": {
+    "manage_members": false,
+    "manage_resources": false,
+    "index_resources": false,
+    "manage_remote_repository": false,
+    "create_remote_repository": false,
+    "delete_remote_repository": false,
+    "create_local_repository": false,
+    "delete_local_repository": false,
+    "create_virtual_repository": false,
+    "delete_virtual_repository": false
+  },
+  "storage_quota_bytes": -1,
+  "soft_limit": false,
+  "storage_quota_email_notification": true,
+  "project_key": "payments",
+  "created": 1796663296805,
+  "modified": 1796663296805,
+  "__members": [
+    {
+      "name": "payments-leads",
+      "roles": [
+        "Project Admin"
+      ],
+      "type": "group"
+    },
+    {
+      "name": "release-managers",
+      "roles": [
+        "Release Manager"
+      ],
+      "type": "group"
+    },
+    {
+      "name": "security-champions",
+      "roles": [
+        "Viewer"
+      ],
+      "type": "group"
+    },
+    {
+      "name": "payments-engineers",
+      "roles": [
+        "Developer"
+      ],
+      "type": "group"
+    }
+  ]
+}
