@@ -386,3 +386,53 @@ async def test_resync_threads_passes_include_links_selector() -> None:
             async with resource_context(config):
                 await collect_pages(on_resync_threads("thread"))
         assert seen["include_links"] is enabled
+
+
+def test_flatten_thread_links_validates_the_connection_shape() -> None:
+    from loguru import logger
+
+    from plain.utils import flatten_thread_links
+
+    messages: list[str] = []
+    handler = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        malformed = flatten_thread_links(
+            {"id": "th_1", "links": {"edges": [{"node": {"id": "threadLink_1"}}]}}
+        )
+        missing = flatten_thread_links({"id": "th_2"})
+        extra_fields = flatten_thread_links(
+            {
+                "id": "th_3",
+                "links": {
+                    "edges": [
+                        {
+                            "node": {
+                                "id": "threadLink_2",
+                                "sourceType": "jira_issue",
+                                "sourceId": "1",
+                                "unexpected": True,
+                            }
+                        }
+                    ]
+                },
+            }
+        )
+    finally:
+        logger.remove(handler)
+
+    assert malformed["links"] == []
+    assert any(
+        "th_1" in message and "unexpected links" in message for message in messages
+    )
+    assert missing["links"] == []
+    assert extra_fields["links"] == [
+        {
+            "id": "threadLink_2",
+            "sourceType": "jira_issue",
+            "sourceId": "1",
+            "title": None,
+            "url": None,
+            "status": None,
+            "linkType": None,
+        }
+    ]

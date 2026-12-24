@@ -2,6 +2,9 @@ from enum import StrEnum
 from typing import Any
 
 from loguru import logger
+from pydantic import ValidationError
+
+from plain.models import ThreadLinksConnection
 
 
 class ObjectKind(StrEnum):
@@ -87,20 +90,32 @@ def _field_value(value: dict[str, Any]) -> Any:
 def flatten_thread_links(thread: dict[str, Any]) -> dict[str, Any]:
     """Replace the ``links`` connection on a thread with a plain list of links.
 
-    Only the first page of links is fetched; a warning is logged when the thread
-    has more links than that.
+    The connection is validated against ``ThreadLinksConnection``; a malformed one
+    is logged and yields no links instead of failing the sync. Only the first page
+    of links is fetched, and a warning is logged when the thread has more.
     """
-    connection = thread.get("links")
-    if isinstance(connection, dict):
-        page_info = connection.get("pageInfo")
-        if isinstance(page_info, dict) and page_info.get("hasNextPage"):
-            logger.warning(
-                "Plain thread {} has more links than were fetched; "
-                "only the first {} are synced",
-                thread.get("id"),
-                len(edges_to_nodes(connection)),
-            )
-    return {**thread, "links": edges_to_nodes(connection)}
+    raw_connection = thread.get("links")
+    if raw_connection is None:
+        return {**thread, "links": []}
+    try:
+        connection = ThreadLinksConnection.model_validate(raw_connection)
+    except ValidationError as error:
+        logger.warning(
+            "Plain thread {} has an unexpected links payload; skipping its links: {}",
+            thread.get("id"),
+            error,
+        )
+        return {**thread, "links": []}
+
+    links = [edge.node.model_dump() for edge in connection.edges]
+    if connection.pageInfo.hasNextPage:
+        logger.warning(
+            "Plain thread {} has more links than were fetched; "
+            "only the first {} are synced",
+            thread.get("id"),
+            len(links),
+        )
+    return {**thread, "links": links}
 
 
 def flatten_account(
