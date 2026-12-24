@@ -6,6 +6,7 @@ from actions.assign_thread_executor import AssignThreadExecutor
 from actions.change_thread_priority_executor import ChangeThreadPriorityExecutor
 from actions.create_thread_executor import CreateThreadExecutor
 from actions.link_thread_executor import LinkThreadExecutor
+from actions.mark_customer_as_spam_executor import MarkCustomerAsSpamExecutor
 from actions.mark_thread_done_executor import MarkThreadDoneExecutor
 from actions.mark_thread_todo_executor import MarkThreadTodoExecutor
 from actions.reply_to_thread_executor import ReplyToThreadExecutor
@@ -28,3 +29,4 @@ def register_action_executors() -> None:
     ocean.register_action_executor(SetThreadFieldsExecutor())
     ocean.register_action_executor(SendDiscussionMessageExecutor())
     ocean.register_action_executor(LinkThreadExecutor())
+    ocean.register_action_executor(MarkCustomerAsSpamExecutor())

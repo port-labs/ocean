@@ -23,6 +23,8 @@ from plain.exceptions import (
     missing_permission_names,
 )
 from plain.constants import (
+    OPEN_DISCUSSION_STATUS,
+    SLACK_DISCUSSION_CHANNEL_TYPE,
     MAX_MUTATION_RETRY_WAIT_SECONDS,
     MUTATION_RATE_LIMIT_MAX_RETRIES,
     MUTATION_RETRY_FALLBACK_WAIT_SECONDS,
@@ -54,6 +56,7 @@ from plain.queries import (
     LIST_WEBHOOK_TARGETS,
     MY_PERMISSIONS,
     THREAD_DISCUSSION_IDS,
+    THREAD_DISCUSSION_STATUSES,
     THREAD_DISCUSSIONS,
     THREAD_TIMELINE,
     UPDATE_WEBHOOK_TARGET,
@@ -604,6 +607,21 @@ class PlainClient:
                     ]
                 if discussions:
                     yield discussions
+
+    async def get_open_slack_discussions(self, thread_id: str) -> list[dict[str, Any]]:
+        """Return the thread's open Slack discussions, oldest first."""
+        discussions: list[dict[str, Any]] = []
+        async for batch in self._discussions_for_threads(
+            THREAD_DISCUSSION_STATUSES, "ThreadDiscussionStatuses", [thread_id]
+        ):
+            discussions.extend(
+                discussion
+                for discussion in batch
+                if discussion.get("status") == OPEN_DISCUSSION_STATUS
+                and get_nested(discussion, "channelDetails.__typename")
+                == SLACK_DISCUSSION_CHANNEL_TYPE
+            )
+        return discussions
 
     async def get_discussion_messages(
         self,
