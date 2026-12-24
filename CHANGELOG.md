@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 0.72.0 (2026-12-24)
+
+
+### Deprecations
+
+- Deprecated the `ocean port-app-config schema` command in favor of `ocean definitions export`, which the release workflow now uses to upload every definition and their manifest
+
+
 ## 0.71.0 (2026-12-24)
 
 
