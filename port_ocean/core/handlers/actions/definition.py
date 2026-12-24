@@ -17,6 +17,7 @@ class ActionModel(DefinitionModel):
     icon: str | None = None
     description: str | None = None
     inputs: dict[str, Any]
+    allowedExecutionIdentities: list[str] | None = None
 
 
 class ActionsModel(DefinitionModel):
@@ -37,6 +38,9 @@ class ActionsDefinition(IntegrationDefinition[ActionsModel]):
                 icon=executor.ACTION_ICON,
                 description=executor.ACTION_DESCRIPTION,
                 inputs=executor.ACTION_INPUTS.model_json_schema(),
+                allowedExecutionIdentities=(
+                    list(executor.ACTION_EXECUTION_IDENTITIES) or None
+                ),
             )
             for executor in integration_class.action_executors
         ]
