@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Coordinate AWS API throttling across resync and live events pods using Ocean's shared rate limiter. Every AWS request, botocore retries included, waits on a pool per account, service and region, and a throttling response blocks that pool on every pod for 1 second, doubling with each consecutive throttle up to 20 seconds. Without the shared limiter, requests behave as before.
