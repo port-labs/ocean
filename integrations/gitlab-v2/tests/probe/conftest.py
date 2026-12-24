@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from pydantic.v1 import BaseModel
 from port_ocean.core.probe import ProbeContext
 
 from gitlab.clients.probe_models import ProbeGroup, ProbeProject
@@ -82,7 +83,7 @@ def request_error() -> Exception:
     )
 
 
-RESPONSE_MODELS = {
+RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "list_member_groups": ProbeGroup,
     "list_group_projects_sample": ProbeProject,
     "list_member_projects_sample": ProbeProject,
