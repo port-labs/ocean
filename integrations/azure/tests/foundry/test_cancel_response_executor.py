@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -44,7 +45,12 @@ async def test_cancel_response_posts_to_openai_cancel_route() -> None:
         return_value={"id": "resp_1", "status": "cancelled"}
     )
     executor = CancelResponseExecutor()
-    executor.client = client_mock
+
+    @asynccontextmanager
+    async def _api_client_for_run(_run: WorkflowNodeRun) -> AsyncIterator[MagicMock]:
+        yield client_mock
+
+    executor._api_client_for_run = _api_client_for_run  # type: ignore[method-assign]
     mock_ocean = MagicMock()
     mock_ocean.port_client.post_run_log = AsyncMock()
     mock_ocean.port_client.report_run_completed = AsyncMock()
@@ -125,7 +131,12 @@ async def test_cancel_response_cancels_all_in_flight_for_conversation() -> None:
     client_mock.send_cursor_paginated_request = MagicMock(side_effect=_pages)
     client_mock.send_api_request = AsyncMock(return_value={"status": "cancelled"})
     executor = CancelResponseExecutor()
-    executor.client = client_mock
+
+    @asynccontextmanager
+    async def _api_client_for_run(_run: WorkflowNodeRun) -> AsyncIterator[MagicMock]:
+        yield client_mock
+
+    executor._api_client_for_run = _api_client_for_run  # type: ignore[method-assign]
     mock_ocean = MagicMock()
     mock_ocean.port_client.post_run_log = AsyncMock()
     mock_ocean.port_client.report_run_completed = AsyncMock()

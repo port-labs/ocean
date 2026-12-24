@@ -20,6 +20,10 @@ from azure_integration.foundry.core.options import SingleModelDeploymentOptions
 from azure_integration.foundry.helpers.conversation_api import (
     resolve_conversation_for_invoke,
 )
+from azure_integration.foundry.helpers.foundry_client_for_run import (
+    create_ephemeral_foundry_client_for_run,
+)
+from azure_integration.foundry.stream_manager import get_stream_manager
 
 
 class InvokeModelInputs(AbstractFoundryInvokeInput):
@@ -46,53 +50,61 @@ class InvokeModelExecutor(AbstractFoundryExecutor, ResponsesInvokeMixin):
     async def execute(self, run: IntegrationRun) -> None:
         inputs = InvokeModelInputs.from_execution_properties(run.execution_properties)
         project_endpoint = inputs.project_endpoint
-        deployment = await ModelDeploymentsExporter(self.client).get_resource(
-            SingleModelDeploymentOptions(
-                project_endpoint=project_endpoint,
-                project_id=inputs.projectArmId,
-                deployment_name=inputs.deploymentName,
-            )
-        )
-        if deployment is None:
-            raise ActionExecutionError(
-                f"Model deployment '{inputs.deploymentName}' not found on this project"
-            )
-        if not _supports_chat(deployment):
-            raise ActionExecutionError(
-                f"Deployment '{inputs.deploymentName}' does not support chat "
-                f"(capabilities.chat_completion is not true). "
-                "invoke_model uses openai/v1/responses and only works with chat-capable "
-                "model deployments. Decision models use /providers/microsoft/v1/systemone."
-            )
+        stream_key = f"{run.id}:{inputs.deploymentName}"
+        ephemeral_client = await create_ephemeral_foundry_client_for_run(run)
+        client = ephemeral_client or self.client
+        ResponsesInvokeMixin.__init__(self, client)
         try:
-            conversation_id = await resolve_conversation_for_invoke(
-                self.client,
-                project_endpoint=project_endpoint,
-                conversation_id=inputs.conversationId,
+            deployment = await ModelDeploymentsExporter(client).get_resource(
+                SingleModelDeploymentOptions(
+                    project_endpoint=project_endpoint,
+                    project_id=inputs.projectArmId,
+                    deployment_name=inputs.deploymentName,
+                )
             )
-        except Exception as error:
-            raise ActionExecutionError(
-                f"Failed to resolve conversation: {error}"
-            ) from error
-        body: dict[str, Any] = {
-            "model": inputs.deploymentName,
-            "input": inputs.input,
-            **inputs.extraBody,
-        }
-        if conversation_id:
-            body.setdefault("conversation", conversation_id)
-        invoke_url = self.client.build_url(project_endpoint, "openai/v1/responses")
-        await self.execute_responses_invoke(
-            run,
-            invoke_label=f"Invoking model deployment {inputs.deploymentName}",
-            stream_key=f"{run.id}:{inputs.deploymentName}",
-            invoke_url=invoke_url,
-            body=body,
-            bind_output={
-                "conversationId": conversation_id,
-                "projectArmId": inputs.projectArmId,
-                "projectEndpoint": project_endpoint,
-            },
-            complete_on_sse_terminal=True,
-            running_status_label=MODEL_RUNNING_STATUS_LABEL,
-        )
+            if deployment is None:
+                raise ActionExecutionError(
+                    f"Model deployment '{inputs.deploymentName}' not found on this project"
+                )
+            if not _supports_chat(deployment):
+                raise ActionExecutionError(
+                    f"Deployment '{inputs.deploymentName}' does not support chat "
+                    f"(capabilities.chat_completion is not true). "
+                    "invoke_model uses openai/v1/responses and only works with chat-capable "
+                    "model deployments. Decision models use /providers/microsoft/v1/systemone."
+                )
+            try:
+                conversation_id = await resolve_conversation_for_invoke(
+                    client,
+                    project_endpoint=project_endpoint,
+                    conversation_id=inputs.conversationId,
+                )
+            except Exception as error:
+                raise ActionExecutionError(
+                    f"Failed to resolve conversation: {error}"
+                ) from error
+            body: dict[str, Any] = {
+                "model": inputs.deploymentName,
+                "input": inputs.input,
+                **inputs.extraBody,
+            }
+            if conversation_id:
+                body.setdefault("conversation", conversation_id)
+            invoke_url = client.build_url(project_endpoint, "openai/v1/responses")
+            await self.execute_responses_invoke(
+                run,
+                invoke_label=f"Invoking model deployment {inputs.deploymentName}",
+                stream_key=stream_key,
+                invoke_url=invoke_url,
+                body=body,
+                bind_output={
+                    "conversationId": conversation_id,
+                    "projectArmId": inputs.projectArmId,
+                    "projectEndpoint": project_endpoint,
+                },
+                complete_on_sse_terminal=True,
+                running_status_label=MODEL_RUNNING_STATUS_LABEL,
+            )
+        finally:
+            if ephemeral_client is not None and stream_key not in get_stream_manager()._tasks:
+                await ephemeral_client.close()
