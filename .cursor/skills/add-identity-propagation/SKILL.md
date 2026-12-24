@@ -115,11 +115,18 @@ a secret. If the integration already has the value in a sensitive setting, add a
 
 If the URLs come from an existing host setting, as with `gitlabHost`, don't add another one.
 
+If Hosted by Port customers install the integration through Port's shared OAuth app, also add
+`identityOauthUsePortApp`, like `gitlab-v2`: a `boolean` setting that defaults to `false`, turned on
+under `saas.oauthConfiguration.valuesOverride.integrationSpec`. It is a no-op on self-hosted
+installations. Optionally log that it's ignored when it is on and the credentials are missing, as
+`gitlab-v2` does in its Step 5 warning.
+
 ### Step 5: Register the OAuth provider
 
 Add `<pkg>/oauth/registry.py` with `register_oauth_provider()`, modelled on an existing one. It must:
 
-1. Do nothing when `ocean.config.identity_propagation.vault.type == VaultType.port`.
+1. Do nothing when `ocean.config.identity_propagation.vault.type == VaultType.port`. Optionally log at
+   info level that registration is handled externally, as the existing integrations do.
 2. Do nothing when credentials are missing, and log a warning if identity propagation is enabled.
 3. Otherwise register one `OAuth2Provider` with `target=ocean.config.integration.type`.
 
