@@ -11,6 +11,7 @@ from port_ocean.core.models import EventListenerType
 from port_ocean.core.probe import ProbeMode, ProbeConfig, ProbeReportingMode
 from port_ocean.core.utils.utils import validate_integration_runtime
 from port_ocean.log.logger_setup import setup_logger
+from port_ocean.utils.misc import run_async_in_new_event_loop
 from port_ocean.utils.signal import init_signal_handler
 
 # Probe/test-connection never runs a resync or actions. Match the SaaS TC job's ONCE
@@ -43,7 +44,7 @@ def run(
     app = load_ocean_app(path, config_override)
 
     # Validate that the current integration's runtime matches the execution parameters
-    asyncio.get_event_loop().run_until_complete(
+    run_async_in_new_event_loop(
         validate_integration_runtime(app.port_client, app.config.runtime)
     )
 

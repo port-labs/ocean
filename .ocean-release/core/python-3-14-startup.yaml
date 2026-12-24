@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: "Fixed integrations failing to start on Python 3.14 with `There is no current event loop`"
