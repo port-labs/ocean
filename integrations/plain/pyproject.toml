@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "plain"
-version = "2.1.2-beta"
+version = "2.2.0-beta"
 description = "Plain integration for Port Ocean"
 authors = ["Haim Natan <haimn@port.io>"]
 

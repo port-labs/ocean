@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.2.0-beta (2026-12-24)
+
+
+### Features
+
+- Added an optional actionsApiToken setting, a second Plain API key used only for integration actions. When it is not set, apiToken is used for actions as before
+
+
 ## 2.1.2-beta (2026-12-24)
 
 
