@@ -53,7 +53,10 @@ def port_app_config() -> None:
     pass
 
 
-@port_app_config.command("schema")
+@port_app_config.command(
+    "schema",
+    deprecated="use `ocean definitions export --only port-app-config,port-app-config-ui`",
+)
 @click.argument("path", default=".", type=click.Path(exists=True))
 @click.option(
     "-f",

@@ -3,7 +3,8 @@ WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
 WEBHOOK_TARGET_VERSION = "2026-10-26"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
-# Redis pool for Plain's GraphQL API quota (one quota per API key).
+# Redis pool for Plain's GraphQL API quota (one quota per workspace, shared by
+# every API key).
 RATE_LIMIT_POOL = "graphql"
 # Longest a live event waits before retrying after a 429 (one rate-limit window).
 MAX_LIVE_EVENT_RETRY_DELAY_SECONDS = 60.0
