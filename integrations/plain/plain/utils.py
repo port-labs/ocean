@@ -84,6 +84,25 @@ def _field_value(value: dict[str, Any]) -> Any:
     return raw
 
 
+def flatten_thread_links(thread: dict[str, Any]) -> dict[str, Any]:
+    """Replace the ``links`` connection on a thread with a plain list of links.
+
+    Only the first page of links is fetched; a warning is logged when the thread
+    has more links than that.
+    """
+    connection = thread.get("links")
+    if isinstance(connection, dict):
+        page_info = connection.get("pageInfo")
+        if isinstance(page_info, dict) and page_info.get("hasNextPage"):
+            logger.warning(
+                "Plain thread {} has more links than were fetched; "
+                "only the first {} are synced",
+                thread.get("id"),
+                len(edges_to_nodes(connection)),
+            )
+    return {**thread, "links": edges_to_nodes(connection)}
+
+
 def flatten_account(
     account: dict[str, Any], field_ids: list[str] | None = None
 ) -> dict[str, Any]:

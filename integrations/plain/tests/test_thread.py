@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from port_ocean.context.resource import resource_context
@@ -8,7 +8,12 @@ from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 
 from integration import ThreadResourceConfig
 from main import on_resync_threads
-from plain.queries import GET_THREAD, LIST_THREADS
+from plain.queries import (
+    GET_THREAD,
+    GET_THREAD_WITH_LINKS,
+    LIST_THREADS,
+    LIST_THREADS_WITH_LINKS,
+)
 from tests.kind_helpers import (
     collect_pages,
     exporter_kinds,
@@ -152,7 +157,9 @@ async def test_resync_threads_yields_batches() -> None:
         def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
             pass
 
-        async def get_threads(self, statuses: list[str] | None = None) -> Any:
+        async def get_threads(
+            self, statuses: list[str] | None = None, include_links: bool = False
+        ) -> Any:
             seen["statuses"] = statuses
             for batch in expected:
                 yield batch
@@ -176,7 +183,9 @@ async def test_resync_threads_honors_thread_statuses_selector_when_exclude_done_
         def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
             pass
 
-        async def get_threads(self, statuses: list[str] | None = None) -> Any:
+        async def get_threads(
+            self, statuses: list[str] | None = None, include_links: bool = False
+        ) -> Any:
             seen["statuses"] = statuses
             yield []
 
@@ -197,7 +206,9 @@ async def test_resync_threads_excludes_done_when_mapping_flag_is_set() -> None:
         def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
             pass
 
-        async def get_threads(self, statuses: list[str] | None = None) -> Any:
+        async def get_threads(
+            self, statuses: list[str] | None = None, include_links: bool = False
+        ) -> Any:
             seen["statuses"] = statuses
             yield []
 
@@ -216,7 +227,9 @@ async def test_resync_threads_reads_exclude_flag_without_local_config_class() ->
         def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
             pass
 
-        async def get_threads(self, statuses: list[str] | None = None) -> Any:
+        async def get_threads(
+            self, statuses: list[str] | None = None, include_links: bool = False
+        ) -> Any:
             seen["statuses"] = statuses
             yield []
 
@@ -237,3 +250,139 @@ async def test_resync_threads_reads_exclude_flag_without_local_config_class() ->
             await collect_pages(on_resync_threads("thread"))
 
     assert seen["statuses"] == ["TODO", "SNOOZED"]
+
+
+def test_default_thread_queries_do_not_select_links() -> None:
+    assert "links" not in node_selection(LIST_THREADS)
+    assert "links" not in GET_THREAD
+
+
+def test_links_thread_queries_select_capped_link_fields() -> None:
+    for query in (LIST_THREADS_WITH_LINKS, GET_THREAD_WITH_LINKS):
+        normalized = " ".join(query.split())
+        assert (
+            "links(first: 25) { pageInfo { hasNextPage } edges { node { id "
+            "sourceType sourceId title url status linkType } } }"
+        ) in normalized
+        assert "threadFields {" in normalized
+
+
+_LINKS: dict[str, Any] = {
+    "pageInfo": {"hasNextPage": False},
+    "edges": [
+        {
+            "node": {
+                "id": "threadLink_1",
+                "sourceType": "jira_issue",
+                "sourceId": "105477",
+                "title": "TEST",
+                "url": "https://example.atlassian.net/browse/PORT-1",
+                "status": "TODO",
+                "linkType": "RELATED_TO",
+            }
+        }
+    ],
+}
+
+
+async def test_get_threads_with_links_flattens_them() -> None:
+    client = make_client()
+    seen: dict[str, Any] = {}
+
+    async def paginate_connection(
+        query: str,
+        operation_name: str,
+        variables: dict[str, Any] | None,
+        connection_path: str,
+        *,
+        after: str | None = None,
+    ) -> Any:
+        seen["query"] = query
+        yield [
+            {"id": "th_1", "links": _LINKS},
+            {"id": "th_2", "links": {"pageInfo": {"hasNextPage": False}, "edges": []}},
+        ]
+
+    client.paginate_connection = paginate_connection  # type: ignore[method-assign]
+    batches = await collect_pages(client.get_threads(include_links=True))
+
+    assert seen["query"] is LIST_THREADS_WITH_LINKS
+    assert batches[0][0]["links"] == [_LINKS["edges"][0]["node"]]
+    assert batches[0][1]["links"] == []
+
+
+async def test_get_threads_without_links_leaves_threads_untouched() -> None:
+    client = make_client()
+    seen: dict[str, Any] = {}
+
+    async def paginate_connection(
+        query: str,
+        operation_name: str,
+        variables: dict[str, Any] | None,
+        connection_path: str,
+        *,
+        after: str | None = None,
+    ) -> Any:
+        seen["query"] = query
+        yield [{"id": "th_1"}]
+
+    client.paginate_connection = paginate_connection  # type: ignore[method-assign]
+    batches = await collect_pages(client.get_threads())
+
+    assert seen["query"] is LIST_THREADS
+    assert batches == [[{"id": "th_1"}]]
+
+
+async def test_get_thread_with_links_flattens_them() -> None:
+    client = make_client()
+    client.execute = AsyncMock(  # type: ignore[method-assign]
+        return_value={"thread": {"id": "th_1", "links": _LINKS}}
+    )
+
+    result = await client.get_thread("th_1", include_links=True)
+
+    assert result["links"] == [_LINKS["edges"][0]["node"]]
+    client.execute.assert_awaited_once_with(
+        GET_THREAD_WITH_LINKS, {"threadId": "th_1"}, "GetThread"
+    )
+
+
+def test_flatten_thread_links_warns_when_more_links_exist() -> None:
+    from loguru import logger
+
+    from plain.utils import flatten_thread_links
+
+    messages: list[str] = []
+    handler = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        result = flatten_thread_links(
+            {"id": "th_1", "links": {**_LINKS, "pageInfo": {"hasNextPage": True}}}
+        )
+    finally:
+        logger.remove(handler)
+
+    assert len(result["links"]) == 1
+    assert any("th_1" in message and "more links" in message for message in messages)
+
+
+async def test_resync_threads_passes_include_links_selector() -> None:
+    seen: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
+            pass
+
+        async def get_threads(
+            self, statuses: list[str] | None = None, include_links: bool = False
+        ) -> Any:
+            seen["include_links"] = include_links
+            yield []
+
+    assert on_resync_threads is not None
+    for enabled in (False, True):
+        config = _thread_resource(False)
+        config.selector.include_links = enabled
+        with patch("main.PlainClient", FakeClient):
+            async with resource_context(config):
+                await collect_pages(on_resync_threads("thread"))
+        assert seen["include_links"] is enabled

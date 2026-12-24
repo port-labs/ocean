@@ -254,6 +254,29 @@ updatedAt {
 }
 """.strip()
 
+THREAD_LINKS_PAGE_SIZE = 25
+
+# Optional selection, appended to the thread fields only when the thread selector
+# sets includeLinks. Needs the threadLink:read permission.
+_THREAD_LINKS_FIELDS = f"""
+links(first: {THREAD_LINKS_PAGE_SIZE}) {{
+  pageInfo {{
+    hasNextPage
+  }}
+  edges {{
+    node {{
+      id
+      sourceType
+      sourceId
+      title
+      url
+      status
+      linkType
+    }}
+  }}
+}}
+""".strip()
+
 
 LIST_CUSTOMERS = f"""
 query ListCustomers($first: Int, $after: String) {{
@@ -279,7 +302,9 @@ query GetCustomer($customerId: ID!) {{
 }}
 """.strip()
 
-LIST_THREADS = f"""
+
+def _list_threads_query(fields: str) -> str:
+    return f"""
 query ListThreads($first: Int, $after: String, $filters: ThreadsFilter) {{
   threads(first: $first, after: $after, filters: $filters) {{
     pageInfo {{
@@ -288,20 +313,30 @@ query ListThreads($first: Int, $after: String, $filters: ThreadsFilter) {{
     }}
     edges {{
       node {{
-{_indent(_THREAD_FIELDS, 8)}
+{_indent(fields, 8)}
       }}
     }}
   }}
 }}
 """.strip()
 
-GET_THREAD = f"""
+
+def _get_thread_query(fields: str) -> str:
+    return f"""
 query GetThread($threadId: ID!) {{
   thread(threadId: $threadId) {{
-{_indent(_THREAD_FIELDS, 4)}
+{_indent(fields, 4)}
   }}
 }}
 """.strip()
+
+
+LIST_THREADS = _list_threads_query(_THREAD_FIELDS)
+GET_THREAD = _get_thread_query(_THREAD_FIELDS)
+LIST_THREADS_WITH_LINKS = _list_threads_query(
+    f"{_THREAD_FIELDS}\n{_THREAD_LINKS_FIELDS}"
+)
+GET_THREAD_WITH_LINKS = _get_thread_query(f"{_THREAD_FIELDS}\n{_THREAD_LINKS_FIELDS}")
 
 LIST_THREAD_IDS = """
 query ListThreadIds($first: Int, $after: String, $filters: ThreadsFilter) {
