@@ -1,5 +1,6 @@
 from typing import Any
 
+from loguru import logger
 from port_ocean.exceptions.core import OceanAbortException
 
 from actions.abstract_plain_executor import AbstractPlainExecutor, ActionResult
@@ -95,6 +96,14 @@ class SendDiscussionMessageExecutor(AbstractPlainExecutor):
             except PlainHTTPError as error:
                 unsure[discussion.id] = str(error)
             except Exception as error:  # noqa: BLE001 - e.g. a timeout mid-run
+                # Could be a timeout or a real bug; the run only reports it as
+                # unsure, so keep the stack trace in the logs.
+                logger.exception(
+                    f"Unexpected error sending a message to Plain discussion "
+                    f"{discussion.id} on thread {thread_id}",
+                    discussion_id=discussion.id,
+                    thread_id=thread_id,
+                )
                 unsure[discussion.id] = f"{type(error).__name__}: {error}"
                 stop_reason = "an unexpected error"
             else:

@@ -389,9 +389,14 @@ async def test_send_to_thread_keeps_the_sent_list_on_an_unexpected_error(
     run = make_run(
         "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
     )
-    with pytest.raises(PlainActionError) as raised:
+    with (
+        patch("actions.send_discussion_message_executor.logger") as mock_logger,
+        pytest.raises(PlainActionError) as raised,
+    ):
         await _run(executor, run, mock_port_client)
 
+    mock_logger.exception.assert_called_once()
+    assert "d_2" in mock_logger.exception.call_args.args[0]
     message = str(raised.value)
     assert "Stopped early: an unexpected error" in message
     assert "Sent: d_1." in message
