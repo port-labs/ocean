@@ -163,7 +163,7 @@ class _FakeContentFetcher:
         self.refs: set[str] = set()
 
     async def graphql(
-        self, files: list[dict[str, Any]]
+        self, files: list[dict[str, Any]], unread_files: list[str] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         self.graphql_paths.extend(file["file_path"] for file in files)
         self.refs.update(file["branch"] for file in files)
@@ -171,7 +171,7 @@ class _FakeContentFetcher:
             yield [self._file(file) for file in files]
 
     async def rest(
-        self, files: list[dict[str, Any]]
+        self, files: list[dict[str, Any]], unread_files: list[str] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         self.rest_paths.extend(file["file_path"] for file in files)
         self.refs.update(file["branch"] for file in files)
@@ -375,7 +375,9 @@ class TestSkillExporterSkillFolder:
             return_value=([_sized_blob("SKILL.md")], False)
         )
 
-        tree = await exporter.get_folder_tree("test-org", "repo1", "main", "skills/c#/")
+        tree, _ = await exporter.get_folder_tree(
+            "test-org", "repo1", "main", "skills/c#/"
+        )
 
         exporter.get_tree_recursive.assert_called_once_with(
             "test-org", "repo1", "main:skills/c%23"

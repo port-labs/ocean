@@ -223,6 +223,12 @@ def determine_api_client_type_by_file_size(size: int) -> GithubClientType:
     )
 
 
+def glob_base_dir(pattern: str) -> str:
+    """Folder prefix before the first wildcard ("skills/" for "skills/**/SKILL.md")."""
+    literal = re.split(r"[*?\[{]", pattern, maxsplit=1)[0]
+    return literal[: literal.rfind("/") + 1]
+
+
 def filter_github_tree_entries_by_pattern(
     tree: list[dict[str, Any]], pattern: str
 ) -> list[dict[str, Any]]:
