@@ -1,0 +1,237 @@
+import json
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
+from loguru import logger
+
+from port_ocean.clients.port.mixins.integrations import IntegrationClientMixin
+from port_ocean.core.handlers.actions.definition import ActionsModel
+from port_ocean.core.integration_definitions import syncer
+from port_ocean.core.integration_definitions.base import DefinitionModel
+from port_ocean.core.integration_definitions.manifest import build_manifest
+from port_ocean.core.integration_definitions.spec import SpecModel
+from port_ocean.core.integration_definitions.syncer import (
+    build_definitions,
+    sync_definitions,
+)
+from port_ocean.core.integrations.base import BaseIntegration
+
+_CONTENT: dict[str, dict[str, Any]] = {
+    "spec": {
+        "type": "demo",
+        "version": "1.2.3",
+        "description": "demo",
+        "icon": "Demo",
+        "configurations": [],
+        "actionsProcessingEnabled": True,
+        "unknownKey": 1,
+    },
+    "actions": {"actions": []},
+}
+_DEFINITIONS: dict[str, DefinitionModel] = {
+    "spec": SpecModel.model_validate(_CONTENT["spec"]),
+    "actions": ActionsModel.model_validate(_CONTENT["actions"]),
+}
+
+Reply = tuple[int, dict[str, Any]] | Exception
+
+
+class FakePort:
+    """Answers with the queued replies and records the request bodies."""
+
+    def __init__(self, *replies: Reply) -> None:
+        self.replies = list(replies)
+        self.requests: list[httpx.Request] = []
+
+    @property
+    def bodies(self) -> list[dict[str, Any]]:
+        return [json.loads(request.content) for request in self.requests]
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        status, body = reply
+        return httpx.Response(status, json=body)
+
+    def client(self) -> Any:
+        auth = MagicMock(api_url="https://port/v1")
+        auth.headers = AsyncMock(return_value={"Authorization": "Bearer t"})
+        http_client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+        return IntegrationClientMixin("my-installation", "1.0.0", auth, http_client)
+
+
+@pytest.fixture(autouse=True)
+def sleep() -> Iterator[AsyncMock]:
+    with patch("asyncio.sleep", AsyncMock()) as mock:
+        yield mock
+
+
+@pytest.fixture
+def logs() -> Iterator[list[str]]:
+    messages: list[str] = []
+    handler_id = logger.add(lambda message: messages.append(str(message)))
+    yield messages
+    logger.remove(handler_id)
+
+
+async def _sync(
+    port: FakePort,
+    build: Callable[..., dict[str, DefinitionModel]] = lambda *_: _DEFINITIONS,
+) -> str | None:
+    with patch.object(syncer, "build_definitions", build):
+        return await sync_definitions(
+            port.client(), BaseIntegration, Path("."), "1.2.3"
+        )
+
+
+@pytest.mark.parametrize("answer", ["released", "unchanged"])
+async def test_sends_only_shas_when_port_does_not_need_the_definitions(
+    answer: str,
+) -> None:
+    # Arrange
+    port = FakePort((200, {"ok": True, "result": answer}))
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result == answer
+    [request] = port.requests
+    assert request.method == "PUT"
+    assert str(request.url) == (
+        "https://port/v1/integration/my-installation/definitions"
+    )
+    [body] = port.bodies
+    assert body == {
+        "version": "1.2.3",
+        "instanceId": body["instanceId"],
+        "definitionsSha": build_manifest(_DEFINITIONS).definitions_sha,
+    }
+
+
+async def test_sends_the_definitions_when_port_asks_for_them() -> None:
+    # Arrange
+    port = FakePort(
+        (200, {"result": "definitions_required"}), (200, {"result": "stored"})
+    )
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result == "stored"
+    first, second = port.bodies
+    assert "definitions" not in first
+    assert second == {**first, "definitions": _CONTENT}
+
+
+@pytest.mark.parametrize(
+    "failure", [(500, {}), (409, {}), httpx.ConnectError("refused")]
+)
+async def test_retries_temporary_failures_with_the_same_instance_id(
+    failure: Reply, sleep: AsyncMock
+) -> None:
+    # Arrange
+    port = FakePort(failure, failure, (200, {"result": "released"}))
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result == "released"
+    assert len({body["instanceId"] for body in port.bodies}) == 1
+    assert [call.args[0] for call in sleep.await_args_list] == [2.0, 4.0]
+
+
+async def test_gives_up_after_the_last_attempt() -> None:
+    # Arrange
+    port = FakePort(*[(500, {})] * syncer.MAX_ATTEMPTS)
+
+    # Act / Assert
+    assert await _sync(port) is None
+    assert port.replies == []
+
+
+@pytest.mark.parametrize("status", [400, 403, 404, 422])
+async def test_other_client_errors_are_logged_once_and_not_retried(
+    status: int, logs: list[str]
+) -> None:
+    # Arrange
+    port = FakePort((status, {"error": "nope {braces}"}))
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result is None
+    assert len(port.requests) == 1
+    [message] = logs
+    assert f"status {status}" in message
+    assert "nope {braces}" in message
+
+
+async def test_oversized_definitions_get_a_clear_error(logs: list[str]) -> None:
+    # Arrange
+    port = FakePort((200, {"result": "definitions_required"}), (413, {}))
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result is None
+    assert len(port.requests) == 2
+    assert "too large to store" in logs[-1]
+
+
+async def test_sends_nothing_when_a_definition_fails_to_build() -> None:
+    # Arrange
+    port = FakePort()
+
+    # Act
+    result = await _sync(port, MagicMock(side_effect=ValueError("bad schema")))
+
+    # Assert
+    assert result is None
+    assert port.requests == []
+
+
+async def test_sends_nothing_outside_an_integration_directory(tmp_path: Path) -> None:
+    # Arrange
+    port = FakePort()
+
+    # Act
+    result = await sync_definitions(port.client(), BaseIntegration, tmp_path, "1.2.3")
+
+    # Assert
+    assert result is None
+    assert port.requests == []
+
+
+def test_build_definitions_leaves_out_what_the_integration_does_not_have(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    (tmp_path / ".port").mkdir()
+    (tmp_path / ".port" / "spec.json").write_text(json.dumps(_CONTENT["spec"]))
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.poetry]\nname = "demo"\nversion = "1.2.3"\n'
+    )
+
+    # Act / Assert
+    assert set(build_definitions(BaseIntegration, tmp_path)) == {"spec"}
+
+
+def test_build_definitions_raises_when_one_fails(tmp_path: Path) -> None:
+    # Arrange: a spec without a pyproject.toml cannot be built
+    (tmp_path / ".port").mkdir()
+    (tmp_path / ".port" / "spec.json").write_text(json.dumps(_CONTENT["spec"]))
+
+    # Act / Assert
+    with pytest.raises(FileNotFoundError):
+        build_definitions(BaseIntegration, tmp_path)

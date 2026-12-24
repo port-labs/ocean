@@ -5,6 +5,7 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI
@@ -26,6 +27,7 @@ from port_ocean.context.ocean import (
 )
 from port_ocean.core.handlers.actions.execution_manager import ExecutionManager
 from port_ocean.core.handlers.resync_state_updater import ResyncStateUpdater
+from port_ocean.core.integration_definitions.syncer import sync_definitions
 from port_ocean.core.handlers.webhook.processor_manager import (
     LiveEventsProcessorManager,
 )
@@ -161,10 +163,12 @@ class Ocean:
 
         self.app_initialized = False
         self._status_heartbeat_task: asyncio.Task[None] | None = None
+        self._definitions_sync_task: asyncio.Task[None] | None = None
 
         if self.config.event_listener.should_resync:
             signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
+        signal_handler.register(self._stop_definitions_sync, priority=90)
 
     def _register_integration_action_executors(self) -> None:
         # The integration's action_executors are the single source of truth for
@@ -227,6 +231,34 @@ class Ocean:
             except asyncio.CancelledError:
                 pass
             self._status_heartbeat_task = None
+
+    def _start_definitions_sync(self) -> None:
+        """Sync the integration's definitions in the background.
+
+        Never raises and never delays startup.
+        """
+
+        async def sync() -> None:
+            try:
+                await sync_definitions(
+                    self.port_client,
+                    type(self.integration),
+                    Path("."),
+                    __integration_version__,
+                )
+            except Exception as error:
+                logger.warning(f"Syncing integration definitions failed: {error!r}")
+
+        self._definitions_sync_task = asyncio.create_task(sync())
+
+    async def _stop_definitions_sync(self) -> None:
+        if self._definitions_sync_task is not None:
+            self._definitions_sync_task.cancel()
+            try:
+                await self._definitions_sync_task
+            except asyncio.CancelledError:
+                pass
+            self._definitions_sync_task = None
 
     def _get_caching_provider(self) -> CacheProvider:
         if self.config.caching_storage_mode:
@@ -415,6 +447,7 @@ class Ocean:
                     self.config.centralized_rate_limiter,
                     org_id=org_id,
                 )
+                self._start_definitions_sync()
                 await self.integration.start()
                 await self._register_addons()
                 await self._setup_status_heartbeat()

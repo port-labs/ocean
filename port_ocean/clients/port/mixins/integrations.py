@@ -212,6 +212,34 @@ class IntegrationClientMixin:
 
         raise DefaultsProvisionFailed(INTEGRATION_POLLING_RETRY_LIMIT)
 
+    async def sync_definitions(
+        self,
+        version: str,
+        instance_id: str,
+        definitions_sha: dict[str, str],
+        definitions: dict[str, dict[str, Any]] | None = None,
+    ) -> str:
+        """Report the running definitions and return what Port did with them.
+
+        ``released``: they match the release. ``unchanged``: they match what Port
+        already stored for this installation. ``definitions_required``: call again
+        with ``definitions``. ``stored``: Port stored the definitions it received.
+        """
+        body: dict[str, Any] = {
+            "version": version,
+            "instanceId": instance_id,
+            "definitionsSha": definitions_sha,
+        }
+        if definitions is not None:
+            body["definitions"] = definitions
+        response = await self.client.put(
+            f"{self.auth.api_url}/integration/{self.integration_identifier}/definitions",
+            headers=await self.auth.headers(),
+            json=body,
+        )
+        handle_port_status_code(response, should_log=False)
+        return response.json()["result"]
+
     async def create_integration(
         self,
         _type: str,
