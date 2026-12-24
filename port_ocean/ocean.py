@@ -47,7 +47,7 @@ from port_ocean.identity_propagation.verifier import (
     PortIdentityTokenVerifier,
     UnavailableIdentityTokenVerifier,
 )
-from port_ocean.utils.misc import IntegrationStateStatus
+from port_ocean.utils.misc import IntegrationStateStatus, get_integration_version
 from port_ocean.utils.repeat import repeat_every
 from port_ocean.utils.signal import signal_handler
 from port_ocean.version import __integration_version__
@@ -68,8 +68,12 @@ class Ocean:
         integration_router: APIRouter | None = None,
         config_factory: type[BaseModel] | None = None,
         config_override: dict[str, Any] | None = None,
+        integration_root: Path | None = None,
     ):
         initialize_port_ocean_context(self)
+        self.integration_root = (
+            integration_root.resolve() if integration_root is not None else None
+        )
         self.fast_api_app = app or FastAPI()
         self.fast_api_app.middleware("http")(request_handler)
 
@@ -91,7 +95,7 @@ class Ocean:
             client_secret=self.config.port.client_secret,
             integration_identifier=self.config.integration.identifier,
             integration_type=self.config.integration.type,
-            integration_version=__integration_version__,
+            integration_version=self._resolved_integration_version(),
             feature_flags_cache_ttl_seconds=self.config.port.feature_flags_cache_ttl_seconds,
             blueprint_cache_ttl_seconds=self.config.port.blueprint_cache_ttl_seconds,
         )
@@ -170,6 +174,20 @@ class Ocean:
         signal_handler.register(self._stop_status_heartbeat, priority=90)
         signal_handler.register(self._stop_definitions_sync, priority=90)
 
+    def bind_integration_root(self, path: str | Path) -> None:
+        """Set the integration directory (``ocean sail PATH`` does not chdir)."""
+        self.integration_root = Path(path).resolve()
+        version = self._resolved_integration_version()
+        self.port_client.integration_version = version
+        self.port_client.auth.integration_version = version
+
+    def _resolved_integration_version(self) -> str:
+        root = self.integration_root or Path(".")
+        return get_integration_version(root) or __integration_version__
+
+    def _definitions_sync_root(self) -> Path:
+        return self.integration_root or Path(".")
+
     def _register_integration_action_executors(self) -> None:
         # The integration's action_executors are the single source of truth for
         # which executors run; they are registered here, not in main.py.
@@ -243,8 +261,8 @@ class Ocean:
                 await sync_definitions(
                     self.port_client,
                     type(self.integration),
-                    Path("."),
-                    __integration_version__,
+                    self._definitions_sync_root(),
+                    self._resolved_integration_version(),
                 )
             except Exception as error:
                 logger.warning(f"Syncing integration definitions failed: {error!r}")

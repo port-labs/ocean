@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from port_ocean.bootstrap import create_default_app
+from port_ocean.utils.misc import get_integration_version
 from port_ocean.context import ocean as ocean_context_module
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.ocean import Ocean
@@ -56,7 +57,26 @@ async def test_syncs_in_the_background_without_any_configuration(app: Ocean) -> 
     # Assert
     sync.assert_awaited_once()
     assert sync.await_args is not None
-    assert sync.await_args.args[:2] == (app.port_client, type(app.integration))
+    integration_root = _FAKE_INTEGRATION.resolve()
+    assert sync.await_args.args == (
+        app.port_client,
+        type(app.integration),
+        integration_root,
+        get_integration_version(integration_root),
+    )
+
+
+async def test_definitions_sync_uses_sail_path_not_cwd(
+    app: Ocean, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with patch("port_ocean.ocean.sync_definitions", AsyncMock()) as sync:
+        app._start_definitions_sync()
+        assert app._definitions_sync_task is not None
+        await app._definitions_sync_task
+    integration_root = _FAKE_INTEGRATION.resolve()
+    assert sync.await_args is not None
+    assert sync.await_args.args[2] == integration_root
 
 
 async def test_unexpected_failure_does_not_escape_the_task(app: Ocean) -> None:
