@@ -466,7 +466,10 @@ class HeaderLinkPagination(PaginationHandler):
     """Pagination using RFC 5988 Link header.
 
     Uses httpx's built-in response.links property to parse Link headers.
-    The next link URL is used directly for subsequent requests.
+    Absolute next links are requested as-is. Relative next links are resolved
+    against the integration base URL (same rules as next_link pagination).
+    The first request uses the configured method, params, and body; follow-up
+    requests use GET with no body or query params (per RFC 8288 Web Linking).
 
     Example Link header:
         Link: <https://api.example.com/items?page=2>; rel="next",
@@ -482,13 +485,16 @@ class HeaderLinkPagination(PaginationHandler):
         body: dict[str, Any] | None = None,
     ) -> AsyncGenType[list[dict[str, Any]], None]:
         link_rel = self.config.get("header_link_rel", "next")
+        base_url = self.config.get("base_url", "")
 
         current_url = url
+        current_method = method
         current_params: dict[str, Any] | None = params
+        current_body: dict[str, Any] | None = body
 
         while True:
             response = await self.make_request(
-                current_url, method, current_params, headers, body
+                current_url, current_method, current_params, headers, current_body
             )
             response_data = response.json()
 
@@ -499,8 +505,12 @@ class HeaderLinkPagination(PaginationHandler):
             if not next_url:
                 break
 
-            current_url = next_url
+            current_url = resolve_next_link_url(
+                next_url, base_url, current_url=current_url
+            )
+            current_method = "GET"
             current_params = None
+            current_body = None
 
 
 # Registry of available pagination handlers
