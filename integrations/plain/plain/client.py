@@ -39,6 +39,7 @@ from plain.queries import (
     GET_CUSTOMER,
     GET_DISCUSSION,
     GET_THREAD,
+    GET_THREAD_WITH_LINKS,
     GET_TIMELINE_ENTRY,
     GET_MACHINE_USER,
     GET_USER,
@@ -48,6 +49,7 @@ from plain.queries import (
     LIST_THREAD_IDS,
     LIST_THREAD_TIMELINES,
     LIST_THREADS,
+    LIST_THREADS_WITH_LINKS,
     LIST_USERS,
     LIST_WEBHOOK_TARGETS,
     MY_PERMISSIONS,
@@ -64,6 +66,7 @@ from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import (
     edges_to_nodes,
     flatten_account,
+    flatten_thread_links,
     get_nested,
     is_ai_discussion,
 )
@@ -519,14 +522,16 @@ class PlainClient:
             yield batch
 
     async def get_threads(
-        self, statuses: list[str] | None = None
+        self, statuses: list[str] | None = None, include_links: bool = False
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for batch in self.paginate_connection(
-            LIST_THREADS,
+            LIST_THREADS_WITH_LINKS if include_links else LIST_THREADS,
             "ListThreads",
             self._thread_list_variables(statuses),
             "data.threads",
         ):
+            if include_links:
+                batch = [flatten_thread_links(thread) for thread in batch]
             yield batch
 
     async def get_thread_ids(
@@ -744,15 +749,18 @@ class PlainClient:
             "customer",
         )
 
-    async def get_thread(self, thread_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_THREAD,
+    async def get_thread(
+        self, thread_id: str, include_links: bool = False
+    ) -> dict[str, Any]:
+        thread = await self._get_single_entity(
+            GET_THREAD_WITH_LINKS if include_links else GET_THREAD,
             {"threadId": thread_id},
             "GetThread",
             "thread",
             thread_id,
             "thread",
         )
+        return flatten_thread_links(thread) if include_links else thread
 
     async def get_discussion(self, discussion_id: str) -> dict[str, Any]:
         return await self._get_single_entity(
