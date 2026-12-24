@@ -15,6 +15,7 @@ from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.manifest import build_manifest
 from port_ocean.core.integration_definitions.spec import SpecModel
 from port_ocean.core.integration_definitions.syncer import (
+    RUNTIME_DEFINITIONS_FEATURE_FLAG,
     build_definitions,
     sync_definitions,
 )
@@ -59,9 +60,19 @@ def _served(**overrides: Any) -> Reply:
 class FakePort:
     """Answers with the queued replies and records the requests."""
 
-    def __init__(self, *replies: Reply) -> None:
+    def __init__(
+        self,
+        *replies: Reply,
+        feature_flags: list[str] | None = None,
+    ) -> None:
         self.replies = list(replies)
         self.requests: list[httpx.Request] = []
+        self.feature_flags = (
+            [RUNTIME_DEFINITIONS_FEATURE_FLAG]
+            if feature_flags is None
+            else feature_flags
+        )
+        self._client: Any | None = None
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -72,16 +83,17 @@ class FakePort:
         return httpx.Response(status, json=body)
 
     def client(self) -> Any:
+        if self._client is not None:
+            return self._client
         auth = MagicMock(api_url="https://port/v1")
         auth.headers = AsyncMock(return_value={"Authorization": "Bearer t"})
         http_client = httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
-        return IntegrationClientMixin("my-installation", "1.0.0", auth, http_client)
-
-
-@pytest.fixture(autouse=True)
-def sleep() -> Iterator[AsyncMock]:
-    with patch("asyncio.sleep", AsyncMock()) as mock:
-        yield mock
+        port = IntegrationClientMixin("my-installation", "1.0.0", auth, http_client)
+        port.get_organization_feature_flags = AsyncMock(  # type: ignore[method-assign]
+            return_value=self.feature_flags
+        )
+        self._client = port
+        return port
 
 
 @pytest.fixture
@@ -100,6 +112,19 @@ async def _sync(
         return await sync_definitions(
             port.client(), BaseIntegration, Path("."), "1.2.3"
         )
+
+
+async def test_sends_nothing_when_runtime_publish_is_disabled(logs: list[str]) -> None:
+    # Arrange
+    port = FakePort(_served(), feature_flags=[])
+
+    # Act
+    result = await _sync(port)
+
+    # Assert
+    assert result is None
+    assert port.requests == []
+    assert RUNTIME_DEFINITIONS_FEATURE_FLAG in logs[-1]
 
 
 async def test_sends_nothing_when_port_has_the_same_definitions() -> None:
@@ -150,37 +175,23 @@ async def test_sends_all_the_definitions_when_something_differs(
 @pytest.mark.parametrize(
     "failure", [(500, {}), (409, {}), httpx.ConnectError("refused")]
 )
-async def test_retries_temporary_failures_with_the_same_instance_id(
-    failure: Reply, sleep: AsyncMock
+async def test_http_errors_fail_without_retrying(
+    failure: Reply, logs: list[str]
 ) -> None:
     # Arrange
-    outdated = _served(definitionsSha={})
-    port = FakePort(
-        failure, outdated, failure, outdated, (200, {"ok": True, "result": "released"})
-    )
+    port = FakePort(failure)
 
     # Act
     result = await _sync(port)
 
     # Assert
-    assert result == "released"
-    puts = [json.loads(r.content) for r in port.requests if r.method == "PUT"]
-    assert len(puts) == 2
-    assert puts[0] == puts[1]
-    assert [call.args[0] for call in sleep.await_args_list] == [2.0, 4.0]
-
-
-async def test_gives_up_after_the_last_attempt() -> None:
-    # Arrange
-    port = FakePort(*[(500, {})] * syncer.MAX_ATTEMPTS)
-
-    # Act / Assert
-    assert await _sync(port) is None
-    assert port.replies == []
+    assert result is None
+    assert len(port.requests) == 1
+    assert "Failed to sync integration definitions" in logs[-1]
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 422])
-async def test_other_client_errors_are_logged_once_and_not_retried(
+async def test_client_errors_are_logged_and_not_retried(
     status: int, logs: list[str]
 ) -> None:
     # Arrange
