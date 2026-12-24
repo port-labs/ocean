@@ -54,13 +54,14 @@ from plain.queries import (
     LIST_WEBHOOK_TARGETS,
     MY_PERMISSIONS,
     THREAD_DISCUSSION_IDS,
+    THREAD_DISCUSSION_STATUSES,
     THREAD_DISCUSSIONS,
     THREAD_TIMELINE,
     UPDATE_WEBHOOK_TARGET,
     GET_THREAD_CUSTOMER_ID,
     LIST_THREAD_FIELD_SCHEMAS,
 )
-from plain.models import ThreadFieldSchema
+from plain.models import ThreadDiscussion, ThreadFieldSchema
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import (
@@ -604,6 +605,29 @@ class PlainClient:
                     ]
                 if discussions:
                     yield discussions
+
+    async def get_open_slack_discussions(
+        self, thread_id: str
+    ) -> list[ThreadDiscussion]:
+        """Return the thread's open Slack discussions, oldest first."""
+        discussions: list[ThreadDiscussion] = []
+        async for batch in self._discussions_for_threads(
+            THREAD_DISCUSSION_STATUSES, "ThreadDiscussionStatuses", [thread_id]
+        ):
+            for raw in batch:
+                try:
+                    discussion = ThreadDiscussion.model_validate(raw)
+                except ValidationError as error:
+                    logger.warning(
+                        "Skipping a Plain discussion with an unexpected payload on "
+                        "thread {}: {}",
+                        thread_id,
+                        error,
+                    )
+                    continue
+                if discussion.is_open_slack:
+                    discussions.append(discussion)
+        return discussions
 
     async def get_discussion_messages(
         self,

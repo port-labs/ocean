@@ -147,8 +147,26 @@ class SetThreadFieldsPayload(AbstractActionInput):
 
 
 class SendDiscussionMessagePayload(AbstractActionInput):
-    discussionId: str
+    discussionId: str | None = None
+    threadId: str | None = None
     markdownContent: str
+
+    @model_validator(mode="after")
+    def _check(self) -> "SendDiscussionMessagePayload":
+        if bool(self.discussionId) == bool(self.threadId):
+            raise ValueError("provide exactly one of discussionId or threadId")
+        return self
+
+
+class MarkCustomerAsSpamPayload(AbstractActionInput):
+    customerId: str | None = None
+    threadId: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "MarkCustomerAsSpamPayload":
+        if bool(self.customerId) == bool(self.threadId):
+            raise ValueError("provide exactly one of customerId or threadId")
+        return self
 
 
 class LinkThreadPayload(AbstractActionInput):

@@ -3,6 +3,8 @@ WEBHOOK_NAME = "Port-Ocean-Events-Webhook"
 WEBHOOK_TARGET_VERSION = "2026-10-26"
 SIGNATURE_HEADER = "plain-request-signature"
 TIMELINE_NESTED_PAGE_SIZE = 50
+SLACK_DISCUSSION_CHANNEL_TYPE = "ThreadDiscussionSlackChannelDetails"
+OPEN_DISCUSSION_STATUS = "OPEN"
 # Redis pool for Plain's GraphQL API quota (one quota per workspace, shared by
 # every API key).
 RATE_LIMIT_POOL = "graphql"

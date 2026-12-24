@@ -319,14 +319,19 @@
     {
       "name": "send_discussion_message",
       "icon": "Plain",
-      "description": "Send a message in an existing Plain discussion (Slack, email, Cursor or agent session)",
+      "description": "Send a message in a Plain discussion (Slack, email, Cursor or agent session), or in every open Slack discussion of a thread",
       "inputs": [
         {
           "name": "discussionId",
           "title": "Discussion ID",
           "type": "string",
-          "description": "Plain discussion ID. In self-service actions, map it from a plainDiscussion catalog entity identifier.",
-          "required": true
+          "description": "Plain discussion ID. In self-service actions, map it from a plainDiscussion catalog entity identifier. Provide exactly one of discussionId or threadId."
+        },
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. The message is sent to every open Slack discussion on this thread. Provide exactly one of discussionId or threadId."
         },
         {
           "name": "markdownContent",
@@ -400,6 +405,25 @@
           "title": "Source type",
           "type": "string",
           "description": "Type of the other issue tracker, as Plain names it (for example github_issue). Set together with sourceId."
+        }
+      ]
+    },
+    {
+      "name": "mark_customer_as_spam",
+      "icon": "Plain",
+      "description": "Mark a Plain customer as spam, which hides their threads from the inbox and metrics",
+      "inputs": [
+        {
+          "name": "customerId",
+          "title": "Customer ID",
+          "type": "string",
+          "description": "Plain customer ID. Provide exactly one of customerId or threadId."
+        },
+        {
+          "name": "threadId",
+          "title": "Thread ID",
+          "type": "string",
+          "description": "Plain thread ID. The customer of this thread is marked as spam. Provide exactly one of customerId or threadId."
         }
       ]
     }

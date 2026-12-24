@@ -538,6 +538,32 @@ query ThreadDiscussionIds($threadIds: [ID!]!, $first: Int, $after: String) {
 }
 """.strip()
 
+THREAD_DISCUSSION_STATUSES = """
+query ThreadDiscussionStatuses($threadIds: [ID!]!, $first: Int, $after: String) {
+  discussions(
+    first: $first
+    after: $after
+    filters: { threadIds: $threadIds }
+    sortBy: { field: CREATED_AT, direction: ASC }
+  ) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      node {
+        id
+        threadId
+        status
+        channelDetails {
+          __typename
+        }
+      }
+    }
+  }
+}
+""".strip()
+
 DISCUSSION_MESSAGES = """
 query DiscussionMessages($discussionId: ID!, $first: Int, $after: String) {
   discussion(discussionId: $discussionId) {
@@ -792,6 +818,17 @@ mutation SendDiscussionMessage($input: SendDiscussionMessageInput!) {{
     discussionMessage {{
       id
       threadDiscussionId
+    }}
+    {_MUTATION_ERROR}
+  }}
+}}
+""".strip()
+
+MARK_CUSTOMER_AS_SPAM_MUTATION = f"""
+mutation MarkCustomerAsSpam($input: MarkCustomerAsSpamInput!) {{
+  markCustomerAsSpam(input: $input) {{
+    customer {{
+      id
     }}
     {_MUTATION_ERROR}
   }}
