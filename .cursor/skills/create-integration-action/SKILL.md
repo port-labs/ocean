@@ -489,6 +489,10 @@ make lint
 - [ ] `actionsProcessingEnabled: true` present in `.port/spec.json`
 - [ ] Executor under `<pkg>/actions/`, registered in `registry.py`, and `register_action_executors()` called from `main.py`
 - [ ] `__init__` is safe at import time, or the client is resolved lazily
+- [ ] If the integration has `<pkg>/oauth/registry.py`, it supports identity propagation: every
+      third-party call uses the abstract executor's per-run client (`_api_client_for_run`, or
+      `_rest_client_for_org` in `github`), not `self.client`. Otherwise the action silently runs as
+      the integration. See [add-identity-propagation](../add-identity-propagation/SKILL.md)
 
 **Async completion:**
 
