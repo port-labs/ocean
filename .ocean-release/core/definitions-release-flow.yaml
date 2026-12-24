@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: deprecation
+changelog: Deprecated the `ocean port-app-config schema` command in favor of `ocean definitions export`, which the release workflow now uses to upload every definition and their manifest
