@@ -25,6 +25,8 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 import asyncio
 from port_ocean.utils.async_http import http_async_client
 from httpx import HTTPError
+from port_ocean.exceptions.core import OceanAbortException
+from pydantic import BaseModel
 
 search_all_resources_qpm_per_project = SearchAllResourcesQpmPerProject()
 pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerProject()
@@ -157,6 +159,24 @@ def get_credentials_json() -> str:
             raise FileNotFoundError(
                 f"Couldn't find the google credentials file. Please set the GOOGLE_APPLICATION_CREDENTIALS environment variable properly. Error: {str(e)}"
             )
+    return credentials_json
+
+
+class ApplicationDefaultCredentials(BaseModel):
+    type: str | None = None
+
+
+def get_hosted_credentials_json() -> str:
+    if not ocean.integration_config["encoded_adc_configuration"]:
+        raise OceanAbortException(
+            "encodedADCConfiguration is required for hosted installs"
+        )
+    credentials_json = get_credentials_json()
+    credentials = ApplicationDefaultCredentials.model_validate_json(credentials_json)
+    if credentials.type != "service_account":
+        raise OceanAbortException(
+            f"Hosted installs accept only service_account keys, got {credentials.type!r}"
+        )
     return credentials_json
 
 
