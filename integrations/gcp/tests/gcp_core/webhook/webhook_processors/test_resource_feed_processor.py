@@ -1,5 +1,6 @@
 import base64
 import json
+from pathlib import Path
 from typing import Any
 from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -178,3 +179,51 @@ class TestHandleEvent:
 
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == []
+
+
+AGENT_ASSET_TYPES = (
+    "aiplatform.googleapis.com/Agent",
+    "aiplatform.googleapis.com/ReasoningEngine",
+    "agentregistry.googleapis.com/Service",
+)
+
+
+def _example_mapping_kinds() -> set[str]:
+    import yaml  # type: ignore
+
+    path = Path(__file__).parents[4] / "examples" / "mappings.yaml"
+    return {
+        resource["kind"] for resource in yaml.safe_load(path.read_text())["resources"]
+    }
+
+
+@pytest.mark.parametrize("asset_type", AGENT_ASSET_TYPES)
+async def test_a_feed_event_offers_the_kind_the_agent_mapping_declares(
+    mock_ocean_context: None, asset_type: str
+) -> None:
+    from gcp_core.webhook.webhook_processors.resource_feed_processor import (
+        ResourceFeedProcessor,
+    )
+
+    payload = _pubsub_payload(
+        {
+            "asset": {
+                "assetType": asset_type,
+                "name": f"//{asset_type.split('/')[0]}/projects/test-project/x",
+                "ancestors": [ASSET_PROJECT],
+                "resource": {"data": {"name": "x"}},
+            },
+            "deleted": False,
+        }
+    )
+    event = WebhookEvent(trace_id="t", headers={}, payload=payload)
+
+    offered = await ResourceFeedProcessor(event=event).get_matching_kinds(event)
+
+    assert offered == [asset_type]
+    assert asset_type in _example_mapping_kinds()
+
+
+def test_the_registry_kinds_can_never_be_fed(mock_ocean_context: None) -> None:
+    assert {"gcpRegistryAgent", "gcpMcpServer"} <= _example_mapping_kinds()
+    assert not {"gcpRegistryAgent", "gcpMcpServer"} & set(AGENT_ASSET_TYPES)

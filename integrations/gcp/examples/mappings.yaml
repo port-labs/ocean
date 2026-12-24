@@ -40,3 +40,299 @@ resources:
           relations:
             project: .project
             cloudResource: 'select(.asset_type != "cloudresourcemanager.googleapis.com/Project") | (.resource | sub("^//[^/]+/"; ""))'
+  - kind: aiplatform.googleapis.com/Agent
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .id
+          blueprint: '"gcpAgent"'
+          properties:
+            description: .description
+            instructions: .system_instruction
+            model: .modelConfig.model
+            baseAgent: .base_agent
+            toolTypes: "[(.tools // [])[].type]"
+            status: .status.state
+            effectiveIdentity: .effectiveIdentity
+            observabilityEnabled: .observabilityConfig.observabilityEnabled
+            metadata: .metadata
+            agentEmail: .agentIdentity.email
+            baseEnvironment: '.base_environment | if type == "object" then .environmentId // .environment_id else . end'
+            environmentSources: '[.base_environment | objects | (.sources // [])[] | select(.source) | "\(.type) \(.source)"]'
+            ownerId: .owner.id
+            allowedTeammates: 'if .allowedTeammates.teammates then [.allowedTeammates.teammates[] | .email // .gaiaId] else null end'
+            encryptionKey: .encryptionSpec.kmsKeyName
+            createdAt: .created
+            updatedAt: .updated
+          relations:
+            project: .__project.name
+            mcpServers: >-
+              [.__project as $p
+               | (.tools // [])[] | select(.type == "mcp_server") | .name // empty
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | select(test("^projects/[0-9]+/"))]
+            skills: >-
+              [.__project as $p
+               | .base_environment | objects | .sources[]? | .source // empty
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | capture("^(?<skill>projects/[0-9]+/locations/[^/]+/skills/[^/]+)").skill] | unique
+  - kind: aiplatform.googleapis.com/ReasoningEngine
+    selector:
+      query: "true"
+      includeRequestMetrics: false
+      includeRevisions: false
+      includeTokenUsage: false
+      usageLookbackHours: 24
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentRuntime"'
+          properties:
+            description: .description
+            framework: .spec.agentFramework
+            location: '.name | split("/") | .[3]'
+            effectiveIdentity: .spec.effectiveIdentity
+            repositoryUrl: .spec.sourceCodeSpec.gitSource.url
+            repositoryRevision: .spec.sourceCodeSpec.gitSource.revision
+            entrypointModule: .spec.sourceCodeSpec.pythonSpec.entrypointModule
+            pythonVersion: .spec.sourceCodeSpec.pythonSpec.version // .spec.packageSpec.pythonVersion
+            telemetryEnabled: >-
+              [(.spec.deploymentSpec.env // [])[]
+               | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")
+               | .value] | first == "true"
+            labels: .labels
+            identityType: .spec.identityType
+            inboundGateway: .spec.deploymentSpec.agentGatewayConfig.clientToAgentConfig.agentGateway
+            outboundGateway: .spec.deploymentSpec.agentGatewayConfig.agentToAnywhereConfig.agentGateway
+            encryptionKey: .encryptionSpec.kmsKeyName
+            createdAt: .createTime
+            updatedAt: .updateTime
+            version: .__revision.id
+            versionState: .__revision.state
+            requestCount: .__usage.requestCount
+            failedRequestCount: .__usage.failedRequestCount
+            requestLatencyMs: .__usage.requestLatencyMs
+            inputTokens: .__usage.inputTokens
+            outputTokens: .__usage.outputTokens
+            models: .__usage.models
+          relations:
+            project: .__project.name
+  - kind: gcpAgentSession
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName // (.name | split("/") | last)
+          blueprint: '"gcpAgentSession"'
+          properties:
+            userId: .userId
+            labels: .labels
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
+  - kind: gcpAgentSkill
+    selector:
+      query: "true"
+      locations:
+        - global
+        - us-central1
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentSkill"'
+          properties:
+            description: .description
+            status: .state
+            source: .skillSource
+            license: .license
+            compatibility: .compatibility
+            labels: .labels
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+  - kind: gcpAgentEnvironment
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpAgentEnvironment"'
+          properties:
+            status: .state
+            environmentType: '[(.spec // {}) | keys[] | select(endswith("Environment"))] | first'
+            location: '.name | split("/") | .[3]'
+            template: .sandboxEnvironmentTemplate
+            owner: .owner
+            createdAt: .createTime
+            updatedAt: .updateTime
+            expiresAt: .expireTime
+          relations:
+            project: .__project.name
+            agentRuntime: .__engine.name
+  - kind: agentregistry.googleapis.com/Service
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpRegistryService"'
+          properties:
+            description: .description
+            cardType: .agentSpec.type
+            cardVersion: .agentSpec.content.version
+            protocolVersion: .agentSpec.content.protocolVersion
+            preferredTransport: .agentSpec.content.preferredTransport
+            endpointUrl: .agentSpec.content.url
+            skills: "[(.agentSpec.content.skills // [])[].id]"
+            defaultInputModes: .agentSpec.content.defaultInputModes
+            defaultOutputModes: .agentSpec.content.defaultOutputModes
+            streamingSupported: .agentSpec.content.capabilities.streaming
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+  - kind: gcpMcpServer
+    selector:
+      query: "true"
+      locations:
+        - global
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: .displayName
+          blueprint: '"gcpMcpServer"'
+          properties:
+            description: .description
+            mcpServerId: .mcpServerId
+            endpointUrls: "[(.interfaces // [])[].url]"
+            protocolBindings: "[(.interfaces // [])[].protocolBinding]"
+            toolNames: "[(.tools // [])[].name]"
+            readOnlyTools: "[(.tools // [])[] | select(.annotations.readOnlyHint) | .name]"
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+  - kind: gcpRegistryAgent
+    selector:
+      query: "true"
+      locations:
+        - global
+        - us-central1
+        - us-east1
+    port:
+      entity:
+        mappings:
+          identifier: >-
+            if .location == "global"
+            then .name | sub("/locations/[^/]+/"; "/locations/global/")
+            else .name end
+          title: .displayName
+          blueprint: '"gcpRegistryAgent"'
+          properties:
+            description: .description
+            agentUrn: .agentId
+            version: .version
+            location: '.location // (.name | split("/") | .[3])'
+            protocolTypes: "[(.protocols // [])[].type]"
+            endpointUrls: "[(.protocols // [])[] | (.interfaces // [])[].url]"
+            skillIds: "[(.skills // [])[].id]"
+            framework: '.attributes["agentregistry.googleapis.com/system/Framework"].framework'
+            runtimeIdentity: '.attributes["agentregistry.googleapis.com/system/RuntimeIdentity"].principal'
+            isOrganizationOwned: "(.attributes | length) > 0"
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+            vertexAgent: >-
+              (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/agents/")
+                then ltrimstr("//aiplatform.googleapis.com/") else null end
+            agentRuntime: >-
+              (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if test("^//aiplatform[.]googleapis[.]com/.+/reasoningEngines/")
+                then ltrimstr("//aiplatform.googleapis.com/") else null end
+            registryService: >-
+              .__project as $p
+              | (.attributes["agentregistry.googleapis.com/system/RuntimeReference"].uri // "")
+              | if startswith("//agentregistry.googleapis.com/")
+                then ltrimstr("//agentregistry.googleapis.com/")
+                     | sub("^\($p.name)/"; "projects/\($p.project_id // $p.projectId)/")
+                else null end
+  - kind: gcpAgentPolicy
+    selector:
+      query: "true"
+      locations:
+        - global
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.displayName // (.name | split("/") | last)'
+          blueprint: '"gcpAgentPolicy"'
+          properties:
+            description: .description
+            naturalLanguageConstraint: .naturalLanguageConstraint
+            toolCallRule: .toolCallRule.expression
+            tools: "[(.mcpTools // [])[] | .tools[]]"
+            dryRun: .dryRun == true
+            agentIdentity: .agentIdentity
+            location: '.name | split("/") | .[3]'
+            createdAt: .createTime
+            updatedAt: .updateTime
+          relations:
+            project: .__project.name
+            registryAgent: >-
+              .__project as $p
+              | .agent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+              | if test("^projects/[0-9]+/") then . else null end
+            mcpServers: >-
+              [.__project as $p | (.mcpTools // [])[] | .mcpServer
+               | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")
+               | select(test("^projects/[0-9]+/"))]
+  - kind: gcpAgentTask
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .name
+          title: '.title // (.name | split("/") | last)'
+          blueprint: '"gcpAgentTask"'
+          properties:
+            status: .status
+            scheduleState: .scheduleState
+            nextRunTime: .nextRunTime
+            runCount: 'if .runCount then .runCount | tonumber else null end'
+            originSurface: .originSurface
+            creatorId: '[(.participants // [])[] | select(.role == "CREATOR") | .userId] | first'
+            parentTaskId: .parentTaskId
+            rootTaskId: .rootTaskId
+            tokenLimit: 'if .spec.budget.maxTotalTokens then .spec.budget.maxTotalTokens | tonumber else null end'
+            tokensSpent: 'if .budgetConsumptionDetail.tokenConsumption.spent then .budgetConsumptionDetail.tokenConsumption.spent | tonumber else null end'
+            labels: .labels
+            createdAt: .createTime
+            statusUpdatedAt: .statusUpdateTime
+          relations:
+            project: .__project.name
+            agent: >-
+              .__project as $p
+              | .assignedAgent | sub("^projects/\($p.project_id // $p.projectId)/"; "\($p.name)/")

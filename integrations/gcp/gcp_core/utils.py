@@ -15,6 +15,7 @@ from gcp_core.overrides import GCPCloudResourceConfig, ProtoConfig
 from port_ocean.context.ocean import ocean
 import json
 from pathlib import Path
+from gcp_core.helpers.access_token import AccessToken
 from gcp_core.helpers.ratelimiter.overrides import (
     SearchAllResourcesQpmPerProject,
     PubSubAdministratorPerMinutePerProject,
@@ -31,11 +32,15 @@ pubsub_administrator_per_minute_per_project = PubSubAdministratorPerMinutePerPro
 project_get_requests_per_minute_per_project = ProjectGetRequestsPerMinutePerProject()
 
 EXTRA_PROJECT_FIELD = "__project"
+EXTRA_USAGE_FIELD = "__usage"
+EXTRA_ENGINE_FIELD = "__engine"
+EXTRA_REVISION_FIELD = "__revision"
 DEFAULT_CREDENTIALS_FILE_PATH = (
     f"{Path.home()}/.config/gcloud/application_default_credentials.json"
 )
 
-CLOUD_QUOTAS_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+cloud_platform_token = AccessToken(CLOUD_PLATFORM_SCOPE)
 CLOUD_QUOTAS_BASE_URL = "https://cloudquotas.googleapis.com/v1/"
 _QUOTA_PERCENTAGE = 0.8
 _INITIAL_QUOTA_MAX_RETRIES = 3
@@ -131,6 +136,15 @@ class AssetTypesWithSpecialHandling(enum.StrEnum):
     CLOUD_RESOURCE = "cloudResource"
     CLOUD_FUNCTION = "gcpCloudFunction"
     IAM_POLICY = "iamPolicy"
+    REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
+    # Cloud Asset does not support these types.
+    REGISTRY_AGENT = "gcpRegistryAgent"
+    MCP_SERVER = "gcpMcpServer"
+    AGENT_SESSION = "gcpAgentSession"
+    AGENT_SKILL = "gcpAgentSkill"
+    AGENT_ENVIRONMENT = "gcpAgentEnvironment"
+    AGENT_POLICY = "gcpAgentPolicy"
+    AGENT_TASK = "gcpAgentTask"
 
 
 def get_current_resource_config() -> ResourceConfig | GCPCloudResourceConfig:
@@ -248,7 +262,7 @@ async def resolve_request_controllers(
     return await get_quotas_for_project(service_account_project_id, kind)
 
 
-async def _get_oauth_token(scope: str = CLOUD_QUOTAS_SCOPE) -> str | None:
+async def _get_oauth_token(scope: str) -> str | None:
     """
     Get OAuth token for the given scope.
     """
@@ -264,7 +278,7 @@ async def fetch_quota_info_rest(name: str) -> list[dict[str, Any]]:
     """
     Fetch quota info from the REST API.
     """
-    token = await _get_oauth_token()
+    token = await cloud_platform_token.get()
     if not token:
         return []
     url = f"{CLOUD_QUOTAS_BASE_URL}{name}"

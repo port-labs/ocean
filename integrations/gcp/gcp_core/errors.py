@@ -15,3 +15,11 @@ class ResourceNotFoundError(Exception):
 
 class NoProjectsFoundError(ResourceNotFoundError, OceanAbortException):
     pass
+
+
+class MissingPermissionError(Exception):
+    pass
+
+
+class UnreachableLocationError(Exception):
+    pass
