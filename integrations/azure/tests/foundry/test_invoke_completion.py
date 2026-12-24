@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -37,6 +39,13 @@ def _ocean() -> MagicMock:
     mock.port_client.report_run_completed = AsyncMock()
     mock.port_client.post_run_log = AsyncMock()
     return mock
+
+
+@asynccontextmanager
+async def _mock_foundry_client_for_run(
+    _run: WorkflowNodeRun,
+) -> AsyncIterator[MagicMock]:
+    yield MagicMock()
 
 
 @pytest.mark.asyncio
@@ -112,7 +121,8 @@ async def test_webhook_answer_and_arm_id_endpoint() -> None:
             "azure_integration.foundry.helpers.invoke_completion.ResponsesExporter"
         ) as exporter_cls,
         patch(
-            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+            "azure_integration.foundry.helpers.invoke_completion.foundry_client_for_run",
+            _mock_foundry_client_for_run,
         ),
         patch(
             "azure_integration.foundry.stream_manager.get_stream_manager"
@@ -155,7 +165,8 @@ async def test_webhook_answer_and_arm_id_endpoint() -> None:
             "azure_integration.foundry.helpers.invoke_completion.ResponsesExporter"
         ) as exporter_cls,
         patch(
-            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+            "azure_integration.foundry.helpers.invoke_completion.foundry_client_for_run",
+            _mock_foundry_client_for_run,
         ),
         patch(
             "azure_integration.foundry.stream_manager.get_stream_manager"
@@ -199,7 +210,8 @@ async def test_webhook_failed_response_sets_message() -> None:
             "azure_integration.foundry.helpers.invoke_completion.ResponsesExporter"
         ) as exporter_cls,
         patch(
-            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+            "azure_integration.foundry.helpers.invoke_completion.foundry_client_for_run",
+            _mock_foundry_client_for_run,
         ),
         patch(
             "azure_integration.foundry.stream_manager.get_stream_manager"
@@ -263,7 +275,8 @@ async def test_catalog_sync_skips_missing_conversation_and_stamps_agent() -> Non
     with (
         patch("azure_integration.foundry.helpers.invoke_completion.ocean", mock_ocean),
         patch(
-            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+            "azure_integration.foundry.helpers.invoke_completion.foundry_client_for_run",
+            _mock_foundry_client_for_run,
         ),
         patch(
             "azure_integration.foundry.helpers.invoke_completion.ConversationsExporter"
@@ -296,7 +309,8 @@ async def test_catalog_sync_attaches_latest_response_on_conversation() -> None:
     with (
         patch("azure_integration.foundry.helpers.invoke_completion.ocean", mock_ocean),
         patch(
-            "azure_integration.foundry.helpers.invoke_completion.create_foundry_client"
+            "azure_integration.foundry.helpers.invoke_completion.foundry_client_for_run",
+            _mock_foundry_client_for_run,
         ),
         patch(
             "azure_integration.foundry.helpers.invoke_completion.ConversationsExporter"

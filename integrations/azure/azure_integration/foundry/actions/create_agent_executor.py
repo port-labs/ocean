@@ -57,44 +57,45 @@ class CreateAgentExecutor(AbstractFoundryExecutor):
             should_raise=False,
         )
 
-        try:
-            agent = await self.client.send_api_request(
-                self.client.build_url(inputs.projectEndpoint, "agents"),
-                method="POST",
-                json_body=body,
-                extra_headers=parse_agent_definition(
-                    body["definition"]
-                ).features_header,
+        async with self._api_client_for_run(run) as client:
+            try:
+                agent = await client.send_api_request(
+                    client.build_url(inputs.projectEndpoint, "agents"),
+                    method="POST",
+                    json_body=body,
+                    extra_headers=parse_agent_definition(
+                        body["definition"]
+                    ).features_header,
+                )
+            except Exception as error:
+                raise ActionExecutionError(
+                    f"Failed to create agent: {error}",
+                    status_label=CREATE_FAILED_STATUS_LABEL,
+                ) from error
+
+            if not isinstance(agent, dict):
+                raise ActionExecutionError(
+                    "Unexpected create agent response",
+                    status_label=CREATE_FAILED_STATUS_LABEL,
+                )
+
+            agent_id = str(agent.get("id") or agent.get("name") or inputs.name)
+
+            logger.info(f"Created Foundry agent {agent.get('id')} for run {run.id}")
+            await self.register_entity(
+                ObjectKind.FOUNDRY_AGENT,
+                await prepare_agent_for_catalog(
+                    agent, project_endpoint=inputs.projectEndpoint
+                ),
+                run,
             )
-        except Exception as error:
-            raise ActionExecutionError(
-                f"Failed to create agent: {error}",
-                status_label=CREATE_FAILED_STATUS_LABEL,
-            ) from error
 
-        if not isinstance(agent, dict):
-            raise ActionExecutionError(
-                "Unexpected create agent response",
-                status_label=CREATE_FAILED_STATUS_LABEL,
+            if isinstance(run, WorkflowNodeRun):
+                run.output["agentId"] = agent_id
+
+            await ocean.port_client.report_run_completed(
+                run,
+                True,
+                f"Created agent {agent_id}",
+                status_label=AGENT_CREATED_STATUS_LABEL,
             )
-
-        agent_id = str(agent.get("id") or agent.get("name") or inputs.name)
-
-        logger.info(f"Created Foundry agent {agent.get('id')} for run {run.id}")
-        await self.register_entity(
-            ObjectKind.FOUNDRY_AGENT,
-            await prepare_agent_for_catalog(
-                agent, project_endpoint=inputs.projectEndpoint
-            ),
-            run,
-        )
-
-        if isinstance(run, WorkflowNodeRun):
-            run.output["agentId"] = agent_id
-
-        await ocean.port_client.report_run_completed(
-            run,
-            True,
-            f"Created agent {agent_id}",
-            status_label=AGENT_CREATED_STATUS_LABEL,
-        )

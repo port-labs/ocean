@@ -51,54 +51,57 @@ class CancelResponseExecutor(AbstractFoundryExecutor):
         inputs = CancelResponseInputs.from_execution_properties(
             run.execution_properties
         )
-        response_ids: list[str] = []
-        if inputs.conversationId:
-            response_ids = [
-                str(item["id"])
-                for item in await ResponsesExporter(self.client).in_progress(
-                    ListResponsesOptions(
-                        project_endpoint=inputs.project_endpoint,
-                        project_id=project_name_from_endpoint(inputs.project_endpoint),
-                        agent_id=inputs.agentId,
-                        conversation_id=inputs.conversationId,
+        async with self._api_client_for_run(run) as client:
+            response_ids: list[str] = []
+            if inputs.conversationId:
+                response_ids = [
+                    str(item["id"])
+                    for item in await ResponsesExporter(client).in_progress(
+                        ListResponsesOptions(
+                            project_endpoint=inputs.project_endpoint,
+                            project_id=project_name_from_endpoint(
+                                inputs.project_endpoint
+                            ),
+                            agent_id=inputs.agentId,
+                            conversation_id=inputs.conversationId,
+                        )
                     )
+                    if item.get("id")
+                ]
+            elif inputs.responseId:
+                response_ids.append(inputs.responseId)
+
+            cancelled: list[str] = []
+            for response_id in response_ids:
+                cancel_url = client.build_url(
+                    inputs.project_endpoint,
+                    f"{agent_openai_protocol_path(inputs.agentId, 'responses')}/{response_id}/cancel",
                 )
-                if item.get("id")
-            ]
-        elif inputs.responseId:
-            response_ids.append(inputs.responseId)
+                await ocean.port_client.post_run_log(
+                    run,
+                    f"Cancelling Foundry response {response_id}",
+                    status_label=CANCELLING_STATUS_LABEL,
+                    should_raise=False,
+                )
+                try:
+                    await client.send_api_request(cancel_url, method="POST")
+                    cancelled.append(response_id)
+                except Exception as error:
+                    raise ActionExecutionError(
+                        f"Failed to cancel response {response_id}: {error}",
+                        status_label=CANCEL_FAILED_STATUS_LABEL,
+                    ) from error
 
-        cancelled: list[str] = []
-        for response_id in response_ids:
-            cancel_url = self.client.build_url(
-                inputs.project_endpoint,
-                f"{agent_openai_protocol_path(inputs.agentId, 'responses')}/{response_id}/cancel",
-            )
-            await ocean.port_client.post_run_log(
+            logger.info(f"Cancelled Foundry response(s) {cancelled} for run {run.id}")
+
+            if isinstance(run, WorkflowNodeRun):
+                run.output = {
+                    "cancelledResponseIds": cancelled,
+                }
+
+            await ocean.port_client.report_run_completed(
                 run,
-                f"Cancelling Foundry response {response_id}",
-                status_label=CANCELLING_STATUS_LABEL,
-                should_raise=False,
+                True,
+                f"Cancelled {len(cancelled)} response(s)",
+                status_label=RESPONSE_CANCELLED_STATUS_LABEL,
             )
-            try:
-                await self.client.send_api_request(cancel_url, method="POST")
-                cancelled.append(response_id)
-            except Exception as error:
-                raise ActionExecutionError(
-                    f"Failed to cancel response {response_id}: {error}",
-                    status_label=CANCEL_FAILED_STATUS_LABEL,
-                ) from error
-
-        logger.info(f"Cancelled Foundry response(s) {cancelled} for run {run.id}")
-
-        if isinstance(run, WorkflowNodeRun):
-            run.output = {
-                "cancelledResponseIds": cancelled,
-            }
-
-        await ocean.port_client.report_run_completed(
-            run,
-            True,
-            f"Cancelled {len(cancelled)} response(s)",
-            status_label=RESPONSE_CANCELLED_STATUS_LABEL,
-        )

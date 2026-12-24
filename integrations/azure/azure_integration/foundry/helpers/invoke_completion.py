@@ -11,7 +11,10 @@ from port_ocean.core.models import (
     WorkflowNodeRun,
 )
 
-from azure_integration.foundry.clients.http.foundry_client import create_foundry_client
+from azure_integration.foundry.clients.http.foundry_client import FoundryHttpClient
+from azure_integration.foundry.helpers.foundry_client_for_run import (
+    foundry_client_for_run,
+)
 from azure_integration.foundry.core.exporters.conversations_exporter import (
     ConversationsExporter,
 )
@@ -45,6 +48,7 @@ async def sync_invoke_catalog_for_run(
     *,
     response_id: str,
     response_body: dict[str, Any] | None,
+    client: FoundryHttpClient | None = None,
 ) -> None:
     scope = invoke_scope_from_run(run)
     if scope is None:
@@ -52,55 +56,61 @@ async def sync_invoke_catalog_for_run(
     project_endpoint, project_id, agent_id = scope
     props = run.output if isinstance(run, WorkflowNodeRun) else run.execution_properties
     conversation_id = str(props.get("conversationId") or "").strip()
-    client = create_foundry_client()
 
-    async def _upsert(kind: str, raw: dict[str, Any]) -> None:
-        row = dict(raw)
-        if agent_id:
-            row["__foundryAgentId"] = agent_id
-        await ocean.register_raw(
-            kind,
-            [
-                enrich_with_project(
-                    row, project_endpoint=project_endpoint, project_id=project_id
-                )
-            ],
-        )
+    async def _sync_with(foundry_client: FoundryHttpClient) -> None:
+        async def _upsert(kind: str, raw: dict[str, Any]) -> None:
+            row = dict(raw)
+            if agent_id:
+                row["__foundryAgentId"] = agent_id
+            await ocean.register_raw(
+                kind,
+                [
+                    enrich_with_project(
+                        row, project_endpoint=project_endpoint, project_id=project_id
+                    )
+                ],
+            )
 
-    try:
-        if conversation_id:
-            body = await ConversationsExporter(client).get_resource(
-                SingleConversationOptions(
-                    project_endpoint=project_endpoint,
-                    project_id=project_id,
-                    resource_id=conversation_id,
-                    endpoint_scope=(
-                        EndpointScope.AGENT if agent_id else EndpointScope.PROJECT
-                    ),
-                    agent_id=agent_id,
+        try:
+            if conversation_id:
+                body = await ConversationsExporter(foundry_client).get_resource(
+                    SingleConversationOptions(
+                        project_endpoint=project_endpoint,
+                        project_id=project_id,
+                        resource_id=conversation_id,
+                        endpoint_scope=(
+                            EndpointScope.AGENT if agent_id else EndpointScope.PROJECT
+                        ),
+                        agent_id=agent_id,
+                    )
                 )
-            )
-            if isinstance(body, dict):
-                enrich_with_latest_response(
-                    body, Response.from_invoke(response_body, response_id)
+                if isinstance(body, dict):
+                    enrich_with_latest_response(
+                        body, Response.from_invoke(response_body, response_id)
+                    )
+                    await _upsert(ObjectKind.FOUNDRY_CONVERSATION, body)
+            if response_id:
+                raw = (
+                    dict(response_body)
+                    if isinstance(response_body, dict)
+                    else {"id": response_id}
                 )
-                await _upsert(ObjectKind.FOUNDRY_CONVERSATION, body)
-        if response_id:
-            raw = (
-                dict(response_body)
-                if isinstance(response_body, dict)
-                else {"id": response_id}
+                raw.setdefault("id", response_id)
+                await _upsert(ObjectKind.FOUNDRY_RESPONSE, raw)
+        except Exception as error:
+            logger.warning(f"Foundry invoke catalog sync failed: {error}")
+            await ocean.port_client.post_run_log(
+                run,
+                f"Catalog sync failed (continuing): {error}",
+                level="WARNING",
+                should_raise=False,
             )
-            raw.setdefault("id", response_id)
-            await _upsert(ObjectKind.FOUNDRY_RESPONSE, raw)
-    except Exception as error:
-        logger.warning(f"Foundry invoke catalog sync failed: {error}")
-        await ocean.port_client.post_run_log(
-            run,
-            f"Catalog sync failed (continuing): {error}",
-            level="WARNING",
-            should_raise=False,
-        )
+
+    if client is not None:
+        await _sync_with(client)
+        return
+    async with foundry_client_for_run(run) as foundry_client:
+        await _sync_with(foundry_client)
 
 
 async def complete_invoke_run_for_response(
@@ -168,15 +178,16 @@ async def complete_invoke_run_from_webhook(
         return False
 
     project_endpoint, project_id, agent_id = scope
-    body = await ResponsesExporter(create_foundry_client()).get_resource(
-        SingleResponseOptions(
-            project_endpoint=project_endpoint,
-            project_id=project_id,
-            resource_id=response_id,
-            endpoint_scope=EndpointScope.AGENT,
-            agent_id=agent_id,
+    async with foundry_client_for_run(run) as client:
+        body = await ResponsesExporter(client).get_resource(
+            SingleResponseOptions(
+                project_endpoint=project_endpoint,
+                project_id=project_id,
+                resource_id=response_id,
+                endpoint_scope=EndpointScope.AGENT,
+                agent_id=agent_id,
+            )
         )
-    )
     if body is None:
         logger.warning(
             f"Foundry GET returned no body for response {response_id} "
