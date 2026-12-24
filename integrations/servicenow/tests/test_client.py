@@ -441,7 +441,7 @@ class TestServicenowClient:
             request=request,
             headers={"retry-after": "1800"},
         )
-        cooldown_before = servicenow_client._rate_limiter._cooldown_until
+        cooldown_before = servicenow_client._rate_limiter._limiter._cooldown_until
 
         with (
             patch.object(
@@ -458,4 +458,6 @@ class TestServicenowClient:
 
         assert response.status_code == 429
         sleep.assert_not_awaited()
-        assert servicenow_client._rate_limiter._cooldown_until == cooldown_before
+        assert (
+            servicenow_client._rate_limiter._limiter._cooldown_until == cooldown_before
+        )
