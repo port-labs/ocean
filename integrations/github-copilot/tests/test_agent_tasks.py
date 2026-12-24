@@ -1,3 +1,4 @@
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -8,6 +9,7 @@ from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedErro
 
 from port_ocean.cache.memory import InMemoryCacheProvider
 from port_ocean.context.ocean import ocean
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from clients.exceptions import (
     AgentTasksAccessError,
@@ -15,6 +17,7 @@ from clients.exceptions import (
     ResourceUnavailableError,
 )
 from clients.github_client import GitHubClient
+from clients.retry_transport import GitHubRetryTransport
 
 BASE_URL = "https://api.github.com"
 TOKEN = "test-token"
@@ -457,3 +460,215 @@ async def test_task_detail_403_raises(github_client: GitHubClient) -> None:
         pytest.raises(httpx.HTTPStatusError),
     ):
         await github_client.get_agent_task_sessions(ORG, ACTIVE_REPO, "t1")
+
+
+TASK_BODY = {"prompt": "Fix the bug", "create_pull_request": False}
+
+
+def _use_transport(
+    client: GitHubClient, outcomes: list[httpx.Response | Exception]
+) -> list[httpx.Request]:
+    """
+    Puts the real retry transport over a fake network, and returns what was sent.
+    POST is made retryable, so only the request's own opt out can stop a retry.
+    The last outcome repeats.
+    """
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        outcome = outcomes[min(len(sent), len(outcomes)) - 1]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return httpx.Response(
+            outcome.status_code, headers=outcome.headers, content=outcome.content
+        )
+
+    client._client = httpx.AsyncClient(  # type: ignore[assignment]
+        transport=GitHubRetryTransport(
+            wrapped_transport=httpx.MockTransport(handler),
+            retry_config=RetryConfig(max_attempts=3, retryable_methods=["GET", "POST"]),
+        )
+    )
+    return sent
+
+
+@pytest.mark.asyncio
+async def test_create_agent_task_posts_once_and_returns_the_raw_body(
+    github_client: GitHubClient,
+) -> None:
+    created = {"id": "t1", "state": "queued", "creator": {"id": 1001}}
+    sent = _use_transport(github_client, [httpx.Response(201, json=created)])
+
+    task = await github_client.create_agent_task(ORG, ACTIVE_REPO, TASK_BODY)
+
+    assert task == created
+    [request] = sent
+    assert request.method == "POST"
+    assert str(request.url) == f"{BASE_URL}/agents/repos/my-org/my-repo/tasks"
+    assert json.loads(request.content) == TASK_BODY
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("outcome", "error"),
+    [
+        (
+            httpx.Response(403, headers={"retry-after": "30"}),
+            httpx.HTTPStatusError,
+        ),
+        (httpx.Response(429), httpx.HTTPStatusError),
+        (httpx.Response(502), httpx.HTTPStatusError),
+        (httpx.ReadTimeout("timed out"), httpx.ReadTimeout),
+    ],
+    ids=["rate-limited-403", "429", "502", "read-timeout"],
+)
+async def test_create_agent_task_makes_one_attempt(
+    github_client: GitHubClient,
+    outcome: httpx.Response | Exception,
+    error: type[Exception],
+) -> None:
+    sent = _use_transport(github_client, [outcome])
+
+    with patch("asyncio.sleep", new=AsyncMock()), pytest.raises(error):
+        await github_client.create_agent_task(ORG, ACTIVE_REPO, TASK_BODY)
+
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_create_agent_task_404_raises_with_the_response_body(
+    github_client: GitHubClient,
+) -> None:
+    body = {"message": "specified custom agent not found"}
+    _use_transport(github_client, [httpx.Response(404, json=body)])
+
+    with pytest.raises(httpx.HTTPStatusError) as error:
+        await github_client.create_agent_task(ORG, ACTIVE_REPO, TASK_BODY)
+
+    assert error.value.response.json() == body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("skip_retry", "attempts"), [(True, 1), (False, 4)])
+async def test_get_agent_task_retries_unless_told_not_to(
+    github_client: GitHubClient, skip_retry: bool, attempts: int
+) -> None:
+    sent = _use_transport(github_client, [httpx.Response(502)])
+
+    with (
+        patch("asyncio.sleep", new=AsyncMock()),
+        pytest.raises(httpx.HTTPStatusError),
+    ):
+        await github_client.get_agent_task(ORG, ACTIVE_REPO, "t1", skip_retry)
+
+    assert len(sent) == attempts
+    assert bool(sent[0].extensions.get(SKIP_RETRY_EXTENSION_KEY)) is skip_retry
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (
+            httpx.Response(200, json={"id": "t1", "creator": {"id": 1001}}),
+            {"id": "t1", "creator": {"id": 1001}},
+        ),
+        (httpx.Response(404), None),
+    ],
+)
+async def test_get_agent_task_returns_the_raw_body_in_one_request(
+    github_client: GitHubClient,
+    response: httpx.Response,
+    expected: dict[str, Any] | None,
+) -> None:
+    sent = _use_transport(github_client, [response])
+
+    assert await github_client.get_agent_task(ORG, ACTIVE_REPO, "t1") == expected
+    assert [request.url.path for request in sent] == [
+        "/agents/repos/my-org/my-repo/tasks/t1"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_find_pull_request_url_picks_the_pull_request_by_id(
+    github_client: GitHubClient,
+) -> None:
+    pulls = [
+        {"id": 1, "html_url": "https://github.com/my-org/my-repo/pull/1"},
+        {"id": 2, "html_url": "https://github.com/my-org/my-repo/pull/2"},
+    ]
+    sent = _use_transport(github_client, [httpx.Response(200, json=pulls)])
+
+    url = await github_client.find_pull_request_url(ORG, ACTIVE_REPO, "copilot/fix", 2)
+    missing = await github_client.find_pull_request_url(
+        ORG, ACTIVE_REPO, "copilot/fix", 3
+    )
+
+    assert url == "https://github.com/my-org/my-repo/pull/2"
+    assert missing is None
+    assert sent[0].url.path == "/repos/my-org/my-repo/pulls"
+    assert dict(sent[0].url.params) == {"head": "my-org:copilot/fix", "state": "all"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        httpx.Response(403),
+        httpx.Response(403, headers={"x-ratelimit-remaining": "0"}),
+        httpx.ReadTimeout("timed out"),
+    ],
+    ids=["no-permission", "rate-limit", "read-timeout"],
+)
+async def test_find_pull_request_url_gives_none_on_errors_without_retrying(
+    github_client: GitHubClient, outcome: httpx.Response | Exception
+) -> None:
+    sent = _use_transport(github_client, [outcome])
+
+    with patch("asyncio.sleep", new=AsyncMock()):
+        url = await github_client.find_pull_request_url(
+            ORG, ACTIVE_REPO, "copilot/fix", 2
+        )
+
+    assert url is None
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (httpx.Response(200, json=ACTIVE_REPO), ACTIVE_REPO),
+        (httpx.Response(404), None),
+    ],
+)
+async def test_get_repository(
+    github_client: GitHubClient,
+    response: httpx.Response,
+    expected: dict[str, Any] | None,
+) -> None:
+    sent = _use_transport(github_client, [response])
+
+    assert await github_client.get_repository(ORG, "my-repo") == expected
+    assert sent[0].url.path == "/repos/my-org/my-repo"
+
+
+@pytest.mark.asyncio
+async def test_enriched_task_sessions_match_the_resync_shape(
+    github_client: GitHubClient,
+) -> None:
+    sessions = [_session("s1", "t1"), _session("s2", "t1", completed=False)]
+    fake = FakeGitHub([_task("t1", 2)], {"t1": sessions})
+    with patch.object(github_client, "_send_api_request", new=fake):
+        synced = [
+            session
+            async for batch in github_client.fetch_copilot_agent_sessions()
+            for session in batch
+        ]
+        task = await github_client.enrich_agent_task(
+            {**_task("t1", 2), "sessions": sessions}, ORG, ACTIVE_REPO
+        )
+        enriched = await github_client.enrich_task_sessions(task)
+
+    assert enriched == synced

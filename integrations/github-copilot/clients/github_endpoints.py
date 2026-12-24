@@ -13,6 +13,8 @@ class GithubEndpoints(Enum):
     GET_ORGANIZATION = "orgs/{org}"
     LIST_ORGANIZATION_REPOSITORIES = "orgs/{org}/repos"
     GET_USER_BY_ID = "user/{user_id}"
+    GET_REPOSITORY = "repos/{owner}/{repo}"
+    LIST_PULL_REQUESTS = "repos/{owner}/{repo}/pulls"
 
     # Agent Tasks API (public preview). Has its own rate limit budget
     # ("mission_control", 60 requests per 60 seconds).
