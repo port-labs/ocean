@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.3.0-beta (2026-12-24)
+
+
+### Features
+
+- >-
+    Added a link_thread action that links a Plain thread to a Jira or Linear issue, another Plain thread, a Plain task, or a generic issue tracker entity. Plain has no update for links, so the action creates the link and returns the existing one when the same link already exists; linking to the same entity with a different link type fails with a clear message. It needs the threadLink:create API key permission, which is optional like the other action permissions.
+
+
 ## 2.2.0-beta (2026-12-24)
 
 
