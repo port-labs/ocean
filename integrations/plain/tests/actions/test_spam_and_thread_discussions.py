@@ -11,13 +11,25 @@ from actions.exceptions import PlainActionError
 from actions.mark_customer_as_spam_executor import MarkCustomerAsSpamExecutor
 from actions.payloads import MarkCustomerAsSpamPayload, SendDiscussionMessagePayload
 from actions.send_discussion_message_executor import SendDiscussionMessageExecutor
-from plain.exceptions import PlainMutationError
+from plain.exceptions import (
+    PlainGraphQLError,
+    PlainHTTPError,
+    PlainMutationError,
+    PlainRateLimitError,
+)
+from plain.models import ThreadDiscussion
 from plain.queries import MARK_CUSTOMER_AS_SPAM_MUTATION
 from tests.actions.conftest import create_executor, make_run
 from tests.kind_helpers import make_client
 
 SLACK = {"__typename": "ThreadDiscussionSlackChannelDetails"}
 EMAIL = {"__typename": "ThreadDiscussionEmailChannelDetails"}
+
+
+def _open_slack(discussion_id: str) -> ThreadDiscussion:
+    return ThreadDiscussion.model_validate(
+        {"id": discussion_id, "status": "OPEN", "channelDetails": SLACK}
+    )
 
 
 async def _run(executor: Any, run: Any, port_client: MagicMock) -> None:
@@ -169,7 +181,7 @@ async def test_send_to_thread_messages_every_open_slack_discussion(
     mock_port_client: MagicMock, mock_plain_client: MagicMock
 ) -> None:
     mock_plain_client.get_open_slack_discussions = AsyncMock(
-        return_value=[{"id": "d_1"}, {"id": "d_2"}]
+        return_value=[_open_slack("d_1"), _open_slack("d_2")]
     )
     _sender(mock_plain_client, {"d_1": "m_1", "d_2": "m_2"})
     executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
@@ -214,7 +226,7 @@ async def test_send_to_thread_partial_failure_sends_the_rest_and_fails_the_run(
     mock_port_client: MagicMock, mock_plain_client: MagicMock
 ) -> None:
     mock_plain_client.get_open_slack_discussions = AsyncMock(
-        return_value=[{"id": "d_1"}, {"id": "d_2"}, {"id": "d_3"}]
+        return_value=[_open_slack("d_1"), _open_slack("d_2"), _open_slack("d_3")]
     )
     _sender(
         mock_plain_client,
@@ -275,6 +287,139 @@ async def test_send_by_discussion_id_is_unchanged(
     assert run.output == {"messageId": "m_1", "discussionId": "d_1"}
 
 
+@pytest.mark.asyncio
+async def test_send_to_thread_stops_when_rate_limited_after_retries(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_open_slack_discussions = AsyncMock(
+        return_value=[_open_slack("d_1"), _open_slack("d_2"), _open_slack("d_3")]
+    )
+    _sender(
+        mock_plain_client,
+        {"d_1": "m_1", "d_2": PlainRateLimitError(429, "slow down"), "d_3": "m_3"},
+    )
+    executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
+    run = make_run(
+        "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
+    )
+    with pytest.raises(PlainActionError) as raised:
+        await _run(executor, run, mock_port_client)
+
+    message = str(raised.value)
+    assert "Stopped early: Plain is rate limiting requests" in message
+    assert "Sent: d_1." in message
+    assert "Not delivered (safe to retry with discussionId): d_2" in message
+    assert "Not attempted: d_3." in message
+    assert mock_plain_client.execute_mutation.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_send_to_thread_stops_on_a_missing_write_permission(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_open_slack_discussions = AsyncMock(
+        return_value=[_open_slack("d_1"), _open_slack("d_2")]
+    )
+    _sender(
+        mock_plain_client,
+        {
+            "d_1": PlainMutationError(
+                {
+                    "message": "Forbidden",
+                    "code": "forbidden",
+                    "permissionDenials": [
+                        {"permission": "threadDiscussionMessage:create"}
+                    ],
+                }
+            ),
+            "d_2": "m_2",
+        },
+    )
+    executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
+    run = make_run(
+        "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
+    )
+    with pytest.raises(PlainActionError) as raised:
+        await _run(executor, run, mock_port_client)
+
+    message = str(raised.value)
+    assert "missing a permission" in message
+    assert "Not attempted: d_2." in message
+    assert mock_plain_client.execute_mutation.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_send_to_thread_reports_http_errors_as_unsure_and_continues(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_open_slack_discussions = AsyncMock(
+        return_value=[_open_slack("d_1"), _open_slack("d_2")]
+    )
+    _sender(
+        mock_plain_client, {"d_1": PlainHTTPError(502, "bad gateway"), "d_2": "m_2"}
+    )
+    executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
+    run = make_run(
+        "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
+    )
+    with pytest.raises(PlainActionError) as raised:
+        await _run(executor, run, mock_port_client)
+
+    message = str(raised.value)
+    assert "Sent: d_2." in message
+    assert (
+        "Unsure, may have been delivered (check Slack before retrying): d_1" in message
+    )
+    assert "Not delivered" not in message
+    assert mock_plain_client.execute_mutation.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_send_to_thread_keeps_the_sent_list_on_an_unexpected_error(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_open_slack_discussions = AsyncMock(
+        return_value=[_open_slack("d_1"), _open_slack("d_2"), _open_slack("d_3")]
+    )
+    _sender(
+        mock_plain_client,
+        {"d_1": "m_1", "d_2": TimeoutError("timed out"), "d_3": "m_3"},
+    )
+    executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
+    run = make_run(
+        "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
+    )
+    with pytest.raises(PlainActionError) as raised:
+        await _run(executor, run, mock_port_client)
+
+    message = str(raised.value)
+    assert "Stopped early: an unexpected error" in message
+    assert "Sent: d_1." in message
+    assert "d_2: TimeoutError: timed out" in message
+    assert "Not attempted: d_3." in message
+    assert mock_plain_client.execute_mutation.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_send_to_thread_graphql_rejection_is_not_delivered_and_continues(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.get_open_slack_discussions = AsyncMock(
+        return_value=[_open_slack("d_1"), _open_slack("d_2")]
+    )
+    _sender(
+        mock_plain_client,
+        {"d_1": PlainGraphQLError([{"message": "nope"}]), "d_2": "m_2"},
+    )
+    executor = create_executor(SendDiscussionMessageExecutor, mock_plain_client)
+    run = make_run(
+        "send_discussion_message", {"threadId": "th_1", "markdownContent": "ping"}
+    )
+    with pytest.raises(PlainActionError, match="Not delivered .*: d_1"):
+        await _run(executor, run, mock_port_client)
+    assert mock_plain_client.execute_mutation.await_count == 2
+
+
 # --- client lookup --------------------------------------------------------------
 
 
@@ -329,6 +474,7 @@ async def test_get_open_slack_discussions_keeps_only_open_slack_ones() -> None:
     client.paginate_connection = paginate_connection  # type: ignore[method-assign]
     discussions = await client.get_open_slack_discussions("th_1")
 
-    assert [d["id"] for d in discussions] == ["d_open_slack"]
+    assert [d.id for d in discussions] == ["d_open_slack"]
+    assert isinstance(discussions[0], ThreadDiscussion)
     assert seen["operation_name"] == "ThreadDiscussionStatuses"
     assert seen["variables"] == {"threadIds": ["th_1"]}

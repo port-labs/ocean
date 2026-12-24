@@ -23,8 +23,6 @@ from plain.exceptions import (
     missing_permission_names,
 )
 from plain.constants import (
-    OPEN_DISCUSSION_STATUS,
-    SLACK_DISCUSSION_CHANNEL_TYPE,
     MAX_MUTATION_RETRY_WAIT_SECONDS,
     MUTATION_RATE_LIMIT_MAX_RETRIES,
     MUTATION_RETRY_FALLBACK_WAIT_SECONDS,
@@ -63,7 +61,7 @@ from plain.queries import (
     GET_THREAD_CUSTOMER_ID,
     LIST_THREAD_FIELD_SCHEMAS,
 )
-from plain.models import ThreadFieldSchema
+from plain.models import ThreadDiscussion, ThreadFieldSchema
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import (
@@ -608,19 +606,27 @@ class PlainClient:
                 if discussions:
                     yield discussions
 
-    async def get_open_slack_discussions(self, thread_id: str) -> list[dict[str, Any]]:
+    async def get_open_slack_discussions(
+        self, thread_id: str
+    ) -> list[ThreadDiscussion]:
         """Return the thread's open Slack discussions, oldest first."""
-        discussions: list[dict[str, Any]] = []
+        discussions: list[ThreadDiscussion] = []
         async for batch in self._discussions_for_threads(
             THREAD_DISCUSSION_STATUSES, "ThreadDiscussionStatuses", [thread_id]
         ):
-            discussions.extend(
-                discussion
-                for discussion in batch
-                if discussion.get("status") == OPEN_DISCUSSION_STATUS
-                and get_nested(discussion, "channelDetails.__typename")
-                == SLACK_DISCUSSION_CHANNEL_TYPE
-            )
+            for raw in batch:
+                try:
+                    discussion = ThreadDiscussion.model_validate(raw)
+                except ValidationError as error:
+                    logger.warning(
+                        "Skipping a Plain discussion with an unexpected payload on "
+                        "thread {}: {}",
+                        thread_id,
+                        error,
+                    )
+                    continue
+                if discussion.is_open_slack:
+                    discussions.append(discussion)
         return discussions
 
     async def get_discussion_messages(
