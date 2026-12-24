@@ -168,6 +168,7 @@ class MarkCustomerAsSpamPayload(AbstractActionInput):
             raise ValueError("provide exactly one of customerId or threadId")
         return self
 
+
 class LinkThreadPayload(AbstractActionInput):
     """Link a thread to one external entity; Plain takes exactly one target."""
 

@@ -73,7 +73,7 @@ async def test_mark_customer_as_spam_by_customer_id(
         "markCustomerAsSpam",
     )
     mock_plain_client.get_thread_customer_id.assert_not_awaited()
-    assert run.output == {"customerId": "c_9"}
+    assert run.output == {"customerId": "c_9", "alreadyMarkedAsSpam": False}
 
 
 @pytest.mark.asyncio
@@ -89,7 +89,46 @@ async def test_mark_customer_as_spam_resolves_the_customer_from_a_thread(
     assert mock_plain_client.execute_mutation.await_args.args[1] == {
         "customerId": "c_1"
     }
-    assert run.output == {"customerId": "c_1", "threadId": "th_1"}
+    assert run.output == {
+        "customerId": "c_1",
+        "alreadyMarkedAsSpam": False,
+        "threadId": "th_1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_mark_customer_as_spam_succeeds_when_already_marked(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {
+            "message": "Customer already marked as spam.",
+            "type": "VALIDATION",
+            "code": "customer_already_marked_as_spam",
+        }
+    )
+    executor = create_executor(MarkCustomerAsSpamExecutor, mock_plain_client)
+    run = make_run("mark_customer_as_spam", {"customerId": "c_9"})
+    await _run(executor, run, mock_port_client)
+
+    assert run.output == {"customerId": "c_9", "alreadyMarkedAsSpam": True}
+    report = mock_port_client.report_run_completed.await_args.kwargs
+    assert report["success"] is True
+    assert "already marked as spam" in report["message"]
+
+
+@pytest.mark.asyncio
+async def test_mark_customer_as_spam_other_mutation_errors_still_fail(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {"message": "Customer not found.", "type": "VALIDATION", "code": "not_found"}
+    )
+    executor = create_executor(MarkCustomerAsSpamExecutor, mock_plain_client)
+    run = make_run("mark_customer_as_spam", {"customerId": "c_9"})
+    with pytest.raises(PlainActionError, match="Customer not found"):
+        await _run(executor, run, mock_port_client)
+    mock_port_client.report_run_completed.assert_not_awaited()
 
 
 @pytest.mark.asyncio

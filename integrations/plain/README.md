@@ -145,11 +145,11 @@ Field keys are the schema `key` (for example `escalated`), not the display label
 
 `link_thread` links a thread to an external entity. Plain has no update for links, so the action creates the link, and linking again to the same entity with the same type returns the existing link, which makes it safe to repeat. If the thread is already linked to that entity with a different link type, the run fails with a clear message, because Plain cannot change a link's type. For Jira, pass Jira's internal numeric issue ID (for example `105477`), not the readable key (`PORT-19000`). `linkType` (`RELATED_TO`, the default, or `MERGED_INTO`) applies only to `plainThreadId`; `MERGED_INTO` merges the thread into the other one and marks it done. The generic `sourceId` and `sourceType` form needs that issue tracker (for example GitHub) connected to the Plain workspace.
 
-`mark_customer_as_spam` hides the customer's threads from the inbox and metrics. Plain treats it as idempotent. With `threadId` the customer is looked up from the thread.
+`mark_customer_as_spam` hides the customer's threads from the inbox and metrics. Plain rejects marking a customer that is already marked (`customer_already_marked_as_spam`); the action treats that as success, reports `alreadyMarkedAsSpam: true` in its output, and is safe to repeat. With `threadId` the customer is looked up from the thread.
 
 `reply_to_thread` and `send_discussion_message` send messages to customers or external channels (email, Slack, Cursor, agent sessions). Use them deliberately.
 
-Syncs, live events and actions share one Plain API rate limit per API key. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
+Syncs, live events and actions share one Plain API rate limit per workspace, also when actions use their own `actionsApiToken`. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
 
 - **Shared rate limiter (Redis).** When Ocean's centralized rate limiter is available, every pod (resync, live events, actions) publishes Plain's headers to one shared pool and waits on it before each request, including action mutations, with Ocean's default thresholds. A 429 on any request makes every pod wait for Ocean's default block period.
 - **Without the shared limiter** nothing paces requests in the integration; the HTTP transport's own retries still apply.
