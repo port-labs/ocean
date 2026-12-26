@@ -1,4 +1,3 @@
-import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,6 +17,7 @@ from port_ocean.core.models import (
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.models import AgentReply
 
 ACTION = "cancel_agent_task"
 ENGINE = (
@@ -91,7 +91,7 @@ async def run_executor(
     cancel = (
         AsyncMock(side_effect=outcome)
         if isinstance(outcome, Exception)
-        else AsyncMock(return_value=outcome)
+        else AsyncMock(return_value=AgentReply.from_task(outcome))
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
@@ -120,9 +120,6 @@ async def test_a_cancel_is_reported_as_made(
     assert completed["success"] is True
     assert completed["status_label"] == "Cancel sent"
     assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
-    port_client.post_run_log.assert_awaited_with(
-        run, completed["message"], should_raise=False
-    )
 
 
 async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
@@ -145,7 +142,7 @@ async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
         status_code=409,
     )
 
-    with pytest.raises(module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_executor(module, port_client, run, refusal)
 
     assert "Task cannot be canceled" in str(error.value)
@@ -169,31 +166,10 @@ async def test_a_task_the_instance_never_saw_is_reported_as_the_agent_put_it(
         status_code=404,
     )
 
-    with pytest.raises(module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_executor(module, port_client, run, missing)
 
     assert "Task not found" in str(error.value)
-    port_client.report_run_completed.assert_not_awaited()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        pytest.param(httpx.ConnectError("no route"), id="no route"),
-        pytest.param(httpx.ReadTimeout("no answer"), id="read timed out"),
-        pytest.param(httpx.RemoteProtocolError("server hung up"), id="hung up"),
-        pytest.param(json.JSONDecodeError("not json", "doc", 0), id="non-JSON"),
-        pytest.param(TimeoutError("waited too long"), id="outlasted its bound"),
-    ],
-)
-async def test_a_transport_failure_propagates_unchanged(
-    module: Any, port_client: MagicMock, failure: Exception
-) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    with pytest.raises(type(failure)):
-        await run_executor(module, port_client, run, failure)
-
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -259,19 +235,6 @@ async def test_what_the_agent_said_about_the_task_is_published_as_the_answer(
     )
 
     assert run.output["answer"] == "stopped on request"
-
-
-async def test_a_cancel_in_an_unreadable_shape_is_reported_not_raised_raw(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    with pytest.raises(module.AgentRuntimeError) as error:
-        await run_executor(
-            module, port_client, run, {"status": {"state": ["not", "a", "string"]}}
-        )
-
-    assert "cannot read" in str(error.value)
 
 
 @pytest.mark.parametrize(

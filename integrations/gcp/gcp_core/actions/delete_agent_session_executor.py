@@ -12,10 +12,7 @@ CLOSED_STATUS_LABEL = "Session closed"
 
 
 class DeleteAgentSessionExecutor(AbstractGCPExecutor):
-    """Drop a conversation and everything said in it.
-
-    Only sessions a workflow opened: nothing ever learns the id of one the engine named itself.
-    """
+    """Drop a conversation and everything said in it."""
 
     ACTION_NAME = "delete_agent_session"
 

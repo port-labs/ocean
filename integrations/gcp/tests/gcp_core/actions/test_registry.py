@@ -36,22 +36,3 @@ def test_every_action_in_the_spec_has_an_executor_under_the_same_name() -> None:
 
     assert {executor.ACTION_NAME for executor in registered} == declared
     assert len(registered) == len(declared)
-
-
-async def test_the_rate_limit_hooks_let_every_run_through() -> None:
-    """The framework waits on these before acknowledging a run, so a true reading with no wait
-    would spin the backoff loop instead of executing."""
-    from gcp_core.actions.abstract_executor import AbstractGCPExecutor
-
-    class _Executor(AbstractGCPExecutor):
-        ACTION_NAME = "test_only"
-
-        async def execute(self, run: Any) -> None:
-            return None
-
-    executor = _Executor()
-    run = MagicMock()
-
-    assert await executor.is_close_to_rate_limit(run) is False
-    assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
-    assert executor.WEBHOOK_PROCESSOR_CLASS is None

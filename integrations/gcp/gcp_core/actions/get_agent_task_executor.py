@@ -1,16 +1,13 @@
 from loguru import logger
-from pydantic import ValidationError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
-from gcp_core.actions.agent_runtime import read_task
-from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
-from gcp_core.actions.models import AgentTask, AgentTaskInputs
+from gcp_core.actions.agent_runtime import read_task, until_found
+from gcp_core.actions.models import AgentTaskInputs
 from gcp_core.actions.utils import access_token
 
 CHECKING_STATUS_LABEL = "Checking task"
-READ_STATUS_LABEL = "Task read"
 
 
 class GetAgentTaskExecutor(AbstractGCPExecutor):
@@ -34,36 +31,12 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
 
         token = await access_token()
 
-        try:
-            task = AgentTask.model_validate(await read_task(name, inputs.taskId, token))
-        except ValidationError as error:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' answered task {inputs.taskId} with a shape this action "
-                f"cannot read: {error}"
-            ) from error
+        reply = await until_found(lambda: read_task(name, inputs.taskId, token))
 
-        said = task.said()
-        logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {task.state}")
-
-        if task.failed():
-            raise AgentTaskFailedError(
-                f"Task {inputs.taskId} on agent runtime '{name}' ended as {task.state}"
-                + (f": {said}" if said else "")
-            )
-
-        await self._complete(
+        logger.info(f"Task {inputs.taskId} on agent runtime {name} reads {reply.state}")
+        await self._report_reply(
             run,
-            message=f"Read task {inputs.taskId} on {name}",
-            status_label=READ_STATUS_LABEL,
-            output={
-                key: value
-                for key, value in (
-                    ("agentRuntime", name),
-                    ("taskId", inputs.taskId),
-                    ("state", task.state),
-                    ("contextId", task.contextId),
-                    ("answer", said),
-                )
-                if value
-            },
+            reply,
+            {"agentRuntime": name, "taskId": inputs.taskId},
+            unfinished="Run get_agent_task again to check it later.",
         )

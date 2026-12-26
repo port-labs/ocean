@@ -9,19 +9,22 @@ import port_ocean.context.ocean as ocean_module
 import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
-from gcp_core.actions.agent_runtime import _wait_for_quota as wait_for_quota
+from gcp_core.actions.agent_runtime import _count_call as count_call
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.actions.agent_runtime import (
     _base_url,
     delete_session,
+    open_session,
     read_engine,
     read_session_events,
     send_message,
+    until_found,
 )
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.actions.exceptions import (
     MAX_DETAIL_CHARS,
     AgentRuntimeError,
+    TaskNotFoundError,
     error_message,
 )
 
@@ -30,10 +33,10 @@ ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/490800880015
 
 @pytest.fixture(autouse=True)
 def unlimited() -> Generator[None, None, None]:
-    """These tests exercise the transport. The quota wait is counted and tested separately, and
+    """These tests exercise the transport. Counting calls is tested separately, and
     reaching it here would ask Cloud Quotas for a real answer."""
     with patch(
-        "gcp_core.actions.agent_runtime._wait_for_quota", AsyncMock(return_value=None)
+        "gcp_core.actions.agent_runtime._count_call", AsyncMock(return_value=None)
     ):
         yield
 
@@ -49,10 +52,10 @@ def mock_ocean_context() -> Generator[None, None, None]:
     ocean_module._port_ocean = PortOceanContext(None)
 
 
-def ok(body: Any = None, content: bytes | None = None) -> MagicMock:
+def ok(body: Any = None, text: str = "{}") -> MagicMock:
     response = MagicMock()
     response.raise_for_status = MagicMock()
-    response.content = content if content is not None else b"{}"
+    response.text = text
     response.json = MagicMock(return_value=body)
     return response
 
@@ -60,7 +63,7 @@ def ok(body: Any = None, content: bytes | None = None) -> MagicMock:
 async def test_the_engine_read_is_bounded_like_the_integration_s_other_reads() -> None:
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=ok({"spec": {}})),
     ) as get:
         await read_engine(ENGINE, "tok")
@@ -75,49 +78,18 @@ async def test_a_send_carries_its_own_timeout_and_is_never_marked_retryable() ->
     transport's retry policy."""
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok({"task": {"id": "t"}})),
+        AsyncMock(return_value=ok(text='{"task": {"id": "t"}}')),
     ) as post:
-        body = await send_message(
+        body, _ = await send_message(
             ENGINE, ":streamQuery", {"a": 1}, "tok", 600.0, "query"
         )
 
-    assert body == {"task": {"id": "t"}}
+    assert body == '{"task": {"id": "t"}}'
     assert post.await_args is not None
     sent = post.await_args.kwargs["timeout"]
     assert sent.read == 600.0
-    # Connect keeps the bound every other call here uses, so the whole-turn bound can only fire
-    # after a connection was made.
     assert sent.connect == DEFAULT_REQUEST_TIMEOUT
     assert "extensions" not in post.await_args.kwargs
-
-
-async def test_an_empty_body_is_not_a_failed_send() -> None:
-    """A streaming endpoint can answer with nothing at all once the turn is over."""
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok(content=b"")),
-    ):
-        assert (
-            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
-            is None
-        )
-
-
-async def test_a_body_that_is_not_json_is_answered_as_the_text_it_was() -> None:
-    """GoogleApiHttpBody is an arbitrary body, so it is under no obligation to parse. Answering
-    None for it would be indistinguishable from the empty body a failed turn arrives as.
-    """
-    response = ok(content=b"not json")
-    response.text = "not json"
-    response.json = MagicMock(side_effect=json.JSONDecodeError("nope", "doc", 0))
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=response),
-    ):
-        assert (
-            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
-            == "not json"
-        )
 
 
 @pytest.mark.parametrize(
@@ -147,95 +119,6 @@ async def test_an_error_body_is_truncated_before_it_reaches_port() -> None:
     error = AgentRuntimeError.from_response(response, "Could not read it")
 
     assert len(str(error)) < MAX_DETAIL_CHARS + 100
-
-
-async def test_the_whole_session_travels_in_the_call_that_creates_it() -> None:
-    """Everything a session carries goes in one body. The engine's own create takes only the user,
-    the id and the state, so the rest would need a second call after the session existed, and a
-    refusal there would leave it behind."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    body = {
-        "userId": "someone",
-        "displayName": "Review",
-        "labels": {"team": "platform"},
-        "ttl": "86400s",
-        "sessionState": {"ticket": "PORT-1"},
-    }
-    done = ok({"name": "op/1", "done": True, "response": {"name": "x/sessions/chosen"}})
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=done),
-    ) as post:
-        session = await create_session(ENGINE, "chosen", body, "tok")
-
-    assert session == {"name": "x/sessions/chosen"}
-    assert post.await_args is not None
-    assert post.await_args.kwargs["json"] == body
-    assert post.await_args.kwargs["params"] == {"sessionId": "chosen"}
-
-
-async def test_an_unnamed_session_sends_no_session_id() -> None:
-    """The engine names it when it is not given one, so an unset input must not reach the request
-    as a null."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    done = ok({"name": "op/1", "done": True, "response": {"name": "x/sessions/auto"}})
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=done),
-    ) as post:
-        await create_session(ENGINE, None, {"userId": "someone"}, "tok")
-
-    assert post.await_args is not None
-    assert post.await_args.kwargs["params"] is None
-
-
-async def test_a_create_waits_for_the_operation_before_answering() -> None:
-    """The create answers with an operation, not the session, so returning before it finished
-    would hand the next step an id for something that does not exist yet."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    pending = ok({"name": "op/1", "done": False})
-    finished = ok(
-        {"name": "op/1", "done": True, "response": {"name": "x/sessions/late"}}
-    )
-    with (
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.post",
-            AsyncMock(return_value=pending),
-        ),
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.get",
-            AsyncMock(return_value=finished),
-        ) as get,
-        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
-    ):
-        session = await create_session(ENGINE, "late", {"userId": "u"}, "tok")
-
-    assert session == {"name": "x/sessions/late"}
-    assert get.await_count == 1
-
-
-async def test_an_operation_that_failed_is_not_read_as_a_session() -> None:
-    """A long-running operation reports its failure in its own body rather than as a status code."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    failed = ok(
-        {
-            "name": "op/1",
-            "done": True,
-            "error": {"message": "`ttl` must be at least 24 hours."},
-        }
-    )
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=failed),
-    ):
-        with pytest.raises(AgentRuntimeError) as error:
-            await create_session(ENGINE, "s", {"userId": "u", "ttl": "60s"}, "tok")
-
-    assert "at least 24 hours" in str(error.value)
 
 
 async def test_a_json_error_message_is_capped_like_a_plain_one() -> None:
@@ -298,7 +181,7 @@ async def test_the_conversation_is_assembled_from_every_page() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(
             side_effect=[
                 events_page(2, "page-2", first=0),
@@ -317,7 +200,7 @@ async def test_each_page_asks_only_for_the_shortfall() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(
             side_effect=[events_page(2, "page-2"), events_page(1, None, first=2)]
         ),
@@ -336,7 +219,7 @@ async def test_reaching_the_count_stops_the_reading() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=events_page(2, "there-is-always-more")),
     ) as get:
         events, complete = await read_session_events(ENGINE, "s-1", 2, None, "tok")
@@ -350,7 +233,7 @@ async def test_no_more_than_the_count_is_returned() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=events_page(10, None)),
     ):
         events, complete = await read_session_events(ENGINE, "s-1", 3, None, "tok")
@@ -362,7 +245,7 @@ async def test_a_listing_with_no_events_at_all_ends() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=ok({})),
     ) as get:
         assert await read_session_events(ENGINE, "s-1", 10, None, "tok") == (
@@ -379,7 +262,7 @@ async def test_ordering_reaches_the_request_only_when_asked_for() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=events_page(1, None)),
     ) as get:
         await read_session_events(ENGINE, "s-1", 1, None, "tok")
@@ -398,7 +281,7 @@ async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> Non
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(
             side_effect=[
                 ok({"sessionEvents": [], "nextPageToken": "more"}),
@@ -419,7 +302,7 @@ async def test_a_short_page_mid_listing_is_still_followed() -> None:
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(
             side_effect=[
                 events_page(1, "page-2", first=0),
@@ -443,51 +326,8 @@ async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
         await asyncio.sleep(30)
 
     with patch("gcp_core.actions.agent_runtime.http_async_client.post", never_finishes):
-        with pytest.raises(TimeoutError):
+        with pytest.raises(AgentRuntimeError, match="may still be working"):
             await send_message(ENGINE, ":streamQuery", {}, "tok", 0.05, "query")
-
-
-async def test_a_poll_the_service_refuses_is_reported_as_a_failed_create() -> None:
-    from gcp_core.actions.agent_runtime import create_session
-
-    refused = httpx.Response(
-        503,
-        json={"error": {"message": "backend unavailable"}},
-        request=httpx.Request("GET", "https://example.test/operations/1"),
-    )
-    pending = ok({"name": "op/1", "done": False})
-    with (
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.post",
-            AsyncMock(return_value=pending),
-        ),
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.get",
-            AsyncMock(return_value=refused),
-        ),
-        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
-    ):
-        with pytest.raises(AgentRuntimeError, match="backend unavailable"):
-            await create_session(ENGINE, "s", {"userId": "u"}, "tok")
-
-
-async def test_a_poll_that_loses_its_connection_propagates() -> None:
-    from gcp_core.actions.agent_runtime import create_session
-
-    pending = ok({"name": "op/1", "done": False})
-    with (
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.post",
-            AsyncMock(return_value=pending),
-        ),
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.get",
-            AsyncMock(side_effect=httpx.ReadTimeout("no answer")),
-        ),
-        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
-    ):
-        with pytest.raises(httpx.ReadTimeout):
-            await create_session(ENGINE, "s", {"userId": "u"}, "tok")
 
 
 async def test_a_session_is_read_at_its_own_address() -> None:
@@ -495,41 +335,14 @@ async def test_a_session_is_read_at_its_own_address() -> None:
     from gcp_core.actions.agent_runtime import read_session
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=ok({"userId": "jason"})),
     ) as get:
         session = await read_session(ENGINE, "s-1", "tok")
 
-    assert session == {"userId": "jason"}
+    assert session.userId == "jason"
     assert get.await_args is not None
-    assert get.await_args.args[0].endswith(f"{ENGINE}/sessions/s-1")
-
-
-async def test_a_close_waits_for_the_operation_it_started() -> None:
-    """`sessions.delete` answers with an operation, as the create does, so a close that returned
-    before it finished would report a session gone while it was still going."""
-    from gcp_core.actions.agent_runtime import delete_session
-
-    with (
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.delete",
-            AsyncMock(return_value=ok({"name": "operations/op-1", "done": False})),
-        ),
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.get",
-            AsyncMock(
-                return_value=ok(
-                    {"name": "operations/op-1", "done": True, "response": {}}
-                )
-            ),
-        ) as poll,
-        patch("gcp_core.actions.agent_runtime.OPERATION_POLL_SECONDS", 0.001),
-    ):
-        await delete_session(ENGINE, "s-1", "tok")
-
-    assert poll.await_count == 1
-    assert poll.await_args is not None
-    assert "operations/op-1" in poll.await_args.args[0]
+    assert get.await_args.args[1].endswith(f"{ENGINE}/sessions/s-1")
 
 
 async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
@@ -544,13 +357,16 @@ async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
     }
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=ok(task)),
     ) as get:
-        assert await read_task(ENGINE, "task-1", "tok") == task
+        reply = await read_task(ENGINE, "task-1", "tok")
+
+    assert (reply.taskId, reply.contextId) == ("task-1", "ctx-1")
+    assert (reply.state, reply.text) == ("completed", "done")
 
     assert get.await_args is not None
-    url, kwargs = get.await_args.args[0], get.await_args.kwargs
+    url, kwargs = get.await_args.args[1], get.await_args.kwargs
     assert url == f"{_base_url(ENGINE)}/a2a/v1/tasks/task-1"
     assert kwargs["headers"] == {"Authorization": "Bearer tok"}
     assert kwargs["timeout"] == DEFAULT_REQUEST_TIMEOUT
@@ -569,7 +385,7 @@ async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() ->
     )
 
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=refusal),
     ):
         with pytest.raises(AgentRuntimeError) as error:
@@ -577,24 +393,6 @@ async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() ->
 
     assert "read task task-1" in str(error.value)
     assert "A2A is not enabled on this engine" in str(error.value)
-
-
-async def test_a_create_answered_without_an_operation_is_not_reported_as_opened() -> (
-    None
-):
-    """The create answers with a long-running operation, and the session only exists once it
-    finishes. With no operation to wait on there is nothing to poll, so this fails rather than
-    reporting a session it never confirmed."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok({})),
-    ):
-        with pytest.raises(AgentRuntimeError) as error:
-            await create_session(ENGINE, "sess-1", {"userId": "jason"}, "tok")
-
-    assert "no operation to wait on" in str(error.value)
 
 
 async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> None:
@@ -607,7 +405,7 @@ async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> N
         }
     )
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.get",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=page),
     ):
         events, complete = await read_session_events(ENGINE, "s-1", 2, None, "tok")
@@ -626,7 +424,7 @@ async def test_a_close_the_operation_refuses_says_so_as_a_close() -> None:
         }
     )
     with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.delete",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=refused),
     ):
         with pytest.raises(AgentRuntimeError) as error:
@@ -671,7 +469,7 @@ async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> No
     with (
         patch("gcp_core.actions.agent_runtime.DEFAULT_REQUEST_TIMEOUT", 0.05),
         patch(
-            "gcp_core.actions.agent_runtime.http_async_client.get",
+            "gcp_core.actions.agent_runtime.http_async_client.request",
             AsyncMock(side_effect=never_ends),
         ),
     ):
@@ -690,26 +488,10 @@ async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
             request=httpx.Request("DELETE", "https://x"),
         )
     )
-    with patch("gcp_core.actions.agent_runtime.http_async_client.delete", delete):
+    with patch("gcp_core.actions.agent_runtime.http_async_client.request", delete):
         await delete_session(ENGINE, "s-1", "tok")
 
     assert delete.call_args.kwargs["extensions"] == {"skip_retry": True}
-
-
-async def test_an_operation_that_finished_carrying_nothing_is_not_an_empty_session() -> (
-    None
-):
-    """A finished operation with no `response` says nothing about the session, so answering with
-    an empty one would let the caller report an outcome it does not have."""
-    from gcp_core.actions.agent_runtime import create_session
-
-    with patch(
-        "gcp_core.actions.agent_runtime.http_async_client.post",
-        AsyncMock(return_value=ok({"name": "operations/1", "done": True})),
-    ):
-        session = await create_session(ENGINE, "sess-1", {"userId": "jason"}, "tok")
-
-    assert session is None
 
 
 async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> None:
@@ -731,9 +513,9 @@ async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> 
         )
 
     with patch.object(module, "_limiter_for", fake_limiter):
-        await wait_for_quota(east, module.A2A_POST_QUOTA)
-        await wait_for_quota(east, module.A2A_POST_QUOTA)
-        await wait_for_quota(west, module.A2A_POST_QUOTA)
+        await count_call(east, module.A2A_POST_QUOTA)
+        await count_call(east, module.A2A_POST_QUOTA)
+        await count_call(west, module.A2A_POST_QUOTA)
 
     assert built.get_metrics()["current_window_usage"] == 2
     module._LIMITERS.clear()
@@ -756,35 +538,9 @@ async def test_the_send_and_the_query_paths_count_against_different_quotas() -> 
             module.STREAM_QUERY_ENDPOINT,
             module.QUERY_ENDPOINT,
         ):
-            await wait_for_quota(ENGINE, module._quota_for(endpoint))
+            await count_call(ENGINE, module._quota_for(endpoint))
 
     assert seen == [module.A2A_POST_QUOTA, module.QUERY_QUOTA, module.QUERY_QUOTA]
-
-
-async def test_a_window_that_stays_full_reports_our_own_limit_not_the_agent() -> None:
-    """The wait is bounded by one window. Past that the message names the integration's share,
-    because reporting it as a transport failure would blame the agent for our queue."""
-    import gcp_core.actions.agent_runtime as module
-
-    class FullWindow:
-        """A window that never frees up. Driving the real limiter to that state means racing its
-        own clock, and the behaviour under test is how the refusal is reported."""
-
-        time_period = 60.0
-
-        async def acquire(self, timeout: float | None = None) -> None:
-            raise TimeoutError
-
-    async def exhausted(quota_id: str, project: str, region: str) -> Any:
-        return FullWindow()
-
-    with patch.object(module, "_limiter_for", exhausted):
-        with pytest.raises(AgentRuntimeError) as error:
-            await wait_for_quota(ENGINE, module.A2A_POST_QUOTA)
-
-    message = str(error.value)
-    assert "integration's own share" in message
-    assert module.A2A_POST_QUOTA in message
 
 
 async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
@@ -812,9 +568,9 @@ async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
     """Counted before the request, not after: a 429 on a POST is not resent by the transport."""
     import gcp_core.actions.agent_runtime as module
 
-    waited = AsyncMock(return_value=None)
+    counted = AsyncMock(return_value=None)
     with (
-        patch.object(module, "_wait_for_quota", waited),
+        patch.object(module, "_count_call", counted),
         patch(
             "gcp_core.actions.agent_runtime.http_async_client.post",
             AsyncMock(return_value=ok({"done": True})),
@@ -822,112 +578,89 @@ async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
     ):
         await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
 
-    waited.assert_awaited_once_with(ENGINE, module.QUERY_QUOTA)
+    counted.assert_awaited_once_with(ENGINE, module.QUERY_QUOTA)
 
 
 async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
     """A cancel is a POST against the same quota a send spends."""
     import gcp_core.actions.agent_runtime as module
 
-    waited = AsyncMock(return_value=None)
+    counted = AsyncMock(return_value=None)
     with (
-        patch.object(module, "_wait_for_quota", waited),
+        patch.object(module, "_count_call", counted),
         patch(
-            "gcp_core.actions.agent_runtime.http_async_client.post",
+            "gcp_core.actions.agent_runtime.http_async_client.request",
             AsyncMock(return_value=ok({"id": "t-1"})),
         ),
     ):
         await module.cancel_task(ENGINE, "t-1", "tok")
 
-    waited.assert_awaited_once_with(ENGINE, module.A2A_POST_QUOTA)
+    counted.assert_awaited_once_with(ENGINE, module.A2A_POST_QUOTA)
+
+
+async def test_a_call_is_counted_without_waiting_when_the_window_is_full() -> None:
+    import gcp_core.actions.agent_runtime as module
+
+    limiter = FixedWindowLimiter(max_rate=1, time_period=61)
+    with patch.object(module, "_limiter_for", AsyncMock(return_value=limiter)):
+        async with asyncio.timeout(1):
+            for _ in range(3):
+                await count_call(ENGINE, module.A2A_POST_QUOTA)
+
+    assert limiter.get_metrics()["current_window_usage"] == 3
 
 
 @pytest.mark.parametrize(
-    "payload",
+    "call, body",
     [
-        pytest.param(["an event"], id="a list"),
-        pytest.param("not an object", id="a string"),
-        pytest.param(None, id="null"),
-        pytest.param(7, id="a number"),
+        pytest.param(
+            lambda module: module.read_engine(ENGINE, "tok"),
+            {"spec": {"classMethods": "not-a-list"}},
+            id="engine",
+        ),
+        pytest.param(
+            lambda module: module.read_session(ENGINE, "s-1", "tok"),
+            {"userId": ["not", "a", "string"]},
+            id="session",
+        ),
+        pytest.param(
+            lambda module: module.read_task(ENGINE, "t-1", "tok"),
+            {"status": {"state": ["not", "a", "string"]}},
+            id="task",
+        ),
+        pytest.param(
+            lambda module: module.cancel_task(ENGINE, "t-1", "tok"),
+            {"status": {"state": ["not", "a", "string"]}},
+            id="cancel",
+        ),
+        pytest.param(
+            lambda module: module.read_conversation(ENGINE, "s-1", 10, "tok"),
+            {"sessionEvents": [{"author": 5}]},
+            id="conversation",
+        ),
+        pytest.param(
+            lambda module: module.read_engine(ENGINE, "tok"),
+            None,
+            id="a body that is not JSON",
+        ),
     ],
 )
-async def test_a_body_that_is_not_an_object_is_translated_not_left_to_escape(
-    payload: Any,
+async def test_an_answer_that_cannot_be_read_is_reported_not_raised_raw(
+    call: Any, body: Any
 ) -> None:
-    """`.get` on a list, a string or null raises where nothing translates it, so a call that in
-    fact succeeded is reported to whoever triggered the action as a failed run."""
     import gcp_core.actions.agent_runtime as module
 
-    response = MagicMock()
-    response.raise_for_status = MagicMock()
-    response.json = MagicMock(return_value=payload)
-
-    with pytest.raises(AgentRuntimeError) as error:
-        module._body(response, "read a thing")
-
-    assert "rather than an object" in str(error.value)
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        pytest.param("read_engine", id="the engine read"),
-        pytest.param("read_task", id="the task read"),
-        pytest.param("read_session", id="the session read"),
-        pytest.param("cancel_task", id="the cancel"),
-    ],
-)
-async def test_every_call_that_reads_an_object_goes_through_the_check(
-    call: str,
-) -> None:
-    """One guard covers them because they share it. A call added later that parses its own body
-    would not be covered, which is why none of them parses its own body."""
-    import gcp_core.actions.agent_runtime as module
-
-    response = MagicMock()
-    response.raise_for_status = MagicMock()
-    response.json = MagicMock(return_value=["not an object"])
-    verb = "post" if call == "cancel_task" else "get"
-    args = {
-        "read_engine": (ENGINE, "tok"),
-        "read_task": (ENGINE, "t-1", "tok"),
-        "read_session": (ENGINE, "s-1", "tok"),
-        "cancel_task": (ENGINE, "t-1", "tok"),
-    }[call]
-
+    response = httpx.Response(
+        200,
+        content=b"<html>" if body is None else json.dumps(body).encode(),
+        request=httpx.Request("GET", "https://x"),
+    )
     with patch(
-        f"gcp_core.actions.agent_runtime.http_async_client.{verb}",
+        "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=response),
     ):
-        with pytest.raises(AgentRuntimeError) as error:
-            await getattr(module, call)(*args)
-
-    assert "rather than an object" in str(error.value)
-
-
-async def test_the_wait_outlasts_the_window_it_is_waiting_on() -> None:
-    """`acquire` tests its timeout at the top of each turn, before it tests whether the window
-    reset. A wait of exactly one window can therefore expire on the reset it was waiting for, so
-    the bound has to clear the window rather than match it."""
-    import gcp_core.actions.agent_runtime as module
-
-    seen: list[float] = []
-
-    class Window:
-        time_period = 60.0
-
-        async def acquire(self, timeout: float | None = None) -> None:
-            assert timeout is not None
-            seen.append(timeout)
-
-    async def window(quota_id: str, project: str, region: str) -> Any:
-        return Window()
-
-    with patch.object(module, "_limiter_for", window):
-        await wait_for_quota(ENGINE, module.A2A_POST_QUOTA)
-
-    assert seen == [60.0 + module.QUOTA_WAIT_MARGIN]
-    assert seen[0] > Window.time_period
+        with pytest.raises(AgentRuntimeError, match="cannot read"):
+            await call(module)
 
 
 async def test_a_quota_with_no_limiter_is_refused_not_counted_against_another() -> None:
@@ -950,3 +683,192 @@ def test_each_endpoint_names_the_quota_its_requests_are_granted_from() -> None:
     assert module._quota_for(module.A2A_MESSAGE_SEND_ENDPOINT) == module.A2A_POST_QUOTA
     assert module._quota_for(module.STREAM_QUERY_ENDPOINT) == module.QUERY_QUOTA
     assert module._quota_for(module.QUERY_ENDPOINT) == module.QUERY_QUOTA
+
+
+@pytest.fixture
+def slept() -> Generator[list[float], None, None]:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    with patch("asyncio.sleep", sleep):
+        yield waits
+
+
+def answered(status_code: int, body: Any) -> httpx.Response:
+    return httpx.Response(
+        status_code, json=body, request=httpx.Request("GET", "https://x")
+    )
+
+
+OPENED = {"name": f"{ENGINE}/sessions/late", "userId": "jason"}
+
+
+async def test_an_open_waits_for_its_operation_and_answers_with_the_id(
+    slept: list[float],
+) -> None:
+    replies = [
+        ok({"name": "op/1", "done": False}),
+        ok({"name": "op/1", "done": True, "response": OPENED}),
+    ]
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(side_effect=replies),
+    ) as request:
+        assert await open_session(ENGINE, "jason", "tok") == "late"
+
+    opened, polled = request.await_args_list
+    assert opened.args == ("POST", f"{_base_url(ENGINE)}/sessions")
+    assert opened.kwargs["json"] == {"userId": "jason"}
+    assert polled.args[0] == "GET" and polled.args[1].endswith("op/1")
+
+
+@pytest.mark.parametrize(
+    "operation, reason",
+    [
+        pytest.param({}, "no operation to wait on", id="no operation"),
+        pytest.param(
+            {"name": "op/1", "done": True, "error": {"message": "denied"}},
+            "denied",
+            id="an operation that failed",
+        ),
+        pytest.param({"name": "op/1", "done": True}, "named no id", id="no session"),
+        pytest.param(
+            {"name": "op/1", "done": True, "response": {"name": ["x"]}},
+            "cannot read",
+            id="an unreadable session",
+        ),
+        pytest.param(["a list"], "rather than an object", id="not an object"),
+    ],
+)
+async def test_a_session_that_was_not_opened_is_not_reported_as_one(
+    operation: Any, reason: str
+) -> None:
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(return_value=ok(operation)),
+    ):
+        with pytest.raises(AgentRuntimeError, match=reason):
+            await open_session(ENGINE, "jason", "tok")
+
+
+async def test_a_close_waits_for_the_operation_it_started(slept: list[float]) -> None:
+    replies = [
+        ok({"name": "operations/op-1", "done": False}),
+        ok({"name": "operations/op-1", "done": True, "response": {}}),
+    ]
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(side_effect=replies),
+    ) as request:
+        await delete_session(ENGINE, "s-1", "tok")
+
+    assert [call.args[0] for call in request.await_args_list] == ["DELETE", "GET"]
+
+
+async def test_an_operation_that_never_finishes_says_so() -> None:
+    with (
+        patch("gcp_core.actions.agent_runtime.DEFAULT_REQUEST_TIMEOUT", 0.05),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.request",
+            AsyncMock(return_value=ok({"name": "op/1", "done": False})),
+        ),
+    ):
+        with pytest.raises(AgentRuntimeError, match="did not finish within"):
+            await delete_session(ENGINE, "s-1", "tok")
+
+
+@pytest.mark.parametrize(
+    "failure, reason",
+    [
+        pytest.param(httpx.ReadTimeout(""), "no answer within", id="timeout"),
+        pytest.param(httpx.ConnectError(""), "ConnectError", id="unreachable"),
+        pytest.param(
+            httpx.RemoteProtocolError("hung up"), "hung up", id="server hung up"
+        ),
+    ],
+)
+async def test_a_call_that_got_no_answer_says_why(
+    failure: Exception, reason: str
+) -> None:
+    """httpx leaves the text of a timeout empty, so passing it on would report nothing."""
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(side_effect=failure),
+    ):
+        with pytest.raises(AgentRuntimeError, match=reason):
+            await read_engine(ENGINE, "tok")
+
+
+@pytest.mark.parametrize(
+    "failure, reason",
+    [
+        pytest.param(httpx.ConnectError(""), "was not sent", id="never connected"),
+        pytest.param(httpx.ConnectTimeout(""), "was not sent", id="connect timeout"),
+        pytest.param(httpx.ReadTimeout(""), "may still be working", id="read timeout"),
+        pytest.param(
+            httpx.RemoteProtocolError("hung up"), "may still be working", id="hung up"
+        ),
+    ],
+)
+async def test_a_failed_send_says_whether_the_agent_may_have_it(
+    failure: Exception, reason: str
+) -> None:
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.post",
+        AsyncMock(side_effect=failure),
+    ):
+        with pytest.raises(AgentRuntimeError, match=reason):
+            await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
+
+
+LOST_TASK = {"error": {"code": 404, "message": "Task not found"}}
+LOST_ENGINE = {
+    "error": {
+        "code": 404,
+        "message": "The Reasoning Engine was not found",
+        "details": [{"reason": "REASONING_ENGINE_NOT_FOUND"}],
+    }
+}
+
+
+async def test_only_a_missing_task_is_worth_asking_for_again() -> None:
+    """A deleted agent answers 404 as well, and names itself as the reason."""
+    from gcp_core.actions.agent_runtime import read_task
+
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(
+            side_effect=[
+                answered(404, LOST_TASK),
+                answered(404, LOST_ENGINE),
+                answered(403, {"error": {"message": "denied"}}),
+            ]
+        ),
+    ):
+        raised = []
+        for _ in range(3):
+            with pytest.raises(AgentRuntimeError) as error:
+                await read_task(ENGINE, "t-1", "tok")
+            raised.append(type(error.value))
+
+    assert raised == [TaskNotFoundError, AgentRuntimeError, AgentRuntimeError]
+
+
+async def test_a_task_is_asked_for_until_it_is_found(slept: list[float]) -> None:
+    lost = TaskNotFoundError("Task not found")
+    call = AsyncMock(side_effect=[lost, lost, "the task"])
+
+    assert await until_found(call) == "the task"
+    assert slept == [1, 1]
+
+
+async def test_a_task_never_found_is_not_called_gone(slept: list[float]) -> None:
+    call = AsyncMock(side_effect=TaskNotFoundError("Task not found"))
+
+    with pytest.raises(AgentRuntimeError, match="another copy") as error:
+        await until_found(call)
+
+    assert not isinstance(error.value, TaskNotFoundError)
+    assert call.await_count == 15

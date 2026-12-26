@@ -1,15 +1,13 @@
 from port_ocean.context.ocean import ocean
 
 from gcp_core.actions.cancel_agent_task_executor import CancelAgentTaskExecutor
-from gcp_core.actions.create_agent_session_executor import CreateAgentSessionExecutor
 from gcp_core.actions.delete_agent_session_executor import DeleteAgentSessionExecutor
 from gcp_core.actions.get_agent_task_executor import GetAgentTaskExecutor
-from gcp_core.actions.send_agent_message_executor import SendAgentMessageExecutor
+from gcp_core.actions.trigger_agent_executor import TriggerAgentExecutor
 
 
 def register_action_executors() -> None:
-    ocean.register_action_executor(SendAgentMessageExecutor())
+    ocean.register_action_executor(TriggerAgentExecutor())
     ocean.register_action_executor(GetAgentTaskExecutor())
     ocean.register_action_executor(CancelAgentTaskExecutor())
-    ocean.register_action_executor(CreateAgentSessionExecutor())
     ocean.register_action_executor(DeleteAgentSessionExecutor())

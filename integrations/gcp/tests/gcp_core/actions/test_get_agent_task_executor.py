@@ -16,7 +16,8 @@ from port_ocean.core.models import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
-from gcp_core.actions.exceptions import AgentRuntimeError
+from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
+from gcp_core.actions.models import AgentReply
 
 ACTION = "get_agent_task"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
@@ -90,7 +91,7 @@ async def run_executor(
     read = (
         AsyncMock(side_effect=task)
         if isinstance(task, Exception)
-        else AsyncMock(return_value=task)
+        else AsyncMock(return_value=AgentReply.from_task(task))
     )
     with (
         patch.object(module, "ocean") as mock_ocean,
@@ -135,8 +136,8 @@ async def test_a_read_is_reported_as_made_and_carries_what_the_agent_said(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Task read"
-    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert completed["status_label"] == "Agent replied"
+    assert completed["message"] == f"Agent runtime {ENGINE} replied: all done"
     assert run.output == {
         "agentRuntime": ENGINE,
         "taskId": TASK,
@@ -161,7 +162,7 @@ async def test_a_task_that_ended_badly_fails_the_run(
     """A workflow branching on this needs the failure to read as one."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
-    with pytest.raises(module.AgentTaskFailedError) as error:
+    with pytest.raises(AgentTaskFailedError) as error:
         await run_executor(module, port_client, run, task_body(state, "why it stopped"))
 
     assert state in str(error.value)
@@ -188,7 +189,7 @@ async def test_a_task_that_has_not_ended_succeeds_with_its_state_in_the_output(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"] == f"Read task {TASK} on {ENGINE}"
+    assert state in completed["message"]
     assert run.output["state"] == state
 
 
@@ -267,7 +268,7 @@ async def test_a_failed_read_is_reported_not_raised_raw(
 ) -> None:
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
-    with pytest.raises(module.AgentRuntimeError):
+    with pytest.raises(AgentRuntimeError):
         await run_executor(module, port_client, run, failure)
 
 
@@ -278,19 +279,10 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
     refused = read_refused(503, "down")
 
-    with pytest.raises(module.AgentRuntimeError) as error:
+    with pytest.raises(AgentRuntimeError) as error:
         await run_executor(module, port_client, run, refused)
 
     assert error.value.status_label == "Request failed"
-
-
-async def test_a_transport_failure_propagates_unchanged(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_run(agentRuntime=ENGINE, taskId=TASK)
-
-    with pytest.raises(httpx.ConnectError):
-        await run_executor(module, port_client, run, httpx.ConnectError("no route"))
 
 
 async def test_the_agent_s_words_are_read_under_the_published_spelling(

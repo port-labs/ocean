@@ -71,15 +71,13 @@ class SessionNotSupportedError(ActionExecutionError):
 
 
 class SessionNotFoundError(ActionExecutionError):
-    """Raised when no session answers for the user it was addressed with. A session read under any
-    other user answers empty rather than refusing, so a wrong user and a wrong id look alike.
-    """
+    """Raised when a session belongs to a user other than the one named."""
 
     DEFAULT_STATUS_LABEL = "Session missing"
 
 
 class AgentTaskFailedError(ActionExecutionError):
-    """Raised when a task the agent was given reached a state other than completed."""
+    """Raised when an agent answered with an error, or ended its task as failed."""
 
     DEFAULT_STATUS_LABEL = "Agent failed"
 
@@ -96,3 +94,11 @@ class AgentRuntimeError(ActionExecutionError):
     @classmethod
     def from_response(cls, response: httpx.Response, prefix: str) -> Self:
         return cls(f"{prefix}: {_response_detail(response)}")
+
+
+class TaskNotFoundError(AgentRuntimeError):
+    """Raised when an agent does not know the task it was asked about.
+
+    An agent that keeps its tasks in memory answers this for a live task most of the time, so one
+    such answer does not say the task is gone.
+    """

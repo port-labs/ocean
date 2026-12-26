@@ -1,18 +1,24 @@
+import json
 import re
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
 from pydantic import (
     AliasChoices,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     field_validator,
     model_validator,
 )
 
-# The agent's own words reach a Port run message untruncated.
-MAX_AGENT_TEXT_CHARS = 2000
+from gcp_core.actions.exceptions import error_message
+
+# An agent's answer has no size limit and Port stores it in the run.
+MAX_REPLY_IN_MESSAGE = 2000
+MAX_REPLY_IN_LOG = 10_000
+MAX_REPLY_IN_OUTPUT = 50_000
 
 # How an engine says a method answers. Taken from live engines; the discovery document types
 # classMethods as a free-form array and names none of these.
@@ -27,11 +33,25 @@ RESOURCE_NAME_PATTERN = re.compile(
 )
 TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-# What `sessions.create` documents for an id it has not issued, which is narrower than the above.
-NEW_SESSION_ID_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 # A run holds one of the pod's action workers until it ends. Chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
+
+
+def cap(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}\n[reply cut at {limit} of {len(text)} characters]"
+
+
+# Port sends null, or an empty string, for an optional input nobody filled in.
+OptionalStr = Annotated[
+    str | None, BeforeValidator(lambda value: None if value == "" else value)
+]
+
+
+def _default_when_none(default: bool) -> BeforeValidator:
+    return BeforeValidator(lambda value: default if value is None else value)
 
 
 class PublishedMethod(BaseModel):
@@ -67,8 +87,20 @@ class PublishedMethod(BaseModel):
         return parameter in properties or parameter in required
 
 
+# Google's SDK registers this method for every ADK agent, including one deployed without a list of
+# its methods.
+ADK_FRAMEWORK = "google-adk"
+ADK_METHOD = PublishedMethod(
+    name="async_stream_query",
+    api_mode="async_stream",
+    parameters={"required": ["message", "user_id", "session_id"]},
+)
+
+
 class EngineSpec(BaseModel):
     model_config = ConfigDict(extra="ignore")
+
+    agentFramework: str | None = None
 
     # Absent on some deployments, which is not the same as publishing nothing.
     classMethods: list[PublishedMethod] | None = None
@@ -85,9 +117,23 @@ class AgentRuntimeEngine(BaseModel):
 
 
 class TextPart(BaseModel):
+    """One part of what was said. A model's reasoning is marked by `thought` in an ADK event and by
+    `adk_thought` in the metadata of an A2A part, and is not part of the answer."""
+
     model_config = ConfigDict(extra="ignore")
 
     text: str | None = None
+    thought: bool | None = None
+    metadata: dict[str, Any] | None = None
+
+    def said(self) -> str:
+        if self.thought or (self.metadata or {}).get("adk_thought"):
+            return ""
+        return self.text or ""
+
+
+def _joined(parts: list[TextPart]) -> str:
+    return " ".join(said for part in parts if (said := part.said()))
 
 
 class TaskMessage(BaseModel):
@@ -95,13 +141,15 @@ class TaskMessage(BaseModel):
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
+    role: str | None = None
+    contextId: str | None = None
     content: list[TextPart] = Field(
         default_factory=list, validation_alias=AliasChoices("parts", "content")
     )
 
     def said(self) -> str:
-        joined = " ".join(part.text for part in self.content if part.text)
-        return joined[:MAX_AGENT_TEXT_CHARS] if joined else ""
+        """A new task carries the caller's own prompt here, which is not an answer."""
+        return "" if self.role == "ROLE_USER" else _joined(self.content)
 
 
 class TaskStatus(BaseModel):
@@ -111,6 +159,12 @@ class TaskStatus(BaseModel):
     message: TaskMessage | None = None
 
 
+class Artifact(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    parts: list[TextPart] = Field(default_factory=list)
+
+
 FAILED_TASK_STATES = frozenset(
     {
         "TASK_STATE_FAILED",
@@ -118,6 +172,13 @@ FAILED_TASK_STATES = frozenset(
         "TASK_STATE_CANCELED",
         "TASK_STATE_CANCELLED",
     }
+)
+WAITING_TASK_STATES = frozenset(
+    {"TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"}
+)
+# States after which reading the task again would not change the outcome.
+FINAL_TASK_STATES = (
+    frozenset({"TASK_STATE_COMPLETED"}) | FAILED_TASK_STATES | WAITING_TASK_STATES
 )
 
 
@@ -129,19 +190,15 @@ class AgentTask(BaseModel):
 
     id: str | None = None
     contextId: str | None = None
-    status: TaskStatus | None = None
-
-    @property
-    def state(self) -> str | None:
-        return self.status.state if self.status else None
-
-    def failed(self) -> bool:
-        return self.state in FAILED_TASK_STATES
+    status: TaskStatus = Field(default_factory=TaskStatus)
+    artifacts: list[Artifact] = Field(default_factory=list)
 
     def said(self) -> str:
-        """Whatever the agent said about the task, where a failure explains itself. Optional."""
-        message = self.status.message if self.status else None
-        return message.said() if message else ""
+        """A finished task answers in its artifacts; a question or a failure in its status."""
+        texts = [_joined(artifact.parts) for artifact in self.artifacts]
+        if self.status.message:
+            texts.append(self.status.message.said())
+        return "\n".join(text for text in texts if text)
 
 
 class AgentSession(BaseModel):
@@ -175,11 +232,7 @@ class SessionEvent(BaseModel):
     errorMessage: str | None = None
 
     def said(self) -> str:
-        return " ".join(
-            part.text
-            for part in (self.content.parts if self.content else [])
-            if part.text
-        )
+        return _joined(self.content.parts) if self.content else ""
 
 
 class ConversationTurn(BaseModel):
@@ -198,7 +251,112 @@ class ConversationTurn(BaseModel):
         return cls(
             author=turn.author,
             timestamp=turn.timestamp,
-            text=said[:MAX_AGENT_TEXT_CHARS],
+            text=cap(said, MAX_REPLY_IN_MESSAGE),
+        )
+
+
+def _stream_event_text(line: str, event: Any) -> str:
+    """An ADK event carries the answer in its content. Any other agent streams what it likes, so
+    its line is the answer as it stands."""
+    if not isinstance(event, dict):
+        return event if isinstance(event, str) else line
+    content = event.get("content")
+    if isinstance(content, dict) and "parts" in content:
+        return _joined(EventContent.model_validate(content).parts)
+    return "" if "invocation_id" in event else line
+
+
+def _stream_event_error(event: Any) -> str | None:
+    """A failed turn ends the stream with an error, inside a 200."""
+    if isinstance(event, dict) and event.get("error_code"):
+        return str(event.get("error_message") or event["error_code"])
+    return error_message(event)
+
+
+class QueryAnswer(BaseModel):
+    """What `:query` answers with. A method may return any JSON."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    output: Any = None
+
+
+class SendAnswer(BaseModel):
+    """What an A2A send answers with: a task to follow, or a message that is the whole answer."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    task: AgentTask | None = None
+    message: TaskMessage | None = None
+
+
+class AgentReply(BaseModel):
+    """What came back from an agent, whichever endpoint it was reached through."""
+
+    text: str = ""
+    error: str | None = None
+    state: str | None = None
+    taskId: str | None = None
+    contextId: str | None = None
+
+    @property
+    def ended(self) -> bool:
+        return self.taskId is None or self.state in FINAL_TASK_STATES
+
+    @classmethod
+    def from_stream(cls, body: str) -> Self:
+        texts: list[str] = []
+        event: Any = None
+        for line in filter(None, map(str.strip, body.splitlines())):
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                event = line
+            texts.append(_stream_event_text(line, event))
+        error = _stream_event_error(event)
+        if error:
+            texts.pop()
+        return cls(
+            text="\n".join(text for text in texts if text),
+            error=f"answered with an error: {error}" if error else None,
+        )
+
+    @classmethod
+    def from_query(cls, body: str) -> Self:
+        answered = json.loads(body)
+        error = error_message(answered)
+        if error:
+            return cls(error=f"answered with an error: {error}")
+        output = QueryAnswer.model_validate(answered).output
+        if output is None:
+            return cls()
+        return cls(text=output if isinstance(output, str) else json.dumps(output))
+
+    @classmethod
+    def from_message_send(cls, body: str) -> Self:
+        answered = json.loads(body)
+        error = error_message(answered)
+        if error:
+            return cls(error=f"answered with an error: {error}")
+        sent = SendAnswer.model_validate(answered)
+        if sent.task:
+            return cls.from_task(sent.task)
+        message = sent.message or TaskMessage()
+        return cls(text=message.said(), contextId=message.contextId)
+
+    @classmethod
+    def from_task(cls, body: Any) -> Self:
+        task = AgentTask.model_validate(body)
+        state, text = task.status.state, task.said()
+        error = None
+        if state in FAILED_TASK_STATES:
+            error = f"ended the task as {state}" + (f": {text}" if text else "")
+        return cls(
+            text=text,
+            error=error,
+            state=state,
+            taskId=task.id,
+            contextId=task.contextId,
         )
 
 
@@ -224,7 +382,7 @@ class AbstractSessionInput(AbstractAgentRuntimeInput):
     """A session named by an action. It addresses a URL segment, so a path separator in it would
     reach a different resource."""
 
-    sessionId: str | None = Field(default=None, min_length=1)
+    sessionId: OptionalStr = None
 
     @field_validator("sessionId")
     @classmethod
@@ -234,14 +392,16 @@ class AbstractSessionInput(AbstractAgentRuntimeInput):
         return value
 
 
-class SendAgentMessageInputs(AbstractSessionInput):
-    message: str = Field(min_length=1)
-    userId: str | None = Field(default=None, min_length=1)
-    contextId: str | None = Field(default=None, min_length=1)
-    classMethod: str | None = Field(default=None, min_length=1)
-    apiMode: str | None = Field(default=None, min_length=1)
+class TriggerAgentInputs(AbstractSessionInput):
+    prompt: str = Field(min_length=1)
+    userId: OptionalStr = None
+    contextId: OptionalStr = None
+    taskId: OptionalStr = None
+    classMethod: OptionalStr = None
+    apiMode: OptionalStr = None
     timeoutSeconds: float | None = Field(default=None, ge=1, le=MAX_TIMEOUT_SECONDS)
-    includeConversation: bool = False
+    reportCompletion: Annotated[bool, _default_when_none(True)] = True
+    includeConversation: Annotated[bool, _default_when_none(False)] = False
 
     @field_validator("apiMode")
     @classmethod
@@ -259,13 +419,6 @@ class SendAgentMessageInputs(AbstractSessionInput):
             raise ValueError("classMethod is required when apiMode is given")
         return self
 
-    @model_validator(mode="after")
-    def require_user_for_session(self) -> Self:
-        # The session carries its owner, and the send proves the pair against it.
-        if self.sessionId and not self.userId:
-            raise ValueError("userId is required when continuing a session")
-        return self
-
 
 class AgentTaskInputs(AbstractAgentRuntimeInput):
     """A task named by an action, read or cancelled. It addresses a URL segment, so a path
@@ -279,42 +432,6 @@ class AgentTaskInputs(AbstractAgentRuntimeInput):
         if not TASK_ID_PATTERN.match(value):
             raise ValueError("taskId must be a task id, with no path separators")
         return value
-
-
-class CreateAgentSessionInputs(AbstractSessionInput):
-    userId: str = Field(min_length=1)
-
-    @field_validator("sessionId")
-    @classmethod
-    def validate_new_session_id(cls, value: str | None) -> str | None:
-        """Only the create names a session the API has not seen; the other actions are given one
-        back and are held to the wider pattern the inherited validator applies."""
-        if value is not None and not NEW_SESSION_ID_PATTERN.match(value):
-            raise ValueError(
-                "sessionId must be up to 63 characters of lowercase letters, digits and hyphens, "
-                "starting and ending with a letter or digit"
-            )
-        return value
-
-    state: dict[str, Any] | None = None
-    displayName: str | None = Field(default=None, min_length=1)
-    labels: dict[str, str] | None = None
-    ttl: str | None = Field(default=None, min_length=1)
-
-    def body(self) -> dict[str, Any]:
-        """The whole session, in the one call that creates it. A field the API refuses takes the
-        create down with it, so nothing is left behind to clean up."""
-        return {
-            key: value
-            for key, value in (
-                ("userId", self.userId),
-                ("sessionState", self.state),
-                ("displayName", self.displayName),
-                ("labels", self.labels),
-                ("ttl", self.ttl),
-            )
-            if value is not None
-        }
 
 
 class DeleteAgentSessionInputs(AbstractSessionInput):
