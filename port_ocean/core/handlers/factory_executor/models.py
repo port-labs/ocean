@@ -37,6 +37,10 @@ def _properties(model: type[BaseModel]) -> dict[str, Any]:
     return model.model_json_schema().get("properties", {})
 
 
+def _required(model: type[BaseModel]) -> set[str]:
+    return set(model.model_json_schema().get("required", []))
+
+
 def _is_sensitive(schema: dict[str, Any]) -> bool:
     return schema.get("sensitive") is True
 
@@ -46,6 +50,14 @@ def _require_input(executor: type[AbstractExecutor], name: str) -> None:
         raise ValueError(f"Action '{executor.ACTION_NAME}' must have a '{name}' input")
 
 
+def _reject_unsent_inputs(executor: type[AbstractExecutor], sent: set[str]) -> None:
+    if unsent := sorted(_required(executor.ACTION_INPUTS) - sent):
+        raise ValueError(
+            f"Action '{executor.ACTION_NAME}' requires {unsent}, which the factory does "
+            "not always send, so they must be optional"
+        )
+
+
 class FactoryExecutor(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True, extra="forbid")
 
@@ -53,7 +65,8 @@ class FactoryExecutor(BaseModel):
     # Its ACTION_INPUTS must have a ``prompt`` field, and a field for each setting.
     start: type[AbstractExecutor]
     # Its ACTION_INPUTS must have ``prompt`` and ``sessionId`` fields.
-    # None: ``start`` is called again, with the session, so it must have both.
+    # None: ``start`` is called again, with the session, so it must have both, and
+    # ``sessionId`` must be optional.
     resume: type[AbstractExecutor] | None = None
     # Its ACTION_INPUTS must have a ``sessionId`` field.
     # None: the factory cancels the workflow run only.
@@ -88,6 +101,18 @@ class FactoryExecutor(BaseModel):
                         f"The '{name}' input of action '{executor.ACTION_NAME}' must be "
                         "sensitive, like the setting"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_required_inputs_are_always_sent(self) -> Self:
+        sent = {"task", "prompt"}
+        if self.settings:
+            sent |= _required(self.settings)
+        _reject_unsent_inputs(self.start, sent)
+        if self.resume and self.resume is not self.start:
+            _reject_unsent_inputs(self.resume, sent | {"sessionId"})
+        if self.cancel:
+            _reject_unsent_inputs(self.cancel, {"sessionId"})
         return self
 
     @property

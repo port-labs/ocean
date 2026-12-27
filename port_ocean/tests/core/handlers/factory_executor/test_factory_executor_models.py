@@ -49,8 +49,15 @@ class _ResumeInputs(AbstractActionInput):
 class _PlainTokenInputs(AbstractActionInput):
     prompt: str
     sessionId: str | None = None
-    agentId: str
+    agentId: str | None = None
     apiToken: str | None = None
+
+
+class _RequiredTokenInputs(AbstractActionInput):
+    prompt: str
+    sessionId: str | None = None
+    agentId: str
+    apiToken: str = sensitive_field()
 
 
 class _CancelInputs(AbstractActionInput):
@@ -75,6 +82,11 @@ class _CancelExecutor(_Executor):
 class _PlainTokenExecutor(_Executor):
     ACTION_NAME = "plain_token"
     ACTION_INPUTS = _PlainTokenInputs
+
+
+class _RequiredTokenExecutor(_Executor):
+    ACTION_NAME = "required_token"
+    ACTION_INPUTS = _RequiredTokenInputs
 
 
 class _ReservedSettings(BaseModel):
@@ -162,6 +174,26 @@ def test_settings_schema_is_an_empty_object_without_settings() -> None:
         (
             {"start": _PlainTokenExecutor, "settings": _ReservedSettings},
             "have the name of a factory input",
+        ),
+        (
+            {"start": _ResumeExecutor},
+            r"'resume_session' requires \['sessionId'\]",
+        ),
+        (
+            {"start": _RequiredTokenExecutor, "settings": _Settings},
+            r"'required_token' requires \['apiToken'\]",
+        ),
+        (
+            {
+                "start": _StartExecutor,
+                "resume": _RequiredTokenExecutor,
+                "settings": _Settings,
+            },
+            r"'required_token' requires \['apiToken'\]",
+        ),
+        (
+            {"start": _PlainTokenExecutor, "cancel": _ResumeExecutor},
+            r"'resume_session' requires \['prompt'\]",
         ),
     ],
 )
