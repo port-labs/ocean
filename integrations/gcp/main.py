@@ -35,6 +35,7 @@ from gcp_core.utils import (
     AssetTypesWithSpecialHandling,
     get_current_resource_config,
     get_credentials_json,
+    get_hosted_credentials_json,
     resolve_request_controllers,
 )
 
@@ -90,12 +91,15 @@ async def _resolve_resync_method_for_resource(
 async def setup_application_default_credentials() -> None:
     signal_handler.register(clients.close)
 
-    if not ocean.integration_config["encoded_adc_configuration"]:
+    if ocean.app.is_saas():
+        credentials_json = get_hosted_credentials_json()
+    elif not ocean.integration_config["encoded_adc_configuration"]:
         logger.info(
             "Using integration's environment Application Default Credentials configuration"
         )
         return
-    credentials_json = get_credentials_json()
+    else:
+        credentials_json = get_credentials_json()
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".json") as temp_file:
         temp_file.write(credentials_json.encode("utf-8"))
