@@ -23,6 +23,12 @@
         },
         {
           "kind": "enterprise-user-usage-metrics"
+        },
+        {
+          "kind": "copilot-agent-task"
+        },
+        {
+          "kind": "copilot-agent-session"
         }
       ]
     }
@@ -35,7 +41,7 @@
       "name": "githubToken",
       "type": "string",
       "sensitive": true,
-      "description": "The Github token to authenticate with the Github API. Refer <a href=\"https://github.com/settings/tokens/new\" target=\"_blank\">Github documentation</a> on how to create one. Make sure to select one of the scopes - manage_billing:copilot, read:org, or read:enterprise.",
+      "description": "The Github token to authenticate with the Github API. Refer <a href=\"https://github.com/settings/tokens/new\" target=\"_blank\">Github documentation</a> on how to create one. Make sure to select one of the scopes - manage_billing:copilot, read:org, or read:enterprise. For Copilot agent tasks and sessions, use a fine-grained PAT with the repository permissions 'Agent tasks: Read' and 'Metadata: Read', and set githubOrganization.",
       "required": true
     },
     {
@@ -50,6 +56,12 @@
       "required": false,
       "type": "string",
       "description": "Optional GitHub Enterprise account slug (enterprise name) used for enterprise-level Copilot usage metrics endpoints."
+    },
+    {
+      "name": "githubOrganization",
+      "required": false,
+      "type": "string",
+      "description": "The GitHub organization to read Copilot agent tasks and sessions from. Required for the copilot-agent-task and copilot-agent-session kinds. The usage metrics kinds don't use it."
     }
   ]
 }
