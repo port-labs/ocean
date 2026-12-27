@@ -1,7 +1,7 @@
 import hashlib
 import json
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -22,11 +22,11 @@ from port_ocean.core.integrations.mixins.utils import (
     collect_export_env_variables,
     extract_jq_deletion_path_revised,
     handle_items_to_parse,
-    is_dsp_mode_enabled,
-    is_lakehouse_data_enabled,
     is_live_event_payload_logging_enabled,
     is_redis_live_events_enabled,
     post_live_event_batch_to_lakehouse,
+    post_raw_to_lakehouse,
+    warn_if_deprecated_dsp_settings_overridden,
     resync_error_handling,
     resync_function_wrapper,
     resync_generator_wrapper,
@@ -872,96 +872,29 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
     """
 
     @pytest.mark.asyncio
-    async def test_items_to_parse_does_not_mutate_original_list(
-        self,
-        mock_context: PortOceanContext,
-        mock_entity_processor: JQEntityProcessor,
-    ) -> None:
-        """Verify that the list yielded by the integration generator is not
-        mutated after handle_items_to_parse processes it."""
-        # The list that the integration generator yields
+    async def test_yielded_batch_is_passed_through_unchanged(self) -> None:
+        """The wrapper yields the integration's batch as-is, without expanding or
+        mutating it."""
         original_batch = [
             {"id": "1", "items": [{"sub_id": "a"}]},
             {"id": "2", "items": [{"sub_id": "b"}]},
         ]
-        original_length = len(original_batch)
-
-        async def fake_generator(kind: str) -> Any:
-            yield original_batch
-
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.yield_items_to_parse_batch_size = 100
-            mock_ocean_context.app.integration.entity_processor = mock_entity_processor
-            mock_ocean_context.metrics = mock_context.app.metrics
-
-            async for _batch in resync_generator_wrapper(
-                fake_generator,
-                "test-kind",
-                items_to_parse_name="item",
-                items_to_parse=".items",
-            ):
-                pass
-
-            # The original list must NOT have been mutated
-            assert len(original_batch) == original_length
-
-    @pytest.mark.asyncio
-    async def test_items_to_parse_sends_examples_before_expansion(
-        self,
-        mock_context: PortOceanContext,
-        mock_entity_processor: JQEntityProcessor,
-    ) -> None:
-        original_batch = [
-            {
-                "id": "1",
-                "keep_this": "should stay",
-                "items": [{"sub_id": "a"}, {"sub_id": "b"}],
-            }
+        expected = [
+            {"id": "1", "items": [{"sub_id": "a"}]},
+            {"id": "2", "items": [{"sub_id": "b"}]},
         ]
 
         async def fake_generator(kind: str) -> Any:
             yield original_batch
 
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.yield_items_to_parse_batch_size = 100
-            mock_ocean_context.app.integration.entity_processor = mock_entity_processor
-            mock_ocean_context.metrics = mock_context.app.metrics
-            mock_ocean_context.port_client.ingest_integration_kind_examples = (
-                AsyncMock()
-            )
-
-            expanded_batches = [
+        with patch("port_ocean.core.integrations.mixins.utils.ocean"):
+            batches = [
                 batch
-                async for batch in resync_generator_wrapper(
-                    fake_generator,
-                    "test-kind",
-                    items_to_parse_name="item",
-                    items_to_parse=".items",
-                    send_raw_data_examples_amount=1,
-                )
+                async for batch in resync_generator_wrapper(fake_generator, "test-kind")
             ]
 
-            mock_ocean_context.port_client.ingest_integration_kind_examples.assert_awaited_once_with(
-                "test-kind",
-                [
-                    {
-                        "id": "1",
-                        "keep_this": "should stay",
-                        "items": [{"sub_id": "a"}, {"sub_id": "b"}],
-                    }
-                ],
-                should_log=False,
-            )
-            assert expanded_batches == [
-                [
-                    {"id": "1", "keep_this": "should stay", "item": {"sub_id": "a"}},
-                    {"id": "1", "keep_this": "should stay", "item": {"sub_id": "b"}},
-                ]
-            ]
+        assert batches == [expected]
+        assert original_batch == expected
 
     @pytest.mark.asyncio
     async def test_resync_function_wrapper_sends_examples_before_parsing(
@@ -991,7 +924,7 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
             )
 
     @pytest.mark.asyncio
-    async def test_resync_generator_wrapper_sends_examples_without_items_to_parse(
+    async def test_resync_generator_wrapper_sends_examples(
         self,
     ) -> None:
         raw_results = [{"id": "1"}, {"id": "2"}]
@@ -1011,7 +944,6 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
                 async for batch in resync_generator_wrapper(
                     fake_generator,
                     "test-kind",
-                    items_to_parse_name="item",
                     send_raw_data_examples_amount=1,
                 )
             ]
@@ -1022,11 +954,7 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
             )
 
     @pytest.mark.asyncio
-    async def test_items_to_parse_retries_examples_on_later_batch_after_failure(
-        self,
-        mock_context: PortOceanContext,
-        mock_entity_processor: JQEntityProcessor,
-    ) -> None:
+    async def test_retries_examples_on_later_batch_after_failure(self) -> None:
         first_batch = [{"id": "1", "items": [{"sub_id": "a"}]}]
         second_batch = [{"id": "2", "items": [{"sub_id": "b"}]}]
 
@@ -1037,9 +965,6 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
         with patch(
             "port_ocean.core.integrations.mixins.utils.ocean"
         ) as mock_ocean_context:
-            mock_ocean_context.config.yield_items_to_parse_batch_size = 100
-            mock_ocean_context.app.integration.entity_processor = mock_entity_processor
-            mock_ocean_context.metrics = mock_context.app.metrics
             mock_ocean_context.port_client.ingest_integration_kind_examples = AsyncMock(
                 side_effect=[Exception("temporary failure"), None]
             )
@@ -1049,8 +974,6 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
                 async for batch in resync_generator_wrapper(
                     fake_generator,
                     "test-kind",
-                    items_to_parse_name="item",
-                    items_to_parse=".items",
                     send_raw_data_examples_amount=1,
                 )
             ]
@@ -1076,100 +999,51 @@ class TestResyncGeneratorWrapperDoesNotMutateYieldedBatches:
 
 class TestProcessingModes:
     @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_for_missing_flags(
+    async def test_raw_post_goes_to_lakehouse_fatally_when_flags_unavailable(
         self,
     ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
-            mock_ocean_context.config.lakehouse_enabled = True
-            mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
-                return_value=[]
-            )
-
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert (
-            "required feature flags are missing" in mock_bound.warning.call_args.args[0]
-        )
-
-    @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_when_lakehouse_disabled(
-        self,
-    ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
+        with (
+            patch(
+                "port_ocean.core.integrations.mixins.utils.ocean"
+            ) as mock_ocean_context,
+            patch(
+                "port_ocean.core.integrations.mixins.utils.post_raw_kind_to_lakehouse",
+                new_callable=AsyncMock,
+            ) as mock_post,
+        ):
+            mock_ocean_context.config.processing_mode = ProcessingMode.ocean_core
             mock_ocean_context.config.lakehouse_enabled = False
-
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert "lakehouse_enabled is False" in mock_bound.warning.call_args.args[0]
-
-    @pytest.mark.asyncio
-    async def test_is_dsp_mode_enabled_uses_local_only_warning_on_exception(
-        self,
-    ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
-            mock_ocean_context.config.processing_mode = ProcessingMode.dsp
-            mock_ocean_context.config.lakehouse_enabled = True
-            mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
-                side_effect=Exception("connection error")
-            )
-
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_dsp_mode_enabled()
-
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert "Failed to check DSP mode" in mock_bound.warning.call_args.args[0]
-
-    @pytest.mark.asyncio
-    async def test_is_lakehouse_data_enabled_uses_local_only_warning_on_exception(
-        self,
-    ) -> None:
-        with patch(
-            "port_ocean.core.integrations.mixins.utils.ocean"
-        ) as mock_ocean_context:
             mock_ocean_context.port_client.get_organization_feature_flags = AsyncMock(
                 side_effect=Exception("timeout")
             )
 
-            with patch(
-                "port_ocean.core.integrations.mixins.utils.logger"
-            ) as mock_logger:
-                mock_bound = mock_logger.bind.return_value
-                result = await is_lakehouse_data_enabled()
+            await post_raw_to_lakehouse(
+                "kind", [{"id": "1"}], LakehouseOperation.UPSERT, [(0, MagicMock())]
+            )
 
-        assert result is False
-        mock_logger.bind.assert_called_with(local_only=True)
-        mock_bound.warning.assert_called_once()
-        assert (
-            "Failed to check lakehouse feature flags"
-            in mock_bound.warning.call_args.args[0]
-        )
+        mock_post.assert_awaited_once()
+        assert mock_post.call_args.kwargs["fatal"] is True
+
+    def test_deprecated_settings_warning_emitted_when_overridden(self) -> None:
+        config = MagicMock()
+        config.processing_mode = ProcessingMode.ocean_core
+        config.lakehouse_enabled = False
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            warn_if_deprecated_dsp_settings_overridden(config)
+
+        mock_logger.warning.assert_called_once()
+        message = mock_logger.warning.call_args.args[0]
+        assert "processing_mode" in message and "lakehouse_enabled" in message
+        assert "ignored" in message
+
+    def test_deprecated_settings_warning_not_emitted_for_defaults(self) -> None:
+        config = MagicMock()
+        config.processing_mode = ProcessingMode.dsp
+        config.lakehouse_enabled = True
+        with patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger:
+            warn_if_deprecated_dsp_settings_overridden(config)
+
+        mock_logger.warning.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_is_live_event_payload_logging_config_off_skips_feature_flags(
@@ -1337,3 +1211,30 @@ class TestResyncErrorHandling:
                     raise group
 
             mock_exception.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_live_event_batch_failure_is_logged_at_error_level() -> None:
+    entry = build_lakehouse_data_entry(
+        items=[{"id": "1"}],
+        metadata={
+            "operation": LakehouseOperation.UPSERT,
+            "resource_index": 0,
+            "extraction_timestamp": 1,
+        },
+        export_env_variables=[],
+    )
+    with (
+        patch("port_ocean.core.integrations.mixins.utils.ocean") as mock_ocean_context,
+        patch("port_ocean.core.integrations.mixins.utils.logger") as mock_logger,
+    ):
+        mock_ocean_context.port_client.post_integration_raw_data_batch = AsyncMock(
+            side_effect=Exception("boom")
+        )
+        sent = await post_live_event_batch_to_lakehouse(
+            sync_id="sync", kind="kind", data_entries=[entry]
+        )
+
+    assert sent is False
+    mock_logger.error.assert_called_once()
+    mock_logger.bind.assert_not_called()

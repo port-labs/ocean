@@ -13,6 +13,7 @@ ignore: |
   **/{{cookiecutter.integration_slug}}/**
   **/.mypy_cache/**
   **/.venv/**
+  **/probe_reports/**
   deployment/**
 
 rules:

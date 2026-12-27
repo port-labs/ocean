@@ -1,3 +1,5 @@
+import json
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Union
 from collections.abc import Mapping
@@ -106,6 +108,7 @@ class GitlabMergeRequestNote(BaseModel):
     url: str | None = None
     author: GitlabMergeRequestNoteAuthor | None = None
     position: GitlabMergeRequestNotePosition | None = None
+    created_at: datetime | None = None
 
     class Config:
         extra = Extra.allow
@@ -170,7 +173,9 @@ def normalize_merge_request_note(
     body = note.resolved_body()
     comment_type, review_state = note.comment_type()
     normalized: dict[str, Any] = {
-        **note.dict(exclude_none=True),
+        # Through JSON so datetimes become strings; Ocean posts raw kind examples
+        # to Port with plain json.dumps.
+        **json.loads(note.json(exclude_none=True)),
         "body": body,
         "__commentId": f"{merge_request['id']}/{note.id}",
         "__commentType": comment_type,

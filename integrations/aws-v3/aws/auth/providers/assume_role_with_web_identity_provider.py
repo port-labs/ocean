@@ -159,6 +159,6 @@ class AssumeRoleWithWebIdentityProvider(CredentialProvider):
             )
 
         web_identity_credentials = await self.get_credentials(**kwargs)
-        web_identity_session = AioSession()
+        web_identity_session = self._new_session()
         setattr(web_identity_session, "_credentials", web_identity_credentials)
         return web_identity_session

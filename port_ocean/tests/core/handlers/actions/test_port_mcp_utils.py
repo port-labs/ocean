@@ -122,3 +122,36 @@ def test_get_run_access_token_rejects_identity_not_in_spec_allowlist() -> None:
                 ),
             )
         )
+
+
+def test_get_run_access_token_reads_the_identities_of_an_action_missing_from_the_spec() -> (
+    None
+):
+    # Arrange
+    mock_ocean = MagicMock()
+    mock_ocean.config.port = SimpleNamespace(client_secret=_ORG_SECRET)
+    mock_ocean.integration.action_executors = [
+        SimpleNamespace(
+            ACTION_NAME="trigger_agent",
+            ACTION_EXECUTION_IDENTITIES=("service_account",),
+        )
+    ]
+    run = _workflow_run(
+        port_access_token=encrypt_aes256_gcm(_ORG_SECRET, "port.access.token"),
+        execution_identity=ResolvedExecutionIdentity(
+            type="service_account", identifier="bot@example.com"
+        ),
+    )
+
+    # Act
+    with (
+        patch("port_ocean.core.handlers.actions.utils.ocean", mock_ocean),
+        patch(
+            "port_ocean.core.handlers.actions.utils.get_spec_file",
+            return_value={"actions": []},
+        ),
+    ):
+        token = get_run_access_token(run)
+
+    # Assert
+    assert token == "port.access.token"

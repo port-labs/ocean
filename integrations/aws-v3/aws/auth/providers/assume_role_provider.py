@@ -74,6 +74,6 @@ class AssumeRoleProvider(CredentialProvider):
                 "role_arn is required for AssumeRoleProvider"
             )
         assumed_role_credentials = await self.get_credentials(**kwargs)
-        assumed_session = AioSession()
+        assumed_session = self._new_session()
         setattr(assumed_session, "_credentials", assumed_role_credentials)
         return assumed_session

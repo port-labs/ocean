@@ -12,6 +12,17 @@ def as_dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def steps_of(container: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ``steps`` of a job or composite action, each as a mapping."""
+    steps = container.get("steps")
+    return [as_dict(step) for step in steps] if isinstance(steps, list) else []
+
+
+def serialize(*values: Any) -> str:
+    """Values as JSON text, for searching workflow content as text."""
+    return json.dumps(values, default=str)
+
+
 def _split_tools(value: str) -> list[str]:
     """Split a tool list on commas/whitespace, ignoring those inside parentheses."""
     parts: list[str] = []

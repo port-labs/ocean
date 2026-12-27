@@ -531,7 +531,14 @@ class GithubCiAgentSelector(Selector):
             "Glob patterns for CI agent discovery. Each entry can set organization "
             "and repos (same shape as the file kind). Multiple entries enable "
             "multi-org filtration. Only files that run a known AI agent become "
-            "entities."
+            "entities: agent actions, agent CLIs run headless, scripts importing "
+            "an agent SDK, local actions wrapping an agent, compiled GitHub "
+            "Agentic Workflows (*.lock.yml) and Copilot agent profiles. Scripts, "
+            "local action.yml files and gh-aw Markdown sources are read on "
+            "demand and do not need their own pattern. A gh-aw Markdown source "
+            "without its committed lock file is not an agent, since only the "
+            "lock file runs. A reusable workflow in the same repository is "
+            "detected from its own file, not from the workflows that call it."
         ),
     )
 
@@ -1516,8 +1523,8 @@ class GitManipulationHandler(JQEntityProcessor):
                 f"DEPRECATION: Using 'file://' prefix in mappings is deprecated and will be removed in a future version. "
                 f"Pattern: '{pattern}'. "
                 f"Use the 'includedFiles' selector instead. Example: "
-                f"selector.includedFiles: ['{pattern[len(FILE_PROPERTY_PREFIX):]}'] "
-                f'and mapping: .__includedFiles["{pattern[len(FILE_PROPERTY_PREFIX):]}"]'
+                f"selector.includedFiles: ['{pattern[len(FILE_PROPERTY_PREFIX) :]}'] "
+                f'and mapping: .__includedFiles["{pattern[len(FILE_PROPERTY_PREFIX) :]}"]'
             )
             entity_processor = FileEntityProcessor
         else:
