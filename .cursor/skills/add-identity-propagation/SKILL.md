@@ -47,8 +47,7 @@ Core: `port_ocean/identity_propagation/token_exchanger.py` (`resolve_user_token`
 - [ ] Step 6: Move the actions onto the per-run client
 - [ ] Step 7: Check completion webhooks
 - [ ] Step 8: Tests
-- [ ] Step 9: Release intent and verification
-- [ ] Step 10: Update this skill with what you learned
+- [ ] Step 9: Update this skill with what you learned
 ```
 
 ### Step 1: Check that it applies
@@ -174,22 +173,13 @@ Also check any code that finds the external run by polling for the integration's
 
 ### Step 8: Tests
 
-Follow [testing.md](testing.md). Every supported action needs a "runs as the user" test.
-
-### Step 9: Release intent and verification
-
-Add `integrations/<name>/.ocean-release/<unique-name>.yaml` with `bump: minor` and
-`changelog-type: feature`. Then, from the integration directory:
-
-```bash
-make test
-make lint
-```
+Follow [testing.md](testing.md). Every supported action needs a "runs as the user" test. Run
+`make test` from the integration directory.
 
 If imports from `port_ocean` fail, the integration's virtualenv has an older core. Run
 `make install/local-core`, and don't commit the environment changes it makes.
 
-### Step 10: Update this skill with what you learned
+### Step 9: Update this skill with what you learned
 
 Look back at the work, including review comments and the live test if they came later. Look for:
 
