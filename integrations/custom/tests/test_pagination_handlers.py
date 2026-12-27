@@ -1554,9 +1554,9 @@ class TestHeaderLinkPagination:
             (page2, {}),
         ]
         response_index = 0
-        captured_requests: list[tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]] = (
-            []
-        )
+        captured_requests: list[
+            tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]
+        ] = []
 
         async def mock_make_request(
             url: str,
