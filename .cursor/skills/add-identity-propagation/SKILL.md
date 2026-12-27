@@ -116,10 +116,14 @@ a secret. If the integration already has the value in a sensitive setting, add a
 If the URLs come from an existing host setting, as with `gitlabHost`, don't add another one.
 
 If Hosted by Port customers install the integration through Port's shared OAuth app, also add
-`identityOauthUsePortApp`, like `gitlab-v2`: a `boolean` setting that defaults to `false`, turned on
-under `saas.oauthConfiguration.valuesOverride.integrationSpec`. It is a no-op on self-hosted
-installations. Optionally log that it's ignored when it is on and the credentials are missing, as
-`gitlab-v2` does in its Step 5 warning.
+`identityOauthUsePortApp`, like `gitlab-v2`: a `boolean` setting that defaults to `false`, with a
+description that says it applies only to Hosted by Port. Set it to `"true"` under
+`saas.oauthConfiguration.valuesOverride.integrationSpec`, which turns it on for installations that
+use the shared app. Keep the client ID and secret settings: self-hosted installations need them, and
+so do hosted customers who bring their own app.
+
+The setting is a no-op on self-hosted installations. Optionally log that it's ignored when it is on
+and the credentials are missing, as `gitlab-v2` does in its Step 5 warning.
 
 ### Step 5: Register the OAuth provider
 
