@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.14 (2026-12-27)
+
+
+### Improvements
+
+- The trigger agent action now deletes unused virtual MCP credentials from its vault, not only the factory executer's, so a vault does not fill up as factory stages change their MCP servers (#99572827)
+
+
 ## 0.19.13 (2026-12-24)
 
 
