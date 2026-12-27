@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Renamed the integration display name to "Grok Build" (display only; identifiers and config keys are unchanged)
