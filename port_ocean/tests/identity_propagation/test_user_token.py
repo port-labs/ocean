@@ -6,7 +6,7 @@ import pytest
 
 from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.helpers.async_client import OceanAsyncClient
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import RetryConfig, RetryTransport
 from port_ocean.identity_propagation.user_token import set_user_token
 
 URL = "https://api.example.com/items"
@@ -66,3 +66,11 @@ async def test_other_rejections_do_not_require_user_auth(
         response = await client.post(URL, headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == status_code
+
+
+async def test_clients_built_outside_a_user_run_use_the_plain_transport(
+    send: AsyncMock,
+) -> None:
+    async with make_client() as client:
+        assert isinstance(client._transport, RetryTransport)
+        assert type(client._transport._wrapped_transport) is httpx.AsyncHTTPTransport

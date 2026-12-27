@@ -13,28 +13,30 @@ def set_user_token(token: str | None) -> None:
     _user_token.set(token)
 
 
-def is_user_token_rejected(request: httpx.Request, response: httpx.Response) -> bool:
-    """Whether the provider rejected the user's token, e.g. because it was revoked.
-
-    A 403 does not count, as signing in again would not grant missing permissions.
-    """
-    token = _user_token.get()
-    return (
-        token is not None
-        and response.status_code == HTTPStatus.UNAUTHORIZED
-        and request.headers.get("Authorization") == f"Bearer {token}"
-    )
+def get_user_token() -> str | None:
+    return _user_token.get()
 
 
-class UserTokenTransport(httpx.AsyncHTTPTransport):
+class UserTokenTransport(httpx.AsyncBaseTransport):
     """Asks the user to sign in again when the provider rejects their token.
 
     Sits below the retry transport, since retrying a rejected token cannot succeed.
+    A 403 is not a rejection, as signing in again would not grant missing permissions.
     """
 
+    def __init__(self, wrapped: httpx.AsyncBaseTransport, user_token: str) -> None:
+        self._wrapped = wrapped
+        self._authorization = f"Bearer {user_token}"
+
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        response = await super().handle_async_request(request)
-        if is_user_token_rejected(request, response):
+        response = await self._wrapped.handle_async_request(request)
+        if (
+            response.status_code == HTTPStatus.UNAUTHORIZED
+            and request.headers.get("Authorization") == self._authorization
+        ):
             await response.aclose()
             raise UserAuthRequiredError("The provider rejected the user's token")
         return response
+
+    async def aclose(self) -> None:
+        await self._wrapped.aclose()
