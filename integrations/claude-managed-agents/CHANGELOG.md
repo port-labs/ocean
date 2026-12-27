@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.15 (2026-12-27)
+
+
+### Bug Fixes
+
+- Factory stages with many skills no longer fail to start with `display_name: maximum string length is 255`. A virtual MCP credential's name now uses a hash of its URL in place of the query.
+
+
 ## 0.19.14 (2026-12-27)
 
 
