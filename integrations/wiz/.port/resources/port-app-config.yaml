@@ -109,6 +109,7 @@ resources:
             publishedDate: .publishedDate
             rootComponent: .rootComponent
             applicationServices: .applicationServices
+            vulnerableAsset: .vulnerableAsset
           relations:
             projects: .projects | map(.id)
   - kind: technology
