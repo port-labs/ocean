@@ -33,25 +33,13 @@ from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
 FACTORY_INPUTS = frozenset({"task", "prompt", "sessionId"})
 
 
-def _properties(model: type[BaseModel]) -> dict[str, Any]:
-    return model.model_json_schema().get("properties", {})
-
-
-def _required(model: type[BaseModel]) -> set[str]:
-    return set(model.model_json_schema().get("required", []))
-
-
-def _is_sensitive(schema: dict[str, Any]) -> bool:
-    return schema.get("sensitive") is True
-
-
 def _require_input(executor: type[AbstractExecutor], name: str) -> None:
-    if name not in _properties(executor.ACTION_INPUTS):
+    if name not in executor.ACTION_INPUTS.json_properties():
         raise ValueError(f"Action '{executor.ACTION_NAME}' must have a '{name}' input")
 
 
 def _reject_unsent_inputs(executor: type[AbstractExecutor], sent: set[str]) -> None:
-    if unsent := sorted(_required(executor.ACTION_INPUTS) - sent):
+    if unsent := sorted(executor.ACTION_INPUTS.json_required() - sent):
         raise ValueError(
             f"Action '{executor.ACTION_NAME}' requires {unsent}, which the factory does "
             "not always send, so they must be optional"
@@ -88,15 +76,18 @@ class FactoryExecutor(BaseModel):
 
     @model_validator(mode="after")
     def _validate_settings(self) -> Self:
-        settings = _properties(self.settings) if self.settings else {}
+        settings_schema = self.settings.model_json_schema() if self.settings else None
+        settings = settings_schema.get("properties", {}) if settings_schema else {}
         if reserved := sorted(FACTORY_INPUTS & settings.keys()):
             raise ValueError(f"Settings {reserved} have the name of a factory input")
         for name in settings:
             _require_input(self.start, name)
         for executor in {self.start, self.resume or self.start}:
-            inputs = _properties(executor.ACTION_INPUTS)
+            inputs = executor.ACTION_INPUTS.json_properties()
             for name in settings.keys() & inputs.keys():
-                if _is_sensitive(settings[name]) and not _is_sensitive(inputs[name]):
+                if settings[name].get("sensitive") is True and (
+                    inputs[name].get("sensitive") is not True
+                ):
                     raise ValueError(
                         f"The '{name}' input of action '{executor.ACTION_NAME}' must be "
                         "sensitive, like the setting"
@@ -107,7 +98,7 @@ class FactoryExecutor(BaseModel):
     def _validate_required_inputs_are_always_sent(self) -> Self:
         sent = {"task", "prompt"}
         if self.settings:
-            sent |= _required(self.settings)
+            sent |= set(self.settings.model_json_schema().get("required", []))
         _reject_unsent_inputs(self.start, sent)
         if self.resume and self.resume is not self.start:
             _reject_unsent_inputs(self.resume, sent | {"sessionId"})
