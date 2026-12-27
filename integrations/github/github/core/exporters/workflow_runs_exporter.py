@@ -85,7 +85,8 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         """Get all workflows in repository with pagination."""
-        repo_name, organization, params = parse_github_options(dict(options))
+        repo_name = options["repo_name"]
+        _, organization, params = parse_github_options(dict(options))
         workflow_id = params.pop("workflow_id")
         max_runs = params.pop("max_runs")
         incremental_active = bool(params.pop("incremental_active", False))
@@ -105,20 +106,16 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
             )
             batch = [
                 enrich_with_organization(
-                    enrich_with_repository(workflow_run, cast(str, repo_name)),
+                    enrich_with_repository(workflow_run, repo_name),
                     organization,
                 )
                 for workflow_run in workflow_runs
             ]
             if include_jobs:
-                batch = list(
-                    await asyncio.gather(
-                        *(
-                            self._attach_jobs(
-                                workflow_run, organization, cast(str, repo_name)
-                            )
-                            for workflow_run in batch
-                        )
+                batch = await asyncio.gather(
+                    *(
+                        self._attach_jobs(workflow_run, organization, repo_name)
+                        for workflow_run in batch
                     )
                 )
             yield batch

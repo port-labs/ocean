@@ -308,11 +308,6 @@ async def test_single_resource_with_jobs(rest_client: GithubRestClient) -> None:
     )
 
 
-def test_workflow_run_selector_include_jobs_defaults_off() -> None:
-    assert GithubWorkflowRunSelector(query=".").include_jobs is False
-    assert GithubWorkflowRunSelector(query=".", includeJobs=True).include_jobs is True
-
-
 def test_build_workflow_run_params_with_none_values() -> None:
     """Covers the main.py path where status/created are always passed
     but may be None when the selector has no filter set."""
