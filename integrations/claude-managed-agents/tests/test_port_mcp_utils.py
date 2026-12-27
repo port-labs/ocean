@@ -276,6 +276,17 @@ async def test_credential_names_differ_by_query() -> None:
 
 
 @pytest.mark.asyncio
+async def test_credential_name_ignores_a_slash_in_the_query() -> None:
+    url = "https://mcp.getport.io/v1/virtual-server/_factory_executer?skills=a/b"
+
+    created = await _created_credential(url)
+
+    assert re.fullmatch(
+        r"port-virtual-_factory_executer-[0-9a-f]{8}", created["display_name"]
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("url", "display_name"),
     [

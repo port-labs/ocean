@@ -172,8 +172,8 @@ def _credential_display_name(url: str) -> str:
     normalized = _normalize_port_mcp_url(url)
     if normalized == port_mcp_base_url():
         return PORT_MCP_CREDENTIAL_NAME
-    last_segment, has_query, _ = normalized.rsplit("/", maxsplit=1)[-1].partition("?")
-    name = f"port-virtual-{last_segment}"
+    path, has_query, _ = normalized.partition("?")
+    name = f"port-virtual-{path.rsplit('/', maxsplit=1)[-1]}"
     if has_query:
         name = f"{name}-{hashlib.sha256(normalized.encode()).hexdigest()[:8]}"
     return name[:CREDENTIAL_DISPLAY_NAME_MAX_LENGTH]
