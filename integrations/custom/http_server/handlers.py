@@ -514,9 +514,6 @@ class HeaderLinkPagination(PaginationHandler):
             if follow_up_get:
                 current_method = "GET"
                 current_body = None
-            else:
-                current_method = method
-                current_body = body
 
 
 # Registry of available pagination handlers
