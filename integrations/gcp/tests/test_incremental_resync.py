@@ -21,6 +21,14 @@ TOPIC = "pubsub.googleapis.com/Topic"
 SUBSCRIPTION = "pubsub.googleapis.com/Subscription"
 CLUSTER = "container.googleapis.com/Cluster"
 CLOUD_FUNCTION = "gcpCloudFunction"
+REGISTRY_AGENT = "gcpRegistryAgent"
+MCP_SERVER = "gcpMcpServer"
+AGENT_SESSION = "gcpAgentSession"
+AGENT_SKILL = "gcpAgentSkill"
+AGENT_ENVIRONMENT = "gcpAgentEnvironment"
+AGENT_POLICY = "gcpAgentPolicy"
+AGENT_TASK = "gcpAgentTask"
+REASONING_ENGINE = "aiplatform.googleapis.com/ReasoningEngine"
 CLOUD_RESOURCE = "cloudResource"
 IAM_POLICY = "iamPolicy"
 
@@ -553,3 +561,93 @@ async def test_iam_policy_continues_when_the_only_changed_project_denies(
         batches = await collect(gcp_main.resync_iam_policies, IAM_POLICY)
 
     assert batches == []
+
+
+def test_the_agent_registry_kinds_get_no_incremental_handler(gcp_main: Any) -> None:
+    integration = ocean_module._port_ocean.app.integration
+
+    for kind in (
+        REGISTRY_AGENT,
+        MCP_SERVER,
+        AGENT_SESSION,
+        AGENT_SKILL,
+        AGENT_ENVIRONMENT,
+        AGENT_POLICY,
+        AGENT_TASK,
+    ):
+        assert integration.event_strategy.resync[kind], f"resync lost {kind}"
+        assert not integration.event_strategy.incremental[
+            kind
+        ], f"{kind} cannot be narrowed by the audit sweep"
+
+
+def test_the_agent_runtime_kind_keeps_its_incremental_handler(gcp_main: Any) -> None:
+    integration = ocean_module._port_ocean.app.integration
+
+    assert integration.event_strategy.resync[REASONING_ENGINE]
+    assert integration.event_strategy.incremental[REASONING_ENGINE]
+
+
+@pytest.mark.asyncio
+async def test_the_agent_registry_kinds_route_to_their_own_listing(
+    gcp_main: Any,
+) -> None:
+    from gcp_core.search.resource_searches import (
+        list_all_agent_environments_per_project,
+        list_all_agent_policies_per_project,
+        list_all_agent_sessions_per_project,
+        list_all_agent_tasks_per_project,
+        list_all_agent_skills_per_project,
+        list_all_mcp_servers_per_project,
+        list_all_registry_agents_per_project,
+    )
+
+    iterator = MagicMock(side_effect=lambda *a, **k: single_page([])())
+    selector = MagicMock(filter="state=x", locations=["us-east1"])
+    controllers = AsyncMock(return_value=(None, None))
+
+    with (
+        patch.object(gcp_main, "get_projects_in_scope", single_page([CHANGED])),
+        patch.object(
+            gcp_main,
+            "resolve_request_controllers",
+            controllers,
+        ),
+        patch.object(
+            gcp_main,
+            "get_current_resource_config",
+            MagicMock(return_value=MagicMock(selector=selector)),
+        ),
+        patch.object(gcp_main, "iterate_per_project", iterator),
+    ):
+        await collect(gcp_main.resync_registry_agents, REGISTRY_AGENT)
+        assert iterator.call_args.args[0] is list_all_registry_agents_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
+
+        await collect(gcp_main.resync_mcp_servers, MCP_SERVER)
+        assert iterator.call_args.args[0] is list_all_mcp_servers_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
+
+        await collect(gcp_main.resync_agent_sessions, AGENT_SESSION)
+        assert iterator.call_args.args[0] is list_all_agent_sessions_per_project
+        assert iterator.call_args.kwargs["listing_filter"] == "state=x"
+
+        await collect(gcp_main.resync_agent_skills, AGENT_SKILL)
+        assert iterator.call_args.args[0] is list_all_agent_skills_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
+
+        await collect(gcp_main.resync_agent_environments, AGENT_ENVIRONMENT)
+        assert iterator.call_args.args[0] is list_all_agent_environments_per_project
+        assert iterator.call_args.kwargs["listing_filter"] == "state=x"
+
+        await collect(gcp_main.resync_agent_policies, AGENT_POLICY)
+        assert iterator.call_args.args[0] is list_all_agent_policies_per_project
+        assert iterator.call_args.kwargs["locations"] == ["us-east1"]
+
+        await collect(gcp_main.resync_agent_tasks, AGENT_TASK)
+        assert iterator.call_args.args[0] is list_all_agent_tasks_per_project
+        assert iterator.call_args.kwargs["listing_filter"] == "state=x"
+
+    assert not controllers.await_count
+    for call in iterator.call_args_list:
+        assert "rate_limiter" not in call.kwargs
