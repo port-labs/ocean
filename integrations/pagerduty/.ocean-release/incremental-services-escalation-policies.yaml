@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added incremental resync for the services and escalation_policies kinds. Each run reads the audit trail since the last run and re-fetches only the services and escalation policies that were created or updated, with the on-call users and analytics recomputed for those, falling back to listing everything when the audit trail cannot be read. The on-call users and analytics of unchanged services and policies refresh on the next full resync
