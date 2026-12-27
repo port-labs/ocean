@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 from typing import Any, cast
 from collections.abc import AsyncIterator, Iterator
@@ -227,6 +228,67 @@ async def test_ensure_port_mcp_binding_creates_vault_and_credential() -> None:
         "mcp_server_url": "https://mcp.getport.io/v1",
     }
     client.beta.vaults.credentials.update.assert_not_awaited()
+
+
+async def _created_credential(url: str) -> dict[str, Any]:
+    client = MagicMock()
+    client.paginate = empty_vault_pages
+    client.beta.vaults.credentials.create = AsyncMock(
+        return_value=SimpleNamespace(id="cred_new")
+    )
+    with (
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.ocean",
+            mock_ocean_with_client_secret(),
+        ),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        await ensure_port_mcp_credential(
+            client, workflow_run_with_port_mcp(), "vault_1", url
+        )
+    return cast(dict[str, Any], client.beta.vaults.credentials.create.await_args.kwargs)
+
+
+@pytest.mark.asyncio
+async def test_credential_name_leaves_out_a_long_skills_query() -> None:
+    skills = ",".join(f"skills%2Fsome-long-skill-name-{n}" for n in range(20))
+    url = f"https://mcp.getport.io/v1/virtual-server/_factory_executer?line=a_line_with_a_long_identifier&skills={skills}"
+
+    created = await _created_credential(url)
+
+    assert re.fullmatch(
+        r"port-virtual-_factory_executer-[0-9a-f]{8}", created["display_name"]
+    )
+    assert created["auth"]["mcp_server_url"] == url
+
+
+@pytest.mark.asyncio
+async def test_credential_names_differ_by_query() -> None:
+    base = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+
+    first = await _created_credential(f"{base}?line=a&skills=x")
+    second = await _created_credential(f"{base}?line=b&skills=x")
+
+    assert first["display_name"] != second["display_name"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("url", "display_name"),
+    [
+        ("https://mcp.getport.io/v1", "port-mcp"),
+        ("https://mcp.getport.io/v1/virtual-server/payments", "port-virtual-payments"),
+    ],
+)
+async def test_credential_name_without_query_is_unchanged(
+    url: str, display_name: str
+) -> None:
+    created = await _created_credential(url)
+
+    assert created["display_name"] == display_name
 
 
 @pytest.mark.asyncio

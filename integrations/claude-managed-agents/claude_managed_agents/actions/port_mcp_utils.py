@@ -38,6 +38,8 @@ from port_ocean.core.models import WorkflowNodeRun
 PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
 VIRTUAL_MCP_SERVER_NAME_PREFIX = "port-virtual-mcp-"
+# The longest credential display name Claude accepts.
+CREDENTIAL_DISPLAY_NAME_MAX_LENGTH = 255
 # The most credentials Claude keeps in one vault.
 VAULT_CREDENTIALS_LIMIT = 20
 # Pruned to below the limit, so replicas that add at the same time don't overflow the vault.
@@ -166,10 +168,15 @@ def _tool_mcp_server_name(tool: Tool | dict[str, Any]) -> str | None:
 
 
 def _credential_display_name(url: str) -> str:
+    """The query, which can hold a line and many skills, is replaced by a hash of the URL."""
     normalized = _normalize_port_mcp_url(url)
     if normalized == port_mcp_base_url():
         return PORT_MCP_CREDENTIAL_NAME
-    return f"port-virtual-{normalized.rsplit('/', maxsplit=1)[-1]}"
+    last_segment, has_query, _ = normalized.rsplit("/", maxsplit=1)[-1].partition("?")
+    name = f"port-virtual-{last_segment}"
+    if has_query:
+        name = f"{name}-{hashlib.sha256(normalized.encode()).hexdigest()[:8]}"
+    return name[:CREDENTIAL_DISPLAY_NAME_MAX_LENGTH]
 
 
 def _dump_mcp_server(
@@ -265,7 +272,7 @@ async def ensure_port_mcp_credential(
     display_name = _credential_display_name(url)
     if credential_match is None:
         await prune_virtual_mcp_credentials(client, vault_id, credentials)
-        logger.info(f"Creating Port MCP credential '{display_name}'")
+        logger.info(f"Creating Port MCP credential '{display_name}' for {url}")
         raw_credential: Any = await client.beta.vaults.credentials.create(
             vault_id,
             auth={
