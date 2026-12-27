@@ -84,7 +84,6 @@ async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyServiceResourceConfig, event.resource_config
     ).selector
 
-    # None on a full resync.
     sync_cursor = active_incremental_cursor()
 
     async for services in pager_duty_client.paginate_services(
@@ -114,7 +113,6 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyScheduleResourceConfig, event.resource_config
     ).selector.api_query_params
 
-    # None on a full resync.
     sync_cursor = active_incremental_cursor()
 
     async for schedules in pager_duty_client.paginate_schedules(
@@ -148,7 +146,6 @@ async def on_escalation_policies_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYP
         PagerdutyEscalationPolicyResourceConfig, event.resource_config
     ).selector
 
-    # None on a full resync.
     sync_cursor = active_incremental_cursor()
 
     async for escalation_policies in pager_duty_client.paginate_escalation_policies(
