@@ -370,7 +370,7 @@ class AbstractAgentRuntimeInput(AbstractActionInput):
     @field_validator("agentRuntime")
     @classmethod
     def validate_resource_name(cls, value: str) -> str:
-        if not RESOURCE_NAME_PATTERN.match(value):
+        if not RESOURCE_NAME_PATTERN.fullmatch(value):
             raise ValueError(
                 "agentRuntime must be an Agent Runtime resource name, "
                 "projects/{project}/locations/{location}/reasoningEngines/{engine}"
@@ -387,7 +387,7 @@ class AbstractSessionInput(AbstractAgentRuntimeInput):
     @field_validator("sessionId")
     @classmethod
     def validate_session_id(cls, value: str | None) -> str | None:
-        if value is not None and not SESSION_ID_PATTERN.match(value):
+        if value is not None and not SESSION_ID_PATTERN.fullmatch(value):
             raise ValueError("sessionId must be a session id, with no path separators")
         return value
 
@@ -429,7 +429,7 @@ class AgentTaskInputs(AbstractAgentRuntimeInput):
     @field_validator("taskId")
     @classmethod
     def validate_task_id(cls, value: str) -> str:
-        if not TASK_ID_PATTERN.match(value):
+        if not TASK_ID_PATTERN.fullmatch(value):
             raise ValueError("taskId must be a task id, with no path separators")
         return value
 

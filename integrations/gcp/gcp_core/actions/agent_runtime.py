@@ -10,6 +10,7 @@ from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 from port_ocean.utils.async_http import http_async_client
 
 from gcp_core.actions.exceptions import (
+    AgentGoneError,
     AgentRuntimeError,
     TaskNotFoundError,
     error_message,
@@ -66,12 +67,12 @@ def _check(response: httpx.Response, doing: str, names_task: bool) -> None:
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as error:
-        lost = (
-            names_task
-            and response.status_code == httpx.codes.NOT_FOUND
-            and ENGINE_NOT_FOUND_REASON not in response.text
-        )
-        kind = TaskNotFoundError if lost else AgentRuntimeError
+        kind = AgentRuntimeError
+        if response.status_code == httpx.codes.NOT_FOUND:
+            if ENGINE_NOT_FOUND_REASON in response.text:
+                kind = AgentGoneError
+            elif names_task:
+                kind = TaskNotFoundError
         raise kind.from_response(response, f"Could not {doing}") from error
 
 
@@ -386,9 +387,10 @@ async def send_message(
 
     Never marked `retryable`: a retried send invokes the agent a second time.
 
-    `timeout` starts once the call has been counted, so it is only ever the agent's time. httpx bounds each read rather than the turn, so an agent that keeps emitting would
-    outlast any value given there. The response is read in full before this returns, so a streaming
-    endpoint has finished the turn by then.
+    `timeout` starts once the call has been counted, so it is only ever the agent's time. httpx
+    bounds each read rather than the turn, so an agent that keeps emitting would outlast any value
+    given there. The response is read in full before this returns, so a streaming endpoint has
+    finished the turn by then.
     """
     await _count_call(name, _quota_for(endpoint))
     logger.debug(f"Sending a prompt to agent runtime {name!r} via {endpoint!r}")
@@ -401,7 +403,7 @@ async def send_message(
                 json=payload,
                 timeout=httpx.Timeout(timeout, connect=DEFAULT_REQUEST_TIMEOUT),
             )
-    except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
         raise AgentRuntimeError(
             f"Could not connect to agent runtime '{name}', so the prompt was not sent"
         ) from error

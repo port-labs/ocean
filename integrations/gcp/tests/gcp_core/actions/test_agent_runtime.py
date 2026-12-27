@@ -23,6 +23,7 @@ from gcp_core.actions.agent_runtime import (
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 from gcp_core.actions.exceptions import (
     MAX_DETAIL_CHARS,
+    AgentGoneError,
     AgentRuntimeError,
     TaskNotFoundError,
     error_message,
@@ -806,6 +807,7 @@ async def test_a_call_that_got_no_answer_says_why(
     [
         pytest.param(httpx.ConnectError(""), "was not sent", id="never connected"),
         pytest.param(httpx.ConnectTimeout(""), "was not sent", id="connect timeout"),
+        pytest.param(httpx.PoolTimeout(""), "was not sent", id="no free connection"),
         pytest.param(httpx.ReadTimeout(""), "may still be working", id="read timeout"),
         pytest.param(
             httpx.RemoteProtocolError("hung up"), "may still be working", id="hung up"
@@ -853,7 +855,7 @@ async def test_only_a_missing_task_is_worth_asking_for_again() -> None:
                 await read_task(ENGINE, "t-1", "tok")
             raised.append(type(error.value))
 
-    assert raised == [TaskNotFoundError, AgentRuntimeError, AgentRuntimeError]
+    assert raised == [TaskNotFoundError, AgentGoneError, AgentRuntimeError]
 
 
 async def test_a_task_is_asked_for_until_it_is_found(slept: list[float]) -> None:

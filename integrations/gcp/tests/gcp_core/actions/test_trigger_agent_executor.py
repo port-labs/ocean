@@ -20,6 +20,7 @@ from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from gcp_core.actions.exceptions import (
     AccessTokenError,
+    AgentGoneError,
     AgentRuntimeError,
     AgentTaskFailedError,
     MissingAccessTokenError,
@@ -304,6 +305,8 @@ async def test_an_agent_that_speaks_a2a_is_reached_through_message_send(
     assert payload["message"]["role"] == "ROLE_USER"
     assert payload["message"]["content"] == [{"text": "hello"}]
     assert payload["message"]["messageId"]
+    # Left out, newer A2A servers hold the request open until the agent is done.
+    assert payload["configuration"] == {"blocking": False}
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["message"] == f"Agent runtime {ENGINE} replied: done"
     assert run.output["taskId"] == "task-1"
@@ -839,7 +842,8 @@ async def test_a_context_reaches_the_agent_inside_the_message(
             "messageId": send.await_args.args[2]["message"]["messageId"],
             "content": [{"text": "hello"}],
             "contextId": "ctx-1",
-        }
+        },
+        "configuration": {"blocking": False},
     }
 
 
@@ -1933,33 +1937,6 @@ async def test_an_action_run_is_given_the_task_it_can_poll_or_cancel(
     assert "ctx-1" in message
 
 
-async def test_a_count_whose_digits_appear_in_the_engine_name_still_reaches_an_action_run(
-    module: Any, port_client: MagicMock
-) -> None:
-    """A resource name is mostly digits, so any small count is a substring of the message it would
-    be appended to. A missing turnCount is also the signal that the conversation was not read.
-    """
-    run = make_run(
-        agentRuntime=ENGINE,
-        prompt="hello",
-        sessionId="s-1",
-        userId="jason",
-        includeConversation=True,
-    )
-
-    await run_executor(
-        module,
-        port_client,
-        run,
-        UNARY_ENGINE,
-        send_body={"output": "the answer"},
-        conversation=([turn("user", "hello")], True),
-    )
-
-    message = port_client.report_run_completed.await_args.kwargs["message"]
-    assert "turnCount: 1" in message
-
-
 WORKING = {"id": "t-1", "contextId": "ctx-1", "status": {"state": "TASK_STATE_WORKING"}}
 FINISHED = {
     "id": "t-1",
@@ -2016,24 +1993,6 @@ async def test_a_run_that_does_not_wait_reports_the_task(
     assert run.output["taskId"] == "t-1"
 
 
-async def test_a_refused_read_ends_the_wait_and_keeps_the_task(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_node_run()
-
-    with pytest.raises(AgentRuntimeError, match="denied"):
-        await run_executor(
-            module,
-            port_client,
-            run,
-            A2A_ENGINE,
-            send_body={"task": WORKING},
-            task=http_error({"error": {"message": "denied"}}, 403),
-        )
-
-    assert run.output["taskId"] == "t-1"
-
-
 async def test_the_wait_ends_with_the_time_the_turn_was_given(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -2052,23 +2011,6 @@ async def test_the_wait_ends_with_the_time_the_turn_was_given(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert "stopped waiting" in completed["message"]
-
-
-async def test_a_task_never_found_fails_naming_it(
-    module: Any, port_client: MagicMock
-) -> None:
-    run = make_node_run()
-    soon = asyncio.get_running_loop().time() + 0.05
-
-    with pytest.raises(AgentRuntimeError, match="task t-1.*Task not found"):
-        await run_executor(
-            module,
-            port_client,
-            run,
-            A2A_ENGINE,
-            send=[(json.dumps({"task": WORKING}), soon)],
-            task=TaskNotFoundError("Task not found"),
-        )
 
 
 async def test_an_answer_is_repeated_until_the_task_is_found(
@@ -2267,3 +2209,175 @@ async def test_the_closing_message_is_left_for_ocean_to_log(
     closing = port_client.report_run_completed.await_args.kwargs["message"]
     logged = [call.args[1] for call in port_client.post_run_log.await_args_list]
     assert closing not in logged
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(http_error({"error": {"message": "x"}}, 500), id="server error"),
+        pytest.param(AccessTokenError("no token"), id="no credential"),
+        pytest.param(TaskNotFoundError("Task not found"), id="another copy answered"),
+    ],
+)
+async def test_a_check_that_fails_does_not_end_the_wait(
+    module: Any, port_client: MagicMock, slept: list[float], failure: Exception
+) -> None:
+    run = make_node_run()
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={"task": WORKING},
+        task=[failure, failure, WORKING, failure, failure, FINISHED],
+    )
+
+    assert run.output["answer"] == "the result"
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+async def test_checks_that_keep_failing_report_the_task_not_a_failure(
+    module: Any, port_client: MagicMock, slept: list[float]
+) -> None:
+    run = make_node_run()
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send_body={"task": WORKING},
+        task=http_error({"error": {"message": "denied"}}, 403),
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["status_label"] == "Task running"
+    assert "denied" in completed["message"]
+    assert "get_agent_task" in completed["message"]
+    assert run.output["taskId"] == "t-1"
+    assert run.output["state"] == "TASK_STATE_WORKING"
+    assert len(slept) == 2
+
+
+async def test_a_task_never_found_is_reported_as_it_was_accepted(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run()
+    soon = asyncio.get_running_loop().time() + 0.05
+
+    await run_executor(
+        module,
+        port_client,
+        run,
+        A2A_ENGINE,
+        send=[(json.dumps({"task": WORKING}), soon)],
+        task=TaskNotFoundError("Task not found"),
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert "Task not found" in completed["message"]
+    assert run.output["taskId"] == "t-1"
+
+
+async def run_with_tokens(
+    module: Any, port_client: MagicMock, run: Any, tokens: list[Any], **answers: Any
+) -> None:
+    with patch.object(module, "access_token", AsyncMock(side_effect=tokens)):
+        await run_executor(module, port_client, run, **answers)
+
+
+async def test_a_credential_lost_while_waiting_does_not_lose_the_task(
+    module: Any, port_client: MagicMock, slept: list[float]
+) -> None:
+    run = make_node_run()
+
+    await run_with_tokens(
+        module,
+        port_client,
+        run,
+        ["tok", AccessTokenError("503"), "tok"],
+        engine=A2A_ENGINE,
+        send_body={"task": WORKING},
+        task=FINISHED,
+    )
+
+    assert run.output["answer"] == "the result"
+
+
+@pytest.mark.parametrize("second, turns", [("new", 1), (AccessTokenError("503"), None)])
+async def test_the_conversation_is_read_with_its_own_token(
+    module: Any, port_client: MagicMock, second: Any, turns: int | None
+) -> None:
+    """The first token can expire while the agent works, and failing to get another must not cost
+    the answer already in hand."""
+    run = make_node_run(sessionId="s-1", includeConversation=True)
+    read = AsyncMock(return_value=([MagicMock()], True))
+
+    with patch.object(module, "read_conversation", read):
+        await run_with_tokens(
+            module,
+            port_client,
+            run,
+            ["old", second],
+            engine=UNARY_ENGINE,
+            send_body={"output": "the answer"},
+        )
+
+    assert run.output["answer"] == "the answer"
+    assert run.output.get("turnCount") == turns
+    if turns:
+        assert read.await_args is not None
+        assert read.await_args.args[-1] == "new"
+
+
+async def test_an_action_run_does_not_read_a_conversation_it_cannot_publish(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(
+        agentRuntime=ENGINE, prompt="hi", sessionId="s-1", includeConversation=True
+    )
+    read = AsyncMock()
+
+    with patch.object(module, "read_conversation", read):
+        await run_executor(
+            module, port_client, run, UNARY_ENGINE, send_body={"output": "hi"}
+        )
+
+    read.assert_not_awaited()
+
+
+@pytest.mark.parametrize("field", ["agentRuntime", "sessionId", "taskId"])
+def test_an_id_ending_in_a_line_break_is_refused(field: str) -> None:
+    """It would break the URL the id is put into."""
+    from gcp_core.actions.models import AgentTaskInputs, TriggerAgentInputs
+
+    given = {"agentRuntime": ENGINE, "prompt": "hi"}
+    inputs: Any = TriggerAgentInputs
+    if field == "taskId":
+        given, inputs = {"agentRuntime": ENGINE}, AgentTaskInputs
+    value = ENGINE if field == "agentRuntime" else "id-1"
+
+    with pytest.raises(InvalidActionParametersError):
+        inputs.from_execution_properties(given | {field: f"{value}\n"})
+
+
+async def test_an_agent_deleted_while_waiting_fails_the_run_at_once(
+    module: Any, port_client: MagicMock, slept: list[float]
+) -> None:
+    run = make_node_run()
+
+    with pytest.raises(AgentGoneError):
+        await run_executor(
+            module,
+            port_client,
+            run,
+            A2A_ENGINE,
+            send_body={"task": WORKING},
+            task=AgentGoneError("The Reasoning Engine was not found"),
+        )
+
+    assert slept == []
+    assert run.output["taskId"] == "t-1"

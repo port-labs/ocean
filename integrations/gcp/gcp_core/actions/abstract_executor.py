@@ -42,7 +42,7 @@ class AbstractGCPExecutor(AbstractExecutor):
         self, run: IntegrationRun
     ) -> float:
         name = run.execution_properties.get("agentRuntime")
-        if not isinstance(name, str) or not RESOURCE_NAME_PATTERN.match(name):
+        if not isinstance(name, str) or not RESOURCE_NAME_PATTERN.fullmatch(name):
             # `execute` refuses it with the reason.
             return 0.0
         return await seconds_until_quota(name, self.QUOTAS)

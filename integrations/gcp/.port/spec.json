@@ -133,7 +133,7 @@
           "name": "timeoutSeconds",
           "title": "Timeout (seconds)",
           "type": "number",
-          "description": "How long to wait for the agent, from 1 to 3600 seconds (default 600), counted from when the prompt is sent. If an agent reached over A2A is still working when it ends, the run succeeds with the taskId for get_agent_task to check. Any other agent fails the run.",
+          "description": "How long to wait for the agent, from 1 to 3600 seconds (default 600), counted from when the prompt is sent. If an agent reached over A2A is still working when it ends, or its task cannot be checked, the run succeeds with the taskId for get_agent_task to check. Any other agent fails the run.",
           "required": false,
           "default": 600
         },
@@ -149,7 +149,7 @@
           "name": "includeConversation",
           "title": "Include conversation",
           "type": "boolean",
-          "description": "Read the session's most recent turns after the agent answers, and publish them in the run output. Needs a session, so it does nothing for agents reached over A2A. A long conversation is published from its latest turns, with turnsTruncated set. A read the API refuses does not fail the run.",
+          "description": "Read the session's most recent turns after the agent answers, and publish them in the run output, which only workflow runs have. Needs a session, so it does nothing for agents reached over A2A. A long conversation is published from its latest turns, with turnsTruncated set. A read the API refuses does not fail the run.",
           "default": false
         }
       ]
@@ -178,7 +178,7 @@
     {
       "name": "cancel_agent_task",
       "icon": "GoogleCloud",
-      "description": "Stop a task trigger_agent started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task, so the run's output carries the state it reached.",
+      "description": "Stop a task trigger_agent started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task, so the run's output carries the state it reached. A cancel needs a free action worker, so it waits while every worker is held by a waiting trigger_agent run.",
       "inputs": [
         {
           "name": "agentRuntime",

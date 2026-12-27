@@ -5,7 +5,8 @@ from uuid import uuid4
 
 from loguru import logger
 from port_ocean.context.ocean import ocean
-from port_ocean.core.models import IntegrationRun
+from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
+from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 from gcp_core.actions.abstract_executor import (
     TASK_RUNNING_STATUS_LABEL,
@@ -30,6 +31,7 @@ from gcp_core.actions.agent_runtime import (
     until_found,
 )
 from gcp_core.actions.exceptions import (
+    AgentGoneError,
     AgentNotTriggerableError,
     AgentRuntimeError,
     SessionNotFoundError,
@@ -53,6 +55,8 @@ from gcp_core.actions.utils import access_token
 SENDING_STATUS_LABEL = "Sending prompt"
 
 TASK_POLL_SECONDS = 10
+
+MAX_FAILED_CHECKS = 3
 
 
 def _select_method(
@@ -178,7 +182,8 @@ def _a2a_payload(inputs: TriggerAgentInputs, name: str) -> dict[str, Any]:
         message["contextId"] = inputs.contextId
     if inputs.taskId:
         message["taskId"] = inputs.taskId
-    return {"message": message}
+    # Left out, newer A2A servers hold the request open until the agent is done.
+    return {"message": message, "configuration": {"blocking": False}}
 
 
 def _check_session_inputs(
@@ -220,31 +225,46 @@ def _read_reply(endpoint: str, body: str, name: str, via: str) -> AgentReply:
     )
 
 
-async def _wait_for_task(name: str, task_id: str, deadline: float) -> AgentReply:
-    """Check a task until it ends, asks something, or time runs out, and answer with its latest
-    state. An agent that keeps its tasks in memory answers most checks from a copy that never saw
-    the task, so a check that does not find it is repeated sooner than one that does."""
-    latest: AgentReply | None = None
-    missing: TaskNotFoundError | None = None
+async def _wait_for_task(
+    name: str, sent: AgentReply, task_id: str, deadline: float
+) -> tuple[AgentReply, str]:
+    """Check a task until it ends, asks something, or time runs out. Answers with its latest state
+    and, for a task that has not ended, why the wait did.
+
+    The agent has the prompt by now, so a check that fails says nothing about its work and is not
+    raised, unless it says the agent is gone. An agent that keeps its tasks in memory answers most
+    checks from a copy that never saw the task, so a check that does not find it is repeated
+    sooner, and is not counted as failed.
+    """
+    latest = sent
+    failure: ActionExecutionError | None = None
+    failed = 0
+    stopped = "its time ran out"
     try:
         async with asyncio.timeout_at(deadline):
-            while latest is None or not latest.ended:
+            while not latest.ended:
                 try:
                     # Read on every check, because a wait can outlast one token.
                     latest = await read_task(name, task_id, await access_token())
+                    failure, failed = None, 0
                 except TaskNotFoundError as error:
-                    missing = error
+                    failure = error
+                    logger.debug(f"{error}. Checking again")
                     await asyncio.sleep(TASK_FIND_SECONDS)
                     continue
+                except AgentGoneError:
+                    raise
+                except ActionExecutionError as error:
+                    failure, failed = error, failed + 1
+                    logger.warning(f"Check {failed} of a running task failed: {error}")
+                    if failed == MAX_FAILED_CHECKS:
+                        stopped = f"{failed} checks in a row failed"
+                        break
                 if not latest.ended:
                     await asyncio.sleep(TASK_POLL_SECONDS)
-    except TimeoutError as error:
-        if latest is None:
-            raise AgentRuntimeError(
-                f"Agent runtime '{name}' took the prompt as task {task_id}, but the task could "
-                f"not be read before the time ran out: {missing or 'no check was answered'}"
-            ) from error
-    return latest
+    except TimeoutError:
+        pass
+    return latest, f"{stopped}. The last check: {failure}" if failure else stopped
 
 
 class TriggerAgentExecutor(AbstractGCPExecutor):
@@ -331,8 +351,8 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
                 f"contextId: {output.get('contextId')})",
                 TASK_RUNNING_STATUS_LABEL,
             )
-            reply = await _wait_for_task(name, reply.taskId, deadline)
-            unfinished = f"The run stopped waiting after {timeout:g} second(s)."
+            reply, stopped = await _wait_for_task(name, reply, reply.taskId, deadline)
+            unfinished = f"The run stopped waiting for it because {stopped}."
         await self._report_reply(
             run,
             reply,
@@ -385,12 +405,17 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         logger.info(f"Agent runtime {name} answered a prompt via {via}")
         reply = _read_reply(endpoint, body, name, via)
 
-        if inputs.includeConversation and not reply.error:
-            output |= await self._conversation(run, name, session_id, token)
+        # Only a workflow run has an output to publish it in.
+        if (
+            inputs.includeConversation
+            and not reply.error
+            and isinstance(run, WorkflowNodeRun)
+        ):
+            output |= await self._conversation(run, name, session_id)
         await self._report_reply(run, reply, output, unfinished="")
 
     async def _conversation(
-        self, run: IntegrationRun, name: str, session_id: str | None, token: str
+        self, run: IntegrationRun, name: str, session_id: str | None
     ) -> dict[str, Any]:
         if not session_id:
             logger.warning(
@@ -400,9 +425,9 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
             return {}
         try:
             turns, complete = await read_conversation(
-                name, session_id, DEFAULT_EVENT_COUNT, token
+                name, session_id, DEFAULT_EVENT_COUNT, await access_token()
             )
-        except (AgentRuntimeError, TimeoutError) as error:
+        except (ActionExecutionError, TimeoutError) as error:
             reason = str(error) or type(error).__name__
             logger.warning(
                 f"Could not read the conversation in session {session_id} on agent runtime "

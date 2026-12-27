@@ -96,6 +96,10 @@ class AgentRuntimeError(ActionExecutionError):
         return cls(f"{prefix}: {_response_detail(response)}")
 
 
+class AgentGoneError(AgentRuntimeError):
+    """Raised when the agent itself no longer exists, so nothing it was doing can finish."""
+
+
 class TaskNotFoundError(AgentRuntimeError):
     """Raised when an agent does not know the task it was asked about.
 
