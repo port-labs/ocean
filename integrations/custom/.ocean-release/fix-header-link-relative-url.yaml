@@ -1,0 +1,6 @@
+bump: patch
+changelog-type: bugfix
+changelog: >-
+  Fix header_link pagination for APIs such as Snowflake SQL API - resolve relative
+  Link URLs against base_url (matching next_link), and fetch follow-up pages with
+  GET and no request body.
