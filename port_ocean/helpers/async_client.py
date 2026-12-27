@@ -9,6 +9,7 @@ from port_ocean.helpers.ip_blocker import IPBlockerTransport
 from port_ocean.helpers.retry import RetryConfig, RetryTransport
 from port_ocean.helpers.ssl import resolve_verify_param
 from port_ocean.helpers.stream import Stream
+from port_ocean.identity_propagation.user_token import UserTokenTransport
 
 
 class OceanAsyncClient(httpx.AsyncClient):
@@ -53,7 +54,7 @@ class OceanAsyncClient(httpx.AsyncClient):
             return super()._init_transport(transport=transport, **kwargs)
 
         inner = self._transport_class(
-            wrapped_transport=httpx.AsyncHTTPTransport(**kwargs),
+            wrapped_transport=UserTokenTransport(**kwargs),
             retry_config=self._retry_config,
             logger=logger,
             **(self._transport_kwargs or {}),
@@ -64,7 +65,7 @@ class OceanAsyncClient(httpx.AsyncClient):
         self, proxy: httpx.Proxy, **kwargs: Any
     ) -> httpx.AsyncBaseTransport:
         inner = self._transport_class(
-            wrapped_transport=httpx.AsyncHTTPTransport(proxy=proxy, **kwargs),
+            wrapped_transport=UserTokenTransport(proxy=proxy, **kwargs),
             retry_config=self._retry_config,
             logger=logger,
             **(self._transport_kwargs or {}),

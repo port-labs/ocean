@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Pause identity-propagated runs and ask the user to sign in again when the provider rejects their token before it expires, instead of failing the run
