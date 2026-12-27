@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.15 (2026-12-27)
+
+
+### Bug Fixes
+
+- Factory stages with many skills no longer fail to start with `display_name: maximum string length is 255`. A virtual MCP credential's name now uses a hash of its URL in place of the query.
+
+
+## 0.19.14 (2026-12-27)
+
+
+### Improvements
+
+- The trigger agent action now deletes unused virtual MCP credentials from its vault, not only the factory executer's, so a vault does not fill up as factory stages change their MCP servers (#99572827)
+
+
+## 0.19.13 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.19.12 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.19.11 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.19.10 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
 ## 0.19.9 (2026-12-23)
 
 

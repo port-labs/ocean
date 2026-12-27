@@ -376,6 +376,10 @@
           "title": "Application Services",
           "type": "array"
         },
+        "vulnerableAsset": {
+          "title": "Vulnerable Asset",
+          "type": "object"
+        },
         "updatedAt": {
           "title": "Updated At",
           "type": "string",

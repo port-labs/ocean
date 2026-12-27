@@ -36,7 +36,8 @@ class ThreadWebhookProcessor(PlainAbstractWebhookProcessor):
             )
 
         client = PlainClient()
-        thread = await client.get_thread(thread_id)
+        include_links = bool(getattr(resource_config.selector, "include_links", False))
+        thread = await client.get_thread(thread_id, include_links=include_links)
         exclude_done = bool(
             getattr(resource_config.selector, "exclude_done_threads", False)
         )

@@ -1,8 +1,8 @@
 [
   {
-    "icon": "Cursor",
-    "title": "Cursor Insights",
-    "description": "Monitor Cursor AI usage, adoption, and productivity metrics",
+    "icon": "Grok",
+    "title": "Grok Build Insights",
+    "description": "Monitor Grok Build (formerly Cursor) AI usage, adoption, and productivity metrics",
     "protected": false,
     "widgets": [
       {
@@ -50,7 +50,7 @@
             "blueprint": "cursorDailyUsage",
             "calculationBy": "entities",
             "unit": "none",
-            "description": "Number of active users using Cursor AI.",
+            "description": "Number of active users using Grok Build AI.",
             "title": "Total Active Users",
             "dataset": [
               {
@@ -93,7 +93,7 @@
             "id": "cursorTotalCost",
             "blueprint": "cursorUsageEvent",
             "calculationBy": "property",
-            "description": "Total cost of Cursor AI usage.",
+            "description": "Total cost of Grok Build AI usage.",
             "title": "Total Cost (USD)",
             "chartType": "aggregateByProperty",
             "dataset": [
