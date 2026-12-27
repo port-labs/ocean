@@ -1,9 +1,9 @@
 [
   {
     "identifier": "cursorDailyUsage",
-    "description": "Daily team usage metrics from Cursor Admin API",
-    "title": "Cursor Daily Usage",
-    "icon": "Cursor",
+    "description": "Daily team usage metrics from Grok Build Admin API",
+    "title": "Grok Build Daily Usage",
+    "icon": "Grok",
     "schema": {
       "properties": {
         "day": {
@@ -109,9 +109,9 @@
   },
   {
     "identifier": "cursorUsageEvent",
-    "description": "Detailed Cursor usage events with model and cost metadata",
-    "title": "Cursor Usage Event",
-    "icon": "Cursor",
+    "description": "Detailed Grok Build usage events with model and cost metadata",
+    "title": "Grok Build Usage Event",
+    "icon": "Grok",
     "schema": {
       "properties": {
         "timestamp": {
@@ -166,7 +166,7 @@
         },
         "cursor_token_fee": {
           "type": "number",
-          "title": "Cursor Token Fee"
+          "title": "Grok Build Token Fee"
         },
         "is_headless": {
           "type": "boolean",
@@ -193,9 +193,9 @@
   },
   {
     "identifier": "cursorTeamModelUsage",
-    "description": "Daily team-level model usage from the Cursor Analytics API",
-    "title": "Cursor Team Model Usage",
-    "icon": "Cursor",
+    "description": "Daily team-level model usage from the Grok Build Analytics API",
+    "title": "Grok Build Team Model Usage",
+    "icon": "Grok",
     "schema": {
       "properties": {
         "date": {
@@ -225,9 +225,9 @@
   },
   {
     "identifier": "cursorUserModelUsage",
-    "description": "Daily per-user model usage from the Cursor Analytics API",
-    "title": "Cursor User Model Usage",
-    "icon": "Cursor",
+    "description": "Daily per-user model usage from the Grok Build Analytics API",
+    "title": "Grok Build User Model Usage",
+    "icon": "Grok",
     "schema": {
       "properties": {
         "date": {
@@ -258,9 +258,9 @@
   },
   {
     "identifier": "cursorTeamSkillUsage",
-    "description": "Daily team-level skill adoption metrics from the Cursor Analytics API",
-    "title": "Cursor Team Skill Usage",
-    "icon": "Cursor",
+    "description": "Daily team-level skill adoption metrics from the Grok Build Analytics API",
+    "title": "Grok Build Team Skill Usage",
+    "icon": "Grok",
     "schema": {
       "properties": {
         "event_date": {
