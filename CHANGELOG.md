@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.0.0 (2026-12-27)
+
+
+### Breaking Changes
+
+- The FactoryExecutor contract now expects `prompt`, `sessionId` and each setting as separate action inputs instead of `task` and `settings`, and a setting declared with `sensitive_field()` must be a sensitive input too. `task` is optional
+
+
 ## 0.74.0 (2026-12-24)
 
 
