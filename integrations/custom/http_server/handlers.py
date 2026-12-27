@@ -468,8 +468,9 @@ class HeaderLinkPagination(PaginationHandler):
     Uses httpx's built-in response.links property to parse Link headers.
     Absolute next links are requested as-is. Relative next links are resolved
     against the integration base URL (same rules as next_link pagination).
-    The first request uses the configured method, params, and body; follow-up
-    requests use GET with no body or query params (per RFC 8288 Web Linking).
+    The first request uses the configured method, params, and body. When
+    ``header_link_follow_up_get`` is enabled, follow-up requests use GET with
+    no body or query params (for APIs such as Snowflake SQL API partitions).
 
     Example Link header:
         Link: <https://api.example.com/items?page=2>; rel="next",
@@ -486,6 +487,7 @@ class HeaderLinkPagination(PaginationHandler):
     ) -> AsyncGenType[list[dict[str, Any]], None]:
         link_rel = self.config.get("header_link_rel", "next")
         base_url = self.config.get("base_url", "")
+        follow_up_get = bool(self.config.get("header_link_follow_up_get", False))
 
         current_url = url
         current_method = method
@@ -508,9 +510,13 @@ class HeaderLinkPagination(PaginationHandler):
             current_url = resolve_next_link_url(
                 next_url, base_url, current_url=current_url
             )
-            current_method = "GET"
             current_params = None
-            current_body = None
+            if follow_up_get:
+                current_method = "GET"
+                current_body = None
+            else:
+                current_method = method
+                current_body = body
 
 
 # Registry of available pagination handlers

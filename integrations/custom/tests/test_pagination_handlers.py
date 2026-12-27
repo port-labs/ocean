@@ -1497,7 +1497,10 @@ class TestHeaderLinkPagination:
 
         handler = HeaderLinkPagination(
             client=mock_client,
-            config={"base_url": snowflake_base},
+            config={
+                "base_url": snowflake_base,
+                "header_link_follow_up_get": True,
+            },
             extract_items_fn=mock_extract_items,
             make_request_fn=mock_make_request,
             get_nested_value_fn=mock_get_nested_value,
@@ -1533,6 +1536,68 @@ class TestHeaderLinkPagination:
         assert method2 == "GET"
         assert params2 is None
         assert body2 is None
+
+    async def test_post_follow_up_repeats_method_and_body_when_not_opted_in(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """Default: Link follow-ups keep the initial method and body."""
+        snowflake_base = "https://acct.snowflakecomputing.com"
+        link_page2 = "/api/v2/statements/01bca5e1?partition=1"
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+
+        responses = [
+            (page1, {"next": {"url": link_page2}}),
+            (page2, {}),
+        ]
+        response_index = 0
+        captured_requests: list[tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]] = (
+            []
+        )
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_requests.append((url, method, params, body))
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        request_body = {"statement": "SELECT 1"}
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": snowflake_base},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        async for _ in handler.fetch_all(
+            url=f"{snowflake_base}/api/v2/statements",
+            method="POST",
+            params={"async": "true"},
+            headers={},
+            body=request_body,
+        ):
+            pass
+
+        assert len(captured_requests) == 2
+        _, method1, params1, body1 = captured_requests[1]
+        assert method1 == "POST"
+        assert params1 is None
+        assert body1 == request_body
 
     async def test_absolute_link_header_unchanged(
         self,
