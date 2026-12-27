@@ -39,6 +39,7 @@ from plain.queries import (
     GET_CUSTOMER,
     GET_DISCUSSION,
     GET_THREAD,
+    GET_THREAD_WITH_LINKS,
     GET_TIMELINE_ENTRY,
     GET_MACHINE_USER,
     GET_USER,
@@ -48,22 +49,25 @@ from plain.queries import (
     LIST_THREAD_IDS,
     LIST_THREAD_TIMELINES,
     LIST_THREADS,
+    LIST_THREADS_WITH_LINKS,
     LIST_USERS,
     LIST_WEBHOOK_TARGETS,
     MY_PERMISSIONS,
     THREAD_DISCUSSION_IDS,
+    THREAD_DISCUSSION_STATUSES,
     THREAD_DISCUSSIONS,
     THREAD_TIMELINE,
     UPDATE_WEBHOOK_TARGET,
     GET_THREAD_CUSTOMER_ID,
     LIST_THREAD_FIELD_SCHEMAS,
 )
-from plain.models import ThreadFieldSchema
+from plain.models import ThreadDiscussion, ThreadFieldSchema
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import (
     edges_to_nodes,
     flatten_account,
+    flatten_thread_links,
     get_nested,
     is_ai_discussion,
 )
@@ -182,11 +186,20 @@ mutation_retry_listener: ContextVar[MutationRetryReporter | None] = ContextVar(
 
 
 class PlainClient:
-    """Authenticated client for Plain's GraphQL API."""
+    """Authenticated client for Plain's GraphQL API.
 
-    def __init__(self, http_client: httpx.AsyncClient | None = None) -> None:
+    ``api_token`` overrides the configured ``apiToken``; without it the client uses
+    ``apiToken``.
+    """
+
+    def __init__(
+        self,
+        http_client: httpx.AsyncClient | None = None,
+        *,
+        api_token: str | None = None,
+    ) -> None:
         config = ocean.integration_config
-        self._api_token = str(config["api_token"])
+        self._api_token = str(api_token or config["api_token"])
         api_url = config.get("api_url")
         if not api_url:
             raise OceanAbortException(
@@ -519,14 +532,16 @@ class PlainClient:
             yield batch
 
     async def get_threads(
-        self, statuses: list[str] | None = None
+        self, statuses: list[str] | None = None, include_links: bool = False
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for batch in self.paginate_connection(
-            LIST_THREADS,
+            LIST_THREADS_WITH_LINKS if include_links else LIST_THREADS,
             "ListThreads",
             self._thread_list_variables(statuses),
             "data.threads",
         ):
+            if include_links:
+                batch = [flatten_thread_links(thread) for thread in batch]
             yield batch
 
     async def get_thread_ids(
@@ -590,6 +605,29 @@ class PlainClient:
                     ]
                 if discussions:
                     yield discussions
+
+    async def get_open_slack_discussions(
+        self, thread_id: str
+    ) -> list[ThreadDiscussion]:
+        """Return the thread's open Slack discussions, oldest first."""
+        discussions: list[ThreadDiscussion] = []
+        async for batch in self._discussions_for_threads(
+            THREAD_DISCUSSION_STATUSES, "ThreadDiscussionStatuses", [thread_id]
+        ):
+            for raw in batch:
+                try:
+                    discussion = ThreadDiscussion.model_validate(raw)
+                except ValidationError as error:
+                    logger.warning(
+                        "Skipping a Plain discussion with an unexpected payload on "
+                        "thread {}: {}",
+                        thread_id,
+                        error,
+                    )
+                    continue
+                if discussion.is_open_slack:
+                    discussions.append(discussion)
+        return discussions
 
     async def get_discussion_messages(
         self,
@@ -744,15 +782,18 @@ class PlainClient:
             "customer",
         )
 
-    async def get_thread(self, thread_id: str) -> dict[str, Any]:
-        return await self._get_single_entity(
-            GET_THREAD,
+    async def get_thread(
+        self, thread_id: str, include_links: bool = False
+    ) -> dict[str, Any]:
+        thread = await self._get_single_entity(
+            GET_THREAD_WITH_LINKS if include_links else GET_THREAD,
             {"threadId": thread_id},
             "GetThread",
             "thread",
             thread_id,
             "thread",
         )
+        return flatten_thread_links(thread) if include_links else thread
 
     async def get_discussion(self, discussion_id: str) -> dict[str, Any]:
         return await self._get_single_entity(

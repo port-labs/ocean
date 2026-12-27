@@ -7,6 +7,7 @@ from typing import Any
 
 import click
 
+from port_ocean.cli.commands.definitions import load_integration_class
 from port_ocean.cli.commands.main import cli_start
 from port_ocean.core.handlers import BasePortAppConfig
 from port_ocean.core.handlers.port_app_config.models import PortAppConfig
@@ -15,7 +16,6 @@ from port_ocean.core.handlers.port_app_config.schema import (
     build_port_app_config_ui_schema,
 )
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.utils.misc import get_integration_class
 
 
 def _get_config_class(
@@ -24,29 +24,6 @@ def _get_config_class(
     """Extract CONFIG_CLASS from the integration's AppConfigHandlerClass."""
     handler_class: type[BasePortAppConfig] = integration_class.AppConfigHandlerClass
     return handler_class.CONFIG_CLASS
-
-
-def _load_integration_class(path: str) -> type[BaseIntegration]:
-    """Load the integration class from *path*, handling errors."""
-    should_cleanup_sys_path = False
-    if path not in sys.path:
-        sys.path.append(path)
-        should_cleanup_sys_path = True
-    try:
-        cls = get_integration_class(path)
-        if cls is None:
-            click.echo(f"No integration class found in {path}", err=True)
-            sys.exit(1)
-        return cls
-    except FileNotFoundError:
-        click.echo(f"Integration class not found for {path}", err=True)
-        sys.exit(1)
-    except Exception as e:
-        click.echo(f"Failed to load integration from {path}: {e}", err=True)
-        sys.exit(1)
-    finally:
-        if should_cleanup_sys_path:
-            sys.path.remove(path)
 
 
 def _write_json_output(
@@ -76,7 +53,10 @@ def port_app_config() -> None:
     pass
 
 
-@port_app_config.command("schema")
+@port_app_config.command(
+    "schema",
+    deprecated="use `ocean definitions export --only port-app-config,port-app-config-ui`",
+)
 @click.argument("path", default=".", type=click.Path(exists=True))
 @click.option(
     "-f",
@@ -114,7 +94,7 @@ def port_app_config_schema(
     Format: json (default) outputs raw JSON Schema; ui outputs
     UI-compatible schema with dereferenced selectors.
     """
-    integration_class = _load_integration_class(path)
+    integration_class = load_integration_class(path)
     config_class = _get_config_class(integration_class)
 
     match format:

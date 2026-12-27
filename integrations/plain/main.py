@@ -52,6 +52,10 @@ def _exclude_ai_discussions() -> bool:
     )
 
 
+def _include_thread_links() -> bool:
+    return bool(getattr(resource.resource_config.selector, "include_links", False))
+
+
 @ocean.on_resync(ObjectKind.ACCOUNT)
 async def on_resync_accounts(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     client = PlainClient()
@@ -93,7 +97,9 @@ async def on_resync_customers(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 async def on_resync_threads(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     statuses = _thread_statuses()
     client = PlainClient()
-    async for threads in client.get_threads(statuses):
+    async for threads in client.get_threads(
+        statuses, include_links=_include_thread_links()
+    ):
         logger.info(f"Received thread batch with {len(threads)} threads")
         yield threads
 

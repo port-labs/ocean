@@ -28,3 +28,7 @@ class AbstractActionInput(BaseModel):
             for err in error.errors()
         ]
         return "; ".join(messages)
+
+
+class DefaultActionInputs(AbstractActionInput):
+    pass
