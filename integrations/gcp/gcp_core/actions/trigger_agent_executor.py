@@ -13,7 +13,6 @@ from gcp_core.actions.abstract_executor import (
     AbstractGCPExecutor,
 )
 from gcp_core.actions.agent_runtime import (
-    A2A_MESSAGE_SEND_ENDPOINT,
     A2A_POST_QUOTA,
     AGENT_TURN_TIMEOUT,
     DEFAULT_EVENT_COUNT,
@@ -42,9 +41,9 @@ from gcp_core.actions.models import (
     A2A_API_MODE,
     ADK_FRAMEWORK,
     ADK_METHOD,
-    KNOWN_API_MODES,
     STREAMING_API_MODES,
     UNARY_API_MODE,
+    A2AProtocol,
     AgentReply,
     AgentRuntimeEngine,
     PublishedMethod,
@@ -69,15 +68,12 @@ def _select_method(
             return ADK_METHOD
         if override is None:
             raise AgentNotTriggerableError(
-                f"Agent runtime '{name}' does not carry classMethods on its spec, so no method "
-                "can be chosen for it. Name one with classMethod; naming one the agent does not "
-                "have is answered with the names it does."
+                f"Agent runtime '{name}' publishes no method list, so classMethod is required"
             )
         return PublishedMethod(name=override, api_mode=api_mode or "")
     if api_mode is not None:
         raise AgentNotTriggerableError(
-            f"Agent runtime '{name}' declares how each of its methods answers, so apiMode would "
-            "contradict it. Remove apiMode."
+            "apiMode is only supported for agents that publish no method list"
         )
     published = {method.name: method for method in methods}
 
@@ -90,13 +86,11 @@ def _select_method(
             )
         if chosen.api_mode == A2A_API_MODE:
             raise AgentNotTriggerableError(
-                f"Agent runtime '{name}' serves every A2A method through one endpoint, so "
-                f"'{override}' selects nothing. Remove classMethod."
+                "classMethod is not supported for agents reached over A2A"
             )
         if not chosen.accepts_a_message():
             raise AgentNotTriggerableError(
-                f"Method '{override}' on agent runtime '{name}' takes no message. Name one that "
-                "does, or remove classMethod to let the engine's own methods choose."
+                f"Method '{override}' on agent runtime '{name}' takes no message"
             )
         return chosen
 
@@ -112,23 +106,19 @@ def _select_method(
         return carriers[0]
 
     raise AgentNotTriggerableError(
-        f"Agent runtime '{name}' publishes no method that declares a message parameter. "
-        f"It publishes: {sorted(published)}."
+        f"Agent runtime '{name}' publishes no method that takes a message. "
+        f"It publishes: {sorted(published)}"
     )
 
 
 def _endpoint_for(method: PublishedMethod, name: str) -> str:
-    if method.api_mode == A2A_API_MODE:
-        return A2A_MESSAGE_SEND_ENDPOINT
     if method.api_mode in STREAMING_API_MODES:
         return STREAM_QUERY_ENDPOINT
     if method.api_mode == UNARY_API_MODE:
         return QUERY_ENDPOINT
     raise AgentNotTriggerableError(
-        f"Method '{method.name}' on agent runtime '{name}' publishes api_mode "
-        f"'{method.api_mode}', which this action does not know how to reach. Name a method whose "
-        f"mode is one of {', '.join(sorted(KNOWN_API_MODES - {UNARY_API_MODE}))}, or publishes "
-        f"no mode at all."
+        f"Method '{method.name}' on agent runtime '{name}' uses api_mode "
+        f"'{method.api_mode}', which is not supported"
     )
 
 
@@ -139,18 +129,18 @@ async def _session_owner(
     held_by = (await read_session(name, session_id, token)).userId
     if not held_by:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' answered session {session_id} without the user it belongs "
-            f"to, so a prompt cannot be sent in it"
+            f"Session {session_id} on agent runtime '{name}' has no user, so it cannot be continued"
         )
     if user_id and held_by != user_id:
         raise SessionNotFoundError(
-            f"Session {session_id} on agent runtime '{name}' does not belong to user "
-            f"{user_id!r}. Leave userId out to continue it as its own user."
+            f"Session {session_id} on agent runtime '{name}' does not belong to user {user_id!r}"
         )
     return held_by
 
 
-def _a2a_payload(inputs: TriggerAgentInputs, name: str) -> dict[str, Any]:
+def _a2a_payload(
+    inputs: TriggerAgentInputs, name: str, a2a: A2AProtocol
+) -> dict[str, Any]:
     supplied = [
         field
         for field, value in (
@@ -161,20 +151,18 @@ def _a2a_payload(inputs: TriggerAgentInputs, name: str) -> dict[str, Any]:
     ]
     if supplied:
         raise SessionNotSupportedError(
-            f"Agent runtime '{name}' is reached over A2A, which threads a conversation by "
-            f"task context rather than by session, so {' and '.join(supplied)} cannot be "
-            "used. Remove them."
+            f"{' and '.join(supplied)} cannot be used with an agent reached over A2A"
         )
     message: dict[str, Any] = {
         "role": "ROLE_USER",
         "messageId": str(uuid4()),
-        "content": [{"text": inputs.prompt}],
+        a2a.parts_field: [{"text": inputs.prompt}],
     }
     if inputs.contextId:
         message["contextId"] = inputs.contextId
     if inputs.taskId:
         message["taskId"] = inputs.taskId
-    return {"message": message, "configuration": {"blocking": False}}
+    return {"message": message, "configuration": a2a.configuration}
 
 
 def _check_session_inputs(
@@ -182,42 +170,33 @@ def _check_session_inputs(
 ) -> None:
     if inputs.contextId or inputs.taskId:
         raise SessionNotSupportedError(
-            f"Agent runtime '{name}' is not reached over A2A, so it threads a conversation "
-            "by session rather than by task context, and contextId and taskId cannot be used. "
-            "Remove them, or pass sessionId instead."
+            "contextId and taskId can only be used with an agent reached over A2A"
         )
-    for given, parameter in (
-        (inputs.sessionId, "session_id"),
-        (inputs.userId, "user_id"),
+    for field, given, parameter in (
+        ("sessionId", inputs.sessionId, "session_id"),
+        ("userId", inputs.userId, "user_id"),
     ):
         if given and not method.declares(parameter):
             raise SessionNotSupportedError(
-                f"Method '{method.name}' on agent runtime '{name}' declares no "
-                f"'{parameter}', so the API would refuse the send rather than apply it. "
-                f"Name a method that takes one, or drop the input."
+                f"Method '{method.name}' on agent runtime '{name}' does not take {field}"
             )
 
 
 def _read_reply(endpoint: str, body: str, name: str, via: str) -> AgentReply:
     if endpoint == STREAM_QUERY_ENDPOINT and not body.strip():
-        raise AgentRuntimeError(
-            f"Agent runtime '{name}' answered the prompt via {via} with no bytes at all, which "
-            f"is how a turn the agent itself failed answers. An async_stream method reports "
-            f"such a failure rather than swallowing it; name one with classMethod."
-        )
-    if endpoint == STREAM_QUERY_ENDPOINT:
-        parse = AgentReply.from_stream
-    elif endpoint == A2A_MESSAGE_SEND_ENDPOINT:
-        parse = AgentReply.from_message_send
-    else:
-        parse = AgentReply.from_query
+        raise AgentRuntimeError(f"Agent runtime '{name}' returned an empty response")
+    parse = (
+        AgentReply.from_stream
+        if endpoint == STREAM_QUERY_ENDPOINT
+        else AgentReply.from_query
+    )
     return parse_answer(
         lambda: parse(body), f"Agent runtime '{name}' answered the prompt via {via}"
     )
 
 
 async def _wait_for_task(
-    name: str, sent: AgentReply, task_id: str, deadline: float
+    name: str, sent: AgentReply, task_id: str, deadline: float, a2a: A2AProtocol
 ) -> tuple[AgentReply, str]:
     """Check a task until it ends or time runs out, keeping it when a check fails."""
     latest = sent
@@ -228,7 +207,7 @@ async def _wait_for_task(
         async with asyncio.timeout_at(deadline):
             while not latest.ended:
                 try:
-                    latest = await read_task(name, task_id, await access_token())
+                    latest = await read_task(name, task_id, await access_token(), a2a)
                     failure, failed = None, 0
                 except TaskNotFoundError as error:
                     failure = error
@@ -254,6 +233,7 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
     """Send a prompt to an agent, wait for it, and report what it answered."""
 
     ACTION_NAME = "trigger_agent"
+    FAILED_STATUS_LABEL = "Trigger failed"
     QUOTAS = (A2A_POST_QUOTA, QUERY_QUOTA)
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
@@ -263,7 +243,7 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
                 return value
         return None
 
-    async def execute(self, run: IntegrationRun) -> None:
+    async def _execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
         name = inputs.agentRuntime
         await self._log(
@@ -271,15 +251,14 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         )
 
         token = await access_token()
-        method = _select_method(
-            await read_engine(name, token), name, inputs.classMethod, inputs.apiMode
-        )
-        endpoint = _endpoint_for(method, name)
+        engine = await read_engine(name, token)
+        method = _select_method(engine, name, inputs.classMethod, inputs.apiMode)
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
-        if endpoint == A2A_MESSAGE_SEND_ENDPOINT:
-            await self._trigger_a2a(run, inputs, token, timeout)
+        if method.api_mode == A2A_API_MODE:
+            await self._trigger_a2a(run, inputs, engine.a2a, token, timeout)
         else:
+            endpoint = _endpoint_for(method, name)
             await self._trigger_method(run, inputs, method, endpoint, token, timeout)
 
     async def _log(
@@ -293,11 +272,12 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         self,
         run: IntegrationRun,
         inputs: TriggerAgentInputs,
+        a2a: A2AProtocol,
         token: str,
         timeout: float,
     ) -> None:
         name = inputs.agentRuntime
-        payload = _a2a_payload(inputs, name)
+        payload = _a2a_payload(inputs, name, a2a)
         output: dict[str, Any] = {"agentRuntime": name, "transport": "A2A"}
         if inputs.contextId:
             output["contextId"] = inputs.contextId
@@ -306,16 +286,20 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         def send() -> Awaitable[tuple[str, float]]:
             return send_message(
                 name,
-                A2A_MESSAGE_SEND_ENDPOINT,
+                f"{a2a.path}/message:send",
                 payload,
                 token,
                 timeout,
                 "A2A",
                 names_task=inputs.taskId is not None,
+                headers=a2a.headers,
             )
 
         body, deadline = await (until_found(send) if inputs.taskId else send())
-        reply = _read_reply(A2A_MESSAGE_SEND_ENDPOINT, body, name, "A2A")
+        reply = parse_answer(
+            lambda: AgentReply.from_message_send(body),
+            f"Agent runtime '{name}' answered the prompt via A2A",
+        )
         logger.info(f"Agent runtime {name} took a prompt over A2A as {reply.state}")
 
         unfinished = "The run did not wait for it to end."
@@ -330,7 +314,9 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
                 f"contextId: {output.get('contextId')})",
                 TASK_RUNNING_STATUS_LABEL,
             )
-            reply, stopped = await _wait_for_task(name, reply, reply.taskId, deadline)
+            reply, stopped = await _wait_for_task(
+                name, reply, reply.taskId, deadline, a2a
+            )
             unfinished = f"The run stopped waiting for it because {stopped}."
         await self._report_reply(
             run,

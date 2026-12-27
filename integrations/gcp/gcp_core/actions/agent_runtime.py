@@ -16,6 +16,7 @@ from gcp_core.actions.exceptions import (
     error_message,
 )
 from gcp_core.actions.models import (
+    A2AProtocol,
     AgentReply,
     AgentRuntimeEngine,
     AgentSession,
@@ -37,10 +38,11 @@ DEFAULT_EVENT_COUNT = 100
 
 QUERY_ENDPOINT = ":query"
 STREAM_QUERY_ENDPOINT = ":streamQuery"
-A2A_MESSAGE_SEND_ENDPOINT = "/a2a/v1/message:send"
 
 AIPLATFORM_HOST = "aiplatform.googleapis.com"
 GLOBAL_LOCATION = "global"
+
+NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 def _api_url(name: str, path: str) -> str:
@@ -78,7 +80,7 @@ def parse_answer[T](parse: Callable[[], T], answered: str) -> T:
         return parse()
     except (ValidationError, json.JSONDecodeError) as error:
         raise AgentRuntimeError(
-            f"{answered} with a shape this action cannot read: {error}"
+            f"{answered} with an unexpected response: {error}"
         ) from error
 
 
@@ -89,6 +91,7 @@ async def _request(
     doing: str,
     *,
     names_task: bool = False,
+    headers: dict[str, str] | None = None,
     **options: Any,
 ) -> dict[str, Any]:
     """Make any call but the send, giving every failure a reason."""
@@ -96,25 +99,27 @@ async def _request(
         response = await http_async_client.request(
             method,
             url,
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", **(headers or {})},
             timeout=DEFAULT_REQUEST_TIMEOUT,
             **options,
         )
-    except httpx.TimeoutException as error:
-        raise AgentRuntimeError(
-            f"Could not {doing}: no answer within {DEFAULT_REQUEST_TIMEOUT:g} seconds"
-        ) from error
     except httpx.TransportError as error:
+        reason = (
+            f"no answer within {DEFAULT_REQUEST_TIMEOUT:g} seconds"
+            if isinstance(error, httpx.TimeoutException)
+            else f"the connection failed ({str(error) or type(error).__name__})"
+        )
+        if method == "GET" or isinstance(error, NOT_SENT_ERRORS):
+            raise AgentRuntimeError(f"Could not {doing}: {reason}") from error
         raise AgentRuntimeError(
-            f"Could not {doing}: the connection failed ({str(error) or type(error).__name__})"
+            f"The call to {doing} was sent, but whether it took effect is unknown: {reason}"
         ) from error
     _check(response, doing, names_task)
 
     body = parse_answer(response.json, f"Agent runtime answered the request to {doing}")
     if not isinstance(body, dict):
         raise AgentRuntimeError(
-            f"Agent runtime answered the request to {doing} with {type(body).__name__} rather "
-            f"than an object, so there is nothing to read"
+            f"Agent runtime answered the request to {doing} with an unexpected response"
         )
     return body
 
@@ -131,8 +136,7 @@ async def until_found[T](call: Callable[[], Awaitable[T]]) -> T:
         return await call()
     except TaskNotFoundError as error:
         raise AgentRuntimeError(
-            f"{error}. This was the answer to all {TASK_FIND_ATTEMPTS} attempts. If the agent "
-            f"keeps its tasks in memory, another copy of it may hold this one, so try again."
+            f"{error} (after {TASK_FIND_ATTEMPTS} attempts)"
         ) from error
 
 
@@ -147,15 +151,18 @@ async def read_engine(name: str, token: str) -> AgentRuntimeEngine:
     )
 
 
-async def read_task(name: str, task_id: str, token: str) -> AgentReply:
+async def read_task(
+    name: str, task_id: str, token: str, a2a: A2AProtocol
+) -> AgentReply:
     """Read an A2A task."""
-    url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
+    url = f"{_base_url(name)}{a2a.path}/tasks/{task_id}"
     task = await _request(
         "GET",
         url,
         token,
         f"read task {task_id} on agent runtime '{name}'",
         names_task=True,
+        headers=a2a.headers,
     )
     return parse_answer(
         lambda: AgentReply.from_task(task),
@@ -163,9 +170,11 @@ async def read_task(name: str, task_id: str, token: str) -> AgentReply:
     )
 
 
-async def cancel_task(name: str, task_id: str, token: str) -> AgentReply:
+async def cancel_task(
+    name: str, task_id: str, token: str, a2a: A2AProtocol
+) -> AgentReply:
     """Cancel an A2A task, never retried because the agent refuses a second cancel."""
-    url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}:cancel"
+    url = f"{_base_url(name)}{a2a.path}/tasks/{task_id}:cancel"
     await _count_call(name, A2A_POST_QUOTA)
     task = await _request(
         "POST",
@@ -173,6 +182,7 @@ async def cancel_task(name: str, task_id: str, token: str) -> AgentReply:
         token,
         f"cancel task {task_id} on agent runtime '{name}'",
         names_task=True,
+        headers=a2a.headers,
         json={},
     )
     return parse_answer(
@@ -200,8 +210,8 @@ async def _await_operation(
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
-            f"The call to {doing} was accepted, but answered with no operation to wait on, "
-            f"so whether it took effect is unknown"
+            f"The call to {doing} was accepted, but whether it took effect is unknown: "
+            f"no operation was returned"
         )
 
     url = _api_url(name, str(operation_name))
@@ -209,11 +219,15 @@ async def _await_operation(
         async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
             while not operation.get("done"):
                 await asyncio.sleep(OPERATION_POLL_SECONDS)
-                operation = await _request("GET", url, token, doing)
+                operation = await _request("GET", url, token, "check on it")
     except TimeoutError as error:
         raise AgentRuntimeError(
             f"The call to {doing} was accepted, but did not finish within "
             f"{DEFAULT_REQUEST_TIMEOUT:g} seconds"
+        ) from error
+    except AgentRuntimeError as error:
+        raise AgentRuntimeError(
+            f"The call to {doing} was accepted, but whether it took effect is unknown: {error}"
         ) from error
 
     reported = error_message(operation)
@@ -288,7 +302,6 @@ A2A_POST_QUOTA = "A2AAgentPostRequestsPerMinutePerProjectPerRegion"
 QUERY_QUOTA = "QueryReasoningEngineRequestsPerMinutePerProjectPerRegion"
 
 _LIMITERS: dict[tuple[str, str, str], FixedWindowLimiter] = {}
-_LIMITERS_LOCK = asyncio.Lock()
 
 
 async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowLimiter:
@@ -299,26 +312,20 @@ async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowL
     )
 
     key = (quota_id, project, region)
-    async with _LIMITERS_LOCK:
-        limiter = _LIMITERS.get(key)
-        if limiter is None:
-            quotas = {
-                A2A_POST_QUOTA: A2AAgentPostRequestsPerMinutePerRegion,
-                QUERY_QUOTA: QueryReasoningEngineRequestsPerMinutePerRegion,
-            }
-            if quota_id not in quotas:
-                raise AgentRuntimeError(
-                    f"No rate limiter is defined for quota {quota_id}, so the call to agent "
-                    f"runtime in {project} was not made"
-                )
-            limiter = await quotas[quota_id]().limiter(project)
-            _LIMITERS[key] = limiter
-    return limiter
+    if key in _LIMITERS:
+        return _LIMITERS[key]
+    quotas = {
+        A2A_POST_QUOTA: A2AAgentPostRequestsPerMinutePerRegion,
+        QUERY_QUOTA: QueryReasoningEngineRequestsPerMinutePerRegion,
+    }
+    limiter = await quotas[quota_id]().limiter(project)
+    return _LIMITERS.setdefault(key, limiter)
 
 
 def _quota_for(endpoint: str) -> str:
     """Name the quota an endpoint counts against."""
-    return A2A_POST_QUOTA if endpoint == A2A_MESSAGE_SEND_ENDPOINT else QUERY_QUOTA
+    queries = (QUERY_ENDPOINT, STREAM_QUERY_ENDPOINT)
+    return QUERY_QUOTA if endpoint in queries else A2A_POST_QUOTA
 
 
 async def _count_call(name: str, quota_id: str) -> None:
@@ -346,6 +353,7 @@ async def send_message(
     timeout: float,
     via: str,
     names_task: bool = False,
+    headers: dict[str, str] | None = None,
 ) -> tuple[str, float]:
     """Send a prompt, never retried because that would run the agent twice."""
     await _count_call(name, _quota_for(endpoint))
@@ -355,11 +363,11 @@ async def send_message(
         async with asyncio.timeout_at(deadline):
             response = await http_async_client.post(
                 f"{_base_url(name)}{endpoint}",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={"Authorization": f"Bearer {token}", **(headers or {})},
                 json=payload,
                 timeout=httpx.Timeout(timeout, connect=DEFAULT_REQUEST_TIMEOUT),
             )
-    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+    except NOT_SENT_ERRORS as error:
         raise AgentRuntimeError(
             f"Could not connect to agent runtime '{name}', so the prompt was not sent"
         ) from error
@@ -394,7 +402,7 @@ async def open_session(name: str, user_id: str, token: str) -> str:
     ).session_id
     if not opened:
         raise AgentRuntimeError(
-            f"Agent runtime '{name}' opened a session but named no id for it"
+            f"A session was opened on agent runtime '{name}', but no id was returned"
         )
 
     logger.info(f"Opened session {opened} on agent runtime {name}")
@@ -420,7 +428,7 @@ async def read_conversation(
     if not turns and not complete:
         raise AgentRuntimeError(
             f"The conversation in session {session_id} on agent runtime '{name}' could not be "
-            "read: the listing offered another page but returned no turns."
+            "read: no turns were returned"
         )
 
     turns.reverse()

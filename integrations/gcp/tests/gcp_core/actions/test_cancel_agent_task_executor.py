@@ -17,13 +17,25 @@ from port_ocean.core.models import (
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from gcp_core.actions.exceptions import AgentRuntimeError
-from gcp_core.actions.models import AgentReply
+from gcp_core.actions.models import A2A_1_0, AgentReply, AgentRuntimeEngine
 
 ACTION = "cancel_agent_task"
 ENGINE = (
     "projects/308151239094/locations/us-central1/reasoningEngines/8161465630894063616"
 )
 TASK = "2755f08e-d26f-428c-8bde-dacde4f33933"
+
+AGENT = AgentRuntimeEngine.model_validate(
+    {
+        "spec": {
+            "agentCard": {
+                "supportedInterfaces": [
+                    {"protocolBinding": "HTTP+JSON", "protocolVersion": "1.0"}
+                ]
+            }
+        }
+    }
+)
 
 
 @pytest.fixture(autouse=True)
@@ -95,6 +107,7 @@ async def run_executor(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "cancel_task", cancel),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -115,10 +128,13 @@ async def test_a_cancel_is_reported_as_made(
 
     assert cancel.await_args is not None
     assert cancel.await_args.args[1] == TASK
+    assert cancel.await_args.args[3] is A2A_1_0
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["status_label"] == "Cancel sent"
-    assert completed["message"].startswith(f"Sent a cancel for task {TASK} on {ENGINE}")
+    assert completed["status_label"] == "Task cancelled"
+    assert completed["message"].startswith(
+        f"Cancelled task {TASK} on agent runtime {ENGINE}"
+    )
 
 
 async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
@@ -143,6 +159,7 @@ async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
         await run_executor(module, port_client, run, refusal)
 
     assert "Task cannot be canceled" in str(error.value)
+    assert error.value.status_label == "Cancel failed"
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -252,6 +269,7 @@ async def test_invalid_inputs_fail_before_any_call(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "cancel_task", cancel),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -276,28 +294,35 @@ async def test_two_cancels_of_one_task_are_queued_behind_each_other(
 
 
 @pytest.mark.parametrize(
-    "task, state",
+    "task, state, cancelled",
     [
-        pytest.param({"id": TASK, "status": {}}, None, id="no state"),
+        pytest.param({"id": TASK, "status": {}}, None, False, id="no state"),
         pytest.param(
             {"id": TASK, "status": {"state": "TASK_STATE_WORKING"}},
             "TASK_STATE_WORKING",
+            False,
             id="still working",
         ),
         pytest.param(
             {"id": TASK, "status": {"state": "TASK_STATE_FAILED"}},
             "TASK_STATE_FAILED",
+            False,
             id="already failed",
         ),
         pytest.param(
             {"id": TASK, "status": {"state": "TASK_STATE_CANCELED"}},
             "TASK_STATE_CANCELED",
+            True,
             id="one l",
         ),
     ],
 )
-async def test_the_cancel_reports_the_same_act_whatever_state_comes_back(
-    module: Any, port_client: MagicMock, task: dict[str, Any], state: str | None
+async def test_a_task_is_only_called_cancelled_when_the_agent_says_so(
+    module: Any,
+    port_client: MagicMock,
+    task: dict[str, Any],
+    state: str | None,
+    cancelled: bool,
 ) -> None:
     run = WorkflowNodeRun(
         id="wf-run-1",
@@ -319,6 +344,9 @@ async def test_the_cancel_reports_the_same_act_whatever_state_comes_back(
 
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
-    assert completed["message"] == f"Sent a cancel for task {TASK} on {ENGINE}"
-    assert completed["status_label"] == "Cancel sent"
+    done = "Cancelled" if cancelled else "Sent a cancel for"
+    assert completed["message"] == f"{done} task {TASK} on agent runtime {ENGINE}"
+    assert completed["status_label"] == (
+        "Task cancelled" if cancelled else "Cancel sent"
+    )
     assert run.output.get("state") == state

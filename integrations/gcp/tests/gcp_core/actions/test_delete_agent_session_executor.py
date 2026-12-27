@@ -109,7 +109,9 @@ async def test_a_session_is_closed_with_everything_said_in_it(
     completed = port_client.report_run_completed.await_args.kwargs
     assert completed["success"] is True
     assert completed["status_label"] == "Session closed"
-    assert completed["message"].startswith(f"Closed session {SESSION} on {ENGINE}")
+    assert completed["message"].startswith(
+        f"Closed session {SESSION} on agent runtime {ENGINE}"
+    )
 
 
 async def test_a_refused_close_is_reported_rather_than_raised_raw(
@@ -128,6 +130,7 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
         await run_delete(delete_module, port_client, run, outcome=refusal)
 
     assert "session not found" in str(error.value)
+    assert error.value.status_label == "Close failed"
     port_client.report_run_completed.assert_not_awaited()
 
 

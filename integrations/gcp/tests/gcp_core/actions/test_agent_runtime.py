@@ -9,6 +9,7 @@ import port_ocean.context.ocean as ocean_module
 import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
+from gcp_core.actions.models import A2A_0_3, A2A_1_0
 from gcp_core.actions.agent_runtime import _count_call as count_call
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.actions.agent_runtime import (
@@ -334,7 +335,7 @@ async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
         "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=ok(task)),
     ) as get:
-        reply = await read_task(ENGINE, "task-1", "tok")
+        reply = await read_task(ENGINE, "task-1", "tok", A2A_0_3)
 
     assert (reply.taskId, reply.contextId) == ("task-1", "ctx-1")
     assert (reply.state, reply.text) == ("completed", "done")
@@ -344,6 +345,28 @@ async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
     assert url == f"{_base_url(ENGINE)}/a2a/v1/tasks/task-1"
     assert kwargs["headers"] == {"Authorization": "Bearer tok"}
     assert kwargs["timeout"] == DEFAULT_REQUEST_TIMEOUT
+
+
+async def test_a_task_on_a_newer_a2a_agent_is_addressed_its_own_way() -> None:
+    from gcp_core.actions.agent_runtime import cancel_task, read_task
+
+    call = AsyncMock(return_value=ok({"id": "t-1"}))
+    with (
+        patch("gcp_core.actions.agent_runtime._count_call", AsyncMock()),
+        patch("gcp_core.actions.agent_runtime.http_async_client.request", call),
+    ):
+        await read_task(ENGINE, "t-1", "tok", A2A_1_0)
+        await cancel_task(ENGINE, "t-1", "tok", A2A_1_0)
+
+    assert [made.args[1] for made in call.await_args_list] == [
+        f"{_base_url(ENGINE)}/a2a/tasks/t-1",
+        f"{_base_url(ENGINE)}/a2a/tasks/t-1:cancel",
+    ]
+    for made in call.await_args_list:
+        assert made.kwargs["headers"] == {
+            "Authorization": "Bearer tok",
+            "A2A-Version": "1.0",
+        }
 
 
 async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() -> None:
@@ -360,7 +383,7 @@ async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() ->
         AsyncMock(return_value=refusal),
     ):
         with pytest.raises(AgentRuntimeError) as error:
-            await read_task(ENGINE, "task-1", "tok")
+            await read_task(ENGINE, "task-1", "tok", A2A_0_3)
 
     assert "read task task-1" in str(error.value)
     assert "A2A is not enabled on this engine" in str(error.value)
@@ -488,7 +511,7 @@ async def test_the_send_and_the_query_paths_count_against_different_quotas() -> 
 
     with patch.object(module, "_limiter_for", record):
         for endpoint in (
-            module.A2A_MESSAGE_SEND_ENDPOINT,
+            "/a2a/message:send",
             module.STREAM_QUERY_ENDPOINT,
             module.QUERY_ENDPOINT,
         ):
@@ -513,6 +536,38 @@ async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
 
     assert east is not west
     assert east_again is east
+    module._LIMITERS.clear()
+
+
+async def test_a_slow_quota_lookup_holds_up_no_other_project_and_is_shared() -> None:
+    import gcp_core.actions.agent_runtime as module
+    from gcp_core.helpers.ratelimiter import overrides
+
+    module._LIMITERS.clear()
+    answered = asyncio.Event()
+
+    async def limiter(project: str) -> FixedWindowLimiter:
+        if project == "slow":
+            await answered.wait()
+        return FixedWindowLimiter(60, 61)
+
+    with patch.object(
+        overrides.A2AAgentPostRequestsPerMinutePerRegion,
+        "limiter",
+        AsyncMock(side_effect=limiter),
+    ):
+        waiting = [
+            asyncio.create_task(module._limiter_for(module.A2A_POST_QUOTA, "slow", "r"))
+            for _ in range(2)
+        ]
+        await asyncio.sleep(0)
+        async with asyncio.timeout(1):
+            await module._limiter_for(module.A2A_POST_QUOTA, "quick", "r")
+        assert not any(task.done() for task in waiting)
+        answered.set()
+        first, second = await asyncio.gather(*waiting)
+
+    assert first is second
     module._LIMITERS.clear()
 
 
@@ -543,7 +598,7 @@ async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
             AsyncMock(return_value=ok({"id": "t-1"})),
         ),
     ):
-        await module.cancel_task(ENGINE, "t-1", "tok")
+        await module.cancel_task(ENGINE, "t-1", "tok", A2A_0_3)
 
     counted.assert_awaited_once_with(ENGINE, module.A2A_POST_QUOTA)
 
@@ -574,12 +629,12 @@ async def test_a_call_is_counted_without_waiting_when_the_window_is_full() -> No
             id="session",
         ),
         pytest.param(
-            lambda module: module.read_task(ENGINE, "t-1", "tok"),
+            lambda module: module.read_task(ENGINE, "t-1", "tok", A2A_0_3),
             {"status": {"state": ["not", "a", "string"]}},
             id="task",
         ),
         pytest.param(
-            lambda module: module.cancel_task(ENGINE, "t-1", "tok"),
+            lambda module: module.cancel_task(ENGINE, "t-1", "tok", A2A_0_3),
             {"status": {"state": ["not", "a", "string"]}},
             id="cancel",
         ),
@@ -609,25 +664,14 @@ async def test_an_answer_that_cannot_be_read_is_reported_not_raised_raw(
         "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(return_value=response),
     ):
-        with pytest.raises(AgentRuntimeError, match="cannot read"):
+        with pytest.raises(AgentRuntimeError, match="unexpected response"):
             await call(module)
-
-
-async def test_a_quota_with_no_limiter_is_refused_not_counted_against_another() -> None:
-    import gcp_core.actions.agent_runtime as module
-
-    with pytest.raises(AgentRuntimeError) as error:
-        await module._limiter_for(
-            "A2AAgentGetRequestsPerMinutePerProjectPerRegion", "p", "r"
-        )
-
-    assert "No rate limiter is defined" in str(error.value)
 
 
 def test_each_endpoint_names_the_quota_its_requests_are_granted_from() -> None:
     import gcp_core.actions.agent_runtime as module
 
-    assert module._quota_for(module.A2A_MESSAGE_SEND_ENDPOINT) == module.A2A_POST_QUOTA
+    assert module._quota_for("/a2a/message:send") == module.A2A_POST_QUOTA
     assert module._quota_for(module.STREAM_QUERY_ENDPOINT) == module.QUERY_QUOTA
     assert module._quota_for(module.QUERY_ENDPOINT) == module.QUERY_QUOTA
 
@@ -674,19 +718,21 @@ async def test_an_open_waits_for_its_operation_and_answers_with_the_id(
 @pytest.mark.parametrize(
     "operation, reason",
     [
-        pytest.param({}, "no operation to wait on", id="no operation"),
+        pytest.param({}, "no operation was returned", id="no operation"),
         pytest.param(
             {"name": "op/1", "done": True, "error": {"message": "denied"}},
             "denied",
             id="an operation that failed",
         ),
-        pytest.param({"name": "op/1", "done": True}, "named no id", id="no session"),
+        pytest.param(
+            {"name": "op/1", "done": True}, "no id was returned", id="no session"
+        ),
         pytest.param(
             {"name": "op/1", "done": True, "response": {"name": ["x"]}},
-            "cannot read",
+            "unexpected response",
             id="an unreadable session",
         ),
-        pytest.param(["a list"], "rather than an object", id="not an object"),
+        pytest.param(["a list"], "unexpected response", id="not an object"),
     ],
 )
 async def test_a_session_that_was_not_opened_is_not_reported_as_one(
@@ -796,7 +842,7 @@ async def test_only_a_missing_task_is_worth_asking_for_again() -> None:
         raised = []
         for _ in range(3):
             with pytest.raises(AgentRuntimeError) as error:
-                await read_task(ENGINE, "t-1", "tok")
+                await read_task(ENGINE, "t-1", "tok", A2A_0_3)
             raised.append(type(error.value))
 
     assert raised == [TaskNotFoundError, AgentGoneError, AgentRuntimeError]
@@ -813,8 +859,58 @@ async def test_a_task_is_asked_for_until_it_is_found(slept: list[float]) -> None
 async def test_a_task_never_found_is_not_called_gone(slept: list[float]) -> None:
     call = AsyncMock(side_effect=TaskNotFoundError("Task not found"))
 
-    with pytest.raises(AgentRuntimeError, match="another copy") as error:
+    with pytest.raises(AgentRuntimeError, match="after 15 attempts") as error:
         await until_found(call)
 
     assert not isinstance(error.value, TaskNotFoundError)
     assert call.await_count == 15
+
+
+@pytest.mark.parametrize(
+    "failure, unknown",
+    [
+        pytest.param(httpx.ReadTimeout(""), True, id="no answer"),
+        pytest.param(httpx.ReadError("reset"), True, id="connection lost"),
+        pytest.param(httpx.ConnectTimeout(""), False, id="never connected"),
+        pytest.param(httpx.PoolTimeout(""), False, id="never sent"),
+    ],
+)
+@pytest.mark.parametrize("action", ["cancel", "close", "open"])
+async def test_a_change_that_got_no_answer_may_have_taken_effect(
+    action: str, failure: Exception, unknown: bool
+) -> None:
+    import gcp_core.actions.agent_runtime as module
+
+    calls = {
+        "cancel": lambda: module.cancel_task(ENGINE, "t-1", "tok", A2A_0_3),
+        "close": lambda: module.delete_session(ENGINE, "s-1", "tok"),
+        "open": lambda: module.open_session(ENGINE, "u-1", "tok"),
+    }
+    with (
+        patch.object(module, "_count_call", AsyncMock()),
+        patch(
+            "gcp_core.actions.agent_runtime.http_async_client.request",
+            AsyncMock(side_effect=failure),
+        ),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await calls[action]()
+
+    assert ("whether it took effect is unknown" in str(error.value)) is unknown
+    assert str(error.value).startswith("Could not") is not unknown
+
+
+async def test_an_accepted_change_that_cannot_be_checked_is_not_called_a_failure(
+    slept: list[float],
+) -> None:
+    import gcp_core.actions.agent_runtime as module
+
+    accepted = ok({"name": "projects/1/locations/us-east1/operations/9"})
+    with patch(
+        "gcp_core.actions.agent_runtime.http_async_client.request",
+        AsyncMock(side_effect=[accepted, httpx.ReadTimeout("")]),
+    ):
+        with pytest.raises(AgentRuntimeError) as error:
+            await module.delete_session(ENGINE, "s-1", "tok")
+
+    assert "was accepted, but whether it took effect is unknown" in str(error.value)

@@ -71,7 +71,7 @@
     {
       "name": "trigger_agent",
       "icon": "GoogleCloud",
-      "description": "Send a prompt to a Vertex AI Agent Runtime agent and report its answer. An agent that fails fails the run. Requires aiplatform.reasoningEngines.get and aiplatform.reasoningEngines.query, plus aiplatform.sessions.create to open a session, aiplatform.sessions.get to continue one, and aiplatform.sessionEvents.list to include the conversation. The read-only roles used for syncing do not include all of these. A waiting run holds one of the integration's action workers.",
+      "description": "Send a prompt to a Vertex AI Agent Runtime agent and report its answer, or start the task without waiting for it",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -157,7 +157,7 @@
     {
       "name": "get_agent_task",
       "icon": "GoogleCloud",
-      "description": "Check a task trigger_agent started on an agent reached over A2A, and report its answer. Requires aiplatform.reasoningEngines.get on the project holding the agent. A task that ended badly fails the run; one still in progress succeeds with its state, so a workflow can check it again later. Agents that are not reached over A2A have no task.",
+      "description": "Check a task an agent reached over A2A is working on, and report its state and answer",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -178,7 +178,7 @@
     {
       "name": "cancel_agent_task",
       "icon": "GoogleCloud",
-      "description": "Stop a task trigger_agent started on an agent reached over A2A. Requires aiplatform.reasoningEngines.get on the project holding the agent. The agent decides: one that has already ended is refused with the state it reached, and one it accepts answers with the task, so the run's output carries the state it reached. A cancel needs a free action worker, so it waits while every worker is held by a waiting trigger_agent run.",
+      "description": "Cancel a task an agent reached over A2A is working on",
       "inputs": [
         {
           "name": "agentRuntime",
@@ -199,7 +199,7 @@
     {
       "name": "delete_agent_session",
       "icon": "GoogleCloud",
-      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it. Requires aiplatform.sessions.delete. Runs of different actions are not ordered against each other, so close a session only once its conversation is finished.",
+      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it",
       "inputs": [
         {
           "name": "agentRuntime",

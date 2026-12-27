@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Self
 
 from port_ocean.core.handlers.actions.action_input import AbstractActionInput
@@ -22,7 +23,9 @@ MAX_REPLY_IN_OUTPUT = 50_000
 A2A_API_MODE = "a2a_extension"
 UNARY_API_MODE = ""
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
-KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
+
+A2A_REST_BINDING = "HTTP+JSON"
+A2A_VERSION_1_0 = "1.0"
 
 RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
@@ -81,12 +84,50 @@ ADK_METHOD = PublishedMethod(
 )
 
 
+@dataclass(frozen=True)
+class A2AProtocol:
+    """How one version of A2A is addressed and how it spells a prompt."""
+
+    path: str
+    parts_field: str
+    configuration: dict[str, Any]
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+A2A_0_3 = A2AProtocol(
+    path="/a2a/v1", parts_field="content", configuration={"blocking": False}
+)
+A2A_1_0 = A2AProtocol(
+    path="/a2a",
+    parts_field="parts",
+    configuration={"returnImmediately": True},
+    headers={"A2A-Version": A2A_VERSION_1_0},
+)
+
+
+class AgentInterface(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    protocolBinding: str | None = None
+    protocolVersion: str | None = None
+
+
+class AgentCard(BaseModel):
+    """The parts of an A2A agent card these actions read."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    supportedInterfaces: list[AgentInterface] | None = None
+
+
 class EngineSpec(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     agentFramework: str | None = None
 
     classMethods: list[PublishedMethod] | None = None
+
+    agentCard: AgentCard | None = None
 
 
 class AgentRuntimeEngine(BaseModel):
@@ -95,6 +136,18 @@ class AgentRuntimeEngine(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     spec: EngineSpec = Field(default_factory=EngineSpec)
+
+    @property
+    def a2a(self) -> A2AProtocol:
+        """The A2A version the agent's card lists, or the older one when it lists none."""
+        card = self.spec.agentCard or AgentCard()
+        for interface in card.supportedInterfaces or []:
+            if (interface.protocolBinding, interface.protocolVersion) == (
+                A2A_REST_BINDING,
+                A2A_VERSION_1_0,
+            ):
+                return A2A_1_0
+        return A2A_0_3
 
 
 class TextPart(BaseModel):
@@ -145,13 +198,9 @@ class Artifact(BaseModel):
     parts: list[TextPart] = Field(default_factory=list)
 
 
-FAILED_TASK_STATES = frozenset(
-    {
-        "TASK_STATE_FAILED",
-        "TASK_STATE_REJECTED",
-        "TASK_STATE_CANCELED",
-        "TASK_STATE_CANCELLED",
-    }
+CANCELLED_TASK_STATES = frozenset({"TASK_STATE_CANCELED", "TASK_STATE_CANCELLED"})
+FAILED_TASK_STATES = (
+    frozenset({"TASK_STATE_FAILED", "TASK_STATE_REJECTED"}) | CANCELLED_TASK_STATES
 )
 WAITING_TASK_STATES = frozenset(
     {"TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"}
@@ -382,10 +431,7 @@ class TriggerAgentInputs(AbstractSessionInput):
     @classmethod
     def validate_api_mode(cls, value: str | None) -> str | None:
         if value is not None and value not in STREAMING_API_MODES:
-            raise ValueError(
-                f"apiMode must be one of {sorted(STREAMING_API_MODES)}, or left unset for an "
-                "agent whose method answers in one piece"
-            )
+            raise ValueError(f"apiMode must be one of {sorted(STREAMING_API_MODES)}")
         return value
 
     @model_validator(mode="after")

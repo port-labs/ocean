@@ -297,6 +297,52 @@ async def test_an_agent_that_speaks_a2a_is_reached_through_message_send(
     assert run.output["state"] == "TASK_STATE_COMPLETED"
 
 
+def carded(*versions: str, binding: str = "HTTP+JSON") -> dict[str, Any]:
+    interfaces = [
+        {"protocolBinding": binding, "protocolVersion": version} for version in versions
+    ]
+    return {
+        "spec": A2A_ENGINE["spec"] | {"agentCard": {"supportedInterfaces": interfaces}}
+    }
+
+
+@pytest.mark.parametrize(
+    "engine, newer",
+    [
+        pytest.param(carded("1.0"), True, id="only the newer version"),
+        pytest.param(carded("0.3", "1.0"), True, id="both versions"),
+        pytest.param(carded("0.3"), False, id="only the older version"),
+        pytest.param(carded("1.0", binding="GRPC"), False, id="not over REST"),
+        pytest.param(
+            {"spec": A2A_ENGINE["spec"] | {"agentCard": {"protocolVersion": "0.3.0"}}},
+            False,
+            id="an older card",
+        ),
+        pytest.param(A2A_ENGINE, False, id="no card"),
+    ],
+)
+async def test_a_prompt_is_sent_in_the_version_the_agent_speaks(
+    module: Any, port_client: MagicMock, engine: dict[str, Any], newer: bool
+) -> None:
+    send = await run_executor(
+        module, port_client, make_node_run(), engine, send_body=ended("t-1")
+    )
+
+    assert send.await_args is not None
+    _, endpoint, payload, *_ = send.await_args.args
+    prompt = [{"text": "hello"}]
+    if newer:
+        assert endpoint == "/a2a/message:send"
+        assert payload["message"]["parts"] == prompt
+        assert payload["configuration"] == {"returnImmediately": True}
+        assert send.await_args.kwargs["headers"] == {"A2A-Version": "1.0"}
+    else:
+        assert endpoint == "/a2a/v1/message:send"
+        assert payload["message"]["content"] == prompt
+        assert payload["configuration"] == {"blocking": False}
+        assert send.await_args.kwargs["headers"] == {}
+
+
 async def test_an_agent_publishing_only_the_unary_method_is_reached_through_query(
     module: Any, port_client: MagicMock
 ) -> None:
@@ -328,7 +374,7 @@ async def test_an_agent_publishing_nothing_is_refused_by_name(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, SILENT_ENGINE)
 
-    assert "does not carry classMethods" in str(error.value)
+    assert "publishes no method list" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -457,7 +503,7 @@ async def test_an_empty_stream_query_body_is_not_reported_as_a_delivered_message
     with pytest.raises(module.AgentRuntimeError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE, send_body="")
 
-    assert "no bytes at all" in str(error.value)
+    assert "returned an empty response" in str(error.value)
     port_client.report_run_completed.assert_not_awaited()
 
 
@@ -921,7 +967,7 @@ async def test_the_refusal_names_no_route_the_override_also_refuses(
         await run_executor(module, port_client, run, NO_MESSAGE_ENGINE)
 
     assert "another name" not in str(error.value)
-    assert "message parameter" in str(error.value)
+    assert "takes a message" in str(error.value)
     assert "register_feedback" in str(error.value)
 
 
@@ -953,8 +999,7 @@ async def test_nothing_to_choose_from_is_still_refused(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, SILENT_ENGINE)
 
-    assert "can be chosen for it" in str(error.value)
-    assert "the names it does" in str(error.value)
+    assert "classMethod is required" in str(error.value)
 
 
 async def test_api_mode_sends_a_named_method_to_the_streaming_endpoint(
@@ -984,7 +1029,7 @@ async def test_an_engine_that_declares_its_modes_refuses_api_mode(
     with pytest.raises(module.AgentNotTriggerableError) as error:
         await run_executor(module, port_client, run, ADK_ENGINE)
 
-    assert "would contradict it" in str(error.value)
+    assert "only supported for agents that publish no method list" in str(error.value)
 
 
 @pytest.mark.parametrize(
@@ -1127,9 +1172,9 @@ async def test_a_method_declaring_only_a_message_is_sent_only_a_message(
     "properties, refused",
     [
         pytest.param(
-            {"sessionId": "s-1", "userId": "jason"}, "session_id", id="session"
+            {"sessionId": "s-1", "userId": "jason"}, "sessionId", id="session"
         ),
-        pytest.param({"userId": "jason"}, "user_id", id="user"),
+        pytest.param({"userId": "jason"}, "userId", id="user"),
     ],
 )
 async def test_an_input_the_method_cannot_take_is_refused_rather_than_dropped(
@@ -1143,7 +1188,7 @@ async def test_an_input_the_method_cannot_take_is_refused_rather_than_dropped(
     with pytest.raises(module.SessionNotSupportedError) as error:
         await run_executor(module, port_client, run, BARE_ENGINE)
 
-    assert f"declares no '{refused}'" in str(error.value)
+    assert f"does not take {refused}" in str(error.value)
 
 
 def test_a_schema_naming_its_parameters_only_in_required_is_read(module: Any) -> None:
@@ -1168,19 +1213,6 @@ async def test_a_method_whose_mode_this_action_cannot_reach_is_named(
         await run_executor(module, port_client, run, engine)
 
     assert "async" in str(error.value)
-
-
-async def test_the_modes_this_action_serves_are_named_without_an_empty_one(
-    module: Any, port_client: MagicMock
-) -> None:
-    engine = {"spec": {"classMethods": [method("async_query", "async", "message")]}}
-    run = make_run(agentRuntime=ENGINE, prompt="hello")
-
-    with pytest.raises(module.AgentNotTriggerableError) as error:
-        await run_executor(module, port_client, run, engine)
-
-    assert "one of a2a_extension" in str(error.value)
-    assert "one of , " not in str(error.value)
 
 
 async def test_a_method_that_publishes_no_parameters_is_not_refused_for_it(
@@ -1534,7 +1566,7 @@ async def test_a_server_error_on_a_send_raises_the_runtime_error(
         )
 
     assert str(error.value).startswith("Could not send a prompt")
-    assert error.value.status_label == "Request failed"
+    assert error.value.status_label == "Trigger failed"
 
 
 async def test_a_refusal_on_a_send_raises_the_runtime_error(
@@ -1718,7 +1750,7 @@ async def test_an_unreadable_answer_is_reported_as_one(
 ) -> None:
     run = make_run(agentRuntime=ENGINE, prompt="hello")
 
-    with pytest.raises(module.AgentRuntimeError, match="cannot read"):
+    with pytest.raises(module.AgentRuntimeError, match="unexpected response"):
         await run_executor(
             module,
             port_client,
@@ -2066,7 +2098,7 @@ async def test_an_error_inside_a_successful_a2a_send_is_not_an_answer(
 async def test_an_answer_that_is_not_an_object_is_reported_as_unreadable(
     module: Any, port_client: MagicMock, engine: Any, body: str
 ) -> None:
-    with pytest.raises(AgentRuntimeError, match="cannot read"):
+    with pytest.raises(AgentRuntimeError, match="unexpected response"):
         await run_executor(module, port_client, make_node_run(), engine, send_body=body)
 
 

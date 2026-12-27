@@ -17,11 +17,23 @@ from port_ocean.core.models import (
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 
 from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
-from gcp_core.actions.models import AgentReply
+from gcp_core.actions.models import A2A_1_0, AgentReply, AgentRuntimeEngine
 
 ACTION = "get_agent_task"
 ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
 TASK = "230c2aad-93bc-4dea-b595-cbb9ef4d3385"
+
+AGENT = AgentRuntimeEngine.model_validate(
+    {
+        "spec": {
+            "agentCard": {
+                "supportedInterfaces": [
+                    {"protocolBinding": "HTTP+JSON", "protocolVersion": "1.0"}
+                ]
+            }
+        }
+    }
+)
 
 
 def read_refused(status_code: int, message: str) -> AgentRuntimeError:
@@ -95,6 +107,7 @@ async def run_executor(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "read_task", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -237,6 +250,7 @@ async def test_invalid_inputs_fail_before_any_call(
     with (
         patch.object(module, "ocean") as mock_ocean,
         patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "read_task", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -277,7 +291,7 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
     with pytest.raises(AgentRuntimeError) as error:
         await run_executor(module, port_client, run, refused)
 
-    assert error.value.status_label == "Request failed"
+    assert error.value.status_label == "Check failed"
 
 
 async def test_the_agent_s_words_are_read_under_the_published_spelling(
@@ -296,3 +310,16 @@ async def test_the_agent_s_words_are_read_under_the_published_spelling(
     await run_executor(module, port_client, run=run, task=task)
 
     assert run.output["answer"] == "all done"
+
+
+async def test_the_task_is_read_in_the_version_the_agent_speaks(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    read = await run_executor(
+        module, port_client, run, task_body("TASK_STATE_COMPLETED")
+    )
+
+    assert read.await_args is not None
+    assert read.await_args.args[3] is A2A_1_0

@@ -58,13 +58,13 @@ class AgentNotTriggerableError(ActionExecutionError):
 class SessionNotSupportedError(ActionExecutionError):
     """Raised when a session or context input does not apply to the agent."""
 
-    DEFAULT_STATUS_LABEL = "Session unsupported"
+    DEFAULT_STATUS_LABEL = "Unsupported input"
 
 
 class SessionNotFoundError(ActionExecutionError):
     """Raised when a session belongs to a user other than the one named."""
 
-    DEFAULT_STATUS_LABEL = "Session missing"
+    DEFAULT_STATUS_LABEL = "Cannot continue"
 
 
 class AgentTaskFailedError(ActionExecutionError):
@@ -75,8 +75,6 @@ class AgentTaskFailedError(ActionExecutionError):
 
 class AgentRuntimeError(ActionExecutionError):
     """Raised when Vertex AI refuses a call or cannot be reached."""
-
-    DEFAULT_STATUS_LABEL = "Request failed"
 
     @classmethod
     def from_response(cls, response: httpx.Response, prefix: str) -> Self:

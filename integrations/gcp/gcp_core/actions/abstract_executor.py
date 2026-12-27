@@ -1,3 +1,4 @@
+from abc import abstractmethod
 from typing import Any, ClassVar
 
 from port_ocean.context.ocean import ocean
@@ -8,7 +9,7 @@ from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
 from gcp_core.actions.agent_runtime import seconds_until_quota
-from gcp_core.actions.exceptions import AgentTaskFailedError
+from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
 from gcp_core.actions.models import (
     MAX_REPLY_IN_LOG,
     MAX_REPLY_IN_MESSAGE,
@@ -25,11 +26,23 @@ TASK_RUNNING_STATUS_LABEL = "Task running"
 
 
 class AbstractGCPExecutor(AbstractExecutor):
-    """Base executor for GCP actions, so each action only implements `execute`."""
+    """Base executor for GCP actions, so each action only implements `_execute`."""
 
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
+    FAILED_STATUS_LABEL: ClassVar[str]
     QUOTAS: ClassVar[tuple[str, ...]] = ()
+
+    async def execute(self, run: IntegrationRun) -> None:
+        """Run the action, labelling a refusal by Google with the step that failed."""
+        try:
+            await self._execute(run)
+        except AgentRuntimeError as error:
+            error.status_label = self.FAILED_STATUS_LABEL
+            raise
+
+    @abstractmethod
+    async def _execute(self, run: IntegrationRun) -> None: ...
 
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
         return await self.get_remaining_seconds_until_rate_limit(run) > 0
