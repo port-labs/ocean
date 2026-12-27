@@ -3,6 +3,7 @@
   "description": "github-copilot integration for Port Ocean",
   "icon": "GithubCopilot",
   "formMappingEnabled": true,
+  "actionsProcessingEnabled": true,
   "recommendedInstallationMethod": "Saas",
   "features": [
     {
@@ -41,7 +42,7 @@
       "name": "githubToken",
       "type": "string",
       "sensitive": true,
-      "description": "The Github token to authenticate with the Github API. Refer <a href=\"https://github.com/settings/tokens/new\" target=\"_blank\">Github documentation</a> on how to create one. Make sure to select one of the scopes - manage_billing:copilot, read:org, or read:enterprise. For Copilot agent tasks and sessions, use a fine-grained PAT with the repository permissions 'Agent tasks: Read' and 'Metadata: Read', and set githubOrganization.",
+      "description": "The Github token to authenticate with the Github API. Refer <a href=\"https://github.com/settings/tokens/new\" target=\"_blank\">Github documentation</a> on how to create one. Make sure to select one of the scopes - manage_billing:copilot, read:org, or read:enterprise. For Copilot agent tasks and sessions, use a fine-grained PAT with the repository permissions 'Agent tasks: Read' and 'Metadata: Read', and set githubOrganization. The trigger_agent action needs the repository permissions 'Agent tasks: Read and write' and 'Pull requests: Read'; the second is only for the pull request link, and without it runs work but show no pull request link.",
       "required": true
     },
     {
@@ -61,7 +62,75 @@
       "name": "githubOrganization",
       "required": false,
       "type": "string",
-      "description": "The GitHub organization to read Copilot agent tasks and sessions from. Required for the copilot-agent-task and copilot-agent-session kinds. The usage metrics kinds don't use it."
+      "description": "The GitHub organization to read Copilot agent tasks and sessions from. Required for the copilot-agent-task and copilot-agent-session kinds and for the trigger_agent action. The usage metrics kinds don't use it."
+    }
+  ],
+  "actions": [
+    {
+      "name": "trigger_agent",
+      "icon": "GithubCopilot",
+      "description": "Start a GitHub Copilot cloud agent task in a repository, and optionally wait for its result",
+      "inputs": [
+        {
+          "name": "repository",
+          "title": "Repository",
+          "type": "string",
+          "description": "The repository Copilot works in: repo, owner/repo, a GitHub URL or a repository entity. The owner, if given, must be the configured githubOrganization.",
+          "required": true
+        },
+        {
+          "name": "prompt",
+          "title": "Prompt",
+          "type": "string",
+          "description": "What you want Copilot to do",
+          "required": true
+        },
+        {
+          "name": "customAgent",
+          "title": "Custom agent",
+          "type": "string",
+          "description": "Custom agent to run the task, defined in the repository at .github/agents/<name>.agent.md. Give the name, the file name or path, or the agent's entity.",
+          "required": false
+        },
+        {
+          "name": "model",
+          "title": "Model",
+          "type": "string",
+          "description": "Model Copilot uses. Leave empty for auto. The models GitHub allows depend on your Copilot plan and policy.",
+          "required": false
+        },
+        {
+          "name": "baseRef",
+          "title": "Base branch",
+          "type": "string",
+          "description": "Branch that Copilot's new branch and pull request start from. Leave empty for the default branch.",
+          "required": false
+        },
+        {
+          "name": "createPullRequest",
+          "title": "Create pull request",
+          "type": "boolean",
+          "description": "Whether Copilot opens a pull request. When false, Copilot still pushes its changes to a new branch, but opens no pull request.",
+          "default": false,
+          "required": false
+        },
+        {
+          "name": "reportCompletion",
+          "title": "Report completion",
+          "type": "boolean",
+          "description": "Whether the run waits for the task and reports its result. Waiting holds an integration worker until the task ends or times out. When false, the run succeeds once the task has started.",
+          "default": false,
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout (seconds)",
+          "type": "number",
+          "description": "How long the run waits for the task, from 1 to 6000 seconds (default 1800). Only used when reportCompletion is true.",
+          "default": 1800,
+          "required": false
+        }
+      ]
     }
   ]
 }
