@@ -15,26 +15,21 @@ from pydantic import (
 
 from gcp_core.actions.exceptions import error_message
 
-# An agent's answer has no size limit and Port stores it in the run.
 MAX_REPLY_IN_MESSAGE = 2000
 MAX_REPLY_IN_LOG = 10_000
 MAX_REPLY_IN_OUTPUT = 50_000
 
-# How an engine says a method answers. Taken from live engines; the discovery document types
-# classMethods as a free-form array and names none of these.
 A2A_API_MODE = "a2a_extension"
 UNARY_API_MODE = ""
 STREAMING_API_MODES = frozenset({"stream", "async_stream"})
 KNOWN_API_MODES = frozenset({UNARY_API_MODE, A2A_API_MODE}) | STREAMING_API_MODES
 
-# The location segment is interpolated into the request host, and the ids into the request path.
 RESOURCE_NAME_PATTERN = re.compile(
     r"^projects/[a-z0-9-]+/locations/[a-z0-9-]+/reasoningEngines/[a-z0-9-]+$"
 )
 TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
-# A run holds one of the pod's action workers until it ends. Chosen rather than derived.
 MAX_TIMEOUT_SECONDS = 3600
 
 
@@ -44,7 +39,6 @@ def cap(text: str, limit: int) -> str:
     return f"{text[:limit]}\n[reply cut at {limit} of {len(text)} characters]"
 
 
-# Port sends null, or an empty string, for an optional input nobody filled in.
 OptionalStr = Annotated[
     str | None, BeforeValidator(lambda value: None if value == "" else value)
 ]
@@ -55,7 +49,7 @@ def _default_when_none(default: bool) -> BeforeValidator:
 
 
 class PublishedMethod(BaseModel):
-    """One method an engine publishes, which is what decides how a message reaches it."""
+    """One method an agent publishes, which decides how a prompt reaches it."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -64,22 +58,14 @@ class PublishedMethod(BaseModel):
     parameters: dict[str, Any] | None = None
 
     def accepts_a_message(self) -> bool:
-        """A method is not obliged to take a `message`: `streaming_agent_run_with_events` takes a
-        single `request_json` instead."""
         return self.declares("message")
 
     def publishes(self, parameter: str) -> bool:
-        """`declares` lets an unnamed parameter through for the API to judge, which is right for
-        one the caller asked for and wrong for one this action would add on its own."""
+        """Whether the method lists the parameter itself."""
         return self.parameters is not None and self.declares(parameter)
 
     def declares(self, parameter: str) -> bool:
-        """A method that publishes its parameters is taken at its word, since the API answers a
-        keyword it does not declare with a 400 naming it. A schema may carry its names under
-        `required` alone, with `properties` empty, so both are read. A method that publishes no
-        parameters at all has said nothing about them, whether it came from a list or stood in for
-        an engine that published none, so it is refused nothing here and the API has the last word.
-        """
+        """Whether the method takes the parameter, or lists none and leaves it to the API."""
         if self.parameters is None:
             return True
         properties = self.parameters.get("properties") or {}
@@ -87,8 +73,6 @@ class PublishedMethod(BaseModel):
         return parameter in properties or parameter in required
 
 
-# Google's SDK registers this method for every ADK agent, including one deployed without a list of
-# its methods.
 ADK_FRAMEWORK = "google-adk"
 ADK_METHOD = PublishedMethod(
     name="async_stream_query",
@@ -102,14 +86,11 @@ class EngineSpec(BaseModel):
 
     agentFramework: str | None = None
 
-    # Absent on some deployments, which is not the same as publishing nothing.
     classMethods: list[PublishedMethod] | None = None
 
 
 class AgentRuntimeEngine(BaseModel):
-    """What this action reads out of an engine. Parsed rather than indexed, so a payload missing
-    what the transport is chosen from fails as a reported reason instead of a key error.
-    """
+    """The parts of an agent runtime these actions read."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -117,8 +98,7 @@ class AgentRuntimeEngine(BaseModel):
 
 
 class TextPart(BaseModel):
-    """One part of what was said. A model's reasoning is marked by `thought` in an ADK event and by
-    `adk_thought` in the metadata of an A2A part, and is not part of the answer."""
+    """One part of what was said, which may be the model's reasoning."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -137,7 +117,7 @@ def _joined(parts: list[TextPart]) -> str:
 
 
 class TaskMessage(BaseModel):
-    """`parts` is the published spelling; `content` is what the send takes, so both are read."""
+    """A message on a task, under either spelling of its parts."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
@@ -148,7 +128,7 @@ class TaskMessage(BaseModel):
     )
 
     def said(self) -> str:
-        """A new task carries the caller's own prompt here, which is not an answer."""
+        """Read the text, leaving out the caller's own prompt."""
         return "" if self.role == "ROLE_USER" else _joined(self.content)
 
 
@@ -176,15 +156,13 @@ FAILED_TASK_STATES = frozenset(
 WAITING_TASK_STATES = frozenset(
     {"TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"}
 )
-# States after which reading the task again would not change the outcome.
 FINAL_TASK_STATES = (
     frozenset({"TASK_STATE_COMPLETED"}) | FAILED_TASK_STATES | WAITING_TASK_STATES
 )
 
 
 class AgentTask(BaseModel):
-    """A task as the A2A endpoints answer with it, on the send that opens it and on the read that
-    checks it later."""
+    """A task as the A2A endpoints answer with it."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -194,7 +172,7 @@ class AgentTask(BaseModel):
     artifacts: list[Artifact] = Field(default_factory=list)
 
     def said(self) -> str:
-        """A finished task answers in its artifacts; a question or a failure in its status."""
+        """Read the text of the artifacts and the status."""
         texts = [_joined(artifact.parts) for artifact in self.artifacts]
         if self.status.message:
             texts.append(self.status.message.said())
@@ -202,8 +180,7 @@ class AgentTask(BaseModel):
 
 
 class AgentSession(BaseModel):
-    """A session as `sessions.get` and the operation that creates one answer with it. It carries no
-    `id`: the last segment of `name` is the id the caller passed."""
+    """A session, whose id is the last segment of its name."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -236,7 +213,7 @@ class SessionEvent(BaseModel):
 
 
 class ConversationTurn(BaseModel):
-    """One turn as this action reports it, which is not the shape the listing answers with."""
+    """One turn in a session, as these actions report it."""
 
     author: str
     timestamp: str
@@ -256,8 +233,7 @@ class ConversationTurn(BaseModel):
 
 
 def _stream_event_text(line: str, event: Any) -> str:
-    """An ADK event carries the answer in its content. Any other agent streams what it likes, so
-    its line is the answer as it stands."""
+    """Read the text of an ADK event, or take any other agent's line as it is."""
     if not isinstance(event, dict):
         return event if isinstance(event, str) else line
     content = event.get("content")
@@ -267,14 +243,14 @@ def _stream_event_text(line: str, event: Any) -> str:
 
 
 def _stream_event_error(event: Any) -> str | None:
-    """A failed turn ends the stream with an error, inside a 200."""
+    """Read the error a failed turn ends its stream with."""
     if isinstance(event, dict) and event.get("error_code"):
         return str(event.get("error_message") or event["error_code"])
     return error_message(event)
 
 
 class QueryAnswer(BaseModel):
-    """What `:query` answers with. A method may return any JSON."""
+    """What `:query` answers with."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -282,7 +258,7 @@ class QueryAnswer(BaseModel):
 
 
 class SendAnswer(BaseModel):
-    """What an A2A send answers with: a task to follow, or a message that is the whole answer."""
+    """What an A2A send answers with, either a task or a message."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -291,7 +267,7 @@ class SendAnswer(BaseModel):
 
 
 class AgentReply(BaseModel):
-    """What came back from an agent, whichever endpoint it was reached through."""
+    """What an agent answered, whichever endpoint it was reached through."""
 
     text: str = ""
     error: str | None = None
@@ -361,7 +337,7 @@ class AgentReply(BaseModel):
 
 
 class AbstractAgentRuntimeInput(AbstractActionInput):
-    """The agent every session action names, validated once where it is interpolated."""
+    """The agent every action names."""
 
     model_config = ConfigDict(strict=True)
 
@@ -379,8 +355,7 @@ class AbstractAgentRuntimeInput(AbstractActionInput):
 
 
 class AbstractSessionInput(AbstractAgentRuntimeInput):
-    """A session named by an action. It addresses a URL segment, so a path separator in it would
-    reach a different resource."""
+    """A session named by an action."""
 
     sessionId: OptionalStr = None
 
@@ -421,8 +396,7 @@ class TriggerAgentInputs(AbstractSessionInput):
 
 
 class AgentTaskInputs(AbstractAgentRuntimeInput):
-    """A task named by an action, read or cancelled. It addresses a URL segment, so a path
-    separator in it would reach a different resource."""
+    """A task named by an action."""
 
     taskId: str = Field(min_length=1)
 

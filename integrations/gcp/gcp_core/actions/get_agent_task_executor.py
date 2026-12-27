@@ -11,10 +11,7 @@ CHECKING_STATUS_LABEL = "Checking task"
 
 
 class GetAgentTaskExecutor(AbstractGCPExecutor):
-    """Read back a task an earlier send started, without a run waiting on it.
-
-    A task that ended badly fails the run; one still in progress succeeds with its state.
-    """
+    """Check a task on an agent reached over A2A and report its answer."""
 
     ACTION_NAME = "get_agent_task"
 

@@ -24,7 +24,6 @@ from gcp_core.actions.models import (
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.search.paginated_query import DEFAULT_REQUEST_TIMEOUT
 
-# The send waits for an agent to work; every other call here waits for a page of data.
 AGENT_TURN_TIMEOUT = 600.0
 
 OPERATION_POLL_SECONDS = 1.0
@@ -34,7 +33,6 @@ TASK_FIND_SECONDS = 1
 
 ENGINE_NOT_FOUND_REASON = "REASONING_ENGINE_NOT_FOUND"
 
-# The endpoint's own default.
 DEFAULT_EVENT_COUNT = 100
 
 QUERY_ENDPOINT = ":query"
@@ -46,8 +44,7 @@ GLOBAL_LOCATION = "global"
 
 
 def _api_url(name: str, path: str) -> str:
-    """The engine's resource name carries the region the host is keyed on; `path` is what to
-    address on it, which is not always the engine itself."""
+    """Address a path on the regional host the agent runtime is served from."""
     location = name.split("/")[3]
     host = (
         AIPLATFORM_HOST
@@ -62,8 +59,7 @@ def _base_url(name: str) -> str:
 
 
 def _check(response: httpx.Response, doing: str, names_task: bool) -> None:
-    """The only place an HTTP failure becomes an action error, so every refusal reaches Port with
-    the upstream message in it."""
+    """Turn an HTTP failure into an action error carrying the upstream message."""
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as error:
@@ -77,8 +73,7 @@ def _check(response: httpx.Response, doing: str, names_task: bool) -> None:
 
 
 def parse_answer[T](parse: Callable[[], T], answered: str) -> T:
-    """The only place an answer that cannot be read becomes an action error. `answered` says who
-    answered what."""
+    """Turn an answer that cannot be read into an action error."""
     try:
         return parse()
     except (ValidationError, json.JSONDecodeError) as error:
@@ -96,8 +91,7 @@ async def _request(
     names_task: bool = False,
     **options: Any,
 ) -> dict[str, Any]:
-    """Every call but the send. A timeout and a dropped connection carry no text of their own, so
-    each is given a reason here."""
+    """Make any call but the send, giving every failure a reason."""
     try:
         response = await http_async_client.request(
             method,
@@ -126,7 +120,7 @@ async def _request(
 
 
 async def until_found[T](call: Callable[[], Awaitable[T]]) -> T:
-    """Repeat a call that names a task until it reaches a copy of the agent that holds the task."""
+    """Repeat a call that names a task until it reaches a copy of the agent that holds it."""
     for _ in range(TASK_FIND_ATTEMPTS - 1):
         try:
             return await call()
@@ -143,7 +137,7 @@ async def until_found[T](call: Callable[[], Awaitable[T]]) -> T:
 
 
 async def read_engine(name: str, token: str) -> AgentRuntimeEngine:
-    """Read on every call: a redeployment changes the methods an engine publishes."""
+    """Read an agent runtime, whose methods can change on redeployment."""
     engine = await _request(
         "GET", _base_url(name), token, f"read agent runtime '{name}'"
     )
@@ -154,7 +148,7 @@ async def read_engine(name: str, token: str) -> AgentRuntimeEngine:
 
 
 async def read_task(name: str, task_id: str, token: str) -> AgentReply:
-    """Read an A2A task. The send wraps its task under `task`; this answers with the task itself."""
+    """Read an A2A task."""
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}"
     task = await _request(
         "GET",
@@ -170,11 +164,7 @@ async def read_task(name: str, task_id: str, token: str) -> AgentReply:
 
 
 async def cancel_task(name: str, task_id: str, token: str) -> AgentReply:
-    """Cancel an A2A task. Answers with the task, as the read does.
-
-    Never marked `retryable`: the agent refuses a second cancel with a 409 naming the state it
-    reached, so a retry would turn a cancel that worked into a reported failure.
-    """
+    """Cancel an A2A task, never retried because the agent refuses a second cancel."""
     url = f"{_base_url(name)}/a2a/v1/tasks/{task_id}:cancel"
     await _count_call(name, A2A_POST_QUOTA)
     task = await _request(
@@ -192,8 +182,7 @@ async def cancel_task(name: str, task_id: str, token: str) -> AgentReply:
 
 
 async def read_session(name: str, session_id: str, token: str) -> AgentSession:
-    """One session, addressed directly. Answers with `userId`, so the caller can prove the pair
-    rather than infer it from an empty read."""
+    """Read one session."""
     url = _api_url(name, f"{name}/sessions/{session_id}")
     session = await _request(
         "GET", url, token, f"read session {session_id} on agent runtime '{name}'"
@@ -207,11 +196,7 @@ async def read_session(name: str, session_id: str, token: str) -> AgentSession:
 async def _await_operation(
     name: str, operation: dict[str, Any], token: str, doing: str
 ) -> dict[str, Any] | None:
-    """Wait for a long-running operation and return what it produced.
-
-    Bounded by the same deadline as the calls it polls, so a service that never finishes does not
-    hold an action worker.
-    """
+    """Wait for a long-running operation and return what it produced."""
     operation_name = operation.get("name")
     if not operation_name:
         raise AgentRuntimeError(
@@ -219,7 +204,6 @@ async def _await_operation(
             f"so whether it took effect is unknown"
         )
 
-    # The operation names itself by project number where the engine was named by project id.
     url = _api_url(name, str(operation_name))
     try:
         async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
@@ -240,7 +224,7 @@ async def _await_operation(
 
 
 async def delete_session(name: str, session_id: str, token: str) -> None:
-    """Close a session. The collection answers with an operation, as the create does."""
+    """Close a session, never retried because a second close fails."""
     doing = f"close session {session_id} on agent runtime '{name}'"
     operation = await _request(
         "DELETE",
@@ -259,14 +243,7 @@ async def read_session_events(
     order_by: str | None,
     token: str,
 ) -> tuple[list[dict[str, Any]], bool]:
-    """The turns of one conversation, up to `wanted` of them or to the end of the listing.
-
-    `get_session` carries the same events unpaged, unordered and unfiltered. A page may be shorter
-    than it was asked for, so the absence of `nextPageToken` ends this rather than a short page.
-
-    Answers with the turns and whether the listing was read to its end, because a listing that
-    stops early is not the same as a conversation that is short.
-    """
+    """Read up to `wanted` events, and say whether the listing was read to its end."""
     url = f"{_base_url(name)}/sessions/{session_id}/events"
     events: list[dict[str, Any]] = []
     page_token: str | None = None
@@ -274,7 +251,6 @@ async def read_session_events(
 
     async with asyncio.timeout(DEFAULT_REQUEST_TIMEOUT):
         while True:
-            # Only the shortfall, so the last page cannot overshoot.
             params: dict[str, Any] = {"pageSize": wanted - len(events)}
             if order_by:
                 params["orderBy"] = order_by
@@ -295,7 +271,6 @@ async def read_session_events(
             page_token = body.get("nextPageToken")
 
             if not read and page_token:
-                # Otherwise only the count ends this, and a page adding nothing never reaches it.
                 logger.warning(
                     f"The events listing for session {session_id} offered another page after an "
                     f"empty one, so it was stopped at {len(events)} events"
@@ -309,23 +284,15 @@ async def read_session_events(
                 return events[:wanted], not page_token
 
 
-# The quota ids these calls count against, each granted per project per region.
 A2A_POST_QUOTA = "A2AAgentPostRequestsPerMinutePerProjectPerRegion"
 QUERY_QUOTA = "QueryReasoningEngineRequestsPerMinutePerProjectPerRegion"
 
-# Held here rather than taken from `register`, whose cache lives in the running event: every
-# action run is its own event, so a limiter fetched per run would count from zero each time.
 _LIMITERS: dict[tuple[str, str, str], FixedWindowLimiter] = {}
 _LIMITERS_LOCK = asyncio.Lock()
 
 
 async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowLimiter:
-    """The limiter this project and region count against.
-
-    The quota classes are imported here, not at module scope: `ratelimiter.overrides` reads the
-    integration's config as it is imported, which would make this module unimportable before
-    Ocean has a context.
-    """
+    """Get the shared limiter, importing the quotas late because they read Ocean's config."""
     from gcp_core.helpers.ratelimiter.overrides import (
         A2AAgentPostRequestsPerMinutePerRegion,
         QueryReasoningEngineRequestsPerMinutePerRegion,
@@ -350,20 +317,18 @@ async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowL
 
 
 def _quota_for(endpoint: str) -> str:
-    """The quota an endpoint counts against. A2A and the reasoning engine are granted separately."""
+    """Name the quota an endpoint counts against."""
     return A2A_POST_QUOTA if endpoint == A2A_MESSAGE_SEND_ENDPOINT else QUERY_QUOTA
 
 
 async def _count_call(name: str, quota_id: str) -> None:
-    """Count this call for the runs that follow. It never waits: once the quota is full,
-    `is_close_to_rate_limit` holds back runs that have not started."""
+    """Count a call against its quota without waiting."""
     project, region = name.split("/")[1], name.split("/")[3]
     await (await _limiter_for(quota_id, project, region)).record()
 
 
 async def seconds_until_quota(name: str, quota_ids: tuple[str, ...]) -> float:
-    """How long until every one of these quotas has room for this agent's project and region. One
-    with no limiter yet has had no call counted against it."""
+    """How long until all of these quotas have room."""
     project, region = name.split("/")[1], name.split("/")[3]
     waits = [
         await limiter.seconds_until_available()
@@ -382,16 +347,7 @@ async def send_message(
     via: str,
     names_task: bool = False,
 ) -> tuple[str, float]:
-    """Send a prompt through whichever endpoint serves the method the engine publishes, and answer
-    with the body and the moment the turn's time runs out.
-
-    Never marked `retryable`: a retried send invokes the agent a second time.
-
-    `timeout` starts once the call has been counted, so it is only ever the agent's time. httpx
-    bounds each read rather than the turn, so an agent that keeps emitting would outlast any value
-    given there. The response is read in full before this returns, so a streaming endpoint has
-    finished the turn by then.
-    """
+    """Send a prompt, never retried because that would run the agent twice."""
     await _count_call(name, _quota_for(endpoint))
     logger.debug(f"Sending a prompt to agent runtime {name!r} via {endpoint!r}")
     deadline = asyncio.get_running_loop().time() + timeout
@@ -426,8 +382,7 @@ async def send_message(
 
 
 async def open_session(name: str, user_id: str, token: str) -> str:
-    """Open a session under one user. The collection answers with an operation rather than the
-    session, so this waits for it and reads the id out of what the operation carries."""
+    """Open a session for a user and return its id."""
     doing = f"open a session on agent runtime '{name}'"
     operation = await _request(
         "POST", f"{_base_url(name)}/sessions", token, doing, json={"userId": user_id}
@@ -452,11 +407,7 @@ async def read_conversation(
     wanted: int,
     token: str,
 ) -> tuple[list[ConversationTurn], bool]:
-    """The last `wanted` turns of a session, oldest first, and whether that is all of them.
-
-    The listing answers oldest-first, so asking for a cap of it would answer with the opening of a
-    long conversation rather than what was just said.
-    """
+    """Read the latest turns of a session, oldest first, and whether that is all of them."""
     events, complete = await read_session_events(
         name, session_id, wanted, "timestamp desc", token
     )
@@ -467,14 +418,11 @@ async def read_conversation(
     )
 
     if not turns and not complete:
-        # Nothing was read at all, so calling the conversation empty would be a false claim.
         raise AgentRuntimeError(
             f"The conversation in session {session_id} on agent runtime '{name}' could not be "
             "read: the listing offered another page but returned no turns."
         )
 
-    # Read newest-first so a cap keeps the latest turns, then put them back in the order they
-    # were said.
     turns.reverse()
 
     logger.info(

@@ -20,10 +20,7 @@ CANCELLED_STATUS_LABEL = "Cancel sent"
 
 
 class CancelAgentTaskExecutor(AbstractGCPExecutor):
-    """Stop a task an earlier send started on an agent reached over A2A.
-
-    The agent decides: one that has already ended is refused with the state it reached.
-    """
+    """Stop a task on an agent reached over A2A."""
 
     ACTION_NAME = "cancel_agent_task"
     QUOTAS = (A2A_POST_QUOTA,)

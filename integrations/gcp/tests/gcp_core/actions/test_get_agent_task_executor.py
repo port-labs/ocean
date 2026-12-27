@@ -25,7 +25,7 @@ TASK = "230c2aad-93bc-4dea-b595-cbb9ef4d3385"
 
 
 def read_refused(status_code: int, message: str) -> AgentRuntimeError:
-    """What `read_task` raises once it has turned a refusal into this action's own error."""
+    """What `read_task` raises for a refusal."""
     response = httpx.Response(
         status_code,
         json={"error": {"message": message}},
@@ -77,8 +77,7 @@ def make_run(**execution_properties: Any) -> ActionRun:
 
 
 def task_body(state: str, text: str | None = None) -> dict[str, Any]:
-    """A task as the A2A read answers it: the state lives under `status`, and the top level
-    carries no state of its own."""
+    """A task as the A2A read answers it."""
     status: dict[str, Any] = {"state": state}
     if text is not None:
         status["message"] = {"role": "ROLE_AGENT", "content": [{"text": text}]}
@@ -159,7 +158,6 @@ async def test_a_read_is_reported_as_made_and_carries_what_the_agent_said(
 async def test_a_task_that_ended_badly_fails_the_run(
     module: Any, port_client: MagicMock, state: str
 ) -> None:
-    """A workflow branching on this needs the failure to read as one."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 
     with pytest.raises(AgentTaskFailedError) as error:
@@ -196,8 +194,6 @@ async def test_a_task_that_has_not_ended_succeeds_with_its_state_in_the_output(
 async def test_the_state_is_read_from_status_not_the_top_level(
     module: Any, port_client: MagicMock
 ) -> None:
-    """The task carries its state under `status`; the bare `state` spelling belongs to a
-    different schema and does not appear on this read."""
     run = make_node_run()
     body = task_body("TASK_STATE_COMPLETED")
     body["state"] = "FAILED"
@@ -275,7 +271,6 @@ async def test_a_failed_read_is_reported_not_raised_raw(
 async def test_a_failed_read_is_not_labelled_a_failed_send(
     module: Any, port_client: MagicMock
 ) -> None:
-    """The label reaches Port as it stands, and this action sends nothing."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
     refused = read_refused(503, "down")
 
@@ -288,7 +283,6 @@ async def test_a_failed_read_is_not_labelled_a_failed_send(
 async def test_the_agent_s_words_are_read_under_the_published_spelling(
     module: Any, port_client: MagicMock
 ) -> None:
-    """`parts` is what the API publishes for a task message; `content` is what the send takes."""
     task = {
         "id": TASK,
         "status": {

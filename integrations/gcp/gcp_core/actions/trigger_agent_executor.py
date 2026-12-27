@@ -62,10 +62,7 @@ MAX_FAILED_CHECKS = 3
 def _select_method(
     engine: AgentRuntimeEngine, name: str, override: str | None, api_mode: str | None
 ) -> PublishedMethod:
-    """The engine's own methods decide the transport, chosen before anything is sent.
-
-    A2A is preferred where published: it answers with a task rather than with the turn itself.
-    """
+    """Choose how to reach the agent from the methods it publishes, preferring A2A."""
     methods = engine.spec.classMethods
     if methods is None:
         if override is None and engine.spec.agentFramework == ADK_FRAMEWORK:
@@ -107,8 +104,6 @@ def _select_method(
         if method.api_mode == A2A_API_MODE:
             return method
 
-    # `stream_query` answers a failed turn with nothing at all where `async_stream_query` names the
-    # failure. Nothing else ranks equally able methods, so the engine's order decides the rest.
     carriers = [method for method in methods if method.accepts_a_message()]
     for method in carriers:
         if method.api_mode == "async_stream":
@@ -140,10 +135,7 @@ def _endpoint_for(method: PublishedMethod, name: str) -> str:
 async def _session_owner(
     name: str, session_id: str, user_id: str | None, token: str
 ) -> str:
-    """Who the session belongs to. A send under any other user answers 200 and lands nowhere, so
-    one that was named has to match. The owner is never put in a message: whoever is told would be
-    able to address the session as them.
-    """
+    """Get the user a session belongs to, refusing a different one without naming the owner."""
     held_by = (await read_session(name, session_id, token)).userId
     if not held_by:
         raise AgentRuntimeError(
@@ -182,7 +174,6 @@ def _a2a_payload(inputs: TriggerAgentInputs, name: str) -> dict[str, Any]:
         message["contextId"] = inputs.contextId
     if inputs.taskId:
         message["taskId"] = inputs.taskId
-    # Left out, newer A2A servers hold the request open until the agent is done.
     return {"message": message, "configuration": {"blocking": False}}
 
 
@@ -228,14 +219,7 @@ def _read_reply(endpoint: str, body: str, name: str, via: str) -> AgentReply:
 async def _wait_for_task(
     name: str, sent: AgentReply, task_id: str, deadline: float
 ) -> tuple[AgentReply, str]:
-    """Check a task until it ends, asks something, or time runs out. Answers with its latest state
-    and, for a task that has not ended, why the wait did.
-
-    The agent has the prompt by now, so a check that fails says nothing about its work and is not
-    raised, unless it says the agent is gone. An agent that keeps its tasks in memory answers most
-    checks from a copy that never saw the task, so a check that does not find it is repeated
-    sooner, and is not counted as failed.
-    """
+    """Check a task until it ends or time runs out, keeping it when a check fails."""
     latest = sent
     failure: ActionExecutionError | None = None
     failed = 0
@@ -244,7 +228,6 @@ async def _wait_for_task(
         async with asyncio.timeout_at(deadline):
             while not latest.ended:
                 try:
-                    # Read on every check, because a wait can outlast one token.
                     latest = await read_task(name, task_id, await access_token())
                     failure, failed = None, 0
                 except TaskNotFoundError as error:
@@ -271,11 +254,9 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
     """Send a prompt to an agent, wait for it, and report what it answered."""
 
     ACTION_NAME = "trigger_agent"
-    # Which one applies depends on the agent, which is not read until the run starts.
     QUOTAS = (A2A_POST_QUOTA, QUERY_QUOTA)
 
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
-        # One conversation at a time: a session on the other transports, a task context on A2A.
         for field in ("sessionId", "contextId"):
             value = run.execution_properties.get(field)
             if value and isinstance(value, str):
@@ -333,8 +314,6 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
                 names_task=inputs.taskId is not None,
             )
 
-        # Only an answer to a task is repeated: an agent refuses one whose task it does not hold
-        # before it runs, where a new prompt sent twice would run twice.
         body, deadline = await (until_found(send) if inputs.taskId else send())
         reply = _read_reply(A2A_MESSAGE_SEND_ENDPOINT, body, name, "A2A")
         logger.info(f"Agent runtime {name} took a prompt over A2A as {reply.state}")
@@ -405,7 +384,6 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         logger.info(f"Agent runtime {name} answered a prompt via {via}")
         reply = _read_reply(endpoint, body, name, via)
 
-        # Only a workflow run has an output to publish it in.
         if (
             inputs.includeConversation
             and not reply.error
@@ -438,8 +416,6 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
                 f"The agent answered, but the conversation could not be read: {reason}",
             )
             return {}
-        # Both published even when the conversation is empty, so a step branching on whether
-        # anything was said can read either.
         conversation: dict[str, Any] = {
             "turnCount": len(turns),
             "turns": [turn.model_dump() for turn in turns],

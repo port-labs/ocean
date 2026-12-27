@@ -8,10 +8,7 @@ from gcp_core.utils import cloud_platform_token
 
 
 async def access_token() -> str:
-    """The credential every action reads, shared with the resync.
-
-    Typed here rather than at each call site, so no credential failure reports a stack trace.
-    """
+    """Get the integration's access token, with every failure as an action error."""
     try:
         token = await cloud_platform_token.get()
     except auth_exceptions.GoogleAuthError as error:

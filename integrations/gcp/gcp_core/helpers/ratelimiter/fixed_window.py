@@ -215,7 +215,7 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
             self._request_count += 1
 
     async def seconds_until_available(self) -> float:
-        """How long until a slot is free, or 0 when one already is."""
+        """How long until a slot is free."""
         async with self._lock:
             current_time = self._get_current_time()
             if (

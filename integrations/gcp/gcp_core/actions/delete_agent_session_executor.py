@@ -12,7 +12,7 @@ CLOSED_STATUS_LABEL = "Session closed"
 
 
 class DeleteAgentSessionExecutor(AbstractGCPExecutor):
-    """Drop a conversation and everything said in it."""
+    """Close a session and delete everything said in it."""
 
     ACTION_NAME = "delete_agent_session"
 

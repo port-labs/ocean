@@ -66,7 +66,6 @@ def make_run(**execution_properties: Any) -> ActionRun:
     )
 
 
-# What the live cancel answered on ocean-a2a-slow: the task, with the state it reached.
 CANCELLED = {
     "id": TASK,
     "contextId": "e9e74865-9174-458f-8782-8cda7bdd3994",
@@ -76,7 +75,7 @@ CANCELLED = {
 
 
 def http_error(body: Any, status_code: int) -> AgentRuntimeError:
-    """What `agent_runtime` raises once it has turned a refusal into this action's own error."""
+    """What `agent_runtime` raises for a refusal."""
     response = httpx.Response(
         status_code, json=body, request=httpx.Request("POST", "https://x")
     )
@@ -125,8 +124,6 @@ async def test_a_cancel_is_reported_as_made(
 async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
     module: Any, port_client: MagicMock
 ) -> None:
-    """A cancel the agent refuses names the state it reached, which is the only way a caller learns
-    why. Measured: HTTP 409 on a task that had already failed."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
     refusal = http_error(
         {
@@ -152,8 +149,6 @@ async def test_a_task_that_already_ended_carries_the_agent_s_own_refusal(
 async def test_a_task_the_instance_never_saw_is_reported_as_the_agent_put_it(
     module: Any, port_client: MagicMock
 ) -> None:
-    """An agent keeping its tasks in memory serves several instances behind one address, so a
-    cancel can reach one that never saw the send. Measured on ocean-a2a-slow."""
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
     missing = http_error(
         {
@@ -273,7 +268,6 @@ async def test_invalid_inputs_fail_before_any_call(
 async def test_two_cancels_of_one_task_are_queued_behind_each_other(
     module: Any, port_client: MagicMock
 ) -> None:
-    """A second cancel is refused with the state the first produced, so the two must not race."""
     executor = module.CancelAgentTaskExecutor()
     run = make_run(agentRuntime=ENGINE, taskId=TASK)
 

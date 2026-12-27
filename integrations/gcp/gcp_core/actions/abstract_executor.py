@@ -25,14 +25,10 @@ TASK_RUNNING_STATUS_LABEL = "Task running"
 
 
 class AbstractGCPExecutor(AbstractExecutor):
-    """Base executor for GCP actions, so each action only implements `execute`.
-
-    The credential is the integration's own and there is no client to hold here.
-    """
+    """Base executor for GCP actions, so each action only implements `execute`."""
 
     WEBHOOK_PROCESSOR_CLASS: type[AbstractWebhookProcessor] | None = None
 
-    # The quotas a run of this action may count against.
     QUOTAS: ClassVar[tuple[str, ...]] = ()
 
     async def is_close_to_rate_limit(self, run: IntegrationRun) -> bool:
@@ -43,13 +39,11 @@ class AbstractGCPExecutor(AbstractExecutor):
     ) -> float:
         name = run.execution_properties.get("agentRuntime")
         if not isinstance(name, str) or not RESOURCE_NAME_PATTERN.fullmatch(name):
-            # `execute` refuses it with the reason.
             return 0.0
         return await seconds_until_quota(name, self.QUOTAS)
 
     def _publish(self, run: IntegrationRun, output: dict[str, Any]) -> None:
-        """Ocean keeps a workflow run's output when the run fails, so ids published before a call
-        survive its failure."""
+        """Publish the output early, because Ocean keeps it when the run fails."""
         if isinstance(run, WorkflowNodeRun):
             run.output = output
 
@@ -60,11 +54,7 @@ class AbstractGCPExecutor(AbstractExecutor):
         output: dict[str, Any],
         unfinished: str,
     ) -> None:
-        """Complete the run from what the agent answered.
-
-        A failure fails the run. An answer or a question succeeds with it. A task still in
-        progress succeeds too, with `unfinished` saying why the run did not wait for it to end.
-        """
+        """Complete the run from what the agent answered, or fail it if the agent failed."""
         name = output["agentRuntime"]
         output = output | {
             key: value
@@ -124,8 +114,6 @@ class AbstractGCPExecutor(AbstractExecutor):
     ) -> None:
         self._publish(run, output)
         if not isinstance(run, WorkflowNodeRun):
-            # An action run has no `output`, so anything a caller needs in order to continue,
-            # poll or cancel this work reaches them here or not at all.
             carried = ", ".join(
                 f"{key}: {value}"
                 for key, value in output.items()

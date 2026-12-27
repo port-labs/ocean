@@ -34,8 +34,7 @@ ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/490800880015
 
 @pytest.fixture(autouse=True)
 def unlimited() -> Generator[None, None, None]:
-    """These tests exercise the transport. Counting calls is tested separately, and
-    reaching it here would ask Cloud Quotas for a real answer."""
+    """Keep these tests from asking Cloud Quotas for a real answer."""
     with patch(
         "gcp_core.actions.agent_runtime._count_call", AsyncMock(return_value=None)
     ):
@@ -75,8 +74,6 @@ async def test_the_engine_read_is_bounded_like_the_integration_s_other_reads() -
 
 
 async def test_a_send_carries_its_own_timeout_and_is_never_marked_retryable() -> None:
-    """A retried POST invokes the agent a second time, so the send must not opt into the shared
-    transport's retry policy."""
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.post",
         AsyncMock(return_value=ok(text='{"task": {"id": "t"}}')),
@@ -123,8 +120,6 @@ async def test_an_error_body_is_truncated_before_it_reaches_port() -> None:
 
 
 async def test_a_json_error_message_is_capped_like_a_plain_one() -> None:
-    """The cap is on what reaches Port, and this API answers with JSON, so capping only the
-    plain-text fallback would leave the path every real refusal takes unbounded."""
     response = httpx.Response(
         400,
         json={"error": {"message": "x" * 5000}},
@@ -137,9 +132,6 @@ async def test_a_json_error_message_is_capped_like_a_plain_one() -> None:
 
 
 async def test_a_refusal_naming_the_engine_s_own_methods_reaches_port_whole() -> None:
-    """Why no action re-reads the engine to check a method before calling it: the refusal already
-    lists what the engine publishes, and the list is at the end of the message, so it only helps
-    if the whole message survives."""
     message = (
         "Reasoning Engine Execution failed.\nPlease refer to our documentation "
         "(https://docs.cloud.google.com/gemini-enterprise-agent-platform/troubleshooting/"
@@ -163,8 +155,7 @@ async def test_a_refusal_naming_the_engine_s_own_methods_reaches_port_whole() ->
 
 
 def events_page(count: int, token: str | None, first: int = 0) -> MagicMock:
-    """A page of the events listing. `nextPageToken` is absent, not null, when the listing is
-    over, which is what the field's own description says it means."""
+    """A page of the events listing."""
     body: dict[str, Any] = {
         "sessionEvents": [
             {"author": "user", "timestamp": f"2026-12-19T12:{first + i:02d}:00Z"}
@@ -177,8 +168,6 @@ def events_page(count: int, token: str | None, first: int = 0) -> MagicMock:
 
 
 async def test_the_conversation_is_assembled_from_every_page() -> None:
-    """A page may come back shorter than it was asked for, which the parameter says outright, so
-    a short page is not the end of the listing."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -197,7 +186,6 @@ async def test_the_conversation_is_assembled_from_every_page() -> None:
 
 
 async def test_each_page_asks_only_for_the_shortfall() -> None:
-    """Asking for the full count again on a later page would overshoot it."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -215,8 +203,6 @@ async def test_each_page_asks_only_for_the_shortfall() -> None:
 
 
 async def test_reaching_the_count_stops_the_reading() -> None:
-    """The listing can run much longer than the caller asked to see, and a run holds a worker
-    while it reads."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -230,7 +216,6 @@ async def test_reaching_the_count_stops_the_reading() -> None:
 
 
 async def test_no_more_than_the_count_is_returned() -> None:
-    """The service decides its own page sizes, so a page can carry more than the shortfall."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -258,8 +243,6 @@ async def test_a_listing_with_no_events_at_all_ends() -> None:
 
 
 async def test_ordering_reaches_the_request_only_when_asked_for() -> None:
-    """Unset must send no parameter: the endpoint orders by timestamp on its own, and refuses any
-    other field."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -276,9 +259,6 @@ async def test_ordering_reaches_the_request_only_when_asked_for() -> None:
 
 
 async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> None:
-    """Reaching the count is the only other thing that ends the reading, so a page carrying a
-    token and no events would never be left: the run would hold one of the pod's action workers
-    until the process died. Three pages are offered and only one may be taken."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -298,8 +278,6 @@ async def test_a_listing_that_offers_a_page_but_adds_nothing_is_stopped() -> Non
 
 
 async def test_a_short_page_mid_listing_is_still_followed() -> None:
-    """A page may come back shorter than asked for without the listing being over, so only a page
-    adding nothing at all ends it early."""
     from gcp_core.actions.agent_runtime import read_session_events
 
     with patch(
@@ -319,8 +297,6 @@ async def test_a_short_page_mid_listing_is_still_followed() -> None:
 
 
 async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
-    """httpx bounds each read, not the turn, so an agent that keeps emitting would outlast any
-    value passed to it. The whole-turn bound is what stops it."""
     from gcp_core.actions.agent_runtime import send_message
 
     async def never_finishes(*args: Any, **kwargs: Any) -> Any:
@@ -332,7 +308,6 @@ async def test_a_turn_that_never_finishes_is_cut_off_at_the_bound() -> None:
 
 
 async def test_a_session_is_read_at_its_own_address() -> None:
-    """The read addresses the session directly, so the id it was asked for is the one in the URL."""
     from gcp_core.actions.agent_runtime import read_session
 
     with patch(
@@ -347,8 +322,6 @@ async def test_a_session_is_read_at_its_own_address() -> None:
 
 
 async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
-    """The typed a2aTasks collection and the A2A passthrough are two surfaces. A task opened by a
-    send lives on the passthrough, which is the one addressed here."""
     from gcp_core.actions.agent_runtime import read_task
 
     task = {
@@ -374,9 +347,6 @@ async def test_a_task_read_addresses_the_a2a_passthrough() -> None:
 
 
 async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() -> None:
-    """Measured against a deployed engine that serves :query and :streamQuery: the passthrough
-    answers 400, not 404, and its message names what to do. The read turns the status into this
-    action's own error rather than absorbing it, so the reason still reaches Port."""
     from gcp_core.actions.agent_runtime import read_task
 
     refusal = httpx.Response(
@@ -397,8 +367,6 @@ async def test_a_task_read_on_an_engine_without_a2a_is_raised_not_swallowed() ->
 
 
 async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> None:
-    """The cap is how much was asked for, not how much there is, and a token still offered means
-    the listing holds more."""
     page = ok(
         {
             "sessionEvents": [{"author": "user"}, {"author": "agent"}],
@@ -416,7 +384,6 @@ async def test_reaching_the_cap_does_not_report_the_conversation_as_whole() -> N
 
 
 async def test_a_close_the_operation_refuses_says_so_as_a_close() -> None:
-    """The poll is shared with the create, so its reason has to name the call it is serving."""
     refused = ok(
         {
             "name": "operations/op-1",
@@ -436,7 +403,6 @@ async def test_a_close_the_operation_refuses_says_so_as_a_close() -> None:
 
 
 def test_a_failure_inside_a_success_is_cut_to_the_same_length_as_a_refusal() -> None:
-    """The same upstream string reaches a Port run message either way, so one cap governs both."""
     long_message = "x" * (MAX_DETAIL_CHARS + 500)
 
     wrapped = error_message({"error": {"message": long_message}})
@@ -447,9 +413,6 @@ def test_a_failure_inside_a_success_is_cut_to_the_same_length_as_a_refusal() -> 
 
 
 def test_a_global_agent_is_addressed_on_the_host_that_serves_global() -> None:
-    """There is no `global-aiplatform` host: it answers with an HTML error page, which would then
-    be reported as the reason the run failed. The resync half resolves it the same way.
-    """
     regional = "projects/p/locations/us-central1/reasoningEngines/1"
     everywhere = "projects/p/locations/global/reasoningEngines/1"
 
@@ -460,8 +423,6 @@ def test_a_global_agent_is_addressed_on_the_host_that_serves_global() -> None:
 
 
 async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> None:
-    """Every page is a request of its own and nothing upstream bounds the executor, so a listing
-    that keeps offering pages must not hold a worker indefinitely."""
 
     async def never_ends(*args: Any, **kwargs: Any) -> httpx.Response:
         await asyncio.sleep(3600)
@@ -479,9 +440,6 @@ async def test_the_whole_conversation_read_is_bounded_not_just_each_page() -> No
 
 
 async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
-    """A close that succeeded and then lost its response, or answered 502, would otherwise be sent
-    again by the shared client, which retries DELETE. The second one answers 404 against a live
-    engine, so the retry turns a close that worked into a reported failure."""
     delete = AsyncMock(
         return_value=httpx.Response(
             200,
@@ -496,9 +454,6 @@ async def test_a_close_is_never_sent_twice_by_the_transport() -> None:
 
 
 async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> None:
-    """Both are POSTs against the same quota, so a cancel spends a send's slot. Keyed per region
-    because the grant is per region: one bucket a project would hold an org to one region's
-    share."""
     import gcp_core.actions.agent_runtime as module
 
     module._LIMITERS.clear()
@@ -523,8 +478,6 @@ async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> 
 
 
 async def test_the_send_and_the_query_paths_count_against_different_quotas() -> None:
-    """A2A posts are granted 60 a minute and `:query` 180, so one bucket would hold the looser
-    endpoint to the tighter grant."""
     import gcp_core.actions.agent_runtime as module
 
     seen: list[str] = []
@@ -545,8 +498,6 @@ async def test_the_send_and_the_query_paths_count_against_different_quotas() -> 
 
 
 async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
-    """The grant is per region, so two regions are two windows. The second call for a region it
-    already holds must reuse that one, or the count restarts every run."""
     import gcp_core.actions.agent_runtime as module
     from gcp_core.helpers.ratelimiter import overrides
 
@@ -566,7 +517,6 @@ async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
 
 
 async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
-    """Counted before the request, not after: a 429 on a POST is not resent by the transport."""
     import gcp_core.actions.agent_runtime as module
 
     counted = AsyncMock(return_value=None)
@@ -583,7 +533,6 @@ async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
 
 
 async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
-    """A cancel is a POST against the same quota a send spends."""
     import gcp_core.actions.agent_runtime as module
 
     counted = AsyncMock(return_value=None)
@@ -665,8 +614,6 @@ async def test_an_answer_that_cannot_be_read_is_reported_not_raised_raw(
 
 
 async def test_a_quota_with_no_limiter_is_refused_not_counted_against_another() -> None:
-    """Four A2A quotas are granted separately on this service, so a fifth added here must not
-    quietly spend the reasoning engine's grant."""
     import gcp_core.actions.agent_runtime as module
 
     with pytest.raises(AgentRuntimeError) as error:
@@ -678,7 +625,6 @@ async def test_a_quota_with_no_limiter_is_refused_not_counted_against_another() 
 
 
 def test_each_endpoint_names_the_quota_its_requests_are_granted_from() -> None:
-    """Google grants A2A posts and reasoning engine queries from separate buckets."""
     import gcp_core.actions.agent_runtime as module
 
     assert module._quota_for(module.A2A_MESSAGE_SEND_ENDPOINT) == module.A2A_POST_QUOTA
@@ -793,7 +739,6 @@ async def test_an_operation_that_never_finishes_says_so() -> None:
 async def test_a_call_that_got_no_answer_says_why(
     failure: Exception, reason: str
 ) -> None:
-    """httpx leaves the text of a timeout empty, so passing it on would report nothing."""
     with patch(
         "gcp_core.actions.agent_runtime.http_async_client.request",
         AsyncMock(side_effect=failure),
@@ -836,7 +781,6 @@ LOST_ENGINE = {
 
 
 async def test_only_a_missing_task_is_worth_asking_for_again() -> None:
-    """A deleted agent answers 404 as well, and names itself as the reason."""
     from gcp_core.actions.agent_runtime import read_task
 
     with patch(

@@ -21,9 +21,6 @@ def mock_ocean_context() -> Generator[None, None, None]:
 
 
 def test_every_action_in_the_spec_has_an_executor_under_the_same_name() -> None:
-    """The manager routes on the spec's name. A name that drifts is not a startup error: the run
-    is queued against a missing executor, swallowed, and never acknowledged or failed.
-    """
     from gcp_core.actions.registry import register_action_executors
 
     spec = json.loads(Path(".port/spec.json").read_text())

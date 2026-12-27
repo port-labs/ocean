@@ -4,18 +4,11 @@ from typing import Any, Self
 import httpx
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
-# An upstream body reaches a Port run message untruncated. Set above a whole refusal from this
-# API, which ends with the list of methods a caller can act on.
 MAX_DETAIL_CHARS = 1000
 
 
 def error_message(body: Any) -> str | None:
-    """The message out of a Vertex AI error body, in either spelling this API uses.
-
-    An engine's own failure answers with a single-element list rather than an object, and the
-    message names the methods it publishes, so it is returned as it stands. A failure inside a
-    successful response is flat instead, carrying `code` and `message` at the top level.
-    """
+    """Read the message out of any of the error bodies Vertex AI answers with."""
     if isinstance(body, list) and body:
         body = body[0]
     if not isinstance(body, dict):
@@ -32,7 +25,7 @@ def error_message(body: Any) -> str | None:
 
 
 def _response_detail(response: httpx.Response) -> str:
-    """What a failed request said, for the person who triggered the action."""
+    """Describe a failed request for the person who triggered the action."""
     try:
         message = error_message(response.json())
     except json.JSONDecodeError:
@@ -51,21 +44,19 @@ class MissingAccessTokenError(ActionExecutionError):
 
 
 class AccessTokenError(ActionExecutionError):
-    """Raised when building or refreshing the integration's credentials failed outright, which a
-    later attempt may survive where yielding no token at all would not."""
+    """Raised when the integration's credentials could not be built or refreshed."""
 
     DEFAULT_STATUS_LABEL = "Credentials unavailable"
 
 
 class AgentNotTriggerableError(ActionExecutionError):
-    """Raised when an engine publishes no method a message can be sent through."""
+    """Raised when an agent publishes no method a prompt can be sent through."""
 
     DEFAULT_STATUS_LABEL = "Not triggerable"
 
 
 class SessionNotSupportedError(ActionExecutionError):
-    """Raised when a session input is supplied for an engine reached over A2A, which threads by
-    task context rather than by session."""
+    """Raised when a session or context input does not apply to the agent."""
 
     DEFAULT_STATUS_LABEL = "Session unsupported"
 
@@ -83,11 +74,7 @@ class AgentTaskFailedError(ActionExecutionError):
 
 
 class AgentRuntimeError(ActionExecutionError):
-    """Raised when Vertex AI refuses, or cannot be reached, on any call this package makes.
-
-    Named for the API rather than for one action: the label reaches Port as it stands, and a
-    failed read would otherwise be shown as a failed send.
-    """
+    """Raised when Vertex AI refuses a call or cannot be reached."""
 
     DEFAULT_STATUS_LABEL = "Request failed"
 
@@ -97,12 +84,8 @@ class AgentRuntimeError(ActionExecutionError):
 
 
 class AgentGoneError(AgentRuntimeError):
-    """Raised when the agent itself no longer exists, so nothing it was doing can finish."""
+    """Raised when the agent itself no longer exists."""
 
 
 class TaskNotFoundError(AgentRuntimeError):
-    """Raised when an agent does not know the task it was asked about.
-
-    An agent that keeps its tasks in memory answers this for a live task most of the time, so one
-    such answer does not say the task is gone.
-    """
+    """Raised when the copy of the agent that answered does not hold the task."""

@@ -33,10 +33,7 @@ class ProjectGetRequestsPerMinutePerProject(CloudResourceManagerAPI):
 
 
 class AIPlatformAPI(GCPResourceRateLimiter):
-    """Agent actions reach one API with two limits that differ by an order of magnitude, so the
-    quota is chosen per endpoint. Not a `ResourceBoundedSemaphore`: the actions query one agent a
-    run and have no fan-out to bound.
-    """
+    """Base for the Vertex AI quotas, which are granted per endpoint."""
 
     service = "aiplatform.googleapis.com"
     container_type = ContainerType.PROJECT

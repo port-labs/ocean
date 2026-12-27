@@ -24,7 +24,7 @@ USER = "jason"
 
 
 def refused(status_code: int, body: Any, prefix: str) -> AgentRuntimeError:
-    """What `agent_runtime` raises once it has turned a refusal into this action's own error."""
+    """What `agent_runtime` raises for a refusal."""
     response = httpx.Response(
         status_code, json=body, request=httpx.Request("POST", "https://x")
     )
@@ -144,8 +144,6 @@ async def test_a_refused_close_is_reported_rather_than_raised_raw(
 async def test_an_invalid_close_fails_before_any_call(
     delete_module: Any, port_client: MagicMock, properties: dict[str, Any]
 ) -> None:
-    """A delete naming no user cannot be addressed at all, and the API answers a wrong pair with
-    an empty success, so the pair is required here."""
     run = make_run("delete_agent_session", **properties)
     delete = AsyncMock()
 
@@ -178,9 +176,6 @@ async def test_closes_of_one_session_are_queued_behind_each_other(
 async def test_the_user_does_not_scope_a_close(
     delete_module: Any, port_client: MagicMock
 ) -> None:
-    """`sessions.delete` addresses the session by name and takes no user, so closing under a user
-    the session does not belong to still closes it. The run reporting it closed is truthful, and
-    the input is not a safeguard."""
     run = make_run(
         "delete_agent_session",
         agentRuntime=ENGINE,
@@ -199,8 +194,6 @@ async def test_the_user_does_not_scope_a_close(
 async def test_a_closed_session_is_published_for_a_later_step(
     delete_module: Any, port_client: MagicMock
 ) -> None:
-    """The other four actions publish what they acted on, and a step after a close has no other
-    way to name the session that is now gone."""
     run = WorkflowNodeRun(
         id="wf-close-1",
         node_uid="node-1",
