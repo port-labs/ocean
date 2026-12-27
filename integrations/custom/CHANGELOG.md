@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.210 (2026-12-27)
+
+
+### Bug Fixes
+
+- >-
+    Fix header_link pagination for APIs such as Snowflake SQL API - resolve relative
+    Link URLs against base_url (matching next_link), and fetch follow-up pages with
+    GET and no request body.
+
+
 ## 0.6.209 (2026-12-24)
 
 
