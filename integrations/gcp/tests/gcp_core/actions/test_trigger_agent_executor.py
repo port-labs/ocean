@@ -110,6 +110,17 @@ def module(mock_ocean_context: None) -> Any:
     return gcp_core.actions.trigger_agent_executor
 
 
+@pytest.fixture(autouse=True)
+def on_the_worker(module: Any) -> Generator[AsyncMock, None, None]:
+    """Run each turn on the worker, so a test sees its failure raised."""
+    counted = AsyncMock()
+    with (
+        patch.object(module, "MAX_WAITING_RUNS", 0),
+        patch.object(module, "count_call", counted),
+    ):
+        yield counted
+
+
 @pytest.fixture
 def port_client() -> MagicMock:
     client = MagicMock()
@@ -204,8 +215,7 @@ async def run_executor(
     send_mock = answering(send or (body, deadline))
     events = conversation if conversation is not None else ([], True)
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -400,8 +410,7 @@ async def test_a_class_method_naming_an_a2a_method_is_refused(
     send = AsyncMock(return_value=None)
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -442,8 +451,7 @@ async def test_a_session_the_user_cannot_address_is_refused_before_the_send(
     send = AsyncMock(return_value=None)
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -613,8 +621,7 @@ async def test_invalid_inputs_fail_before_any_call(
     read = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -677,8 +684,7 @@ async def test_a_credential_failure_is_typed_not_raised_raw(
     read = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -698,8 +704,7 @@ async def test_a_credential_yielding_no_token_is_typed(
     run = make_run(agentRuntime=ENGINE, prompt="hello")
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock()),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -747,8 +752,7 @@ async def test_the_pair_is_proved_whatever_the_engine_publishes(
     )
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -863,8 +867,7 @@ async def test_a_context_is_refused_where_it_cannot_act(
     send = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -1048,8 +1051,7 @@ async def test_an_unusable_api_mode_fails_before_any_call(
     read = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", read),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -1090,8 +1092,7 @@ async def test_a_session_that_cannot_be_proved_stops_the_send(
     send = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -1943,8 +1944,7 @@ async def test_an_answer_is_repeated_until_the_task_is_found(
 async def test_a_new_prompt_is_sent_once(module: Any, port_client: MagicMock) -> None:
     send = AsyncMock(side_effect=TaskNotFoundError("Task not found"))
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(
             module,
             "read_engine",
@@ -2281,3 +2281,121 @@ async def test_an_agent_deleted_while_waiting_fails_the_run_at_once(
 
     assert slept == []
     assert run.output["taskId"] == "t-1"
+
+
+class Turns:
+    """An executor whose turns end when the test says so."""
+
+    def __init__(self, module: Any, port_client: MagicMock, engine: Any) -> None:
+        self.executor = module.TriggerAgentExecutor()
+        self.started: list[str] = []
+        self.release = asyncio.Event()
+        self.error: Exception | None = None
+        self.port_client = port_client
+        self.patches: list[Any] = [
+            patch.object(module, "MAX_WAITING_RUNS", 2),
+            patch.object(module, "access_token", AsyncMock(return_value="tok")),
+            patch.object(
+                module,
+                "read_engine",
+                AsyncMock(return_value=AgentRuntimeEngine.parse_obj(engine)),
+            ),
+            patch.object(self.executor, "_trigger_method", self.turn),
+            patch.object(self.executor, "_trigger_a2a", self.turn),
+            patch("gcp_core.actions.abstract_executor.ocean", self.ocean),
+            patch.object(module, "ocean", self.ocean),
+        ]
+
+    @property
+    def ocean(self) -> MagicMock:
+        return MagicMock(port_client=self.port_client)
+
+    async def turn(self, run: Any, *_: Any) -> None:
+        self.started.append(run.id)
+        await self.release.wait()
+        if self.error:
+            raise self.error
+
+    async def run(self, run_id: str, **properties: Any) -> None:
+        run = make_node_run(**properties)
+        run.id = run_id
+        async with asyncio.timeout(1):
+            await self.executor.execute(run)
+
+    def __enter__(self) -> "Turns":
+        for each in self.patches:
+            each.start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        for each in self.patches:
+            each.stop()
+
+
+async def settle() -> None:
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("engine", [ADK_ENGINE, A2A_ENGINE])
+async def test_a_waiting_run_frees_the_worker(
+    module: Any, port_client: MagicMock, on_the_worker: AsyncMock, engine: Any
+) -> None:
+    with Turns(module, port_client, engine) as turns:
+        await turns.run("one")
+        on_the_worker.assert_awaited_once()
+        await settle()
+        assert turns.started == ["one"]
+        turns.release.set()
+        await settle()
+        assert not turns.executor._waiting
+
+
+async def test_a_run_past_the_cap_waits_on_the_worker(
+    module: Any, port_client: MagicMock
+) -> None:
+    with Turns(module, port_client, ADK_ENGINE) as turns:
+        await turns.run("one")
+        await turns.run("two")
+        third = asyncio.create_task(turns.run("three"))
+        await settle()
+        assert not third.done()
+        turns.release.set()
+        await third
+        await settle()
+
+
+async def test_prompts_to_one_conversation_are_taken_in_turn(
+    module: Any, port_client: MagicMock
+) -> None:
+    with Turns(module, port_client, ADK_ENGINE) as turns:
+        await turns.run("one", sessionId="s-1")
+        second = asyncio.create_task(turns.run("two", sessionId="s-1"))
+        await settle()
+        assert turns.started == ["one"]
+        turns.release.set()
+        await second
+        await settle()
+        assert turns.started == ["one", "two"]
+
+
+@pytest.mark.parametrize(
+    "error, message, label",
+    [
+        (AgentRuntimeError("refused"), "refused", "Trigger failed"),
+        (AgentTaskFailedError("it failed"), "it failed", "Agent failed"),
+        (RuntimeError("broke"), "Failed to execute run: broke", "Trigger failed"),
+    ],
+)
+async def test_a_failure_after_the_worker_is_freed_fails_the_run(
+    module: Any, port_client: MagicMock, error: Exception, message: str, label: str
+) -> None:
+    with Turns(module, port_client, ADK_ENGINE) as turns:
+        turns.error = error
+        await turns.run("one")
+        turns.release.set()
+        await settle()
+
+    port_client.report_run_completed.assert_awaited_once()
+    reported = port_client.report_run_completed.await_args.kwargs
+    assert reported == {"success": False, "message": message, "status_label": label}

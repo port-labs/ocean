@@ -175,7 +175,7 @@ async def cancel_task(
 ) -> AgentReply:
     """Cancel an A2A task, never retried because the agent refuses a second cancel."""
     url = f"{_base_url(name)}{a2a.path}/tasks/{task_id}:cancel"
-    await _count_call(name, A2A_POST_QUOTA)
+    await count_call(name, A2A_POST_QUOTA)
     task = await _request(
         "POST",
         url,
@@ -322,13 +322,7 @@ async def _limiter_for(quota_id: str, project: str, region: str) -> FixedWindowL
     return _LIMITERS.setdefault(key, limiter)
 
 
-def _quota_for(endpoint: str) -> str:
-    """Name the quota an endpoint counts against."""
-    queries = (QUERY_ENDPOINT, STREAM_QUERY_ENDPOINT)
-    return QUERY_QUOTA if endpoint in queries else A2A_POST_QUOTA
-
-
-async def _count_call(name: str, quota_id: str) -> None:
+async def count_call(name: str, quota_id: str) -> None:
     """Count a call against its quota without waiting."""
     project, region = name.split("/")[1], name.split("/")[3]
     await (await _limiter_for(quota_id, project, region)).record()
@@ -356,7 +350,6 @@ async def send_message(
     headers: dict[str, str] | None = None,
 ) -> tuple[str, float]:
     """Send a prompt, never retried because that would run the agent twice."""
-    await _count_call(name, _quota_for(endpoint))
     logger.debug(f"Sending a prompt to agent runtime {name!r} via {endpoint!r}")
     deadline = asyncio.get_running_loop().time() + timeout
     try:

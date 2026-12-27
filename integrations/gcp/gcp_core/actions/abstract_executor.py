@@ -55,6 +55,13 @@ class AbstractGCPExecutor(AbstractExecutor):
             return 0.0
         return await seconds_until_quota(name, self.QUOTAS)
 
+    async def _log(
+        self, run: IntegrationRun, message: str, status_label: str | None = None
+    ) -> None:
+        await ocean.port_client.post_run_log(
+            run, message, status_label=status_label, should_raise=False
+        )
+
     def _publish(self, run: IntegrationRun, output: dict[str, Any]) -> None:
         """Publish the output early, because Ocean keeps it when the run fails."""
         if isinstance(run, WorkflowNodeRun):
@@ -81,11 +88,7 @@ class AbstractGCPExecutor(AbstractExecutor):
         }
         self._publish(run, output)
         if reply.text:
-            await ocean.port_client.post_run_log(
-                run,
-                f"Agent reply:\n{cap(reply.text, MAX_REPLY_IN_LOG)}",
-                should_raise=False,
-            )
+            await self._log(run, f"Agent reply:\n{cap(reply.text, MAX_REPLY_IN_LOG)}")
 
         if reply.error:
             ids = ", ".join(

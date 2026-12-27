@@ -105,8 +105,7 @@ async def run_executor(
         else AsyncMock(return_value=AgentReply.from_task(outcome))
     )
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "cancel_task", cancel),
         patch(
@@ -267,8 +266,7 @@ async def test_invalid_inputs_fail_before_any_call(
     cancel = AsyncMock()
 
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
         patch.object(module, "cancel_task", cancel),
         patch(

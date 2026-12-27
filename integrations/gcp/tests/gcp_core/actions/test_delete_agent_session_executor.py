@@ -82,8 +82,7 @@ async def run_delete(
 ) -> AsyncMock:
     delete = as_mock(outcome)
     with (
-        patch.object(module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(module, "delete_session", delete),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",
@@ -151,8 +150,7 @@ async def test_an_invalid_close_fails_before_any_call(
     delete = AsyncMock()
 
     with (
-        patch.object(delete_module, "ocean") as mock_ocean,
-        patch("gcp_core.actions.abstract_executor.ocean", mock_ocean),
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
         patch.object(delete_module, "delete_session", delete),
         patch(
             "gcp_core.actions.utils.cloud_platform_token.get",

@@ -1,5 +1,4 @@
 from loguru import logger
-from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
@@ -20,11 +19,10 @@ class GetAgentTaskExecutor(AbstractGCPExecutor):
         inputs = AgentTaskInputs.from_execution_properties(run.execution_properties)
         name = inputs.agentRuntime
 
-        await ocean.port_client.post_run_log(
+        await self._log(
             run,
             f"Checking task {inputs.taskId} on agent runtime {name}",
-            status_label=CHECKING_STATUS_LABEL,
-            should_raise=False,
+            CHECKING_STATUS_LABEL,
         )
 
         token = await access_token()

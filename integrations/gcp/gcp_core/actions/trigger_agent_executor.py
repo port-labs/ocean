@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Coroutine
 from typing import Any
 from uuid import uuid4
 
@@ -20,6 +20,7 @@ from gcp_core.actions.agent_runtime import (
     QUERY_QUOTA,
     STREAM_QUERY_ENDPOINT,
     TASK_FIND_SECONDS,
+    count_call,
     open_session,
     parse_answer,
     read_conversation,
@@ -56,6 +57,8 @@ SENDING_STATUS_LABEL = "Sending prompt"
 TASK_POLL_SECONDS = 10
 
 MAX_FAILED_CHECKS = 3
+
+MAX_WAITING_RUNS = 10
 
 
 def _select_method(
@@ -236,6 +239,9 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
     FAILED_STATUS_LABEL = "Trigger failed"
     QUOTAS = (A2A_POST_QUOTA, QUERY_QUOTA)
 
+    def __init__(self) -> None:
+        self._waiting: dict[str, asyncio.Task[None]] = {}
+
     async def _get_partition_key(self, run: IntegrationRun) -> str | None:
         for field in ("sessionId", "contextId"):
             value = run.execution_properties.get(field)
@@ -246,6 +252,9 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
     async def _execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
         name = inputs.agentRuntime
+        key = await self._get_partition_key(run) or run.id
+        if earlier := self._waiting.get(key):
+            await asyncio.wait([earlier])
         await self._log(
             run, f"Sending a prompt to agent runtime {name}", SENDING_STATUS_LABEL
         )
@@ -256,16 +265,36 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
         timeout = inputs.timeoutSeconds or AGENT_TURN_TIMEOUT
 
         if method.api_mode == A2A_API_MODE:
-            await self._trigger_a2a(run, inputs, engine.a2a, token, timeout)
+            await count_call(name, A2A_POST_QUOTA)
+            turn = self._trigger_a2a(run, inputs, engine.a2a, token, timeout)
         else:
             endpoint = _endpoint_for(method, name)
-            await self._trigger_method(run, inputs, method, endpoint, token, timeout)
+            await count_call(name, QUERY_QUOTA)
+            turn = self._trigger_method(run, inputs, method, endpoint, token, timeout)
 
-    async def _log(
-        self, run: IntegrationRun, message: str, status_label: str | None = None
+        if len(self._waiting) >= MAX_WAITING_RUNS:
+            await turn
+            return
+        task = asyncio.create_task(self._finish(run, turn))
+        self._waiting[key] = task
+        task.add_done_callback(lambda _: self._waiting.pop(key))
+
+    async def _finish(
+        self, run: IntegrationRun, turn: Coroutine[Any, Any, None]
     ) -> None:
-        await ocean.port_client.post_run_log(
-            run, message, status_label=status_label, should_raise=False
+        """Take one turn in the background and report its failure."""
+        try:
+            await turn
+            return
+        except ActionExecutionError as error:
+            message = str(error)
+            label = error.status_label or self.FAILED_STATUS_LABEL
+        except Exception as error:
+            logger.exception("Error executing run", error=str(error))
+            message = f"Failed to execute run: {error}"
+            label = self.FAILED_STATUS_LABEL
+        await ocean.port_client.report_run_completed(
+            run, success=False, message=message, status_label=label
         )
 
     async def _trigger_a2a(
@@ -283,17 +312,21 @@ class TriggerAgentExecutor(AbstractGCPExecutor):
             output["contextId"] = inputs.contextId
         self._publish(run, output)
 
-        def send() -> Awaitable[tuple[str, float]]:
-            return send_message(
-                name,
-                f"{a2a.path}/message:send",
-                payload,
-                token,
-                timeout,
-                "A2A",
-                names_task=inputs.taskId is not None,
-                headers=a2a.headers,
-            )
+        async def send() -> tuple[str, float]:
+            try:
+                return await send_message(
+                    name,
+                    f"{a2a.path}/message:send",
+                    payload,
+                    token,
+                    timeout,
+                    "A2A",
+                    names_task=inputs.taskId is not None,
+                    headers=a2a.headers,
+                )
+            except TaskNotFoundError:
+                await count_call(name, A2A_POST_QUOTA)
+                raise
 
         body, deadline = await (until_found(send) if inputs.taskId else send())
         reply = parse_answer(

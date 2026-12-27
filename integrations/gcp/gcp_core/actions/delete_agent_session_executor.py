@@ -1,5 +1,4 @@
 from loguru import logger
-from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 
 from gcp_core.actions.abstract_executor import AbstractGCPExecutor
@@ -27,11 +26,10 @@ class DeleteAgentSessionExecutor(AbstractGCPExecutor):
         )
         name = inputs.agentRuntime
 
-        await ocean.port_client.post_run_log(
+        await self._log(
             run,
             f"Closing session {inputs.sessionId} on agent runtime {name}",
-            status_label=CLOSING_STATUS_LABEL,
-            should_raise=False,
+            CLOSING_STATUS_LABEL,
         )
 
         token = await access_token()

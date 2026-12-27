@@ -10,7 +10,7 @@ import pytest
 from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
 
 from gcp_core.actions.models import A2A_0_3, A2A_1_0
-from gcp_core.actions.agent_runtime import _count_call as count_call
+from gcp_core.actions.agent_runtime import count_call
 from gcp_core.helpers.ratelimiter.fixed_window import FixedWindowLimiter
 from gcp_core.actions.agent_runtime import (
     _base_url,
@@ -37,7 +37,7 @@ ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/490800880015
 def unlimited() -> Generator[None, None, None]:
     """Keep these tests from asking Cloud Quotas for a real answer."""
     with patch(
-        "gcp_core.actions.agent_runtime._count_call", AsyncMock(return_value=None)
+        "gcp_core.actions.agent_runtime.count_call", AsyncMock(return_value=None)
     ):
         yield
 
@@ -352,7 +352,7 @@ async def test_a_task_on_a_newer_a2a_agent_is_addressed_its_own_way() -> None:
 
     call = AsyncMock(return_value=ok({"id": "t-1"}))
     with (
-        patch("gcp_core.actions.agent_runtime._count_call", AsyncMock()),
+        patch("gcp_core.actions.agent_runtime.count_call", AsyncMock()),
         patch("gcp_core.actions.agent_runtime.http_async_client.request", call),
     ):
         await read_task(ENGINE, "t-1", "tok", A2A_1_0)
@@ -500,26 +500,6 @@ async def test_a_send_and_a_cancel_share_one_window_per_project_and_region() -> 
     module._LIMITERS.clear()
 
 
-async def test_the_send_and_the_query_paths_count_against_different_quotas() -> None:
-    import gcp_core.actions.agent_runtime as module
-
-    seen: list[str] = []
-
-    async def record(quota_id: str, project: str, region: str) -> Any:
-        seen.append(quota_id)
-        return FixedWindowLimiter(max_rate=60, time_period=61)
-
-    with patch.object(module, "_limiter_for", record):
-        for endpoint in (
-            "/a2a/message:send",
-            module.STREAM_QUERY_ENDPOINT,
-            module.QUERY_ENDPOINT,
-        ):
-            await count_call(ENGINE, module._quota_for(endpoint))
-
-    assert seen == [module.A2A_POST_QUOTA, module.QUERY_QUOTA, module.QUERY_QUOTA]
-
-
 async def test_each_region_gets_its_own_window_and_is_reused_after() -> None:
     import gcp_core.actions.agent_runtime as module
     from gcp_core.helpers.ratelimiter import overrides
@@ -571,28 +551,12 @@ async def test_a_slow_quota_lookup_holds_up_no_other_project_and_is_shared() -> 
     module._LIMITERS.clear()
 
 
-async def test_a_send_counts_against_the_quota_before_it_is_made() -> None:
-    import gcp_core.actions.agent_runtime as module
-
-    counted = AsyncMock(return_value=None)
-    with (
-        patch.object(module, "_count_call", counted),
-        patch(
-            "gcp_core.actions.agent_runtime.http_async_client.post",
-            AsyncMock(return_value=ok({"done": True})),
-        ),
-    ):
-        await send_message(ENGINE, ":streamQuery", {}, "tok", 600.0, "query")
-
-    counted.assert_awaited_once_with(ENGINE, module.QUERY_QUOTA)
-
-
 async def test_a_cancel_counts_against_the_quota_before_it_is_made() -> None:
     import gcp_core.actions.agent_runtime as module
 
     counted = AsyncMock(return_value=None)
     with (
-        patch.object(module, "_count_call", counted),
+        patch.object(module, "count_call", counted),
         patch(
             "gcp_core.actions.agent_runtime.http_async_client.request",
             AsyncMock(return_value=ok({"id": "t-1"})),
@@ -666,14 +630,6 @@ async def test_an_answer_that_cannot_be_read_is_reported_not_raised_raw(
     ):
         with pytest.raises(AgentRuntimeError, match="unexpected response"):
             await call(module)
-
-
-def test_each_endpoint_names_the_quota_its_requests_are_granted_from() -> None:
-    import gcp_core.actions.agent_runtime as module
-
-    assert module._quota_for("/a2a/message:send") == module.A2A_POST_QUOTA
-    assert module._quota_for(module.STREAM_QUERY_ENDPOINT) == module.QUERY_QUOTA
-    assert module._quota_for(module.QUERY_ENDPOINT) == module.QUERY_QUOTA
 
 
 @pytest.fixture
@@ -887,7 +843,7 @@ async def test_a_change_that_got_no_answer_may_have_taken_effect(
         "open": lambda: module.open_session(ENGINE, "u-1", "tok"),
     }
     with (
-        patch.object(module, "_count_call", AsyncMock()),
+        patch.object(module, "count_call", AsyncMock()),
         patch(
             "gcp_core.actions.agent_runtime.http_async_client.request",
             AsyncMock(side_effect=failure),
