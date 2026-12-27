@@ -1,0 +1,53 @@
+{
+  "ci_agent": {
+    "job": null,
+    "role": "agent",
+    "detection": "confirmed",
+    "mode": "script",
+    "action": null,
+    "version": null,
+    "triggers": [
+      "issue_comment"
+    ],
+    "runs_on": "ubuntu-latest",
+    "permissions": {
+      "contents": "write",
+      "pull-requests": "write",
+      "issues": "write"
+    },
+    "timeout_minutes": null,
+    "model": null,
+    "prompt": null,
+    "allowed_tools": [],
+    "mcp_config": [],
+    "declared_skills": [],
+    "declared_plugins": [],
+    "declared_mcp_servers": [],
+    "secret_names": [
+      "ANTHROPIC_API_KEY",
+      "GITHUB_TOKEN"
+    ],
+    "base_url_env_keys": [],
+    "cloud_provider": null,
+    "engine": null,
+    "entrypoint": "scripts/claude-agent.mjs",
+    "source_path": null,
+    "safe_outputs": [],
+    "dispatch_inputs": [],
+    "repository_dispatch_types": [],
+    "blob_sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+    "identifier": "port-gh-app-dev/ci-agents/.github/workflows/collect-claude-sdk.yml",
+    "name": "Claude Agent SDK",
+    "path": ".github/workflows/collect-claude-sdk.yml",
+    "provider": "claude-agent-sdk",
+    "vendor": "anthropic"
+  },
+  "__repository": {
+    "name": "ci-agents",
+    "full_name": "port-gh-app-dev/ci-agents",
+    "html_url": "https://github.com/port-gh-app-dev/ci-agents",
+    "default_branch": "main"
+  },
+  "__branch": "main",
+  "__organization": "port-gh-app-dev"
+}

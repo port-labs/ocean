@@ -7,6 +7,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 2.4.3-beta (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 2.4.2-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 2.4.1-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 2.4.0-beta (2026-12-24)
+
+
+### Features
+
+- Added a mark_customer_as_spam action, and a threadId input on send_discussion_message that sends the message to every open Slack discussion of a thread
+
+
+## 2.3.0-beta (2026-12-24)
+
+
+### Features
+
+- >-
+    Added a link_thread action that links a Plain thread to a Jira or Linear issue, another Plain thread, a Plain task, or a generic issue tracker entity. Plain has no update for links, so the action creates the link and returns the existing one when the same link already exists; linking to the same entity with a different link type fails with a clear message. It needs the threadLink:create API key permission, which is optional like the other action permissions.
+
+
+## 2.2.0-beta (2026-12-24)
+
+
+### Features
+
+- Added an optional actionsApiToken setting, a second Plain API key used only for integration actions. When it is not set, apiToken is used for actions as before
+
+
+## 2.1.2-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 2.1.1-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 2.1.0-beta (2026-12-24)
+
+
+### Features
+
+- >-
+    Added an optional `includeLinks` selector option on the thread kind. When it is set to true, each thread gets a `links` list (up to 25 entries) with the Jira, Linear and other issues and threads linked to it, including their `sourceType`, `sourceId`, `title`, `url`, `status` and `linkType`. It is off by default, is not part of the default mapping, and needs the `threadLink:read` API key permission when enabled.
+
+
+## 2.0.6-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 2.0.5-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 2.0.4-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
 ## 2.0.3-beta (2026-12-21)
 
 

@@ -98,6 +98,29 @@ def not_found_response(resource: str) -> MagicMock:
     return page
 
 
+def too_many_views_response() -> MagicMock:
+    page = MagicMock(spec=httpx.Response)
+    page.status_code = 400
+    page.text = (
+        '{"error": {"code": 400, "details": [{"reason": '
+        '"QUERY_TOO_MANY_RESOLVED_LOG_VIEWS", "metadata": {"num_views": "249"}}]}}'
+    )
+    page.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "400", request=MagicMock(), response=page
+    )
+    return page
+
+
+def forbidden_response() -> MagicMock:
+    page = MagicMock(spec=httpx.Response)
+    page.status_code = 403
+    page.text = "permission denied"
+    page.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "403", request=MagicMock(), response=page
+    )
+    return page
+
+
 def listing(projects: list[dict[str, Any]]) -> Any:
     async def _listing(query: str | None = None) -> AsyncGenerator[Any, None]:
         yield projects
@@ -275,6 +298,111 @@ async def test_sweep_fails_the_run_and_names_the_nonexistent_project(
 
     assert post.await_count == 1
     assert "projects/gone" in str(mock_logger.error.call_args)
+
+
+@pytest.mark.asyncio
+async def test_a_batch_over_the_log_view_limit_is_halved_and_retried(
+    audit_log: Any,
+) -> None:
+    """How many log views a project resolves depends on its sink routing, so a batch
+    under the project cap can still be rejected. Each half is asked again."""
+    projects = [project(f"p{index}", str(index)) for index in range(4)]
+    post = AsyncMock(
+        side_effect=[
+            too_many_views_response(),
+            response([entry("p0")]),
+            response([entry("p3")]),
+        ]
+    )
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", listing(projects)),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            changed = await audit_log.get_changed_projects(CURSOR)
+
+    assert {p["project_id"] for p in changed} == {"p0", "p3"}
+    assert [call.kwargs["json"]["resourceNames"] for call in post.await_args_list] == [
+        ["projects/p0", "projects/p1", "projects/p2", "projects/p3"],
+        ["projects/p0", "projects/p1"],
+        ["projects/p2", "projects/p3"],
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_single_project_over_the_log_view_limit_fails_the_run(
+    audit_log: Any,
+) -> None:
+    """A single project cannot be split further, so the run fails with the full
+    response logged and the cursor stays where it is."""
+    post = AsyncMock(return_value=too_many_views_response())
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", listing([project("one", "1")])),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+        patch("gcp_core.audit_log.logger") as mock_logger,
+    ):
+        async with event_context("test_event"):
+            with pytest.raises(httpx.HTTPStatusError):
+                await audit_log.get_changed_projects(CURSOR)
+
+    assert post.await_count == 1
+    assert "num_views" in str(mock_logger.error.call_args)
+
+
+@pytest.mark.asyncio
+async def test_a_split_that_isolates_unreadable_projects_keeps_the_other_half(
+    audit_log: Any,
+) -> None:
+    """Unreadable projects are skipped in a mixed request but answer 403 on their own,
+    so a split must not turn a tolerated project into a failed run."""
+    projects = [project(name, name) for name in ("a", "b", "c", "d")]
+    post = AsyncMock(
+        side_effect=[
+            too_many_views_response(),
+            forbidden_response(),
+            response([entry("c")]),
+        ]
+    )
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", listing(projects)),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            changed = await audit_log.get_changed_projects(CURSOR)
+
+    assert [p["project_id"] for p in changed] == ["c"]
+    assert post.await_count == 3
+
+
+@pytest.mark.asyncio
+async def test_a_403_after_narrowing_keeps_the_projects_already_seen(
+    audit_log: Any,
+) -> None:
+    """Dropping seen projects from the next request can leave only unreadable ones."""
+    projects = [project("readable", "1"), project("unreadable", "2")]
+    post = AsyncMock(
+        side_effect=[
+            response([entry("readable")], next_page_token="more"),
+            forbidden_response(),
+        ]
+    )
+
+    with (
+        patch("gcp_core.audit_log._get_oauth_token", AsyncMock(return_value="token")),
+        patch("gcp_core.audit_log.search_all_projects", listing(projects)),
+        patch("gcp_core.audit_log.http_async_client.post", post),
+    ):
+        async with event_context("test_event"):
+            changed = await audit_log.get_changed_projects(CURSOR)
+
+    assert [p["project_id"] for p in changed] == ["readable"]
+    assert post.await_count == 2
 
 
 @pytest.mark.asyncio

@@ -100,7 +100,7 @@ resources:
             repositoryUrl: .spec.sourceCodeSpec.gitSource.url
             repositoryRevision: .spec.sourceCodeSpec.gitSource.revision
             entrypointModule: .spec.sourceCodeSpec.pythonSpec.entrypointModule
-            pythonVersion: .spec.sourceCodeSpec.pythonSpec.version
+            pythonVersion: .spec.sourceCodeSpec.pythonSpec.version // .spec.packageSpec.pythonVersion
             telemetryEnabled: >-
               [(.spec.deploymentSpec.env // [])[]
                | select(.name == "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY")

@@ -17,14 +17,25 @@
     "timeout_minutes": null,
     "model": "gpt-5",
     "prompt": "You review pull requests for security issues.",
-    "allowed_tools": ["read", "search"],
+    "allowed_tools": [
+      "read",
+      "search"
+    ],
     "mcp_config": [],
     "declared_skills": [],
     "declared_plugins": [],
-    "declared_mcp_servers": ["port"],
+    "declared_mcp_servers": [
+      "port"
+    ],
     "secret_names": [],
     "base_url_env_keys": [],
     "cloud_provider": null,
+    "engine": null,
+    "entrypoint": null,
+    "source_path": null,
+    "safe_outputs": [],
+    "dispatch_inputs": [],
+    "repository_dispatch_types": [],
     "blob_sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
   },
   "__repository": {
