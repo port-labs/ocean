@@ -9,6 +9,7 @@ import httpx
 from loguru import logger
 from consts import ALL_EVENTS
 from clients.incremental import (
+    CHANGE_FEED_OVERLAP,
     AUDIT_TRAIL_RESOURCE_TYPES,
     LIST_ONLY_FILTERS,
     PagerDutyChangeFeedTooLargeError,
@@ -251,7 +252,7 @@ class PagerDutyClient(OAuthClient):
             return await get_resource_ids_changed_between(
                 self,
                 AUDIT_TRAIL_RESOURCE_TYPES[resource],
-                since,
+                since - CHANGE_FEED_OVERLAP,
                 datetime.now(UTC),
                 PAGE_SIZE,
             )
