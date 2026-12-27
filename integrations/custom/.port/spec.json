@@ -375,24 +375,6 @@
       ]
     },
     {
-      "name": "headerLinkFollowUpGet",
-      "required": false,
-      "type": "boolean",
-      "default": false,
-      "description": "When using header_link pagination, fetch Link follow-up pages with GET and no request body (query params are not sent on follow-ups). Enable for APIs such as Snowflake SQL API statement partitions. When false, follow-up pages reuse the initial HTTP method and body.",
-      "dependencies": [
-        {
-          "on": "paginationType",
-          "when": {
-            "equals": "header_link"
-          },
-          "then": {
-            "required": false
-          }
-        }
-      ]
-    },
-    {
       "name": "timeout",
       "required": false,
       "type": "string",
@@ -466,7 +448,6 @@
           "lastPagePath",
           "nextLinkPath",
           "headerLinkRel",
-          "headerLinkFollowUpGet",
           "timeout",
           "verifySsl",
           "maxConcurrentRequests"
