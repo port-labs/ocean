@@ -334,6 +334,11 @@ Notes on the shape above:
   fields out of it.
 - The log and completion `message` carry all the detail a user sees, so spend the words there.
 
+**Identity propagation.** If the integration has `identityOauth*` settings in `.port/spec.json`,
+don't call the third party through `self.client`: the action would silently run as the integration
+instead of the user. Follow Steps 6-8 of
+[add-identity-propagation](../add-identity-propagation/SKILL.md).
+
 A pydantic model beats dict access once inputs are structured (nested objects or lists),
 following whatever pydantic version the integration already imports. Keep it beside the executor
 and subclass `AbstractActionInput` for `from_execution_properties`;
@@ -489,6 +494,7 @@ make lint
 - [ ] `actionsProcessingEnabled: true` present in `.port/spec.json`
 - [ ] Executor under `<pkg>/actions/`, registered in `registry.py`, and `register_action_executors()` called from `main.py`
 - [ ] `__init__` is safe at import time, or the client is resolved lazily
+- [ ] If the spec has `identityOauth*` settings, third-party calls use the per-run client
 
 **Async completion:**
 
