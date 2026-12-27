@@ -12,6 +12,8 @@ An integration used to import gitlab-v2 resources into Port.
 
 `__notes` is the full note list from GitLab. `__comments` omits activity system notes (for example `added 1 commit` or `changed the description`); those stay on `__notes` only. Review-state system notes (approval, unapproval, requested changes, submitted review) still appear under `__comments`.
 
+The same flag attaches `__reviewSummary` to each merge request: `review_status` (`approved`, `changes_requested`, `review_required`, `none` or `unknown`) relative to the head commit, and `last_changes_requested_at`. A request for changes counts until its reviewer approves; a push after it makes the status `review_required`. Otherwise the approval state decides: `approved` once the approval rules are satisfied and someone approved, `review_required` while rules are unmet, and `none` when no rules apply and nobody approved. `unknown` means the notes could not be fetched.
+
 Limit that block with `states` and `updatedAfter`. The integration applies both before it calls the notes API.
 
 ```yaml

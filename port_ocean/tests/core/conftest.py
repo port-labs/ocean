@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from typing import Any
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -242,31 +242,3 @@ def create_entity(
     entity.relations = relation
     entity.properties = {"mock_is_to_fail": is_to_fail}
     return entity
-
-
-@pytest.fixture
-def legacy_processing_path() -> Generator[None, None, None]:
-    """Run code that still contains the ocean-core branches with those branches active."""
-    targets = [
-        "port_ocean.core.integrations.mixins.utils",
-        "port_ocean.core.integrations.mixins.sync_raw",
-        "port_ocean.core.integrations.mixins.live_events",
-    ]
-    patches = [
-        patch(f"{target}.{name}", AsyncMock(return_value=False))
-        for target in targets
-        for name in ("is_dsp_mode_enabled", "is_lakehouse_data_enabled")
-    ]
-    patches.append(
-        patch(
-            "port_ocean.core.handlers.resync_state_updater.updater.is_dsp_mode_enabled",
-            AsyncMock(return_value=False),
-        )
-    )
-    for p in patches:
-        p.start()
-    try:
-        yield
-    finally:
-        for p in patches:
-            p.stop()

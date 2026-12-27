@@ -472,7 +472,6 @@ async def test_resync_request_arriving_during_startup_resync_is_not_dropped(
         set_metric=MagicMock(),
         sync_state="",
         send_metrics_to_webhook=AsyncMock(),
-        report_sync_metrics=AsyncMock(),
         clear_sync_context=MagicMock(),
         current_resource_kind=lambda: "kind",
         event_id="",

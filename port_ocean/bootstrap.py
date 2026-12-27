@@ -24,6 +24,7 @@ def create_default_app(
         integration_class=integration_class,
         config_factory=config_factory,
         config_override=config_override,
+        integration_root=Path(path).resolve(),
     )
 
 
@@ -39,4 +40,6 @@ def load_ocean_app(
     default_app = create_default_app(path, config_factory, config_override)
 
     app_module = load_module(str(Path(path) / "main.py"))
-    return {name: item for name, item in getmembers(app_module)}.get("app", default_app)
+    app = {name: item for name, item in getmembers(app_module)}.get("app", default_app)
+    app.bind_integration_root(path)
+    return app

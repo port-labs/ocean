@@ -61,8 +61,6 @@ def lifecycle_client(mock_ocean: Ocean) -> MagicMock:
     mock_ocean.lifecycle_client = client
     mock_ocean.config.integration.identifier = "integration-id"
     mock_ocean.config.integration.type = "integration-type"
-    mock_ocean.metrics.report_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
-    mock_ocean.metrics.report_kind_sync_metrics = AsyncMock(return_value=None)  # type: ignore[method-assign]
     mock_ocean.metrics.send_metrics_to_webhook = AsyncMock(return_value=None)  # type: ignore[method-assign]
     return client
 
@@ -77,8 +75,7 @@ def _assert_only(client: MagicMock, notified: str) -> None:
 
 
 async def _run(mixin: SyncRawMixin) -> Any:
-    with patch(f"{SYNC_RAW}.is_dsp_mode_enabled", AsyncMock(return_value=True)):
-        return await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
+    return await mixin.sync_raw_all(user_agent_type=UserAgentType.exporter)
 
 
 async def test_a_clean_resync_is_reported_finished(
@@ -129,7 +126,7 @@ async def test_an_externally_aborted_resync_does_not_report_back(
 
     mixin.process_resource = AsyncMock(side_effect=abort_from_outside)  # type: ignore[method-assign]
 
-    assert await _run(mixin) is None
+    assert await _run(mixin) is False
 
     lifecycle_client.notify_resync_started.assert_awaited_once()
     for name in ("finished", "failed", "aborted"):

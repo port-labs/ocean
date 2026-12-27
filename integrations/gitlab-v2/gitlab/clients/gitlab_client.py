@@ -29,6 +29,14 @@ from gitlab.helpers.merge_request_comments import (
     should_include_merge_request_note_in_comments,
 )
 from gitlab.helpers.merge_request_commits import normalize_merge_request_commit
+from gitlab.helpers.merge_request_review import (
+    GitlabMergeRequestApprovals,
+    GitlabMergeRequestDiffVersion,
+    MergeRequestChangeRequests,
+    MergeRequestReviewSummary,
+    ReviewStatus,
+    head_pushed_at,
+)
 from gitlab.helpers.utils import (
     PATH_GLOB_FLAGS,
     build_search_query,
@@ -40,10 +48,11 @@ from gitlab.helpers.utils import (
 )
 
 from gitlab.clients.rate_limiter.utils import RateLimitInfo
+from gitlab.clients.probe_models import ProbeGroup, ProbeProject
+from gitlab.clients.rest_client import RestClient
 
 if TYPE_CHECKING:
     from integration import GitlabMergeRequestSelector
-from gitlab.clients.rest_client import RestClient
 
 
 class AwardEmoji(BaseModel):
@@ -197,6 +206,104 @@ class GitLabClient:
         # Groups where Advanced Search (search_type=advanced) returned 400.
         # Avoid re-trying that path for every file pattern in the same process.
         self._groups_without_advanced_search: set[str] = set()
+
+    async def list_member_groups(self) -> list[ProbeGroup]:
+        """The groups the token is a member of, every page. Empty for a token that has
+        no group access (for example a project access token). ``all_available`` is
+        sent as ``false`` on purpose: ``true`` asks GitLab to consider every group
+        visible to the token and can answer 500 on gitlab.com, and an administrator's
+        default is ``true``, which would list every group on the instance. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/groups/#list-groups
+        """
+        groups: list[ProbeGroup] = []
+        page = 1
+        while True:
+            batch = await self.rest.send_probe_request(
+                "groups",
+                params={
+                    "all_available": False,
+                    "per_page": RestClient.DEFAULT_PAGE_SIZE,
+                    "page": page,
+                },
+            )
+            groups.extend(ProbeGroup.parse_obj(group) for group in batch)
+            if len(batch) < RestClient.DEFAULT_PAGE_SIZE:
+                return groups
+            page += 1
+
+    async def list_member_projects_sample(
+        self, min_access_level: int
+    ) -> list[ProbeProject]:
+        """One project the token is a member of where its role is at least
+        *min_access_level*, wherever the project lives (a group, or the user's own
+        namespace). Never retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/projects/#list-all-projects
+        """
+        projects = await self.rest.send_probe_request(
+            "projects",
+            params={
+                "membership": True,
+                "min_access_level": min_access_level,
+                "per_page": 1,
+            },
+        )
+        return [ProbeProject.parse_obj(project) for project in projects]
+
+    async def list_group_projects_sample(
+        self, group_id: int | str, min_access_level: int
+    ) -> list[ProbeProject]:
+        """One project of the group (subgroups included) where the token's member role
+        is at least *min_access_level* (10 Guest, 20 Reporter, 30 Developer,
+        40 Maintainer, 50 Owner). The project carries its ``*_access_level`` fields.
+        ``with_shared`` is false because GitLab defaults it to true, which can return
+        a project shared in from another group. Never retried; raises on every error
+        status.
+        Docs: https://docs.gitlab.com/api/groups/#list-projects
+        """
+        projects = await self.rest.send_probe_request(
+            f"groups/{group_id}/projects",
+            params={
+                "include_subgroups": True,
+                "with_shared": False,
+                "min_access_level": min_access_level,
+                "per_page": 1,
+            },
+        )
+        return [ProbeProject.parse_obj(project) for project in projects]
+
+    async def list_group_members_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One member of the group: proves the members list is readable. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/group_members/
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/members", params={"per_page": 1}
+        )
+
+    async def list_group_issues_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One issue of the group: proves the group issues are readable. Never
+        retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/issues/#list-group-issues
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/issues", params={"per_page": 1}
+        )
+
+    async def list_group_merge_requests_sample(
+        self, group_id: int | str
+    ) -> list[dict[str, Any]]:
+        """One merge request of the group: proves the group merge requests are
+        readable. Never retried; raises on every error status.
+        Docs: https://docs.gitlab.com/api/merge_requests/#list-group-merge-requests
+        """
+        return await self.rest.send_probe_request(
+            f"groups/{group_id}/merge_requests", params={"per_page": 1}
+        )
 
     async def get_personal_namespace_projects(
         self,
@@ -408,6 +515,47 @@ class GitLabClient:
         ):
             notes.extend(batch)
         return notes
+
+    async def get_merge_request_approvals(
+        self, project_id: str | int, merge_request_iid: str | int
+    ) -> GitlabMergeRequestApprovals | None:
+        """Return the approval state of a merge request; ``None`` when inaccessible."""
+        encoded_project = quote(str(project_id), safe="")
+        encoded_iid = quote(str(merge_request_iid), safe="")
+        response = await self.rest.send_api_request(
+            "GET",
+            f"projects/{encoded_project}/merge_requests/{encoded_iid}/approvals",
+        )
+        if not response:
+            return None
+        return GitlabMergeRequestApprovals.parse_obj(response)
+
+    async def get_open_merge_requests_for_source_branch(
+        self, project_id: str | int, source_branch: str
+    ) -> list[dict[str, Any]]:
+        """Return the open merge requests of a project whose source branch is ``source_branch``."""
+        merge_requests: list[dict[str, Any]] = []
+        async for batch in self.rest.get_paginated_project_resource(
+            str(project_id),
+            "merge_requests",
+            params={"state": "opened", "source_branch": source_branch},
+        ):
+            merge_requests.extend(batch)
+        return merge_requests
+
+    async def get_merge_request_diff_versions(
+        self, project_id: str | int, merge_request_iid: str | int
+    ) -> list[GitlabMergeRequestDiffVersion]:
+        """Return every diff version (one per push) of a merge request."""
+        encoded_iid = quote(str(merge_request_iid), safe="")
+        versions: list[GitlabMergeRequestDiffVersion] = []
+        async for batch in self.rest.get_paginated_project_resource(
+            str(project_id), f"merge_requests/{encoded_iid}/versions"
+        ):
+            versions.extend(
+                GitlabMergeRequestDiffVersion.parse_obj(item) for item in batch
+            )
+        return versions
 
     async def get_issue(self, project_id: int, issue_id: int) -> dict[str, Any]:
         return await self.rest.send_api_request(
@@ -1231,12 +1379,7 @@ class GitLabClient:
 
         pipeline_jobs: list[GitlabPipelineJob] | None = None
         try:
-            fetchers: list[
-                tuple[
-                    str,
-                    Awaitable[list[dict[str, Any]] | list[GitlabPipelineJob] | None],
-                ]
-            ] = []
+            fetchers: list[tuple[str, Awaitable[Any]]] = []
             if selector.enrich_with_head_checks:
                 fetchers.append(
                     (
@@ -1258,6 +1401,9 @@ class GitLabClient:
                 fetchers.append(
                     ("notes", self.get_merge_request_notes(project_id, iid))
                 )
+                fetchers.append(
+                    ("approvals", self.get_merge_request_approvals(project_id, iid))
+                )
 
             results = await asyncio.gather(
                 *(coro for _, coro in fetchers),
@@ -1265,6 +1411,8 @@ class GitLabClient:
             )
 
             agent_logins = frozenset(selector.coding_agent_usernames)
+            notes_result: MergeRequestEnrichmentFetchResult | None = None
+            approvals_result: GitlabMergeRequestApprovals | None = None
             for (label, _), result in zip(fetchers, results):
                 if label == "head_checks":
                     if isinstance(result, BaseException):
@@ -1282,7 +1430,8 @@ class GitLabClient:
                         iid=iid,
                         coding_agent_logins=agent_logins,
                     )
-                else:
+                elif label == "notes":
+                    notes_result = result
                     _apply_merge_request_notes_enrichment(
                         merge_request,
                         cast(MergeRequestEnrichmentFetchResult, result),
@@ -1290,6 +1439,23 @@ class GitLabClient:
                         iid=iid,
                         coding_agent_logins=agent_logins,
                     )
+                else:
+                    if isinstance(result, BaseException):
+                        logger.warning(
+                            f"approvals enrichment failed for merge request "
+                            f"{project_id}!{iid}: {result}"
+                        )
+                    else:
+                        approvals_result = result
+
+            if selector.enrich_with_review_discussion:
+                await self._attach_merge_request_review_summary(
+                    merge_request,
+                    notes_result,
+                    approvals_result,
+                    project_id=project_id,
+                    iid=iid,
+                )
         except Exception as e:
             logger.warning(
                 f"Merge request enrichment failed for merge request "
@@ -1298,6 +1464,41 @@ class GitLabClient:
 
         attach_checks_summary(merge_request, pipeline_jobs)
         return merge_request
+
+    async def _attach_merge_request_review_summary(
+        self,
+        merge_request: dict[str, Any],
+        notes: MergeRequestEnrichmentFetchResult | None,
+        approvals: GitlabMergeRequestApprovals | None,
+        *,
+        project_id: int,
+        iid: int,
+    ) -> None:
+        """Attach ``__reviewSummary`` (review status relative to the head commit).
+
+        The diff versions, which date the head push, are fetched only when a request
+        for changes is still pending, since only then does the push time matter.
+        """
+        if not isinstance(notes, list):
+            summary = MergeRequestReviewSummary(review_status=ReviewStatus.UNKNOWN)
+        else:
+            change_requests = MergeRequestChangeRequests.from_notes(notes)
+            pushed_at = None
+            if change_requests.pending_requested_at:
+                try:
+                    versions = await self.get_merge_request_diff_versions(
+                        project_id, iid
+                    )
+                    pushed_at = head_pushed_at(versions, merge_request.get("sha"))
+                except Exception as e:
+                    logger.warning(
+                        f"diff versions enrichment failed for merge request "
+                        f"{project_id}!{iid}: {e}"
+                    )
+            summary = MergeRequestReviewSummary.build(
+                change_requests, approvals, pushed_at
+            )
+        merge_request["__reviewSummary"] = summary.dict()
 
     async def _enrich_batch(
         self,

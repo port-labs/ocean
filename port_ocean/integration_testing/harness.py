@@ -282,10 +282,8 @@ class IntegrationTestHarness:
         raised: list[Exception] = []
         reconciliation_success = True
         try:
-            # Call with silent=False so errors are raised and can be captured
             reconciliation_success = await self._ocean.integration.sync_raw_all(
                 trigger_type="machine",
-                silent=False,
             )
         except ExceptionGroup as e:
             raised = _flatten_exception_tree(e)
