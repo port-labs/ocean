@@ -7,7 +7,7 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from wiz.client import WizClient
-from wiz.constants import VULNERABILITY_FINDING_SEVERITIES
+from wiz.constants import VULNERABILITY_FINDING_SEVERITIES, VULNERABILITY_FINDINGS_GQL
 from wiz.options import (
     SbomArtifactOptions,
     VulnerabilityFindingOptions,
@@ -638,3 +638,10 @@ async def test_get_sbom_artifacts_fans_out_group_fetches(
 
         assert len(results) == 2
         assert mock_grouped_fetch.call_count == 2
+
+
+def test_vulnerability_findings_query_requests_vulnerable_asset() -> None:
+    assert "vulnerableAsset" in VULNERABILITY_FINDINGS_GQL
+    assert "... on VulnerableAssetBase" in VULNERABILITY_FINDINGS_GQL
+    for field in ("id", "name", "type", "providerUniqueId"):
+        assert field in VULNERABILITY_FINDINGS_GQL

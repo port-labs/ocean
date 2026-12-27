@@ -12,6 +12,7 @@ from actions.create_thread_executor import CreateThreadExecutor
 from actions.exceptions import PlainActionError
 from plain.models import ThreadFieldSchema
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from actions.link_thread_executor import LinkThreadExecutor
 from actions.mark_thread_done_executor import MarkThreadDoneExecutor
 from actions.mark_thread_todo_executor import MarkThreadTodoExecutor
 from actions.registry import register_action_executors
@@ -21,6 +22,14 @@ from actions.set_thread_fields_executor import SetThreadFieldsExecutor
 from actions.unassign_thread_executor import UnassignThreadExecutor
 from plain.exceptions import PlainMutationError
 from tests.actions.conftest import create_executor, make_run
+
+_LINK = {
+    "id": "threadLink_1",
+    "sourceType": "jira_issue",
+    "sourceId": "105477",
+    "url": "https://x.atlassian.net/browse/PORT-1",
+    "linkType": "RELATED_TO",
+}
 
 # (executor, props, mutation result, expected mutation input, expected output)
 CASES: list[
@@ -88,6 +97,20 @@ CASES: list[
         {},
         {"threadId": "th_1", "labelTypeIds": ["lt_1"]},
         {"threadId": "th_1", "labelTypeIds": ["lt_1"]},
+    ),
+    (
+        LinkThreadExecutor,
+        {"threadId": "th_1", "jiraIssueId": "105477"},
+        {"threadLink": {**_LINK}},
+        {"threadId": "th_1", "jiraIssue": {"jiraIssueId": "105477"}},
+        {
+            "threadId": "th_1",
+            "threadLinkId": "threadLink_1",
+            "sourceType": "jira_issue",
+            "sourceId": "105477",
+            "url": "https://x.atlassian.net/browse/PORT-1",
+            "linkType": "RELATED_TO",
+        },
     ),
     (
         SendDiscussionMessageExecutor,
@@ -231,6 +254,46 @@ async def test_mutation_error_becomes_action_error_with_permission(
         with pytest.raises(PlainActionError, match='missing the "thread:setStatus"'):
             await executor.execute(run)
     mock_port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_link_thread_existing_link_with_other_type_gives_clear_error(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {"message": "Thread link already exists", "code": "thread_link_already_exists"}
+    )
+    executor = create_executor(LinkThreadExecutor, mock_plain_client)
+    run = make_run(
+        "link_thread",
+        {"threadId": "th_1", "plainThreadId": "th_2", "linkType": "MERGED_INTO"},
+    )
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(
+            PlainActionError, match="already linked to Plain thread th_2.*different"
+        ):
+            await executor.execute(run)
+    mock_port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_link_thread_other_mutation_errors_keep_their_message(
+    mock_port_client: MagicMock, mock_plain_client: MagicMock
+) -> None:
+    mock_plain_client.execute_mutation.side_effect = PlainMutationError(
+        {
+            "message": "Forbidden",
+            "code": "forbidden",
+            "permissionDenials": [{"permission": "threadLink:create"}],
+        }
+    )
+    executor = create_executor(LinkThreadExecutor, mock_plain_client)
+    run = make_run("link_thread", {"threadId": "th_1", "jiraIssueId": "1"})
+    with patch("actions.abstract_plain_executor.ocean") as mock_ocean:
+        mock_ocean.port_client = mock_port_client
+        with pytest.raises(PlainActionError, match='missing the "threadLink:create"'):
+            await executor.execute(run)
 
 
 @pytest.mark.asyncio

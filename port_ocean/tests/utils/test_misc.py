@@ -8,7 +8,7 @@ from port_ocean.exceptions.spec import (
     SpecFileError,
     SpecNotFoundError,
 )
-from port_ocean.utils.misc import get_spec_file, get_spec_kinds
+from port_ocean.utils.misc import get_pyproject_data, get_spec_file, get_spec_kinds
 
 
 def test_get_spec_file_loads_json_spec(tmp_path: Path) -> None:
@@ -166,3 +166,21 @@ def test_get_spec_kinds_raises_when_kind_key_is_missing(tmp_path: Path) -> None:
     # Act + Assert
     with pytest.raises(MalformedSpecError, match="Missing expected key 'kind'"):
         get_spec_kinds(tmp_path)
+
+
+def test_get_pyproject_data_reads_poetry_table_from_path(tmp_path: Path) -> None:
+    # Arrange
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.poetry]\nname = "demo"\nversion = "1.2.3"\n'
+    )
+
+    # Act
+    result = get_pyproject_data(tmp_path)
+
+    # Assert
+    assert result == {"name": "demo", "version": "1.2.3"}
+
+
+def test_get_pyproject_data_returns_none_when_missing(tmp_path: Path) -> None:
+    # Act / Assert
+    assert get_pyproject_data(tmp_path) is None
