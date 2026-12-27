@@ -9,7 +9,6 @@ from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedErro
 
 from clients.incremental import (
     AUDIT_RECORDS_ENDPOINT,
-    CHANGE_FEED_OVERLAP,
     MAX_AUDIT_RECORDS_WINDOW,
     PagerDutyChangeFeedTooLargeError,
     get_resource_ids_changed_between,
@@ -127,7 +126,7 @@ async def test_cursor_reads_the_audit_trail_then_fetches_each_schedule_once(
 
 
 @pytest.mark.asyncio
-async def test_audit_request_asks_for_schedules_in_the_overlapped_window(
+async def test_audit_request_asks_for_schedules_in_the_cursor_window(
     client: PagerDutyClient,
 ) -> None:
     send = router([audit_page([])], {})
@@ -138,11 +137,10 @@ async def test_audit_request_asks_for_schedules_in_the_overlapped_window(
     params = send.call_args.kwargs["query_params"]
     assert params["root_resource_types[]"] == ["schedules"]
     assert params["actions[]"] == ["create", "update"]
-    assert params["since"].startswith("2026-12-17T07:58:00")
+    assert params["since"].startswith("2026-12-17T08:00:00")
     assert params["until"].startswith("2026-12-17T09:00:00")
     assert params["limit"] == PAGE_SIZE
     assert "cursor" not in params
-    assert CHANGE_FEED_OVERLAP == timedelta(minutes=2)
 
 
 @pytest.mark.asyncio

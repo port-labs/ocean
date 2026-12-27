@@ -31,11 +31,6 @@ LIST_ONLY_FILTERS = ("team_ids[]", "user_ids[]", "sort_by")
 # `until` may not be more than 31 days after `since`.
 MAX_AUDIT_RECORDS_WINDOW = timedelta(days=31)
 
-# Audit records land a little after the change they record, so the window starts
-# slightly before the point it was asked to start from. Re-reading a resource
-# is harmless because the upsert is idempotent.
-CHANGE_FEED_OVERLAP = timedelta(minutes=2)
-
 
 class PagerDutyChangeFeedTooLargeError(Exception):
     """The window is more than the change feed can cover in one read."""

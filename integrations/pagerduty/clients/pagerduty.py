@@ -10,7 +10,6 @@ from loguru import logger
 from consts import ALL_EVENTS
 from clients.incremental import (
     AUDIT_TRAIL_RESOURCE_TYPES,
-    CHANGE_FEED_OVERLAP,
     LIST_ONLY_FILTERS,
     PagerDutyChangeFeedTooLargeError,
     get_resource_ids_changed_between,
@@ -252,7 +251,7 @@ class PagerDutyClient(OAuthClient):
             return await get_resource_ids_changed_between(
                 self,
                 AUDIT_TRAIL_RESOURCE_TYPES[resource],
-                since - CHANGE_FEED_OVERLAP,
+                since,
                 datetime.now(UTC),
                 PAGE_SIZE,
             )
