@@ -11,8 +11,6 @@ from port_ocean.helpers.retry import RetryConfig
 from clients.retry_transport import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
     GitHubRetryTransport,
-    is_rate_limit_response,
-    rate_limit_wait_seconds,
 )
 
 URL = "https://api.github.com/agents/repos/my-org/my-repo/tasks"
@@ -60,14 +58,19 @@ def _reset_in(seconds: int) -> str:
 def test_is_rate_limit_response(
     status_code: int, headers: dict[str, str], message: str, expected: bool
 ) -> None:
-    assert is_rate_limit_response(_response(status_code, headers, message)) is expected
+    assert (
+        GitHubRetryTransport.is_rate_limit_response(
+            _response(status_code, headers, message)
+        )
+        is expected
+    )
 
 
 def test_is_rate_limit_response_handles_a_non_json_body() -> None:
     response = httpx.Response(
         403, content=b"<html>Forbidden</html>", request=httpx.Request("GET", URL)
     )
-    assert is_rate_limit_response(response) is False
+    assert GitHubRetryTransport.is_rate_limit_response(response) is False
 
 
 def test_wait_uses_retry_after_first() -> None:
@@ -76,20 +79,22 @@ def test_wait_uses_retry_after_first() -> None:
         "x-ratelimit-remaining": "0",
         "x-ratelimit-reset": _reset_in(500),
     }
-    assert rate_limit_wait_seconds(headers, attempt=1) == 30
+    assert GitHubRetryTransport.rate_limit_wait_seconds(headers, attempt=1) == 30
 
 
 def test_wait_until_reset_when_budget_is_exhausted() -> None:
     headers = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": _reset_in(20)}
-    assert rate_limit_wait_seconds(headers, attempt=1) == pytest.approx(21, abs=1.5)
+    assert GitHubRetryTransport.rate_limit_wait_seconds(
+        headers, attempt=1
+    ) == pytest.approx(21, abs=1.5)
 
 
 def test_wait_for_secondary_limit_without_headers_grows_and_is_capped() -> None:
     # x-ratelimit-reset belongs to the primary budget here, so it's ignored.
     headers = {"x-ratelimit-remaining": "4000", "x-ratelimit-reset": _reset_in(3000)}
-    assert rate_limit_wait_seconds(headers, attempt=1) == 60
-    assert rate_limit_wait_seconds(headers, attempt=3) == 240
-    assert rate_limit_wait_seconds(headers, attempt=10) == 900
+    assert GitHubRetryTransport.rate_limit_wait_seconds(headers, attempt=1) == 60
+    assert GitHubRetryTransport.rate_limit_wait_seconds(headers, attempt=3) == 240
+    assert GitHubRetryTransport.rate_limit_wait_seconds(headers, attempt=10) == 900
 
 
 def _client(responses: list[httpx.Response]) -> tuple[httpx.AsyncClient, list[Any]]:

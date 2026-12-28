@@ -23,7 +23,6 @@ from .github_endpoints import GithubEndpoints
 from .retry_transport import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
     GitHubRetryTransport,
-    is_rate_limit_response,
 )
 
 
@@ -502,7 +501,7 @@ class GitHubClient:
             return response
 
         except httpx.HTTPStatusError as e:
-            if is_rate_limit_response(e.response):
+            if GitHubRetryTransport.is_rate_limit_response(e.response):
                 # Never ignore it as "no access": that would drop the data.
                 logger.error(
                     f"GitHub rate limit still exceeded after retries for {method} "
