@@ -282,8 +282,8 @@
         {
           "name": "mergeRequestIid",
           "title": "Merge request IID",
-          "type": "string",
-          "description": "The internal ID shown in the merge request URL (for example, !42 → enter \"42\"). This is the project-scoped IID, not the global ID.",
+          "type": "number",
+          "description": "The internal ID shown in the merge request URL (for example, !42 → enter 42). This is the project-scoped IID, not the global ID.",
           "required": true
         },
         {
