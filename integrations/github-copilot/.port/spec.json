@@ -75,7 +75,7 @@
           "name": "repository",
           "title": "Repository",
           "type": "string",
-          "description": "The repository Copilot works in: repo, owner/repo, a GitHub URL or a repository entity. Without an owner, the configured githubOrganization is used.",
+          "description": "The repository Copilot works in, as repo or owner/repo. Without an owner, the configured githubOrganization is used.",
           "required": true
         },
         {
@@ -89,7 +89,7 @@
           "name": "customAgent",
           "title": "Custom agent",
           "type": "string",
-          "description": "Custom agent to run the task, defined in the repository at .github/agents/<name>.agent.md. Give the name, the file name or path, or the agent's entity.",
+          "description": "Name of the custom agent to run the task, defined in the repository at .github/agents/<name>.agent.md",
           "required": false
         },
         {
@@ -118,16 +118,8 @@
           "name": "reportCompletion",
           "title": "Report completion",
           "type": "boolean",
-          "description": "Whether the run waits for the task and reports its result. Waiting holds an integration worker until the task ends or times out. When false, the run succeeds once the task has started.",
+          "description": "Whether the run waits for the task and reports its result. Waiting holds an integration worker until the task ends, for up to an hour. When false, the run succeeds once the task has started.",
           "default": false,
-          "required": false
-        },
-        {
-          "name": "timeoutSeconds",
-          "title": "Timeout (seconds)",
-          "type": "number",
-          "description": "How long the run waits for the task, from 1 to 6000 seconds (default 1800). Only used when reportCompletion is true.",
-          "default": 1800,
           "required": false
         }
       ]
