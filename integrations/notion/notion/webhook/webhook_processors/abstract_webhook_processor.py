@@ -1,0 +1,111 @@
+import hashlib
+import hmac
+from abc import abstractmethod
+
+from loguru import logger
+from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.port_app_config.models import ResourceConfig
+from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
+    AbstractWebhookProcessor,
+)
+from port_ocean.core.handlers.webhook.webhook_event import (
+    EventHeaders,
+    EventPayload,
+    WebhookEvent,
+    WebhookEventRawResults,
+)
+from port_ocean.core.ocean_types import RAW_ITEM
+
+from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
+
+
+async def is_signature_valid(event: WebhookEvent) -> bool:
+    """Check ``X-Notion-Signature``: HMAC-SHA256 of the raw body, keyed by the
+    subscription's verification token.
+
+    Without a configured token there is nothing to check against, so events are
+    accepted; the processors only use them as a signal to re-fetch from Notion.
+    """
+    token = ocean.integration_config.get("notion_webhook_verification_token")
+    if not token:
+        return True
+    request = event._original_request
+    if request is None:
+        logger.error("Notion webhook event has no original request to verify")
+        return False
+    signature = request.headers.get(SIGNATURE_HEADER)
+    if not signature:
+        logger.warning("Rejected a Notion webhook without X-Notion-Signature")
+        return False
+    digest = hmac.new(token.encode(), await request.body(), hashlib.sha256)
+    expected = SIGNATURE_PREFIX + digest.hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        logger.warning("Rejected a Notion webhook with an invalid signature")
+        return False
+    return True
+
+
+def deleted(entity_id: str) -> WebhookEventRawResults:
+    return WebhookEventRawResults(
+        updated_raw_results=[], deleted_raw_results=[{"id": entity_id}]
+    )
+
+
+def upserted_or_deleted(entity_id: str, item: RAW_ITEM) -> WebhookEventRawResults:
+    """A re-fetched object: gone (404) or trashed means delete, else upsert."""
+    if not item or item.get("in_trash"):
+        return deleted(entity_id)
+    return WebhookEventRawResults(updated_raw_results=[item], deleted_raw_results=[])
+
+
+class NotionAbstractWebhookProcessor(AbstractWebhookProcessor):
+    """Routes Notion events by ``type`` and verifies their signature.
+
+    The signature needs the raw body, which ``authenticate`` doesn't receive,
+    so it's checked in ``should_process_event``.
+    """
+
+    events: frozenset[str] = frozenset()
+
+    async def authenticate(self, payload: EventPayload, headers: EventHeaders) -> bool:
+        return True
+
+    async def should_process_event(self, event: WebhookEvent) -> bool:
+        if not self._handles(event.payload):
+            return False
+        return await is_signature_valid(event)
+
+    def _handles(self, payload: EventPayload) -> bool:
+        return payload.get("type") in self.events
+
+    async def validate_payload(self, payload: EventPayload) -> bool:
+        entity = payload.get("entity")
+        return (
+            payload.get("type") in self.events
+            and isinstance(entity, dict)
+            and bool(entity.get("id"))
+        )
+
+    @abstractmethod
+    async def handle_event(
+        self, payload: EventPayload, resource_config: ResourceConfig
+    ) -> WebhookEventRawResults: ...
+
+
+NOTHING = WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
+
+
+def selected_data_source_ids(resource_config: ResourceConfig) -> list[str]:
+    """The ``dataSourceIds`` a resource narrows to; empty means every page."""
+    return list(getattr(resource_config.selector, "data_source_ids", None) or [])
+
+
+def outside_selection(page: RAW_ITEM, data_source_ids: list[str]) -> bool:
+    """Whether a live page belongs to none of the selected data sources.
+
+    The resync only lists the selected data sources' pages, so live events must
+    not add other pages to a resource that narrows with ``dataSourceIds``.
+    """
+    if not data_source_ids or not page:
+        return False
+    return (page.get("parent") or {}).get("data_source_id") not in data_source_ids
