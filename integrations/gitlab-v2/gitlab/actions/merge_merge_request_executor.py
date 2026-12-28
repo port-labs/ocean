@@ -51,7 +51,7 @@ class MergedMergeRequest(BaseModel):
         extra = "ignore"
 
     @classmethod
-    def from_response(cls, response: Any) -> "MergedMergeRequest":
+    def from_response(cls, response: dict[str, Any]) -> "MergedMergeRequest":
         try:
             return cls.parse_obj(response)
         except ValidationError as error:
