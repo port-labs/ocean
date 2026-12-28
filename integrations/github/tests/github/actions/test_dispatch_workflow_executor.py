@@ -27,6 +27,7 @@ from port_ocean.core.models import (
     RunStatus,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 
 
 def make_run(execution_properties: dict[str, Any]) -> ActionRun:
@@ -471,6 +472,24 @@ class TestDispatchWorkflowExecutor:
 
         mock_port_client.update_run_started.assert_awaited_once()
         mock_port_client.report_run_completed.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_user_auth_required_is_not_reported_as_a_failure(
+        self, executor: DispatchWorkflowExecutor, mock_rest_client: MagicMock
+    ) -> None:
+        mock_rest_client.make_request.side_effect = UserAuthRequiredError()
+
+        with pytest.raises(UserAuthRequiredError):
+            await executor.execute(
+                make_run(
+                    {
+                        "org": "port-labs",
+                        "repo": "ocean",
+                        "workflow": "deploy.yml",
+                        "workflowInputs": {"ref": "main"},
+                    }
+                )
+            )
 
     @pytest.mark.asyncio
     async def test_github_http_error_raises(

@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Detect when Azure DevOps rejects a user's token in identity-propagated actions, instead of following the redirect to its sign-in page
