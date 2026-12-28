@@ -137,6 +137,19 @@ async def test_send_api_request_404_returns_empty(github_client: GitHubClient) -
         assert result == []
 
 
+@pytest.mark.asyncio
+async def test_send_api_request_can_raise_on_404(github_client: GitHubClient) -> None:
+    response = httpx.Response(404, request=httpx.Request("GET", "https://fake"))
+
+    with (
+        patch.object(
+            github_client._client, "request", new=AsyncMock(return_value=response)
+        ),
+        pytest.raises(httpx.HTTPStatusError),
+    ):
+        await github_client._send_api_request("get", "missing", raise_not_found=True)
+
+
 def test_resolve_route_params() -> None:
     endpoint = "/orgs/{org}/copilot/metrics/users"
     params = {"org": "acme"}
