@@ -262,6 +262,60 @@ class TestGetOrFetch:
         assert second_result == batches
         assert call_count == 1
 
+    @pytest.mark.asyncio
+    async def test_failed_fetch_leaves_no_cache_file(
+        self, cache: EndpointCache, tmp_path: Path
+    ) -> None:
+        key = make_cache_key("/api/tickets", "GET")
+        call_count = 0
+
+        async def failing_fetch() -> AsyncGenerator[list[dict[str, Any]], None]:
+            nonlocal call_count
+            call_count += 1
+            yield [{"id": 1}]
+            raise RuntimeError("403 Forbidden")
+
+        with pytest.raises(RuntimeError):
+            async for _ in cache.get_or_fetch(
+                "/api/tickets", "GET", None, None, None, failing_fetch
+            ):
+                pass
+
+        assert not cache.has_cached(key)
+        assert list(tmp_path.glob("*.ndjson")) == []
+
+        async def working_fetch() -> AsyncGenerator[list[dict[str, Any]], None]:
+            nonlocal call_count
+            call_count += 1
+            yield [{"id": 1}, {"id": 2}]
+
+        result: list[list[dict[str, Any]]] = []
+        async for batch in cache.get_or_fetch(
+            "/api/tickets", "GET", None, None, None, working_fetch
+        ):
+            result.append(batch)
+
+        assert result == [[{"id": 1}, {"id": 2}]]
+        assert call_count == 2
+        assert cache.has_cached(key)
+
+    @pytest.mark.asyncio
+    async def test_interrupted_read_leaves_no_cache_file(
+        self, cache: EndpointCache, tmp_path: Path
+    ) -> None:
+        key = make_cache_key("/api/tickets", "GET")
+
+        async def fetch_fn() -> AsyncGenerator[list[dict[str, Any]], None]:
+            yield [{"id": 1}]
+            yield [{"id": 2}]
+
+        stream = cache.get_or_fetch("/api/tickets", "GET", None, None, None, fetch_fn)
+        await stream.__anext__()
+        await stream.aclose()
+
+        assert not cache.has_cached(key)
+        assert list(tmp_path.glob("*.ndjson")) == []
+
 
 class TestModuleSingleton:
     def test_lifecycle(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

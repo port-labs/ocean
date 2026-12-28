@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -147,8 +148,10 @@ def test_normalize_discussion_and_diff_notes() -> None:
     assert discussion["__commentType"] == "comment"
     assert discussion["body"] == "Please split this change."
     assert discussion["author"]["username"] == "reviewer"
-    assert discussion["created_at"] == "2026-10-01T00:00:00.000Z"
+    assert discussion["created_at"] == "2026-10-01T00:00:00+00:00"
     assert discussion["__url"].endswith("#note_302")
+    # Raw kind examples are posted to Port with plain json.dumps.
+    json.dumps([discussion, review])
     assert "url" not in discussion
     assert "__body" not in discussion
     assert "__author" not in discussion

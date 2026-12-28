@@ -4,6 +4,19 @@
   "icon": "Azure",
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/cloud-providers/azure",
   "formMappingEnabled": true,
+  "aliases": {
+    "azure": {},
+    "azure-foundry": {
+      "title": "Azure Foundry",
+      "icon": "MicrosoftFoundry",
+      "section": "AI Agents"
+    },
+    "copilot-studio": {
+      "title": "Copilot Studio",
+      "icon": "CopilotStudio",
+      "section": "AI Agents"
+    }
+  },
   "features": [
     {
       "type": "exporter",

@@ -23,7 +23,7 @@ class StaticCredentialProvider(CredentialProvider):
         return None
 
     async def get_session(self, **kwargs: Any) -> AioSession:
-        session = AioSession()
+        session = self._new_session()
         credentials = await self.get_credentials(**kwargs)
         if credentials:
             setattr(session, "_credentials", credentials)

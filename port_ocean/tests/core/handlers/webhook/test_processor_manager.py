@@ -249,7 +249,7 @@ def mock_port_app_config() -> PortAppConfig:
 @pytest.fixture
 def mock_http_client() -> MagicMock:
     mock_http_client = MagicMock()
-    mock_upserted_entities = []
+    mock_lakehouse_sent_entities = []
 
     async def post(url: str, *args: Any, **kwargs: Any) -> Response:
         entity = kwargs.get("json", {})
@@ -258,7 +258,7 @@ def mock_http_client() -> MagicMock:
                 404, headers=MagicMock(), json={"ok": False, "error": "not_found"}
             )
 
-        mock_upserted_entities.append(
+        mock_lakehouse_sent_entities.append(
             f"{entity.get('identifier')}-{entity.get('blueprint')}"
         )
         return Response(
@@ -778,16 +778,16 @@ async def test_processWebhookRequest_maxRetriesExceeded_exceptionRaised(
     assert not processor.handled
 
 
+def _results_sent_to_lakehouse(mock_send: AsyncMock) -> list[WebhookEventRawResults]:
+    return [result for call in mock_send.call_args_list for result in call.args[0]]
+
+
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_webhookEventRawResultProcessed_entityUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -797,16 +797,7 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessed_en
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    # Mock lakehouse as disabled for integration tests
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.is_lakehouse_data_enabled",
-        AsyncMock(return_value=False),
-    )
     processed_events: list[WebhookEventRawResults] = []
-    mock_upsert.return_value = [entity]
 
     class TestProcessor(AbstractWebhookProcessor):
         def __init__(self, event: WebhookEvent) -> None:
@@ -904,22 +895,19 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessed_en
 
     assert len(processed_events) == 1
 
-    mock_upsert.assert_called_once()
-    mock_delete.assert_not_called()
+    sent = _results_sent_to_lakehouse(mock_lakehouse_send)
+    assert len(sent) == 1
+    assert sent[0].updated_raw_results == processed_events[0].updated_raw_results
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_reachedTimeout_entityNotUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -929,10 +917,6 @@ async def test_integrationTest_postRequestSent_reachedTimeout_entityNotUpserted(
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    mock_upsert.return_value = [entity]
     test_state = {"exception_thrown": None}
 
     class TestProcessor(AbstractWebhookProcessor):
@@ -1025,22 +1009,17 @@ async def test_integrationTest_postRequestSent_reachedTimeout_entityNotUpserted(
         pytest.fail("Event processing timed out")
 
     assert isinstance(test_state["exception_thrown"], asyncio.TimeoutError) is True
-    mock_upsert.assert_not_called()
-    mock_delete.assert_not_called()
+    assert _results_sent_to_lakehouse(mock_lakehouse_send) == []
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_noMatchingHandlers_entityNotUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1050,11 +1029,7 @@ async def test_integrationTest_postRequestSent_noMatchingHandlers_entityNotUpser
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
     test_state = {"exception_thrown": None}
-    mock_upsert.return_value = [entity]
 
     class TestProcessor(AbstractWebhookProcessor):
         async def authenticate(
@@ -1150,22 +1125,17 @@ async def test_integrationTest_postRequestSent_noMatchingHandlers_entityNotUpser
         is True
     )
 
-    mock_upsert.assert_not_called()
-    mock_delete.assert_not_called()
+    assert _results_sent_to_lakehouse(mock_lakehouse_send) == []
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedForMultipleProcessors_entitiesUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1175,16 +1145,7 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedFor
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    # Mock lakehouse as disabled for integration tests
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.is_lakehouse_data_enabled",
-        AsyncMock(return_value=False),
-    )
     processed_events: list[WebhookEventRawResults] = []
-    mock_upsert.return_value = [entity]
 
     class TestProcessorA(AbstractWebhookProcessor):
         async def authenticate(
@@ -1344,22 +1305,22 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedFor
         pytest.fail("Event processing timed out")
 
     assert len(processed_events) == 2
-    assert mock_upsert.call_count == 1
-    mock_delete.assert_not_called()
+    sent = _results_sent_to_lakehouse(mock_lakehouse_send)
+    assert len(sent) == 2
+    sent_names = {
+        item["name"] for result in sent for item in result.updated_raw_results
+    }
+    assert sent_names == {"repo-one", "repo-two"}
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwithRetry_entityUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1369,16 +1330,7 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwit
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    # Mock lakehouse as disabled for integration tests
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.is_lakehouse_data_enabled",
-        AsyncMock(return_value=False),
-    )
     processed_events: list[WebhookEventRawResults] = []
-    mock_upsert.return_value = [entity]
     test_state = {"retry": False}
 
     class TestProcessor(AbstractWebhookProcessor):
@@ -1482,22 +1434,19 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwit
 
     assert len(processed_events) == 1
     assert test_state["retry"] is True
-    mock_upsert.assert_called_once()
-    mock_delete.assert_not_called()
+    sent = _results_sent_to_lakehouse(mock_lakehouse_send)
+    assert len(sent) == 1
+    assert sent[0].updated_raw_results == processed_events[0].updated_raw_results
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwithRetry_exceededMaxRetries_entityNotUpserted(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1507,16 +1456,7 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwit
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    # Mock lakehouse as disabled for integration tests
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.is_lakehouse_data_enabled",
-        AsyncMock(return_value=False),
-    )
     processed_events: list[WebhookEventRawResults] = []
-    mock_upsert.return_value = [entity]
     test_state = {"retry": False, "exception": False}
 
     class TestProcessor(AbstractWebhookProcessor):
@@ -1626,22 +1566,17 @@ async def test_integrationTest_postRequestSent_webhookEventRawResultProcessedwit
     assert len(processed_events) == 0
     assert test_state["retry"] is True
     assert test_state["exception"] is True
-    mock_upsert.assert_not_called()
-    mock_delete.assert_not_called()
+    assert _results_sent_to_lakehouse(mock_lakehouse_send) == []
 
     await mock_context.app.webhook_manager.shutdown()
 
 
 @pytest.mark.asyncio
 @patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.upsert"
-)
-@patch(
-    "port_ocean.core.handlers.entities_state_applier.port.applier.HttpEntitiesStateApplier.delete"
+    "port_ocean.core.integrations.mixins.live_events.LiveEventsMixin._send_webhook_raw_data_to_lakehouse"
 )
 async def test_integrationTest_postRequestSent_oneProcessorThrowsException_onlySuccessfulResultsProcessed(
-    mock_delete: AsyncMock,
-    mock_upsert: AsyncMock,
+    mock_lakehouse_send: AsyncMock,
     mock_context: PortOceanContext,
     mock_port_app_config: PortAppConfig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1651,16 +1586,7 @@ async def test_integrationTest_postRequestSent_oneProcessorThrowsException_onlyS
     monkeypatch.setattr(
         "port_ocean.core.integrations.mixins.handler.ocean", mock_context
     )
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.ocean", mock_context
-    )
-    # Mock lakehouse as disabled for integration tests
-    monkeypatch.setattr(
-        "port_ocean.core.integrations.mixins.live_events.is_lakehouse_data_enabled",
-        AsyncMock(return_value=False),
-    )
     processed_events: list[WebhookEventRawResults] = []
-    mock_upsert.return_value = [entity]
 
     class SuccessfulProcessor(AbstractWebhookProcessor):
         async def authenticate(
@@ -1776,7 +1702,8 @@ async def test_integrationTest_postRequestSent_oneProcessorThrowsException_onlyS
         pytest.fail("Event processing timed out")
 
     assert len(processed_events) == 1
-    assert mock_upsert.call_count == 1
-    mock_delete.assert_not_called()
+    sent = _results_sent_to_lakehouse(mock_lakehouse_send)
+    assert len(sent) == 1
+    assert sent[0].updated_raw_results == processed_events[0].updated_raw_results
 
     await mock_context.app.webhook_manager.shutdown()

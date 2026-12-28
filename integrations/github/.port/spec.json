@@ -225,6 +225,16 @@
           "name": "githubAppPrivateKey",
           "value": ".oauthData.pem",
           "description": "\"Private key in PEM format for GitHub App authentication and API access\""
+        },
+        {
+          "name": "identityOauthClientId",
+          "value": ".oauthData.clientId",
+          "description": "\"Client ID of the GitHub App used for identity propagation\""
+        },
+        {
+          "name": "identityOauthClientSecret",
+          "value": ".oauthData.clientSecret",
+          "description": "\"Client secret of the GitHub App used for identity propagation\""
         }
       ],
       "valuesOverride": {
@@ -276,6 +286,34 @@
           "title": "Workflow inputs",
           "type": "jqObject",
           "description": "The following values will be sent upon the action invocation. You can use JQ to reference the action trigger data by writing double brackets, for example: {{ .trigger.by.user.email }}. You can reference secrets using {{ .secrets[\"secret-name\"] }}. <a href=\"https://docs.port.io/actions-and-automations/create-self-service-experiences/setup-the-backend/#define-the-actions-payload\" target=\"_blank\">Learn more</a>"
+        }
+      ]
+    },
+    {
+      "name": "cancel_workflow_run",
+      "icon": "GithubActions",
+      "description": "Cancel a GitHub workflow run",
+      "inputs": [
+        {
+          "name": "org",
+          "title": "Organization",
+          "type": "string",
+          "description": "The GitHub organization or user that owns the repository",
+          "required": true
+        },
+        {
+          "name": "repo",
+          "title": "Repository",
+          "type": "string",
+          "description": "The name of the GitHub repository",
+          "required": true
+        },
+        {
+          "name": "workflowRunId",
+          "title": "Workflow run ID",
+          "type": "number",
+          "description": "The ID of the workflow run to cancel",
+          "required": true
         }
       ]
     },
