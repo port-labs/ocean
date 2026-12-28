@@ -122,7 +122,7 @@ async def test_cursor_reads_log_entries_then_fetches_each_changed_incident_once(
     log_call = send.call_args_list[0]
     assert log_call.kwargs["endpoint"] == "log_entries"
     assert log_call.kwargs["query_params"] == {
-        "since": "2026-12-17T07:59:58Z",
+        "since": "2026-12-17T07:58:00Z",
         "until": "2026-12-17T09:00:00Z",
         "is_overview": "true",
         "limit": PAGE_SIZE,
