@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.37.0 (2026-12-28)
+
+
+### Features
+
+- Added a cancel_workflow_run action, enabling GitHub workflow runs to be cancelled from Port.
+
+
+## 6.36.8 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
 ## 6.36.7 (2026-12-24)
 
 
