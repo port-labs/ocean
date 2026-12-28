@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added the thread URL and the Plain workspace (id and name) to threads, and to the default thread mapping and blueprint

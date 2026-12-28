@@ -667,15 +667,6 @@ mutation UpdateWebhookTarget($input: UpdateWebhookTargetInput!) {
 }
 """.strip()
 
-MY_WORKSPACE = """
-query MyWorkspace {
-  myWorkspace {
-    id
-    name
-  }
-}
-""".strip()
-
 MY_PERMISSIONS = """
 query MyPermissions {
   myPermissions {

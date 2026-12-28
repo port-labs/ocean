@@ -4,20 +4,16 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import httpx
-import pytest
 from port_ocean.context.resource import resource_context
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
-from port_ocean.exceptions.core import OceanAbortException
 
 from integration import ThreadResourceConfig
 from main import on_resync_threads
-from plain.exceptions import PlainGraphQLError, PlainHTTPError
 from plain.queries import (
     GET_THREAD,
     GET_THREAD_WITH_LINKS,
     LIST_THREADS,
     LIST_THREADS_WITH_LINKS,
-    MY_WORKSPACE,
 )
 from tests.kind_helpers import (
     collect_pages,
@@ -332,11 +328,10 @@ async def test_get_threads_without_links_leaves_threads_untouched() -> None:
         yield [{"id": "th_1"}]
 
     client.paginate_connection = paginate_connection  # type: ignore[method-assign]
-    client.get_workspace = AsyncMock(return_value=None)  # type: ignore[method-assign]
     batches = await collect_pages(client.get_threads())
 
     assert seen["query"] is LIST_THREADS
-    assert batches == [[{"id": "th_1", "workspace": None}]]
+    assert batches == [[{"id": "th_1"}]]
 
 
 async def test_get_thread_with_links_flattens_them() -> None:
@@ -344,7 +339,6 @@ async def test_get_thread_with_links_flattens_them() -> None:
     client.execute = AsyncMock(  # type: ignore[method-assign]
         return_value={"thread": {"id": "th_1", "links": _LINKS}}
     )
-    client.get_workspace = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     result = await client.get_thread("th_1", include_links=True)
 
@@ -445,82 +439,7 @@ def test_flatten_thread_links_validates_the_connection_shape() -> None:
     ]
 
 
-_WORKSPACE = {"id": "w_1", "name": "Port - Sandbox"}
-
-
 def test_thread_queries_select_the_thread_url() -> None:
     assert "url" in node_selection(LIST_THREADS)
     assert "url" in node_selection(LIST_THREADS_WITH_LINKS)
     assert re.search(r"^\s+url$", GET_THREAD, re.MULTILINE)
-
-
-async def test_get_threads_adds_the_workspace_to_every_thread() -> None:
-    client = make_client()
-
-    async def paginate_connection(*args: Any, **kwargs: Any) -> Any:
-        yield [{"id": "th_1"}, {"id": "th_2"}]
-
-    client.paginate_connection = paginate_connection  # type: ignore[method-assign]
-    client.get_workspace = AsyncMock(return_value=_WORKSPACE)  # type: ignore[method-assign]
-
-    batches = await collect_pages(client.get_threads())
-
-    assert batches == [
-        [
-            {"id": "th_1", "workspace": _WORKSPACE},
-            {"id": "th_2", "workspace": _WORKSPACE},
-        ]
-    ]
-    client.get_workspace.assert_awaited_once()
-
-
-async def test_get_thread_adds_the_workspace() -> None:
-    client = make_client()
-    client.execute = AsyncMock(return_value={"thread": {"id": "th_1"}})  # type: ignore[method-assign]
-    client.get_workspace = AsyncMock(return_value=_WORKSPACE)  # type: ignore[method-assign]
-
-    assert (await client.get_thread("th_1"))["workspace"] == _WORKSPACE
-
-
-async def test_get_workspace_is_fetched_once_and_cached() -> None:
-    client = make_client()
-    client.execute = AsyncMock(  # type: ignore[method-assign]
-        return_value={"myWorkspace": {"id": "w_1", "name": "Port - Sandbox", "x": 1}}
-    )
-
-    first = await client.get_workspace()
-    second = await client.get_workspace()
-
-    assert first == second == _WORKSPACE
-    client.execute.assert_awaited_once()
-    assert client.execute.await_args is not None
-    assert client.execute.await_args.args[0] is MY_WORKSPACE
-
-
-@pytest.mark.parametrize(
-    "error",
-    [
-        PlainGraphQLError([{"message": "boom"}]),
-        PlainHTTPError(500, "server error"),
-        OceanAbortException("missing permission"),
-    ],
-)
-async def test_get_workspace_failure_is_not_fatal_and_not_cached(
-    error: Exception,
-) -> None:
-    client = make_client()
-    client.execute = AsyncMock(side_effect=error)  # type: ignore[method-assign]
-
-    assert await client.get_workspace() is None
-
-    client.execute = AsyncMock(  # type: ignore[method-assign]
-        return_value={"myWorkspace": _WORKSPACE}
-    )
-    assert await client.get_workspace() == _WORKSPACE
-
-
-async def test_get_workspace_rejects_a_malformed_response() -> None:
-    client = make_client()
-    client.execute = AsyncMock(return_value={"myWorkspace": None})  # type: ignore[method-assign]
-
-    assert await client.get_workspace() is None

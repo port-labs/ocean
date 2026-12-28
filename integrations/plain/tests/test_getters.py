@@ -54,11 +54,10 @@ async def test_get_thread_returns_node() -> None:
         "assignedTo": {"__typename": "User", "id": "us_1"},
     }
     client.execute = AsyncMock(return_value={"thread": thread})  # type: ignore[method-assign]
-    client.get_workspace = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     result = await client.get_thread("th_1")
 
-    assert result == {**thread, "workspace": None}
+    assert result == thread
     assert result["assignedTo"]["__typename"] == "User"
     client.execute.assert_awaited_once_with(
         GET_THREAD,

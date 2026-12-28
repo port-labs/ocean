@@ -41,11 +41,11 @@ The account selector supports, besides `pageSize`:
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
 
-### Thread URL and workspace
+### Thread URL
 
-Every thread carries `url`, the link to the thread in Plain, and `workspace` (`id` and `name`), the Plain workspace the API key belongs to. The default mapping stores them as the `url`, `workspaceId` and `workspaceName` properties of `plainThread`. The workspace helps when several installations sync different Plain workspaces into the same Port organization.
+Every thread carries `url`, the link to the thread in Plain. The default mapping stores it as the `url` property of `plainThread`.
 
-The workspace is read once per process with Plain's `myWorkspace` query, so the cost is one extra request. If that request fails, for example because of a missing permission, a warning is logged and threads are synced with an empty workspace.
+The URL contains the Plain workspace ID (`https://app.plain.com/workspace/<workspaceId>/thread/<threadId>`). When several installations sync different Plain workspaces into one Port organization, add a property such as `workspaceId` to your blueprint and map it with `.url | capture("workspace/(?<id>[^/]+)").id`. This is not in the default mapping.
 
 ### Thread links (optional)
 

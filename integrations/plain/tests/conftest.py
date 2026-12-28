@@ -3,10 +3,7 @@
 Initialized at import time so ``main`` decorators keep the original handlers.
 """
 
-from collections.abc import Iterator
 from unittest.mock import MagicMock
-
-import pytest
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
@@ -33,12 +30,3 @@ try:
     initialize_port_ocean_context(mock_ocean_app)
 except PortOceanContextAlreadyInitializedError:
     pass
-
-
-@pytest.fixture(autouse=True)
-def _clear_workspace_cache() -> Iterator[None]:
-    from plain.client import _WORKSPACE_CACHE
-
-    _WORKSPACE_CACHE.clear()
-    yield
-    _WORKSPACE_CACHE.clear()

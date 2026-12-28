@@ -460,7 +460,7 @@ def test_thread_status_detail_properties_from_fixtures() -> None:
     )
 
 
-def test_thread_default_mapping_and_blueprint_carry_url_and_workspace() -> None:
+def test_thread_default_mapping_and_blueprint_carry_url() -> None:
     config = yaml.safe_load((RESOURCES / "port-app-config.yml").read_text())
     thread = next(r for r in config["resources"] if r["kind"] == "thread")
     properties = thread["port"]["entity"]["mappings"]["properties"]
@@ -470,7 +470,5 @@ def test_thread_default_mapping_and_blueprint_carry_url_and_workspace() -> None:
     ]
 
     assert properties["url"] == ".url"
-    assert properties["workspaceId"] == ".workspace.id"
-    assert properties["workspaceName"] == ".workspace.name"
+    assert "workspace" not in " ".join(str(v) for v in properties.values())
     assert schema["url"]["format"] == "url"
-    assert {"url", "workspaceId", "workspaceName"} <= set(schema)
