@@ -30,23 +30,6 @@ class PagerDutyChangeFeedTooLargeError(Exception):
     """The window holds more log entries than offset pagination can reach."""
 
 
-def build_log_entries_params(
-    since: datetime, until: datetime, offset: int, limit: int
-) -> dict[str, Any]:
-    """One page of the log entries between `since` and `until`.
-
-    `is_overview` keeps only the entries that show the important changes to an
-    incident, which keeps the number of pages down.
-    """
-    return {
-        "since": to_rfc3339(since),
-        "until": to_rfc3339(until),
-        "is_overview": "true",
-        "limit": limit,
-        "offset": offset,
-    }
-
-
 def build_single_incident_params(
     query_params: PagerdutyIncidentAPIQueryParams,
 ) -> dict[str, Any]:
@@ -73,7 +56,15 @@ async def get_incident_ids_changed_between(
     for offset in range(0, max_results, page_size):
         data = await client.send_api_request(
             endpoint=LOG_ENTRIES_ENDPOINT,
-            query_params=build_log_entries_params(since, until, offset, page_size),
+            query_params={
+                "since": to_rfc3339(since),
+                "until": to_rfc3339(until),
+                # Only the entries that show the important changes to an incident,
+                # which keeps the number of pages down.
+                "is_overview": "true",
+                "limit": page_size,
+                "offset": offset,
+            },
         )
         for entry in data.get(LOG_ENTRIES_ENDPOINT, []):
             if incident_id := (entry.get("incident") or {}).get("id"):
