@@ -1,10 +1,15 @@
+import math
 import time
 from collections.abc import Mapping
+from typing import Any
 
 import httpx
 from port_ocean.helpers.retry import RetryTransport
 
 RATE_LIMIT_STATUS_CODES = (403, 429)
+
+# The Agent Tasks API's own budget: 60 requests per 60 seconds.
+AGENT_TASKS_RESOURCE = "mission_control"
 
 # Error messages GitHub sends with rate-limited responses: "API rate limit
 # exceeded for ..." (primary), "You have exceeded a secondary rate limit ..."
@@ -20,8 +25,53 @@ RESET_BUFFER_SECONDS = 1.0
 MAX_RATE_LIMIT_WAIT_SECONDS = 3600.0 + 60.0
 
 
+class AgentTasksBudget:
+    """What GitHub last reported of the Agent Tasks API's rate limit budget."""
+
+    def __init__(self) -> None:
+        self._remaining: int | None = None
+        self._resets_at = 0
+
+    def record(self, headers: Mapping[str, str]) -> None:
+        remaining = headers.get("x-ratelimit-remaining") or ""
+        reset = headers.get("x-ratelimit-reset") or ""
+        if (
+            headers.get("x-ratelimit-resource") == AGENT_TASKS_RESOURCE
+            and remaining.isdigit()
+            and reset.isdigit()
+        ):
+            self._remaining, self._resets_at = int(remaining), int(reset)
+
+    def seconds_until_available(self, min_remaining: int) -> float:
+        """0 when enough requests are left, or when nothing is known yet."""
+        if self._remaining is None or self._remaining >= min_remaining:
+            return 0.0
+        return float(max(math.ceil(self._resets_at - time.time()), 0))
+
+
 class GitHubRetryTransport(RetryTransport):
     """Ocean's retry transport, plus GitHub's rate-limited 403s and wait rules."""
+
+    def __init__(
+        self,
+        *args: Any,
+        agent_tasks_budget: AgentTasksBudget | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self._agent_tasks_budget = agent_tasks_budget or AgentTasksBudget()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        response = await super().handle_async_request(request)
+        # Requests that aren't retried never reach after_retry_async.
+        self._agent_tasks_budget.record(response.headers)
+        return response
+
+    async def after_retry_async(
+        self, request: httpx.Request, response: httpx.Response, attempt: int
+    ) -> None:
+        # Before the transport waits, so that others see the empty budget.
+        self._agent_tasks_budget.record(response.headers)
 
     @classmethod
     def is_rate_limit_response(cls, response: httpx.Response) -> bool:

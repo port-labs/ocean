@@ -6,10 +6,11 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from loguru import logger
-from port_ocean.helpers.retry import RetryConfig
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from clients.retry_transport import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
+    AgentTasksBudget,
     GitHubRetryTransport,
 )
 
@@ -97,7 +98,9 @@ def test_wait_for_secondary_limit_without_headers_grows_and_is_capped() -> None:
     assert GitHubRetryTransport.rate_limit_wait_seconds(headers, attempt=10) == 900
 
 
-def _client(responses: list[httpx.Response]) -> tuple[httpx.AsyncClient, list[Any]]:
+def _client(
+    responses: list[httpx.Response], budget: AgentTasksBudget | None = None
+) -> tuple[httpx.AsyncClient, list[Any]]:
     sent: list[Any] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -113,6 +116,7 @@ def _client(responses: list[httpx.Response]) -> tuple[httpx.AsyncClient, list[An
             max_backoff_wait=MAX_RATE_LIMIT_WAIT_SECONDS, apply_sync_tier_jitter=False
         ),
         logger=logger,
+        agent_tasks_budget=budget,
     )
     return httpx.AsyncClient(transport=transport), sent
 
@@ -181,3 +185,54 @@ async def test_transport_does_not_wait_for_the_reset_after_a_server_error() -> N
     assert len(sent) == 2
     assert sleep.await_args is not None
     assert sleep.await_args.args[0] < 1
+
+
+def _budget(resource: str, remaining: int) -> dict[str, str]:
+    return {
+        "x-ratelimit-resource": resource,
+        "x-ratelimit-remaining": str(remaining),
+        "x-ratelimit-reset": _reset_in(30),
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "POST"])
+@pytest.mark.parametrize("skip_retry", [True, False])
+async def test_transport_records_only_the_agent_tasks_budget(
+    method: str, skip_retry: bool
+) -> None:
+    budget = AgentTasksBudget()
+    assert budget.seconds_until_available(5) == 0
+    client, _ = _client(
+        [
+            _response(200, _budget("mission_control", 3)),
+            _response(200, _budget("core", 4000)),
+            _response(200),
+        ],
+        budget,
+    )
+
+    for _ in range(3):
+        await client.request(
+            method, URL, extensions={SKIP_RETRY_EXTENSION_KEY: skip_retry}
+        )
+
+    assert budget.seconds_until_available(5) == pytest.approx(30, abs=1.5)
+    assert budget.seconds_until_available(3) == 0
+
+
+@pytest.mark.asyncio
+async def test_transport_records_a_budget_before_waiting_for_it() -> None:
+    budget = AgentTasksBudget()
+    client, _ = _client(
+        [_response(403, _budget("mission_control", 0)), _response(200)], budget
+    )
+    waits: list[float] = []
+
+    async def sleep(_: float) -> None:
+        waits.append(budget.seconds_until_available(5))
+
+    with patch("port_ocean.helpers.retry.asyncio.sleep", new=sleep):
+        await client.get(URL)
+
+    assert waits == [pytest.approx(30, abs=1.5)]
