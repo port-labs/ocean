@@ -3,7 +3,6 @@ import hmac
 from abc import abstractmethod
 
 from loguru import logger
-from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
@@ -21,16 +20,18 @@ from notion.config.selectors import DataSourceScopedSelector
 from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
 from notion.helpers.ids import normalize_id
 from notion.webhook.models import NotionWebhookEvent
+from notion.webhook.verification_token import current_verification_token
 
 
 async def is_signature_valid(event: WebhookEvent) -> bool:
     """Check ``X-Notion-Signature``: HMAC-SHA256 of the raw body, keyed by the
     subscription's verification token.
 
-    Without a configured token nothing can be verified, so events are rejected
-    until ``notionWebhookVerificationToken`` is set.
+    Without a token nothing can be verified, so events are rejected until
+    Notion's verification request has been received or
+    ``notionWebhookVerificationToken`` is set.
     """
-    token = ocean.integration_config.get("notion_webhook_verification_token")
+    token = current_verification_token()
     if not token:
         logger.warning(
             "Ignored a Notion webhook event: set notionWebhookVerificationToken "

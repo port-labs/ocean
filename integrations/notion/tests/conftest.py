@@ -22,6 +22,7 @@ def mock_ocean_context() -> None:
         app.integration_router = MagicMock()
         app.port_client = MagicMock()
         app.base_url = "https://baseurl.test"
+        app.is_saas = MagicMock(return_value=False)
         initialize_port_ocean_context(app)
     except PortOceanContextAlreadyInitializedError:
         pass
@@ -58,3 +59,12 @@ def mock_client() -> MagicMock:
     client.send_api_request = MagicMock()
     client.send_paginated_request = MagicMock()
     return client
+
+
+@pytest.fixture(autouse=True)
+def forget_verification_token() -> Generator[None, None, None]:
+    from notion.webhook.verification_token import forget_captured_token
+
+    forget_captured_token()
+    yield
+    forget_captured_token()

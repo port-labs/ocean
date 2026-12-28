@@ -14,7 +14,9 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 3. **Turn on live events.**
    - On the connection's **Webhooks** tab, create a subscription for `<integration base URL>/integration/webhook`, and select the page, data source, database and comment events.
    - Notion sends a verification token once. While `notionWebhookVerificationToken` is empty, the integration logs it as `Notion sent a webhook verification token`.
-   - Paste it into **Verify** in Notion, and set it as `notionWebhookVerificationToken`. Every event's signature is checked against it, and live events are ignored until it's set.
+   - Paste it into **Verify** in Notion. Every event's signature is checked against it.
+   - On Port's hosted runtime, the integration stores the token as an organization secret and sets `notionWebhookVerificationToken` to it, so there's nothing else to configure. Port then restarts the integration to load the secret, which runs a resync.
+   - Self-hosted, the integration uses the token right away but keeps it only in memory, so also set `notionWebhookVerificationToken` to it (from your secret store) before the next restart.
 
 ## Kinds
 
