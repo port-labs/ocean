@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.1.0 (2026-12-28)
+
+
+### Improvements
+
+- Integration definitions sync at startup no longer depends on the FACTORY_CUSTOM_EXECUTORS organization feature flag
+
+
 ## 1.0.1 (2026-12-28)
 
 
