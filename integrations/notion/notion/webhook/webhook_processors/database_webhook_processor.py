@@ -12,7 +12,9 @@ from notion.core.exporters.database.live_events import (
     DATABASE_EVENTS,
 )
 from notion.kinds import ObjectKind
+from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
+    NOTHING,
     NotionAbstractWebhookProcessor,
     upserted_or_deleted,
 )
@@ -30,22 +32,22 @@ class DatabaseWebhookProcessor(NotionAbstractWebhookProcessor):
     async def validate_payload(self, payload: EventPayload) -> bool:
         if not await super().validate_payload(payload):
             return False
-        if payload["type"] in DATABASE_EVENTS:
+        event = NotionWebhookEvent.model_validate(payload)
+        if event.type in DATABASE_EVENTS:
             return True
-        parent = (payload.get("data") or {}).get("parent")
-        return (
-            isinstance(parent, dict)
-            and parent.get("type") == "database"
-            and bool(parent.get("id"))
-        )
+        parent = event.data.parent
+        return parent is not None and parent.type == "database" and bool(parent.id)
 
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
-        if payload["type"] in DATABASE_EVENTS:
-            database_id = payload["entity"]["id"]
+        event = NotionWebhookEvent.model_validate(payload)
+        if event.type in DATABASE_EVENTS:
+            database_id = event.entity.id
+        elif event.data.parent and event.data.parent.id:
+            database_id = event.data.parent.id
         else:
-            database_id = payload["data"]["parent"]["id"]
+            return NOTHING
         database = await DatabaseExporter(create_notion_client()).get_resource(
             SingleDatabaseOptions(database_id=database_id)
         )

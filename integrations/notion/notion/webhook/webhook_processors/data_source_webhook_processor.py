@@ -16,6 +16,7 @@ from notion.core.exporters.data_source.live_events import (
 )
 from notion.core.exporters.database import DatabaseExporter, SingleDatabaseOptions
 from notion.kinds import ObjectKind
+from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
     NotionAbstractWebhookProcessor,
     upserted_or_deleted,
@@ -31,11 +32,12 @@ class DataSourceWebhookProcessor(NotionAbstractWebhookProcessor):
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
+        event = NotionWebhookEvent.model_validate(payload)
         client = create_notion_client()
         exporter = DataSourceExporter(client)
-        if payload["type"] in DATABASE_WITH_DATA_SOURCES_EVENTS:
+        if event.type in DATABASE_WITH_DATA_SOURCES_EVENTS:
             database = await DatabaseExporter(client).get_resource(
-                SingleDatabaseOptions(database_id=payload["entity"]["id"])
+                SingleDatabaseOptions(database_id=event.entity.id)
             )
             data_sources = []
             for ref in database.get("data_sources", []):
@@ -48,7 +50,7 @@ class DataSourceWebhookProcessor(NotionAbstractWebhookProcessor):
                 updated_raw_results=data_sources, deleted_raw_results=[]
             )
 
-        data_source_id = payload["entity"]["id"]
+        data_source_id = event.entity.id
         data_source = await exporter.get_resource(
             SingleDataSourceOptions(data_source_id=data_source_id)
         )

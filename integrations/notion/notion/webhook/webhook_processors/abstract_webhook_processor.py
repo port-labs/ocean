@@ -17,6 +17,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
+from notion.webhook.models import NotionWebhookEvent
 
 
 async def is_signature_valid(event: WebhookEvent) -> bool:
@@ -79,12 +80,8 @@ class NotionAbstractWebhookProcessor(AbstractWebhookProcessor):
         return payload.get("type") in self.events
 
     async def validate_payload(self, payload: EventPayload) -> bool:
-        entity = payload.get("entity")
-        return (
-            payload.get("type") in self.events
-            and isinstance(entity, dict)
-            and bool(entity.get("id"))
-        )
+        event = NotionWebhookEvent.safe_parse(payload)
+        return event is not None and event.type in self.events
 
     @abstractmethod
     async def handle_event(

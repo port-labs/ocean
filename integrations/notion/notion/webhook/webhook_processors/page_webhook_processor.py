@@ -9,6 +9,7 @@ from notion.clients.client_factory import create_notion_client
 from notion.core.exporters.page import PageExporter, SinglePageOptions
 from notion.core.exporters.page.live_events import PAGE_EVENTS
 from notion.kinds import ObjectKind
+from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
     NOTHING,
     NotionAbstractWebhookProcessor,
@@ -30,7 +31,7 @@ class PageWebhookProcessor(NotionAbstractWebhookProcessor):
         # Even page.deleted is re-fetched: a delete undone within the minute
         # Notion aggregates over leaves the page live, and an unsigned event
         # can't remove a page that still exists.
-        page_id = payload["entity"]["id"]
+        page_id = NotionWebhookEvent.model_validate(payload).entity.id
         page = await PageExporter(create_notion_client()).get_resource(
             SinglePageOptions(page_id=page_id)
         )

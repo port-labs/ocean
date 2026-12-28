@@ -10,6 +10,7 @@ from notion.core.exporters.comment import CommentExporter, SingleCommentOptions
 from notion.core.exporters.comment.live_events import COMMENT_EVENTS
 from notion.core.exporters.page import PageExporter, SinglePageOptions
 from notion.kinds import ObjectKind
+from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
     NOTHING,
     NotionAbstractWebhookProcessor,
@@ -28,8 +29,9 @@ class CommentWebhookProcessor(NotionAbstractWebhookProcessor):
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
-        comment_id = payload["entity"]["id"]
-        page_id = (payload.get("data") or {}).get("page_id")
+        event = NotionWebhookEvent.model_validate(payload)
+        comment_id = event.entity.id
+        page_id = event.data.page_id
         client = create_notion_client()
         comment = await CommentExporter(client).get_resource(
             SingleCommentOptions(comment_id=comment_id, page_id=page_id)
