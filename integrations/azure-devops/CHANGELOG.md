@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.21.51 (2026-12-28)
+
+
+### Bug Fixes
+
+- Detect when Azure DevOps rejects a user's token in identity-propagated actions, instead of following the redirect to its sign-in page
+
+
 ## 0.21.50 (2026-12-28)
 
 
