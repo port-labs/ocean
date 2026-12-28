@@ -379,6 +379,24 @@ class TestGitLabClient:
                 data=payload,
             )
 
+    async def test_merge_merge_request(self, client: GitLabClient) -> None:
+        payload = {"squash": True, "should_remove_source_branch": True}
+        mock_merge_request = {"iid": 18, "state": "merged"}
+
+        with patch.object(
+            client.rest, "send_api_request", AsyncMock(return_value=mock_merge_request)
+        ) as mock_send_request:
+            result = await client.merge_merge_request(
+                "my-group/my-project", 18, payload
+            )
+
+            assert result == mock_merge_request
+            mock_send_request.assert_called_once_with(
+                "PUT",
+                "projects/my-group%2Fmy-project/merge_requests/18/merge",
+                data=payload,
+            )
+
     async def test_get_issue(self, client: GitLabClient) -> None:
         """Test fetching a single issue by ID"""
         # Arrange
