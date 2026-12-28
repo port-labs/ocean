@@ -148,10 +148,6 @@ class PagerDutyClient(OAuthClient):
         query_params: PagerdutyIncidentAPIQueryParams | None,
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Incidents matching `query_params`, narrowed to those changed since `changed_since`.
-
-        `None` means no narrowing: every incident the list endpoint returns.
-        """
         changed_ids = None
         if changed_since is not None:
             try:
