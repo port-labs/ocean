@@ -1,3 +1,4 @@
+from notion.config.selectors import NotionPageSelector
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -106,7 +107,9 @@ async def test_delete_event_for_a_live_page_keeps_it() -> None:
 
 def _narrowed(*data_source_ids: str) -> MagicMock:
     config = MagicMock()
-    config.selector.data_source_ids = list(data_source_ids)
+    config.selector = NotionPageSelector.parse_obj(
+        {"query": "true", "dataSourceIds": list(data_source_ids)}
+    )
     return config
 
 

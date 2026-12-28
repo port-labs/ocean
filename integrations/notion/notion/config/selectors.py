@@ -4,7 +4,9 @@ from pydantic.v1 import Field, validator
 from notion.helpers.ids import normalize_id
 
 
-class _DataSourceScopedSelector(Selector):
+class DataSourceScopedSelector(Selector):
+    """A selector that can narrow its kind to some data sources."""
+
     data_source_ids: list[str]
 
     @validator("data_source_ids", each_item=True, allow_reuse=True)
@@ -12,7 +14,7 @@ class _DataSourceScopedSelector(Selector):
         return normalize_id(value)
 
 
-class NotionPageSelector(_DataSourceScopedSelector):
+class NotionPageSelector(DataSourceScopedSelector):
     data_source_ids: list[str] = Field(
         default_factory=list,
         alias="dataSourceIds",
@@ -24,7 +26,7 @@ class NotionPageSelector(_DataSourceScopedSelector):
     )
 
 
-class NotionCommentSelector(_DataSourceScopedSelector):
+class NotionCommentSelector(DataSourceScopedSelector):
     data_source_ids: list[str] = Field(
         default_factory=list,
         alias="dataSourceIds",

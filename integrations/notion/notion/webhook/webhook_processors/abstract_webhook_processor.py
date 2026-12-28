@@ -17,6 +17,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from notion.clients.models import NotionObject
+from notion.config.selectors import DataSourceScopedSelector
 from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
 from notion.helpers.ids import normalize_id
 from notion.webhook.models import NotionWebhookEvent
@@ -100,7 +101,10 @@ NOTHING = WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
 
 def selected_data_source_ids(resource_config: ResourceConfig) -> list[str]:
     """The ``dataSourceIds`` a resource narrows to; empty means every page."""
-    return list(getattr(resource_config.selector, "data_source_ids", None) or [])
+    selector = resource_config.selector
+    if isinstance(selector, DataSourceScopedSelector):
+        return selector.data_source_ids
+    return []
 
 
 def outside_selection(page: RAW_ITEM, data_source_ids: list[str]) -> bool:

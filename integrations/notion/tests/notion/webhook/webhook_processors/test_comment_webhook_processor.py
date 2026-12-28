@@ -1,3 +1,4 @@
+from notion.config.selectors import NotionCommentSelector
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
@@ -47,6 +48,12 @@ async def test_deleted_comment_is_removed() -> None:
     assert await _handle(payload, {}) == ([], [{"id": COMMENT_ID}])
 
 
+def _selector(*ids: str) -> NotionCommentSelector:
+    return NotionCommentSelector.parse_obj(
+        {"query": "true", "dataSourceIds": list(ids)}
+    )
+
+
 async def test_narrowed_resource_skips_comments_on_other_data_sources() -> None:
     responses = {
         f"comments/{COMMENT_ID}": comment(),
@@ -60,9 +67,9 @@ async def test_narrowed_resource_skips_comments_on_other_data_sources() -> None:
     with patch.object(
         comment_webhook_processor, "create_notion_client", return_value=client
     ):
-        config.selector.data_source_ids = ["another-ds"]
+        config.selector = _selector("another-ds")
         skipped = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
-        config.selector.data_source_ids = [page()["parent"]["data_source_id"]]
+        config.selector = _selector(page()["parent"]["data_source_id"])
         kept = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
     # Removed in case the page moved out of the selected data sources.
     assert skipped.updated_raw_results == []
