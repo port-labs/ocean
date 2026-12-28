@@ -7,6 +7,46 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.0.0 (2026-12-27)
+
+
+### Breaking Changes
+
+- The FactoryExecutor contract now expects `prompt`, `sessionId` and each setting as separate action inputs instead of `task` and `settings`, and a setting declared with `sensitive_field()` must be a sensitive input too. `task` is optional
+
+
+## 0.74.0 (2026-12-24)
+
+
+### Features
+
+- Added the FactoryExecutor contract (start, resume and cancel actions, settings and instructions) that an integration sets as `factory_executor` to run as a factory executor, published as the `factory-executor` definition, and the `FactoryTaskEnvelope` model of the task that its start and resume actions receive. Added `ACTION_EXECUTION_IDENTITIES` to action executors, published in the `actions` definition as the execution identities Port lets the action run with
+
+
+## 0.73.0 (2026-12-24)
+
+
+### Features
+
+- At startup, integrations compare the sha256 of each of their definitions (spec, port-app-config, port-app-config-ui and actions) with the ones Port has, and send the definitions only when they differ, so Port shows the schemas of the code that is actually running. The sync is gated by the organization feature flag FACTORY_CUSTOM_EXECUTORS. It runs in the background and a failure does not affect the integration
+
+
+## 0.72.0 (2026-12-24)
+
+
+### Deprecations
+
+- Deprecated the `ocean port-app-config schema` command in favor of `ocean definitions export`, which the release workflow now uses to upload every definition and their manifest
+
+
+## 0.71.0 (2026-12-24)
+
+
+### Features
+
+- Added the integration definitions registry (spec, port-app-config, port-app-config-ui and actions) and the `ocean definitions export` command, which writes each definition as JSON together with a manifest of their sha256 values, so Port can tell whether a running integration matches its release
+
+
 ## 0.70.0 (2026-12-23)
 
 

@@ -5,6 +5,7 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI
@@ -26,6 +27,7 @@ from port_ocean.context.ocean import (
 )
 from port_ocean.core.handlers.actions.execution_manager import ExecutionManager
 from port_ocean.core.handlers.resync_state_updater import ResyncStateUpdater
+from port_ocean.core.integration_definitions.syncer import sync_definitions
 from port_ocean.core.handlers.webhook.processor_manager import (
     LiveEventsProcessorManager,
 )
@@ -45,7 +47,7 @@ from port_ocean.identity_propagation.verifier import (
     PortIdentityTokenVerifier,
     UnavailableIdentityTokenVerifier,
 )
-from port_ocean.utils.misc import IntegrationStateStatus
+from port_ocean.utils.misc import IntegrationStateStatus, get_integration_version
 from port_ocean.utils.repeat import repeat_every
 from port_ocean.utils.signal import signal_handler
 from port_ocean.version import __integration_version__
@@ -66,8 +68,12 @@ class Ocean:
         integration_router: APIRouter | None = None,
         config_factory: type[BaseModel] | None = None,
         config_override: dict[str, Any] | None = None,
+        integration_root: Path | None = None,
     ):
         initialize_port_ocean_context(self)
+        self.integration_root = (
+            integration_root.resolve() if integration_root is not None else None
+        )
         self.fast_api_app = app or FastAPI()
         self.fast_api_app.middleware("http")(request_handler)
 
@@ -89,7 +95,7 @@ class Ocean:
             client_secret=self.config.port.client_secret,
             integration_identifier=self.config.integration.identifier,
             integration_type=self.config.integration.type,
-            integration_version=__integration_version__,
+            integration_version=self._resolved_integration_version(),
             feature_flags_cache_ttl_seconds=self.config.port.feature_flags_cache_ttl_seconds,
             blueprint_cache_ttl_seconds=self.config.port.blueprint_cache_ttl_seconds,
         )
@@ -161,10 +167,26 @@ class Ocean:
 
         self.app_initialized = False
         self._status_heartbeat_task: asyncio.Task[None] | None = None
+        self._definitions_sync_task: asyncio.Task[None] | None = None
 
         if self.config.event_listener.should_resync:
             signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
+        signal_handler.register(self._stop_definitions_sync, priority=90)
+
+    def bind_integration_root(self, path: str | Path) -> None:
+        """Set the integration directory (``ocean sail PATH`` does not chdir)."""
+        self.integration_root = Path(path).resolve()
+        version = self._resolved_integration_version()
+        self.port_client.integration_version = version
+        self.port_client.auth.integration_version = version
+
+    def _resolved_integration_version(self) -> str:
+        root = self.integration_root or Path(".")
+        return get_integration_version(root) or __integration_version__
+
+    def _definitions_sync_root(self) -> Path:
+        return self.integration_root or Path(".")
 
     def _register_integration_action_executors(self) -> None:
         # The integration's action_executors are the single source of truth for
@@ -227,6 +249,34 @@ class Ocean:
             except asyncio.CancelledError:
                 pass
             self._status_heartbeat_task = None
+
+    def _start_definitions_sync(self) -> None:
+        """Sync the integration's definitions in the background.
+
+        Never raises and never delays startup.
+        """
+
+        async def sync() -> None:
+            try:
+                await sync_definitions(
+                    self.port_client,
+                    type(self.integration),
+                    self._definitions_sync_root(),
+                    self._resolved_integration_version(),
+                )
+            except Exception as error:
+                logger.warning(f"Syncing integration definitions failed: {error!r}")
+
+        self._definitions_sync_task = asyncio.create_task(sync())
+
+    async def _stop_definitions_sync(self) -> None:
+        if self._definitions_sync_task is not None:
+            self._definitions_sync_task.cancel()
+            try:
+                await self._definitions_sync_task
+            except asyncio.CancelledError:
+                pass
+            self._definitions_sync_task = None
 
     def _get_caching_provider(self) -> CacheProvider:
         if self.config.caching_storage_mode:
@@ -415,6 +465,7 @@ class Ocean:
                     self.config.centralized_rate_limiter,
                     org_id=org_id,
                 )
+                self._start_definitions_sync()
                 await self.integration.start()
                 await self._register_addons()
                 await self._setup_status_heartbeat()

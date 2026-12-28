@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 from typing import Any, cast
 from collections.abc import AsyncIterator, Iterator
@@ -17,9 +18,10 @@ from anthropic.types.beta.vaults.beta_managed_agents_static_bearer_auth_response
 import httpx
 
 from claude_managed_agents.actions.port_mcp_utils import (
-    FACTORY_CREDENTIALS_CAP,
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
+    VAULT_CREDENTIALS_CAP,
+    VAULT_CREDENTIALS_LIMIT,
     _is_vault_credential_url_matching,
     build_session_agent_overrides,
     ensure_port_mcp_credential,
@@ -27,7 +29,7 @@ from claude_managed_agents.actions.port_mcp_utils import (
     is_port_mcp_url,
     mcp_server_name_for_url,
     port_mcp_base_url,
-    prune_factory_credentials,
+    prune_virtual_mcp_credentials,
     remint_port_mcp_credential,
 )
 
@@ -226,6 +228,78 @@ async def test_ensure_port_mcp_binding_creates_vault_and_credential() -> None:
         "mcp_server_url": "https://mcp.getport.io/v1",
     }
     client.beta.vaults.credentials.update.assert_not_awaited()
+
+
+async def _created_credential(url: str) -> dict[str, Any]:
+    client = MagicMock()
+    client.paginate = empty_vault_pages
+    client.beta.vaults.credentials.create = AsyncMock(
+        return_value=SimpleNamespace(id="cred_new")
+    )
+    with (
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.ocean",
+            mock_ocean_with_client_secret(),
+        ),
+        patch(
+            "claude_managed_agents.actions.port_mcp_utils.get_run_access_token",
+            return_value="tok_abc",
+        ),
+    ):
+        await ensure_port_mcp_credential(
+            client, workflow_run_with_port_mcp(), "vault_1", url
+        )
+    return cast(dict[str, Any], client.beta.vaults.credentials.create.await_args.kwargs)
+
+
+@pytest.mark.asyncio
+async def test_credential_name_leaves_out_a_long_skills_query() -> None:
+    skills = ",".join(f"skills%2Fsome-long-skill-name-{n}" for n in range(20))
+    url = f"https://mcp.getport.io/v1/virtual-server/_factory_executer?line=a_line_with_a_long_identifier&skills={skills}"
+
+    created = await _created_credential(url)
+
+    assert re.fullmatch(
+        r"port-virtual-_factory_executer-[0-9a-f]{8}", created["display_name"]
+    )
+    assert created["auth"]["mcp_server_url"] == url
+
+
+@pytest.mark.asyncio
+async def test_credential_names_differ_by_query() -> None:
+    base = "https://mcp.getport.io/v1/virtual-server/_factory_executer"
+
+    first = await _created_credential(f"{base}?line=a&skills=x")
+    second = await _created_credential(f"{base}?line=b&skills=x")
+
+    assert first["display_name"] != second["display_name"]
+
+
+@pytest.mark.asyncio
+async def test_credential_name_ignores_a_slash_in_the_query() -> None:
+    url = "https://mcp.getport.io/v1/virtual-server/_factory_executer?skills=a/b"
+
+    created = await _created_credential(url)
+
+    assert re.fullmatch(
+        r"port-virtual-_factory_executer-[0-9a-f]{8}", created["display_name"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("url", "display_name"),
+    [
+        ("https://mcp.getport.io/v1", "port-mcp"),
+        ("https://mcp.getport.io/v1/virtual-server/payments", "port-virtual-payments"),
+    ],
+)
+async def test_credential_name_without_query_is_unchanged(
+    url: str, display_name: str
+) -> None:
+    created = await _created_credential(url)
+
+    assert created["display_name"] == display_name
 
 
 @pytest.mark.asyncio
@@ -585,50 +659,47 @@ def _not_found() -> NotFoundError:
 
 
 @pytest.mark.asyncio
-async def test_prune_deletes_only_factory_credentials_unused_for_7_days() -> None:
+async def test_prune_deletes_virtual_mcp_credentials_unused_for_7_days() -> None:
     client = _delete_client()
     credentials = [
         _factory_credential(1, timedelta(days=8)),
         _factory_credential(2, timedelta(days=6)),
+        _credential("cred_vmcp", f"{_BASE_URL}/virtual-server/x", timedelta(days=30)),
         _credential("cred_port", _BASE_URL, timedelta(days=30)),
-        _credential("cred_other", f"{_BASE_URL}/virtual-server/x", timedelta(days=30)),
+        _credential("cred_customer", "https://example.com/mcp", timedelta(days=30)),
     ]
 
-    await prune_factory_credentials(
-        client, "vault_1", credentials, f"{_FACTORY_URL}?skills=new"
-    )
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
 
-    assert _deleted(client) == ["cred_1"]
-    client.beta.vaults.credentials.delete.assert_awaited_once_with(
-        "cred_1", vault_id="vault_1"
-    )
+    assert _deleted(client) == ["cred_vmcp", "cred_1"]
+    client.beta.vaults.credentials.delete.assert_any_await("cred_1", vault_id="vault_1")
 
 
 @pytest.mark.asyncio
-async def test_prune_evicts_the_least_recently_used_over_the_cap() -> None:
-    client = _delete_client()
-
-    await prune_factory_credentials(
-        client,
-        "vault_1",
-        _recent_factory_credentials(FACTORY_CREDENTIALS_CAP),
-        f"{_FACTORY_URL}?skills=new",
-    )
-
-    assert _deleted(client) == [f"cred_{FACTORY_CREDENTIALS_CAP}"]
-
-
-@pytest.mark.asyncio
-async def test_prune_does_not_evict_when_adding_a_credential_of_another_server() -> (
+async def test_prune_evicts_the_least_recently_used_virtual_mcp_of_a_full_vault() -> (
     None
 ):
     client = _delete_client()
+    credentials = [
+        _credential("cred_port", _BASE_URL, timedelta(days=30)),
+        _credential("cred_customer", "https://example.com/mcp", timedelta(days=30)),
+        _credential("cred_vmcp", f"{_BASE_URL}/virtual-server/x", timedelta(days=2)),
+        *_recent_factory_credentials(VAULT_CREDENTIALS_CAP - 3),
+    ]
 
-    await prune_factory_credentials(
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == ["cred_vmcp"]
+
+
+@pytest.mark.asyncio
+async def test_prune_keeps_recent_credentials_while_the_vault_has_room() -> None:
+    client = _delete_client()
+
+    await prune_virtual_mcp_credentials(
         client,
         "vault_1",
-        _recent_factory_credentials(FACTORY_CREDENTIALS_CAP),
-        _BASE_URL,
+        _recent_factory_credentials(VAULT_CREDENTIALS_CAP - 1),
     )
 
     assert _deleted(client) == []
@@ -638,13 +709,51 @@ async def test_prune_does_not_evict_when_adding_a_credential_of_another_server()
 async def test_prune_ignores_archived_credentials() -> None:
     client = _delete_client()
     credentials = [
-        *_recent_factory_credentials(FACTORY_CREDENTIALS_CAP - 1),
+        *_recent_factory_credentials(VAULT_CREDENTIALS_CAP - 1),
         _factory_credential(99, timedelta(days=30), archived=True),
     ]
 
-    await prune_factory_credentials(
-        client, "vault_1", credentials, f"{_FACTORY_URL}?skills=new"
-    )
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == []
+
+
+@pytest.mark.asyncio
+async def test_prune_fails_when_a_full_vault_has_nothing_it_may_delete() -> None:
+    client = _delete_client()
+    credentials = [
+        _credential(f"cred_{n}", f"https://example.com/mcp/{n}", timedelta(days=30))
+        for n in range(VAULT_CREDENTIALS_LIMIT)
+    ]
+
+    with pytest.raises(RuntimeError, match="holds 20 credentials"):
+        await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == []
+
+
+@pytest.mark.asyncio
+async def test_prune_evicts_nothing_recent_when_a_stale_credential_makes_room() -> None:
+    client = _delete_client()
+    credentials = [
+        *_recent_factory_credentials(VAULT_CREDENTIALS_CAP - 1),
+        _factory_credential(99, timedelta(days=8)),
+    ]
+
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
+
+    assert _deleted(client) == ["cred_99"]
+
+
+@pytest.mark.asyncio
+async def test_prune_allows_adding_over_the_cap_while_claude_has_room() -> None:
+    client = _delete_client()
+    credentials = [
+        _credential(f"cred_{n}", f"https://example.com/mcp/{n}", timedelta(days=30))
+        for n in range(VAULT_CREDENTIALS_LIMIT - 1)
+    ]
+
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
 
     assert _deleted(client) == []
 
@@ -657,9 +766,7 @@ async def test_prune_skips_credentials_already_deleted() -> None:
         _factory_credential(2, timedelta(days=8)),
     ]
 
-    await prune_factory_credentials(
-        client, "vault_1", credentials, f"{_FACTORY_URL}?skills=new"
-    )
+    await prune_virtual_mcp_credentials(client, "vault_1", credentials)
 
     assert _deleted(client) == ["cred_1", "cred_2"]
 

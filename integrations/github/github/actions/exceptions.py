@@ -79,3 +79,13 @@ class RepositoryActionError(ActionExecutionError):
 
 class CreateRepositoryError(RepositoryActionError):
     DEFAULT_STATUS_LABEL = "Create failed"
+
+
+class CancelWorkflowRunError(ActionExecutionError):
+    DEFAULT_STATUS_LABEL = "Cancel failed"
+
+    @classmethod
+    def from_response(
+        cls, response: httpx.Response, prefix: str, status_label: str | None = None
+    ) -> Self:
+        return cls(f"{prefix}: {extract_error_message(response)}", status_label)
