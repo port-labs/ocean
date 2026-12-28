@@ -55,6 +55,9 @@
     "enabled": true,
     "liveEvents": {
       "enabled": true
+    },
+    "incrementalSync": {
+      "enabled": true
     }
   }
 }
