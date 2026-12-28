@@ -29,7 +29,6 @@ LINK = f"{TASKS_URL}/t1"
 PR_URL = "https://github.com/my-org/my-repo/pull/7"
 START_OUTPUT = {
     "taskId": "t1",
-    "url": LINK,
     "repository": "my-org/my-repo",
     "state": "queued",
 }
@@ -425,11 +424,9 @@ async def test_slow_upsert_is_only_a_warning(
     assert "TimeoutError" in warning.args[1]
 
 
-def test_metadata_matches_the_spec() -> None:
+def test_action_name_matches_the_spec() -> None:
     spec = json.loads((ROOT / ".port" / "spec.json").read_text())
     (action,) = spec["actions"]
 
     assert TriggerAgentExecutor.ACTION_NAME == action["name"]
-    assert TriggerAgentExecutor.ACTION_ICON == action["icon"]
-    assert TriggerAgentExecutor.ACTION_DESCRIPTION == action["description"]
     assert GithubCopilotIntegration.action_executors == [TriggerAgentExecutor]

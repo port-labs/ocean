@@ -38,7 +38,7 @@ GitHub App installation tokens are not supported.
 
 A run links to the task and has these outputs:
 
-- At start: `taskId`, `url`, `repository`, `state`.
+- At start: `taskId`, `workflowRunUrl` (the task link), `repository`, `state`.
 - With `reportCompletion`, also: `sessionId`, the final `state`, `model`, `headBranch`, `baseBranch`, `pullRequestUrl`.
 
 Only workflow nodes store the outputs. A self-service run has the task link, and the PR link when there is one, in its log.

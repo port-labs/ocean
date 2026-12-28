@@ -17,21 +17,13 @@ from clients.models import AgentTask
 from clients.retry_transport import GitHubRetryTransport
 from kinds import ObjectKind
 
-# Of 60 per minute. A start takes one request, and few runs start at once.
-MIN_REMAINING_REQUESTS = 5
 CATALOG_TIMEOUT_SECONDS = 60.0
-ACCESS_HINT = (
-    "Check the names you gave, and that githubToken can access the repository "
-    "with the permission 'Agent tasks: Read and write'."
-)
 
 
 class CopilotActionError(ActionExecutionError):
-    DEFAULT_STATUS_LABEL = "Copilot error"
-
     @classmethod
     def from_http_error(
-        cls, error: httpx.HTTPError, prefix: str, status_label: str | None = None
+        cls, error: httpx.HTTPError, prefix: str, status_label: str
     ) -> "CopilotActionError":
         if not isinstance(error, httpx.HTTPStatusError):
             return cls(f"{prefix}: {error!r}", status_label)
@@ -41,7 +33,11 @@ class CopilotActionError(ActionExecutionError):
             403,
             404,
         ) and not GitHubRetryTransport.is_rate_limit_response(response):
-            message = f"{message.rstrip('.')}. {ACCESS_HINT}"
+            message = (
+                f"{message.rstrip('.')}. Check the names you gave, and that "
+                "githubToken can access the repository with the permission "
+                "'Agent tasks: Read and write'."
+            )
         return cls(message, status_label)
 
 
@@ -71,9 +67,8 @@ class AbstractCopilotExecutor(AbstractExecutor):
     async def get_remaining_seconds_until_rate_limit(
         self, run: IntegrationRun
     ) -> float:
-        return self.client.agent_tasks_budget.seconds_until_available(
-            MIN_REMAINING_REQUESTS
-        )
+        # Of 60 per minute. A start takes one request, and few runs start at once.
+        return self.client.agent_tasks_budget.seconds_until_available(min_remaining=5)
 
     async def upsert_task(
         self, run: IntegrationRun, owner: str, repo: str, task: AgentTask

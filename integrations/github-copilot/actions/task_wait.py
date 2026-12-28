@@ -31,7 +31,6 @@ _FINAL_STATES = {
     "timed_out": TaskResult(False, "Task expired", "The task expired."),
     "cancelled": TaskResult(False, "Task cancelled", "The task was cancelled."),
 }
-_ACTIVE_SESSION_STATES = ("queued", "in_progress")
 
 
 def get_final_result(task: AgentTask) -> TaskResult | None:
@@ -41,7 +40,7 @@ def get_final_result(task: AgentTask) -> TaskResult | None:
         result = _FINAL_STATES.get(str(task.state))
     # A task can be idle for a moment before its session starts.
     elif session is None or any(
-        s.state in _ACTIVE_SESSION_STATES for s in task.sessions or []
+        s.state in ("queued", "in_progress") for s in task.sessions or []
     ):
         result = None
     else:

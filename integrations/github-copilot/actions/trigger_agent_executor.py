@@ -10,20 +10,11 @@ from actions.inputs import TriggerAgentInputs
 from actions.task_wait import wait_for_task
 from clients.models import AgentTask
 
-START_FAILED_LABEL = "Start failed"
-STARTED_LABEL = "Task started"
-
 
 class TriggerAgentExecutor(AbstractCopilotExecutor):
     """Starts a Copilot cloud agent task, and optionally waits for its result."""
 
     ACTION_NAME = "trigger_agent"
-    ACTION_INPUTS = TriggerAgentInputs
-    ACTION_ICON = "GithubCopilot"
-    ACTION_DESCRIPTION = (
-        "Start a GitHub Copilot cloud agent task in a repository, "
-        "and optionally wait for its result"
-    )
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
@@ -48,7 +39,7 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
                     run,
                     True,
                     f"Copilot started the task.\nTask: {link}",
-                    status_label=STARTED_LABEL,
+                    status_label="Task started",
                 )
         except ActionExecutionError:
             raise
@@ -64,30 +55,29 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
         prefix = "Could not start the task"
         try:
             return await self.client.create_agent_task(owner, repo, body)
-        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
-            raise CopilotActionError.from_http_error(
-                error, prefix, START_FAILED_LABEL
-            ) from error
         except (httpx.HTTPError, ValueError) as error:
-            if (
+            # Never sent, or rejected by GitHub.
+            if isinstance(
+                error, httpx.ConnectError | httpx.ConnectTimeout | httpx.PoolTimeout
+            ) or (
                 isinstance(error, httpx.HTTPStatusError)
                 and error.response.status_code < 500
             ):
                 raise CopilotActionError.from_http_error(
-                    error, prefix, START_FAILED_LABEL
+                    error, prefix, "Start failed"
                 ) from error
             # A timeout, a 5xx or an unreadable answer.
             raise CopilotActionError(
                 f"{prefix}: {error!r}. The task may have started, so check the "
                 f"repository's tasks page before running the action again: {tasks_url}",
-                status_label=START_FAILED_LABEL,
+                status_label="Start failed",
             ) from error
 
     async def _report_started(
         self, run: IntegrationRun, owner: str, repo: str, task: AgentTask, link: str
     ) -> None:
         await ocean.port_client.post_run_log(run, f"Copilot task started: {link}")
-        output = {"taskId": task.id, "url": link, "repository": f"{owner}/{repo}"}
+        output = {"taskId": task.id, "repository": f"{owner}/{repo}"}
         if task.state:
             output["state"] = task.state
         await ocean.port_client.update_run_started(
@@ -95,7 +85,7 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
             link,
             f"github_copilot:{task.id}",
             extra_output=output,
-            status_label=STARTED_LABEL,
+            status_label="Task started",
         )
         await self.upsert_task(run, owner, repo, task)
 

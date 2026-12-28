@@ -10,12 +10,13 @@ from port_ocean.core.models import (
     IntegrationRun,
 )
 
-from actions.abstract_executor import (
-    ACCESS_HINT,
-    AbstractCopilotExecutor,
-    CopilotActionError,
-)
+from actions.abstract_executor import AbstractCopilotExecutor, CopilotActionError
 from clients.retry_transport import AgentTasksBudget
+
+ACCESS_HINT = (
+    "Check the names you gave, and that githubToken can access the repository "
+    "with the permission 'Agent tasks: Read and write'."
+)
 
 
 class _Executor(AbstractCopilotExecutor):
@@ -65,7 +66,9 @@ def test_error_from_response(
 
 
 def test_error_without_response() -> None:
-    result = CopilotActionError.from_http_error(httpx.ConnectError("down"), "Oops")
+    result = CopilotActionError.from_http_error(
+        httpx.ConnectError("down"), "Oops", "Failed"
+    )
 
     assert str(result) == "Oops: ConnectError('down')"
 
