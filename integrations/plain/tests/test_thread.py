@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
@@ -436,3 +437,9 @@ def test_flatten_thread_links_validates_the_connection_shape() -> None:
             "linkType": None,
         }
     ]
+
+
+def test_thread_queries_select_the_thread_url() -> None:
+    assert "url" in node_selection(LIST_THREADS)
+    assert "url" in node_selection(LIST_THREADS_WITH_LINKS)
+    assert re.search(r"^\s+url$", GET_THREAD, re.MULTILINE)

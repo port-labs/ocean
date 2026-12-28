@@ -190,6 +190,7 @@ updatedAt {
 _THREAD_FIELDS = """
 id
 ref
+url
 externalId
 title
 description
