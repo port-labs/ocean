@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 from loguru import logger
@@ -49,7 +49,6 @@ class MergeMergeRequestInput(BaseModel):
 class MergedMergeRequest(BaseModel):
     iid: int
     web_url: str
-    state: Literal["merged"]
     merge_commit_sha: str | None = None
     squash_commit_sha: str | None = None
 

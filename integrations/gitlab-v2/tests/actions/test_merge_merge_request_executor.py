@@ -240,7 +240,7 @@ class TestMergeMergeRequestExecutor:
         [
             None,
             {},
-            {"iid": 18, "web_url": MR_RESPONSE["web_url"]},
+            {"iid": 18},
             {**MR_RESPONSE, "iid": "not-a-number"},
         ],
     )
@@ -258,25 +258,6 @@ class TestMergeMergeRequestExecutor:
             mock_ocean.port_client = MagicMock()
             mock_ocean.port_client.post_run_log = AsyncMock()
             await executor.execute(run)
-
-    async def test_not_merged_state_raises(
-        self, executor: MergeMergeRequestExecutor
-    ) -> None:
-        executor.client.merge_merge_request = AsyncMock(  # type: ignore[method-assign]
-            return_value={**MR_RESPONSE, "state": "opened"},
-        )
-        run = make_run({"projectId": "my-group/my-project", "mergeRequestIid": "18"})
-        with patch("gitlab.actions.merge_merge_request_executor.ocean") as mock_ocean:
-            mock_ocean.port_client = MagicMock()
-            mock_ocean.port_client.post_run_log = AsyncMock()
-            mock_ocean.port_client.report_run_completed = AsyncMock()
-            with pytest.raises(
-                GitlabMergeMergeRequestError,
-                match=r"state\s+unexpected value; permitted: 'merged'",
-            ):
-                await executor.execute(run)
-
-            mock_ocean.port_client.report_run_completed.assert_not_called()
 
     async def test_partition_key(self, executor: MergeMergeRequestExecutor) -> None:
         run = make_run({"projectId": "my-group/my-project", "mergeRequestIid": "18"})
