@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.38.3 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 6.38.2 (2026-12-28)
+
+
+### Bug Fixes
+
+- Ask the user to sign in again, instead of failing the run, when GitHub rejects their token in the workflow dispatch and external custom properties actions
+
+
+## 6.38.1 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
 ## 6.38.0 (2026-12-28)
 
 

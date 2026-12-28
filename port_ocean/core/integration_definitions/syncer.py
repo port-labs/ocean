@@ -1,6 +1,6 @@
 """Push integration definitions to Port when they differ from what Port serves.
 
-Gated by org feature flag ``FACTORY_CUSTOM_EXECUTORS``. Failures are logged only.
+Failures are logged only; they do not affect integration startup.
 """
 
 from __future__ import annotations
@@ -16,10 +16,7 @@ from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.manifest import build_manifest
 from port_ocean.core.integration_definitions.registry import DEFINITIONS
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.core.models import IntegrationFeatureFlag
 from port_ocean.utils.misc import generate_uuid
-
-RUNTIME_DEFINITIONS_FEATURE_FLAG = IntegrationFeatureFlag.FACTORY_CUSTOM_EXECUTORS
 
 
 def build_definitions(
@@ -38,22 +35,6 @@ async def sync_definitions(
     path: Path,
     version: str,
 ) -> str | None:
-    try:
-        flags = await port_client.get_organization_feature_flags(
-            should_raise=False, should_log=False
-        )
-        if RUNTIME_DEFINITIONS_FEATURE_FLAG not in flags:
-            logger.info(
-                f"Skipping integration definitions sync "
-                f"({RUNTIME_DEFINITIONS_FEATURE_FLAG} is disabled)"
-            )
-            return None
-    except Exception as error:
-        logger.bind(local_only=True).warning(
-            f"Could not read organization feature flags, skipping definitions sync: {error!r}"
-        )
-        return None
-
     try:
         definitions = build_definitions(integration_class, path)
     except Exception as error:

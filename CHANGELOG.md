@@ -7,6 +7,22 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.1.0 (2026-12-28)
+
+
+### Improvements
+
+- Integration definitions sync at startup no longer depends on the FACTORY_CUSTOM_EXECUTORS organization feature flag
+
+
+## 1.0.1 (2026-12-28)
+
+
+### Bug Fixes
+
+- Pause identity-propagated runs and ask the user to sign in again when the provider rejects their token before it expires, instead of failing the run
+
+
 ## 1.0.0 (2026-12-27)
 
 

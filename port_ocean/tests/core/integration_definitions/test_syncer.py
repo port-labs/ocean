@@ -15,7 +15,6 @@ from port_ocean.core.integration_definitions.base import DefinitionModel
 from port_ocean.core.integration_definitions.manifest import build_manifest
 from port_ocean.core.integration_definitions.spec import SpecModel
 from port_ocean.core.integration_definitions.syncer import (
-    RUNTIME_DEFINITIONS_FEATURE_FLAG,
     build_definitions,
     sync_definitions,
 )
@@ -60,18 +59,9 @@ def _served(**overrides: Any) -> Reply:
 class FakePort:
     """Answers with the queued replies and records the requests."""
 
-    def __init__(
-        self,
-        *replies: Reply,
-        feature_flags: list[str] | None = None,
-    ) -> None:
+    def __init__(self, *replies: Reply) -> None:
         self.replies = list(replies)
         self.requests: list[httpx.Request] = []
-        self.feature_flags = (
-            [RUNTIME_DEFINITIONS_FEATURE_FLAG]
-            if feature_flags is None
-            else feature_flags
-        )
         self._client: PortClient | None = None
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
@@ -101,9 +91,6 @@ class FakePort:
                 "1.0.0",
             )
         port.auth = auth
-        port.get_organization_feature_flags = AsyncMock(  # type: ignore[method-assign]
-            return_value=self.feature_flags
-        )
         self._client = port
         return port
 
@@ -124,19 +111,6 @@ async def _sync(
         return await sync_definitions(
             port.client(), BaseIntegration, Path("."), "1.2.3"
         )
-
-
-async def test_sends_nothing_when_runtime_publish_is_disabled(logs: list[str]) -> None:
-    # Arrange
-    port = FakePort(_served(), feature_flags=[])
-
-    # Act
-    result = await _sync(port)
-
-    # Assert
-    assert result is None
-    assert port.requests == []
-    assert RUNTIME_DEFINITIONS_FEATURE_FLAG in logs[-1]
 
 
 async def test_sends_nothing_when_port_has_the_same_definitions() -> None:

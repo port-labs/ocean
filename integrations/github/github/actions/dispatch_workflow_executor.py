@@ -34,6 +34,7 @@ from github.actions.abstract_github_executor import (
     AbstractGithubExecutor,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 
 MAX_WORKFLOW_POLL_ATTEMPTS = 30
 WORKFLOW_POLL_DELAY_SECONDS = 2
@@ -372,6 +373,8 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
                 f"Workflow run started: {workflow_run['html_url']}",
                 should_raise=False,
             )
+        except UserAuthRequiredError:
+            raise
         except Exception as e:
             error_message = str(e)
             if isinstance(e, httpx.HTTPStatusError):
