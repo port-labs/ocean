@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from notion.core.exporters.abstract_exporter import BaseOptions
 
 
@@ -6,4 +8,5 @@ class SingleDataSourceOptions(BaseOptions):
 
 
 class ListDataSourceOptions(BaseOptions):
-    pass
+    # Set on incremental resyncs: only data sources edited since this cursor.
+    edited_since: datetime | None = None

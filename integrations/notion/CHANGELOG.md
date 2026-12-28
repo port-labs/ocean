@@ -12,5 +12,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-- Added the Notion integration: users, databases, data sources with their property schema, pages and database rows with their status and properties, and comments, with live events through Notion webhooks.
+- Added the Notion integration: users, databases, data sources with their property schema, pages and database rows with their status and properties, and comments, with live events through Notion webhooks and incremental resync for pages and data sources.
 

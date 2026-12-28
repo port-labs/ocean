@@ -26,6 +26,8 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 | `page` | `notionPage` (status, all properties, parent data source or page) | `dataSourceIds`: only pages of these data sources |
 | `comment` | `notionComment` | `dataSourceIds`: only comments on these data sources' pages. One API call per page. |
 
+Incremental resyncs (when turned on for the installation) refresh `page` and `data-source` entities edited since the last run, sorting Search by `last_edited_time` or filtering the selected data sources by it. They only upsert: deletions arrive through live events or the next full resync. The other kinds sync on full resyncs and live events.
+
 To sync one database's rows with their status, put its data source ID in the `page` selector:
 
 ```yaml
