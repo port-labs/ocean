@@ -10,3 +10,7 @@ class ObjectKind(StrEnum):
     # Enterprise-scoped kinds
     ENTERPRISE_USAGE_METRICS = "enterprise-usage-metrics"
     ENTERPRISE_USER_USAGE_METRICS = "enterprise-user-usage-metrics"
+
+    # Copilot cloud agent kinds (Agent Tasks API, fine-grained PAT only)
+    COPILOT_AGENT_TASK = "copilot-agent-task"
+    COPILOT_AGENT_SESSION = "copilot-agent-session"
