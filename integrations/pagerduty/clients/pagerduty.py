@@ -8,6 +8,7 @@ from itertools import batched
 import httpx
 from loguru import logger
 from consts import ALL_EVENTS
+from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     AUDIT_TRAIL_RESOURCE_TYPES,
@@ -45,9 +46,6 @@ OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
 
-SCHEDULES_RESOURCE = "schedules"
-SERVICES_RESOURCE = "services"
-ESCALATION_POLICIES_RESOURCE = "escalation_policies"
 
 # Changed resources are fetched this many at a time, and each batch is yielded as one.
 CHANGED_RESOURCES_FETCH_BATCH_SIZE = 100
@@ -156,7 +154,7 @@ class PagerDutyClient(OAuthClient):
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for schedules in self._paginate_audited_resource(
-            SCHEDULES_RESOURCE, "schedule", query_params, changed_since
+            Kinds.SCHEDULES, "schedule", query_params, changed_since
         ):
             yield schedules
 
@@ -166,7 +164,7 @@ class PagerDutyClient(OAuthClient):
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for services in self._paginate_audited_resource(
-            SERVICES_RESOURCE, "service", query_params, changed_since
+            Kinds.SERVICES, "service", query_params, changed_since
         ):
             yield services
 
@@ -176,7 +174,7 @@ class PagerDutyClient(OAuthClient):
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for policies in self._paginate_audited_resource(
-            ESCALATION_POLICIES_RESOURCE,
+            Kinds.ESCALATION_POLICIES,
             "escalation_policy",
             query_params,
             changed_since,
