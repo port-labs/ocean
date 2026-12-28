@@ -15,6 +15,12 @@ class TriggerAgentExecutor(AbstractCopilotExecutor):
     """Starts a Copilot cloud agent task, and optionally waits for its result."""
 
     ACTION_NAME = "trigger_agent"
+    ACTION_INPUTS = TriggerAgentInputs
+    ACTION_ICON = "GithubCopilot"
+    ACTION_DESCRIPTION = (
+        "Start a GitHub Copilot cloud agent task in a repository, "
+        "and optionally wait for its result"
+    )
 
     async def execute(self, run: IntegrationRun) -> None:
         inputs = TriggerAgentInputs.from_execution_properties(run.execution_properties)
