@@ -152,32 +152,18 @@ class PagerDutyClient(OAuthClient):
 
         `None` means no narrowing: every incident the list endpoint returns.
         """
-        incidents_stream = (
-            self._paginate_listed_incidents(query_params)
-            if changed_since is None
-            else self._paginate_changed_incidents(query_params, changed_since)
+        changed_ids = (
+            await self._get_changed_incident_ids(changed_since)
+            if changed_since is not None
+            else None
         )
-        async for incidents in incidents_stream:
-            yield incidents
-
-    async def _paginate_listed_incidents(
-        self, query_params: PagerdutyIncidentAPIQueryParams | None
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for incidents in self.paginate_request_to_pager_duty(
-            resource=Kinds.INCIDENTS,
-            params=query_params.generate_request_params() if query_params else None,
-        ):
-            yield incidents
-
-    async def _paginate_changed_incidents(
-        self,
-        query_params: PagerdutyIncidentAPIQueryParams | None,
-        changed_since: datetime,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """Lists every incident instead when the change feed cannot be read for the window."""
-        changed_ids = await self._get_changed_incident_ids(changed_since)
         if changed_ids is None:
-            async for incidents in self._paginate_listed_incidents(query_params):
+            async for incidents in self.paginate_request_to_pager_duty(
+                resource=Kinds.INCIDENTS,
+                params=(
+                    query_params.generate_request_params() if query_params else None
+                ),
+            ):
                 yield incidents
             return
 
