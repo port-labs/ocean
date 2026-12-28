@@ -198,13 +198,10 @@ class PagerDutyClient(OAuthClient):
         self, incident_ids: Sequence[str], query_params: PagerdutyIncidentAPIQueryParams
     ) -> list[dict[str, Any]]:
         """The incidents behind `incident_ids` that still exist and match `query_params`."""
+        single_params = build_single_incident_params(query_params)
         responses = await asyncio.gather(
             *(
-                self.get_single_resource(
-                    Kinds.INCIDENTS,
-                    incident_id,
-                    build_single_incident_params(query_params),
-                )
+                self.get_single_resource(Kinds.INCIDENTS, incident_id, single_params)
                 for incident_id in incident_ids
             )
         )
