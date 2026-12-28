@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: improvement
-changelog: "Integration definitions sync at startup no longer depends on the FACTORY_CUSTOM_EXECUTORS organization feature flag"
