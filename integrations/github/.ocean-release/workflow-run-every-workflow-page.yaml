@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Fetch workflow runs for every page of a repository's workflows instead of only the last page

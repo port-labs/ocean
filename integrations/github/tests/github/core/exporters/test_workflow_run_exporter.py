@@ -1,8 +1,9 @@
+import importlib
 import re
 from datetime import datetime, UTC
 from typing import Any
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.workflow_runs_exporter import (
@@ -15,6 +16,8 @@ from github.core.options import (
 )
 from integration import GithubWorkflowRunSelector
 from port_ocean.context.event import event_context
+from port_ocean.context.ocean import ocean
+from port_ocean.context.resource import resource_context
 
 TEST_DATA: dict[str, Any] = {
     "total_count": 1,
@@ -235,3 +238,83 @@ def test_workflow_run_selector_since_takes_precedence_over_since_date() -> None:
     result = selector.created_after
     assert result is not None
     assert re.match(r"^>=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", result)
+
+
+@pytest.fixture
+def github_main(mock_ocean_context: None) -> Any:
+    with (
+        patch.object(
+            ocean.app.integration,
+            "on_start",
+            side_effect=lambda function: function,
+        ),
+        patch.object(
+            ocean.app.integration,
+            "on_resync",
+            side_effect=lambda function, _: function,
+        ),
+        patch.object(
+            ocean.app.integration,
+            "on_incremental_resync",
+            side_effect=lambda function, _: function,
+        ),
+    ):
+        return importlib.import_module("main")
+
+
+async def _aiter(*pages: Any) -> AsyncGenerator[Any, None]:
+    for page in pages:
+        yield page
+
+
+@pytest.mark.asyncio
+async def test_resync_workflow_runs_fetches_runs_for_every_workflow_page(
+    github_main: Any,
+) -> None:
+    org_exporter = MagicMock()
+    org_exporter.get_paginated_resources.return_value = _aiter(
+        [{"login": "test-org", "type": "Organization"}]
+    )
+    repo_exporter = MagicMock()
+    repo_exporter.get_paginated_resources.return_value = _aiter([{"name": "repo"}])
+    workflow_exporter = MagicMock()
+    workflow_exporter.get_paginated_resources.return_value = _aiter(
+        [{"id": 1}, {"id": 2}], [{"id": 3}]
+    )
+    run_exporter = MagicMock()
+    run_exporter.get_paginated_resources.side_effect = lambda options: _aiter(
+        [{"workflow_id": options["workflow_id"]}]
+    )
+
+    with (
+        patch.object(github_main, "create_github_client", return_value=MagicMock()),
+        patch.object(
+            github_main,
+            "get_auth_provider",
+            return_value=MagicMock(
+                list_authenticators=AsyncMock(return_value=[MagicMock()])
+            ),
+        ),
+        patch.object(
+            github_main, "RestOrganizationExporter", return_value=org_exporter
+        ),
+        patch.object(github_main, "RestRepositoryExporter", return_value=repo_exporter),
+        patch.object(
+            github_main, "RestWorkflowExporter", return_value=workflow_exporter
+        ),
+        patch.object(github_main, "RestWorkflowRunExporter", return_value=run_exporter),
+    ):
+        async with event_context("test_event") as event:
+            event.port_app_config = MagicMock(repository_type="all")
+            async with resource_context(
+                MagicMock(
+                    kind="workflow-run",
+                    selector=MagicMock(statuses=None, created_after=None),
+                )
+            ):
+                batches = [
+                    batch
+                    async for batch in github_main.resync_workflow_runs("workflow-run")
+                ]
+
+    assert sorted(run["workflow_id"] for batch in batches for run in batch) == [1, 2, 3]
