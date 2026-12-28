@@ -3,6 +3,7 @@
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from github.actions.abstract_github_executor import (
@@ -12,9 +13,14 @@ from github.actions.abstract_github_executor import (
 from github.actions.external_custom_properties.abstract_executor import (
     AbstractExternalCustomPropertiesExecutor,
 )
+from github.clients.auth.personal_access_token_authenticator import (
+    PersonalTokenAuthenticator,
+)
 from github.clients.rate_limiter.utils import RateLimitInfo
 from github.clients.http.rest_client import GithubRestClient
 from port_ocean.core.models import IntegrationRun
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
+from port_ocean.identity_propagation.user_token import set_user_token
 
 
 class StubGithubExecutor(AbstractGithubExecutor):
@@ -191,3 +197,23 @@ class TestAbstractGithubExecutorRateLimits:
             new=AsyncMock(return_value=client),
         ):
             assert await executor.get_remaining_seconds_until_rate_limit(run) == 0.0
+
+
+@pytest.mark.asyncio
+async def test_rejected_user_token_requires_user_auth() -> None:
+    set_user_token("user-token")
+    rest_client = GithubRestClient(
+        github_host="https://api.github.com",
+        authenticator=PersonalTokenAuthenticator("user-token", "test-org"),
+        centralized_rate_limit=False,
+    )
+
+    with (
+        patch.object(
+            httpx.AsyncHTTPTransport,
+            "handle_async_request",
+            AsyncMock(return_value=httpx.Response(401)),
+        ),
+        pytest.raises(UserAuthRequiredError),
+    ):
+        await rest_client.make_request(f"{rest_client.base_url}/user")

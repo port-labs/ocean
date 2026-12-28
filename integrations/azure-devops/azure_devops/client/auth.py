@@ -45,7 +45,10 @@ class BearerAuthProvider:
         self._token = token
 
     async def get_auth_headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self._token}"}
+        return {
+            "Authorization": f"Bearer {self._token}",
+            "X-TFS-FedAuthRedirect": "Suppress",
+        }
 
 
 def build_auth_provider(config: dict[str, Any]) -> AuthProvider:

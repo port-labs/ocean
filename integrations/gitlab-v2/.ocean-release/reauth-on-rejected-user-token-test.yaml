@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Add test coverage for asking the user to sign in again when GitLab rejects their token
