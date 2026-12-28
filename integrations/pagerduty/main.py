@@ -44,10 +44,8 @@ async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyIncidentResourceConfig, event.resource_config
     ).selector
 
-    sync_cursor = active_incremental_cursor()
-
     async for incidents in pager_duty_client.paginate_incidents(
-        selector.api_query_params, changed_since=sync_cursor
+        selector.api_query_params, changed_since=active_incremental_cursor()
     ):
         logger.info(f"Received batch with {len(incidents)} incidents")
 
