@@ -190,6 +190,7 @@ updatedAt {
 _THREAD_FIELDS = """
 id
 ref
+url
 externalId
 title
 description
@@ -662,6 +663,15 @@ mutation UpdateWebhookTarget($input: UpdateWebhookTargetInput!) {
       type
       code
     }
+  }
+}
+""".strip()
+
+MY_WORKSPACE = """
+query MyWorkspace {
+  myWorkspace {
+    id
+    name
   }
 }
 """.strip()

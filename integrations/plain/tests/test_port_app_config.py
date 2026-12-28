@@ -458,3 +458,19 @@ def test_thread_status_detail_properties_from_fixtures() -> None:
     assert _apply(mappings["statusDetail"], machine_thread) == (
         "ThreadStatusDetailIgnored"
     )
+
+
+def test_thread_default_mapping_and_blueprint_carry_url_and_workspace() -> None:
+    config = yaml.safe_load((RESOURCES / "port-app-config.yml").read_text())
+    thread = next(r for r in config["resources"] if r["kind"] == "thread")
+    properties = thread["port"]["entity"]["mappings"]["properties"]
+    blueprints = _load_json(RESOURCES / "blueprints.json")
+    schema = next(b for b in blueprints if b["identifier"] == "plainThread")["schema"][
+        "properties"
+    ]
+
+    assert properties["url"] == ".url"
+    assert properties["workspaceId"] == ".workspace.id"
+    assert properties["workspaceName"] == ".workspace.name"
+    assert schema["url"]["format"] == "url"
+    assert {"url", "workspaceId", "workspaceName"} <= set(schema)

@@ -199,6 +199,21 @@
                     "type": "string",
                     "title": "Reference"
                 },
+                "url": {
+                    "type": "string",
+                    "title": "URL",
+                    "format": "url",
+                    "description": "Link to the thread in Plain"
+                },
+                "workspaceId": {
+                    "type": "string",
+                    "title": "Workspace ID",
+                    "description": "The Plain workspace the thread belongs to"
+                },
+                "workspaceName": {
+                    "type": "string",
+                    "title": "Workspace"
+                },
                 "externalId": {
                     "type": "string",
                     "title": "External ID"

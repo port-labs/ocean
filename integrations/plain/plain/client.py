@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextvars import ContextVar
 from http import HTTPStatus
@@ -53,6 +54,7 @@ from plain.queries import (
     LIST_USERS,
     LIST_WEBHOOK_TARGETS,
     MY_PERMISSIONS,
+    MY_WORKSPACE,
     THREAD_DISCUSSION_IDS,
     THREAD_DISCUSSION_STATUSES,
     THREAD_DISCUSSIONS,
@@ -61,7 +63,7 @@ from plain.queries import (
     GET_THREAD_CUSTOMER_ID,
     LIST_THREAD_FIELD_SCHEMAS,
 )
-from plain.models import ThreadDiscussion, ThreadFieldSchema
+from plain.models import ThreadDiscussion, ThreadFieldSchema, Workspace
 from plain.rate_limit import parse_retry_after
 from plain.rate_limit_wrapper import PlainRateLimitWrapper
 from plain.utils import (
@@ -128,6 +130,9 @@ def _mutation_retry_wait(response: httpx.Response, retry: int) -> float:
 MutationRetryCallback = Callable[[float, int, int], Awaitable[None]]
 # How long a finishing run waits for its pending resend reports.
 RETRY_REPORT_DRAIN_TIMEOUT_SECONDS = 5.0
+
+# The workspace of an API key never changes, so it is fetched once per process.
+_WORKSPACE_CACHE: dict[str, dict[str, Any]] = {}
 
 
 class MutationRetryReporter:
@@ -412,6 +417,34 @@ class PlainClient:
             )
         return customer_id
 
+    async def get_workspace(self) -> dict[str, Any] | None:
+        """Return the workspace of the API key as ``{"id", "name"}``.
+
+        A workspace never changes for a given API key, so it is fetched once per
+        process. Failures are not cached and are not fatal: threads are then synced
+        without a workspace.
+        """
+        token_hash = hashlib.sha256(self._api_token.encode()).hexdigest()
+        cache_key = f"{self._api_url}|{token_hash}"
+        if cache_key in _WORKSPACE_CACHE:
+            return _WORKSPACE_CACHE[cache_key]
+        try:
+            data = await self.execute(MY_WORKSPACE, operation_name="MyWorkspace")
+            workspace = Workspace.model_validate(data.get("myWorkspace"))
+        except (
+            PlainGraphQLError,
+            PlainHTTPError,
+            OceanAbortException,
+            ValidationError,
+        ) as error:
+            logger.warning(
+                "Could not fetch the Plain workspace, syncing without it: {}", error
+            )
+            return None
+        result = workspace.model_dump()
+        _WORKSPACE_CACHE[cache_key] = result
+        return result
+
     async def get_my_permissions(self, *, skip_retry: bool = False) -> dict[str, bool]:
         """Return the permissions granted to the current Plain API key."""
         data = await self.execute(
@@ -542,7 +575,8 @@ class PlainClient:
         ):
             if include_links:
                 batch = [flatten_thread_links(thread) for thread in batch]
-            yield batch
+            workspace = await self.get_workspace()
+            yield [{**thread, "workspace": workspace} for thread in batch]
 
     async def get_thread_ids(
         self, statuses: list[str] | None = None
@@ -793,7 +827,9 @@ class PlainClient:
             thread_id,
             "thread",
         )
-        return flatten_thread_links(thread) if include_links else thread
+        if include_links:
+            thread = flatten_thread_links(thread)
+        return {**thread, "workspace": await self.get_workspace()}
 
     async def get_discussion(self, discussion_id: str) -> dict[str, Any]:
         return await self._get_single_entity(

@@ -88,6 +88,9 @@ resources:
           blueprint: '"plainThread"'
           properties:
             ref: .ref
+            url: .url
+            workspaceId: .workspace.id
+            workspaceName: .workspace.name
             externalId: .externalId
             description: .description
             status: .status

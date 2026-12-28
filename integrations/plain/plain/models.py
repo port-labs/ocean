@@ -13,6 +13,15 @@ class ThreadFieldSchema(BaseModel):
     enumValues: list[str] = Field(default_factory=list)
 
 
+class Workspace(BaseModel):
+    """The Plain workspace the API key belongs to."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    name: str | None = None
+
+
 class ThreadLink(BaseModel):
     """An issue or thread linked to a thread (Jira, Linear, another Plain thread...)."""
 
