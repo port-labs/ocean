@@ -101,7 +101,14 @@ async def on_resync_skills(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 async def on_start() -> None:
     logger.info("Starting claude-managed-agents integration")
 
-    if not ocean.app.config.event_listener.should_process_webhooks:
+    event_listener = ocean.app.config.event_listener
+    # Actions can run in a process that handles no webhooks (ACTIONS_ONLY), and that process streams the live logs.
+    if event_listener.should_run_actions:
+        manager = get_stream_manager()
+        await manager.start()
+        signal_handler.register(manager.stop)
+
+    if not event_listener.should_process_webhooks:
         logger.info(
             "Skipping Claude webhook creation because the event listener "
             "does not process webhooks"
@@ -118,11 +125,8 @@ async def on_start() -> None:
 
     await create_webhook_client().upsert_webhook(base_url)
 
-    if ocean.app.config.event_listener.should_run_actions:
-        manager = get_stream_manager()
-        await manager.start()
-        signal_handler.register(manager.stop)
-        await reattach_active_sessions(manager)
+    if event_listener.should_run_actions:
+        await reattach_active_sessions(get_stream_manager())
 
 
 register_live_events_webhooks()

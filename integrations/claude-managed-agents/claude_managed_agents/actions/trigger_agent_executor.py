@@ -427,7 +427,9 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                     session.id,
                     metadata={"portExternalRunId": external_id},
                 )
-                await get_stream_manager().track(session.id, run)
+                await get_stream_manager().track(
+                    session.id, run, after_event_id=user_message.id
+                )
             except Exception as exc:
                 logger.warning(
                     f"Failed to store portExternalRunId on session "

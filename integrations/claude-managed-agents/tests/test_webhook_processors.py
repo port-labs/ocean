@@ -51,6 +51,8 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from port_ocean.core.models import WorkflowNodeRun
 
 from claude_managed_agents.actions.utils import build_external_id
+from claude_managed_agents.actions.types import TriggerAgentSessionOutput
+from claude_managed_agents.actions.utils import LIVE_LOGS_METADATA_KEY
 from claude_managed_agents.webhook_processors.session_webhook_processor import (
     SessionWebhookProcessor,
 )
@@ -1210,3 +1212,50 @@ async def test_trigger_completion_includes_url_when_session_fetch_fails() -> Non
 def test_status_labels_are_two_words_max() -> None:
     for label in (SESSION_COMPLETED_STATUS_LABEL, SESSION_FAILED_STATUS_LABEL):
         assert len(label.split()) <= 2, label
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "live_logs_run_id, posts_logs", [(None, True), ("other-run", True), ("own", False)]
+)
+async def test_trigger_skips_logs_the_live_stream_posted(
+    live_logs_run_id: str | None, posts_logs: bool
+) -> None:
+    payload = _webhook_payload()
+    processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
+    run = _wf_node_run()
+    metadata = {}
+    if live_logs_run_id is not None:
+        owner = run.id if live_logs_run_id == "own" else live_logs_run_id
+        metadata = {LIVE_LOGS_METADATA_KEY: owner}
+
+    mock_ocean = MagicMock()
+    mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=run)
+    mock_ocean.port_client.is_run_in_progress = MagicMock(return_value=True)
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    post_logs = AsyncMock()
+
+    with (
+        patch(
+            "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor.ocean",
+            mock_ocean,
+        ),
+        patch(
+            "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor.post_interaction_logs",
+            post_logs,
+        ),
+        patch.object(
+            processor,
+            "_fetch_session",
+            AsyncMock(return_value=MagicMock(metadata=metadata)),
+        ),
+        patch.object(
+            processor,
+            "_build_standard_completion_output",
+            AsyncMock(return_value=TriggerAgentSessionOutput(url="u")),
+        ),
+        _patch_session_events(_user_message("go"), [[_agent_message("done")]]),
+    ):
+        await processor.handle_event(payload, None)
+
+    assert post_logs.await_count == int(posts_logs)

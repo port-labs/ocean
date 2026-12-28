@@ -11,6 +11,7 @@ from anthropic.types.beta import (
 from anthropic.types.beta.beta_managed_agents_session_usage import (
     BetaManagedAgentsSessionUsage,
 )
+from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
 from anthropic.types.beta.sessions.beta_managed_agents_agent_message_event import (
     BetaManagedAgentsAgentMessageEvent,
 )
@@ -44,6 +45,7 @@ from port_ocean.core.models import WorkflowNodeRun
 
 from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.utils import (
+    LIVE_LOGS_METADATA_KEY,
     build_external_id,
     build_session_link,
     post_interaction_logs,
@@ -94,8 +96,8 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
 
     Session webhooks are thin status pings. When a session reaches a terminal
     state, the matching Port run (correlated by external id) is completed with
-    success or failure. Session errors for the interaction are written to the
-    run logs; live conversation streaming is out of scope for v1.
+    success or failure. Agent messages and session errors for the interaction
+    are written to the run logs, unless the live stream already posted them.
     """
 
     @staticmethod
@@ -205,9 +207,11 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
         interaction_failed, log_entries = self._detect_failure_and_log_entries(events)
         last_error = self._last_error_log_message(log_entries)
 
-        was_streamed = await get_stream_manager().untrack(session_id)
+        await get_stream_manager().untrack(session_id)
+        session = await self._fetch_session(session_id)
 
-        if not was_streamed:
+        # The live stream can run in another process, so it records on the session that it posted this run's logs.
+        if session is None or session.metadata.get(LIVE_LOGS_METADATA_KEY) != run.id:
             await post_interaction_logs(run, events)
 
         webhook_succeeded = isinstance(data, SESSION_SUCCESS_WEBHOOK_DATA)
@@ -228,7 +232,7 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
         extra_output.update(
             (
                 await self._build_standard_completion_output(
-                    session_id, data, baseline_before=anchor.processed_at
+                    session, session_id, data, baseline_before=anchor.processed_at
                 )
             ).model_dump()
         )
@@ -253,8 +257,16 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
 
         return WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
 
+    async def _fetch_session(self, session_id: str) -> BetaManagedAgentsSession | None:
+        try:
+            return await create_anthropic_client().get_session(session_id)
+        except Exception as error:
+            logger.warning(f"Failed to fetch session {session_id}: {error}")
+            return None
+
     async def _build_standard_completion_output(
         self,
+        session: BetaManagedAgentsSession | None,
         session_id: str,
         webhook_data: TerminalSessionWebhookData,
         *,
@@ -266,13 +278,7 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
             client.get_console_host(), webhook_data.workspace_id, session_id
         )
 
-        try:
-            session = await client.get_session(session_id)
-        except Exception as error:
-            logger.warning(
-                f"Failed to fetch session {session_id} for completion usage "
-                f"(returning url only): {error}"
-            )
+        if session is None:
             return TriggerAgentSessionOutput(url=session_url)
 
         baseline = (

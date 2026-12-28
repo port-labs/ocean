@@ -1,7 +1,16 @@
 from typing import Any, Literal
 
+from anthropic.types.beta.sessions.beta_managed_agents_agent_custom_tool_use_event import (
+    BetaManagedAgentsAgentCustomToolUseEvent,
+)
+from anthropic.types.beta.sessions.beta_managed_agents_agent_mcp_tool_use_event import (
+    BetaManagedAgentsAgentMCPToolUseEvent,
+)
 from anthropic.types.beta.sessions.beta_managed_agents_agent_message_event import (
     BetaManagedAgentsAgentMessageEvent,
+)
+from anthropic.types.beta.sessions.beta_managed_agents_agent_tool_use_event import (
+    BetaManagedAgentsAgentToolUseEvent,
 )
 from anthropic.types.beta.sessions.beta_managed_agents_session_error_event import (
     BetaManagedAgentsSessionErrorEvent,
@@ -17,6 +26,12 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRunLog
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 EXTERNAL_ID_PREFIX = "claude_session"
+
+# Session metadata: the id of the run whose logs the live stream posts, so the webhook does not post them again.
+LIVE_LOGS_METADATA_KEY = "portLiveLogsRunId"
+
+# Built-in tools whose `file_path` input is safe to show. Other inputs, such as shell commands, can hold secrets.
+FILE_TOOLS = ("read", "write", "edit")
 
 
 def build_external_id(session_id: str, user_message_event_id: str) -> str:
@@ -88,8 +103,9 @@ def format_session_event(
 ) -> WorkflowNodeRunLog | None:
     """Return a log entry for ``event``, or ``None`` if the event type is not logged.
 
-    ``agent.message`` events become INFO lines; ``session.error`` events become
-    WARN (retrying) or ERROR (exhausted).  All other event types are ignored.
+    ``agent.message`` and tool use events become INFO lines; ``session.error``
+    events become WARN (retrying) or ERROR (exhausted).  All other event types
+    are ignored.
     """
     if isinstance(event, BetaManagedAgentsAgentMessageEvent):
         text = "\n".join(
@@ -99,6 +115,16 @@ def format_session_event(
         )
         if text:
             return WorkflowNodeRunLog(level="INFO", message=text)
+    elif isinstance(event, BetaManagedAgentsAgentToolUseEvent):
+        path = event.input.get("file_path") if event.name in FILE_TOOLS else None
+        suffix = f" {path}" if isinstance(path, str) else ""
+        return WorkflowNodeRunLog(level="INFO", message=f"Tool: {event.name}{suffix}")
+    elif isinstance(event, BetaManagedAgentsAgentMCPToolUseEvent):
+        return WorkflowNodeRunLog(
+            level="INFO", message=f"Tool: {event.mcp_server_name} / {event.name}"
+        )
+    elif isinstance(event, BetaManagedAgentsAgentCustomToolUseEvent):
+        return WorkflowNodeRunLog(level="INFO", message=f"Tool: {event.name}")
     elif isinstance(event, BetaManagedAgentsSessionErrorEvent):
         level: Literal["WARN", "ERROR"] = (
             "WARN" if event.error.retry_status.type == "retrying" else "ERROR"
