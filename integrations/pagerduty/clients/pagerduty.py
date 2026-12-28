@@ -152,11 +152,22 @@ class PagerDutyClient(OAuthClient):
 
         `None` means no narrowing: every incident the list endpoint returns.
         """
-        changed_ids = (
-            await self._get_changed_incident_ids(changed_since)
-            if changed_since is not None
-            else None
-        )
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_incident_ids_changed_between(
+                    self,
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                    MAX_PAGERDUTY_RESOURCES,
+                )
+            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+                logger.warning(
+                    f"Could not read the change feed since {changed_since}, "
+                    f"listing every incident instead: {err}"
+                )
+
         if changed_ids is None:
             async for incidents in self.paginate_request_to_pager_duty(
                 resource=Kinds.INCIDENTS,
@@ -176,23 +187,6 @@ class PagerDutyClient(OAuthClient):
             )
             if incidents:
                 yield incidents
-
-    async def _get_changed_incident_ids(self, since: datetime) -> list[str] | None:
-        """Ids of incidents changed since `since`, or `None` if the feed can't be read."""
-        try:
-            return await get_incident_ids_changed_between(
-                self,
-                since - CHANGE_FEED_OVERLAP,
-                datetime.now(UTC),
-                PAGE_SIZE,
-                MAX_PAGERDUTY_RESOURCES,
-            )
-        except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
-            logger.warning(
-                f"Could not read the change feed since {since}, "
-                f"listing every incident instead: {err}"
-            )
-            return None
 
     async def _get_incidents_by_id(
         self, incident_ids: Sequence[str], query_params: PagerdutyIncidentAPIQueryParams
