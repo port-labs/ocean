@@ -3,7 +3,8 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from port_ocean.context.ocean import initialize_port_ocean_context
+from port_ocean.cache.memory import InMemoryCacheProvider
+from port_ocean.context.ocean import initialize_port_ocean_context, ocean
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 TEST_INTEGRATION_CONFIG: dict[str, Any] = {
@@ -24,6 +25,14 @@ def mock_ocean_context() -> None:
         initialize_port_ocean_context(app)
     except PortOceanContextAlreadyInitializedError:
         pass
+
+
+@pytest.fixture(autouse=True)
+def cache_provider(mock_ocean_context: None) -> InMemoryCacheProvider:
+    """A fresh per-resync cache for every test, as Ocean clears it per resync."""
+    provider = InMemoryCacheProvider()
+    ocean.app.cache_provider = provider
+    return provider
 
 
 @pytest.fixture(autouse=True)

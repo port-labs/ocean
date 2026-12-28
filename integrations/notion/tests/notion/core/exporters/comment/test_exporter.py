@@ -3,6 +3,7 @@ from notion.core.exporters.comment import (
     ListCommentOptions,
     SingleCommentOptions,
 )
+from notion.core.exporters.page import ListPageOptions, PageExporter
 from tests.helpers import FakeNotion, as_client, collect
 from tests.payloads import CHILD_PAGE_ID, COMMENT_ID, PAGE_ID, comment, page
 
@@ -49,3 +50,11 @@ async def test_get_one_uses_the_known_page_or_the_parent() -> None:
 async def test_get_one_missing_comment_is_empty() -> None:
     exporter = CommentExporter(as_client(FakeNotion()))
     assert await exporter.get_resource(SingleCommentOptions(comment_id="gone")) == {}
+
+
+async def test_reuses_the_pages_the_page_kind_listed_in_this_resync() -> None:
+    fake = FakeNotion(paginated={"search": [[page()]], "comments": [[comment()]]})
+    client = as_client(fake)
+    await collect(PageExporter(client).get_resources(ListPageOptions()))
+    await collect(CommentExporter(client).get_resources(ListCommentOptions()))
+    assert [endpoint for endpoint, _ in fake.calls] == ["search", "comments"]

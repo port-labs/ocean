@@ -1,4 +1,5 @@
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+from port_ocean.utils.cache import cache_iterator_result
 
 from notion.clients.http.notion_client import NotionClient
 from notion.core.exporters.abstract_exporter import AbstractExporter
@@ -28,8 +29,16 @@ class PageExporter(AbstractExporter[NotionClient]):
     async def get_resources(
         self, options: ListPageOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        if options.data_source_ids:
-            for data_source_id in options.data_source_ids:
+        async for pages in self._list_pages(options.data_source_ids):
+            yield pages
+
+    @cache_iterator_result()
+    async def _list_pages(
+        self, data_source_ids: list[str]
+    ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        """Cached for the resync: the comment kind walks the same pages."""
+        if data_source_ids:
+            for data_source_id in data_source_ids:
                 async for results in self.client.send_paginated_request(
                     QUERY_DATA_SOURCE_ENDPOINT.format(data_source_id=data_source_id),
                     method="POST",

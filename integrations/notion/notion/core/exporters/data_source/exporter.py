@@ -1,4 +1,5 @@
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
+from port_ocean.utils.cache import cache_iterator_result
 
 from notion.clients.http.notion_client import NotionClient
 from notion.core.exporters.abstract_exporter import AbstractExporter
@@ -27,6 +28,12 @@ class DataSourceExporter(AbstractExporter[NotionClient]):
     async def get_resources(
         self, options: ListDataSourceOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        async for data_sources in self._list_data_sources():
+            yield data_sources
+
+    @cache_iterator_result()
+    async def _list_data_sources(self) -> ASYNC_GENERATOR_RESYNC_TYPE:
+        """Cached for the resync: the database kind walks the same data sources."""
         async for results in self.client.send_paginated_request(
             SEARCH_ENDPOINT,
             method="POST",

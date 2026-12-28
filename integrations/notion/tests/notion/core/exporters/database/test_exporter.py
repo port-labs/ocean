@@ -1,3 +1,7 @@
+from notion.core.exporters.data_source import (
+    DataSourceExporter,
+    ListDataSourceOptions,
+)
 from notion.core.exporters.database import (
     DatabaseExporter,
     ListDatabaseOptions,
@@ -35,3 +39,17 @@ async def test_gets_one_database() -> None:
     exporter = DatabaseExporter(as_client(fake))
     result = await exporter.get_resource(SingleDatabaseOptions(database_id=DATABASE_ID))
     assert result["data_sources"][0]["name"] == "Tasks"
+
+
+async def test_reuses_the_data_sources_listed_in_this_resync() -> None:
+    fake = FakeNotion(
+        paginated={"search": [[data_source()]]},
+        single={f"databases/{DATABASE_ID}": database()},
+    )
+    client = as_client(fake)
+    await collect(DataSourceExporter(client).get_resources(ListDataSourceOptions()))
+    await collect(DatabaseExporter(client).get_resources(ListDatabaseOptions()))
+    assert [endpoint for endpoint, _ in fake.calls] == [
+        "search",
+        f"databases/{DATABASE_ID}",
+    ]
