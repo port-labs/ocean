@@ -62,7 +62,7 @@
       "name": "githubOrganization",
       "required": false,
       "type": "string",
-      "description": "The GitHub organization to read Copilot agent tasks and sessions from. Required for the copilot-agent-task and copilot-agent-session kinds and for the trigger_agent action. The usage metrics kinds don't use it."
+      "description": "The GitHub organization to read Copilot agent tasks and sessions from. Required for the copilot-agent-task and copilot-agent-session kinds, and for the trigger_agent action when its repository input has no owner. The usage metrics kinds don't use it."
     }
   ],
   "actions": [
@@ -75,7 +75,7 @@
           "name": "repository",
           "title": "Repository",
           "type": "string",
-          "description": "The repository Copilot works in: repo, owner/repo, a GitHub URL or a repository entity. The owner, if given, must be the configured githubOrganization.",
+          "description": "The repository Copilot works in: repo, owner/repo, a GitHub URL or a repository entity. Without an owner, the configured githubOrganization is used.",
           "required": true
         },
         {
