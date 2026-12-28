@@ -72,6 +72,7 @@ class CiAgent(BaseModel):
     name: str
     path: str
     job: str | None = None
+    job_display_name: str | None = None
     provider: str
     vendor: str
     role: AgentRole = "agent"
