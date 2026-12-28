@@ -20,12 +20,12 @@ class PageExporter(AbstractExporter[NotionClient]):
     those, which is exact and faster for big workspaces.
     """
 
-    async def _get_resource(self, options: SinglePageOptions) -> RAW_ITEM:
+    async def get_resource(self, options: SinglePageOptions) -> RAW_ITEM:
         return await self.client.send_api_request(
             PAGE_ENDPOINT.format(page_id=options.page_id), capability=CAPABILITY
         )
 
-    async def _get_resources(
+    async def get_resources(
         self, options: ListPageOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         if options.data_source_ids:

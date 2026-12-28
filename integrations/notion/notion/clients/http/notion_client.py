@@ -3,6 +3,7 @@ from typing import Any, Literal
 
 import httpx
 from loguru import logger
+from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.utils import http_async_client
 
 from notion.clients.rate_limiter import NotionRateLimiter
@@ -27,7 +28,8 @@ class NotionClient:
     def __init__(self, base_url: str, token: str) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
-        self.http_client = http_async_client
+        # Ocean's shared client retries 429s (honouring Retry-After) and 5xx.
+        self._http_client: OceanAsyncClient = http_async_client  # type: ignore[assignment]
         self._limiter = NotionRateLimiter(REQUESTS_PER_SECOND, MAX_CONCURRENT_REQUESTS)
 
     @property
@@ -35,7 +37,6 @@ class NotionClient:
         return {
             "Authorization": f"Bearer {self._token}",
             NOTION_VERSION_HEADER: NOTION_VERSION,
-            "Content-Type": "application/json",
             "Accept": "application/json",
         }
 
@@ -54,7 +55,7 @@ class NotionClient:
         """
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         async with self._limiter:
-            response = await self.http_client.request(
+            response = await self._http_client.request(
                 method, url, params=params, json=json, headers=self._headers
             )
         try:

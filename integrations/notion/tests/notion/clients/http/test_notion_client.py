@@ -27,7 +27,7 @@ def client() -> NotionClient:
 
 async def test_sends_auth_and_version_headers(client: NotionClient) -> None:
     request = AsyncMock(return_value=_response(200, {"id": "u1"}))
-    with patch.object(client.http_client, "request", request):
+    with patch.object(client._http_client, "request", request):
         assert await client.send_api_request("users/u1") == {"id": "u1"}
 
     method, url = request.call_args.args
@@ -39,14 +39,14 @@ async def test_sends_auth_and_version_headers(client: NotionClient) -> None:
 
 async def test_404_returns_empty(client: NotionClient) -> None:
     with patch.object(
-        client.http_client, "request", AsyncMock(return_value=_response(404))
+        client._http_client, "request", AsyncMock(return_value=_response(404))
     ):
         assert await client.send_api_request("pages/gone") == {}
 
 
 async def test_403_names_the_missing_capability(client: NotionClient) -> None:
     with patch.object(
-        client.http_client, "request", AsyncMock(return_value=_response(403))
+        client._http_client, "request", AsyncMock(return_value=_response(403))
     ):
         with pytest.raises(MissingCapabilityError, match="'Read comments'"):
             await client.send_api_request("comments", capability="Read comments")
@@ -55,7 +55,7 @@ async def test_403_names_the_missing_capability(client: NotionClient) -> None:
 @pytest.mark.parametrize("status", [401, 500])
 async def test_other_errors_raise(client: NotionClient, status: int) -> None:
     with patch.object(
-        client.http_client, "request", AsyncMock(return_value=_response(status))
+        client._http_client, "request", AsyncMock(return_value=_response(status))
     ):
         with pytest.raises(httpx.HTTPStatusError):
             await client.send_api_request("users")
@@ -69,7 +69,7 @@ async def test_get_pagination_follows_cursor_in_query(client: NotionClient) -> N
         ),
     ]
     request = AsyncMock(side_effect=pages)
-    with patch.object(client.http_client, "request", request):
+    with patch.object(client._http_client, "request", request):
         batches = [b async for b in client.send_paginated_request("users")]
 
     assert batches == [[{"id": 1}], [{"id": 2}]]
@@ -85,7 +85,7 @@ async def test_post_pagination_sends_cursor_in_body(client: NotionClient) -> Non
     ]
     request = AsyncMock(side_effect=pages)
     search = {"filter": {"property": "object", "value": "page"}}
-    with patch.object(client.http_client, "request", request):
+    with patch.object(client._http_client, "request", request):
         batches = [
             b
             async for b in client.send_paginated_request(
@@ -107,7 +107,7 @@ async def test_pagination_stops_without_next_cursor(client: NotionClient) -> Non
         200, {"results": [{"id": 1}], "has_more": True, "next_cursor": None}
     )
     request = AsyncMock(return_value=page)
-    with patch.object(client.http_client, "request", request):
+    with patch.object(client._http_client, "request", request):
         batches = [b async for b in client.send_paginated_request("users")]
     assert batches == [[{"id": 1}]]
     assert request.call_count == 1

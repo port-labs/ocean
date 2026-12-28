@@ -21,13 +21,13 @@ class DatabaseExporter(AbstractExporter[NotionClient]):
     retrieved, one call per database.
     """
 
-    async def _get_resource(self, options: SingleDatabaseOptions) -> RAW_ITEM:
+    async def get_resource(self, options: SingleDatabaseOptions) -> RAW_ITEM:
         return await self.client.send_api_request(
             DATABASE_ENDPOINT.format(database_id=options.database_id),
             capability=CAPABILITY,
         )
 
-    async def _get_resources(
+    async def get_resources(
         self, options: ListDatabaseOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         seen: set[str] = set()

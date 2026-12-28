@@ -18,13 +18,13 @@ class DataSourceExporter(AbstractExporter[NotionClient]):
     per-item call is needed.
     """
 
-    async def _get_resource(self, options: SingleDataSourceOptions) -> RAW_ITEM:
+    async def get_resource(self, options: SingleDataSourceOptions) -> RAW_ITEM:
         return await self.client.send_api_request(
             DATA_SOURCE_ENDPOINT.format(data_source_id=options.data_source_id),
             capability=CAPABILITY,
         )
 
-    async def _get_resources(
+    async def get_resources(
         self, options: ListDataSourceOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         async for results in self.client.send_paginated_request(

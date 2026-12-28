@@ -20,7 +20,7 @@ class CommentExporter(AbstractExporter[NotionClient]):
     Each comment gets ``__page_id``, the page it belongs to.
     """
 
-    async def _get_resource(self, options: SingleCommentOptions) -> RAW_ITEM:
+    async def get_resource(self, options: SingleCommentOptions) -> RAW_ITEM:
         comment = await self.client.send_api_request(
             COMMENT_ENDPOINT.format(comment_id=options.comment_id),
             capability=CAPABILITY,
@@ -29,7 +29,7 @@ class CommentExporter(AbstractExporter[NotionClient]):
             comment[PAGE_KEY] = options.page_id or _page_id(comment)
         return comment
 
-    async def _get_resources(
+    async def get_resources(
         self, options: ListCommentOptions
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         pages = PageExporter(self.client).get_resources(
