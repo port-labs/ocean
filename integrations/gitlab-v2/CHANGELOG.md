@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.27.5 (2026-12-28)
+
+
+### Improvements
+
+- Add test coverage for asking the user to sign in again when GitLab rejects their token
+
+
 ## 0.27.4 (2026-12-28)
 
 
