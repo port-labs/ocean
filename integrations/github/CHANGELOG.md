@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.37.1 (2026-12-28)
+
+
+### Bug Fixes
+
+- Fetch workflow runs for every page of a repository's workflows instead of only the last page
+
+
 ## 6.37.0 (2026-12-28)
 
 
