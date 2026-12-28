@@ -21,6 +21,7 @@ integrations are examples of structure, not evidence about another vendor.
 | What makes the vendor return a refresh token: a scope, a parameter or an app setting | Without one, users sign in again at every expiry. Hosted by Port refuses the sign-in |
 | Whether the token response includes `expires_in`, and what enables it | Hosted by Port refuses the sign-in without it |
 | Whether a refresh response includes a **new** refresh token | Self-hosted Ocean stores the response as is. If the vendor omits it, the stored one is lost and the user signs in again at the next expiry |
+| What the API returns for an expired or revoked user token: a 401, a redirect to a sign-in page, or something else | Core asks the user to sign in again only on a 401 |
 | What a refresh request must contain | Both flows send `scope` and no `redirect_uri` |
 | Which accounts can sign in, such as work accounts only, one tenant only, or an active SSO session | Users outside that group can't run the actions, so it goes in the docs |
 | Announced changes to any of this, with their dates | A fact that is true today can break new apps next month |
@@ -78,6 +79,7 @@ Checked against the vendor docs on <YYYY-MM-DD>.
 - Token coverage: <the APIs one access token covers> - Source: <link>
 - Refresh token: <what makes the vendor issue one, and whether refreshing returns a new one> - Source: <link>
 - Refresh request: <accepts `scope`? requires `redirect_uri`?> - Source: <link>
+- Rejected token: <401 | other, and how to make it a 401> - Source: <link>
 - Expiry: <access token lifetime, and whether `expires_in` is returned> - Source: <link>
 - Who can sign in: <account types and restrictions> - Source: <link>
 - Announced changes: <none found | what and when> - Source: <link>

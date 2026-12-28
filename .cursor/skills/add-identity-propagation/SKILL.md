@@ -33,8 +33,8 @@ Read the code, not only this skill. When they disagree, the code wins.
 | `gitlab-v2` ([#4167](https://github.com/port-labs/ocean/pull/4167)) | URLs from an existing host setting, turning off token refresh |
 | `github` ([#4166](https://github.com/port-labs/ocean/pull/4166)) | Clients per organization, integration-only actions, a completion webhook fix |
 
-Core: `port_ocean/identity_propagation/token_exchanger.py` (`resolve_user_token`) and
-`port_ocean/identity_propagation/oauth_broker/providers.py` (`OAuth2Provider`).
+Core, in `port_ocean/identity_propagation/`: `token_exchanger.py` (`resolve_user_token`),
+`user_token.py` (`UserTokenTransport`) and `oauth_broker/providers.py` (`OAuth2Provider`).
 
 ## Workflow
 
@@ -85,6 +85,17 @@ and `azure-devops`, and `_rest_client_for_org` takes an organization in `github`
 
 Let errors from `resolve_user_token` propagate. They pause the run for sign-in or fail it, so
 catching them and continuing with the integration's client is the silent failure described above.
+
+A stored token can also be rejected later, for example after the user revokes it. Core turns a 401
+into `UserAuthRequiredError`, which pauses the run for sign-in, only when the user's client:
+
+- Is an `OceanAsyncClient` created after `resolve_user_token` returns, without its own `transport`.
+- Sends the token as exactly `Authorization: Bearer <token>`.
+
+If it can't meet both, for example because it uses a vendor SDK, raise `UserAuthRequiredError` from
+the integration when the vendor rejects the user's token. Do the same if the vendor signals it with
+something other than a 401 and can't be told to return one. `azure-devops` can redirect to a sign-in
+page, so its `BearerAuthProvider` sends a header that turns the redirect off.
 
 Then check what clients share with each other:
 
@@ -156,6 +167,11 @@ executor file:
 To find them, search for every place the integration's client is created or fetched, then follow
 which ones an action can reach.
 
+Then check every `except` around those calls. A broad `except Exception` also catches
+`UserAuthRequiredError`, so the run fails, or reports a partial result, instead of pausing for
+sign-in. Put `except UserAuthRequiredError: raise` before it, as `github`'s
+`dispatch_workflow_executor.py` does.
+
 If an action can't use a user's token, give it an explicit integration-only override with the
 reason in its docstring, like `AbstractExternalCustomPropertiesExecutor` in `github`. Do the same
 for a single call inside a supported action that must stay on the integration's credentials, such
@@ -221,7 +237,8 @@ nothing.
 
 - [ ] Every provider fact in `KNOWLEDGE.md` has a source link or is marked `UNKNOWN`
 - [ ] No user token is ever set on a shared client
-- [ ] A 401 with a user's token never retries with the integration's credentials
+- [ ] A rejected user token pauses the run for sign-in, and never retries with the integration's credentials
+- [ ] No broad `except` in a supported action catches `UserAuthRequiredError`
 - [ ] No cached method is reached through a user's client without a per-credential key
 - [ ] URL settings are not `sensitive`; the client ID and secret are
 - [ ] The provider is registered before any early return, and is a no-op for `VaultType.port`
