@@ -10,7 +10,7 @@ selector, because an incident fetched by id ignores the list filters.
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from port_ocean.utils.relative_time import days_ago, to_rfc3339
+from port_ocean.utils.relative_time import months_ago, to_rfc3339
 from port_ocean.utils.time import convert_str_to_utc_datetime
 
 from integration import PagerdutyIncidentAPIQueryParams
@@ -22,7 +22,7 @@ LOG_ENTRIES_ENDPOINT = "log_entries"
 
 # With no `since`, `until` or `date_range=all`, the incident list only covers
 # the last month, so an older incident must not be sent by an incremental run.
-DEFAULT_INCIDENT_WINDOW_DAYS = 30
+DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
 # Log entries land a little after the change they record, so the window starts
 # slightly before the point it was asked to start from. Re-reading an incident
@@ -119,7 +119,7 @@ def _created_in_query_window(
         return True
     created_at = convert_str_to_utc_datetime(incident["created_at"])
     if not query_params.since and not query_params.until:
-        return created_at >= days_ago(DEFAULT_INCIDENT_WINDOW_DAYS)
+        return created_at >= months_ago(DEFAULT_INCIDENT_WINDOW_MONTHS)
     if query_params.since and created_at < convert_str_to_utc_datetime(
         query_params.since
     ):
