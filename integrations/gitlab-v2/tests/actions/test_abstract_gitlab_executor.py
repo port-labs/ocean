@@ -1,5 +1,6 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.core.models import (
@@ -9,6 +10,8 @@ from port_ocean.core.models import (
     WorkflowNodeRunStatus,
 )
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
+from port_ocean.identity_propagation.user_token import set_user_token
 
 from gitlab.actions.abstract_gitlab_executor import AbstractGitlabExecutor
 from gitlab.clients.gitlab_client import GitLabClient
@@ -96,3 +99,21 @@ async def test_api_client_for_run_reuses_integration_client_without_user_token()
             assert api_client is integration_client
 
         mock_gitlab_client.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_rejected_user_token_requires_user_auth() -> None:
+    set_user_token("user-token")
+    api_client = GitLabClient(
+        "https://gitlab.example.com", "user-token", centralized_rate_limit=False
+    )
+
+    with (
+        patch.object(
+            httpx.AsyncHTTPTransport,
+            "handle_async_request",
+            AsyncMock(return_value=httpx.Response(401)),
+        ),
+        pytest.raises(UserAuthRequiredError),
+    ):
+        await api_client.trigger_pipeline("group/project", "main", [])
