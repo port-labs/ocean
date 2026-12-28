@@ -13,6 +13,18 @@ files = [
 ]
 
 [[package]]
+name = "aiolimiter"
+version = "1.3.0"
+description = "asyncio rate limiter, a leaky bucket implementation"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "aiolimiter-1.3.0-py3-none-any.whl", hash = "sha256:c0c16c377049fb2e40cc3373770e29c063de32aa25d84e5db168c854da6462b7"},
+    {file = "aiolimiter-1.3.0.tar.gz", hash = "sha256:7343008c2228e89def7d4ce29ab98ee98822bf5db69018c09c90088929f7c104"},
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 description = "Document parameters, class attributes, return types, and variables inline, with Annotated."
@@ -3022,4 +3034,4 @@ dev = ["doc8", "flake8", "flake8-import-order", "rstcheck[sphinx]", "ruff", "sph
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "9f03466c7564693a2b7d6c3466a33649593d3a47c05fa873aa1cafe7452780c7"
+content-hash = "f306fe024c489040f74b132ac559bbbd19c579e5764a15ca755710cb2b7752ea"

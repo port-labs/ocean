@@ -11,8 +11,8 @@ from notion.core.exporters.page.live_events import PAGE_EVENTS
 from notion.kinds import ObjectKind
 from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
-    NOTHING,
     NotionAbstractWebhookProcessor,
+    deleted,
     outside_selection,
     selected_data_source_ids,
     upserted_or_deleted,
@@ -36,5 +36,6 @@ class PageWebhookProcessor(NotionAbstractWebhookProcessor):
             SinglePageOptions(page_id=page_id)
         )
         if outside_selection(page, selected_data_source_ids(resource_config)):
-            return NOTHING
+            # Not in this resource's data sources (or moved out of them).
+            return deleted(page_id)
         return upserted_or_deleted(page_id, page)

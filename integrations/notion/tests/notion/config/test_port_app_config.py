@@ -15,3 +15,13 @@ def test_config_schema_builds_so_ocean_syncs_definitions() -> None:
 
 def test_every_kind_is_in_the_config() -> None:
     assert set(get_port_app_config_kinds(NotionPortAppConfig)) == set(ObjectKind)
+
+
+def test_data_source_ids_are_normalized_to_notions_form() -> None:
+    from notion.config.selectors import NotionCommentSelector, NotionPageSelector
+
+    raw = {"query": "true", "dataSourceIds": ["44485CB5378481ECB5CFCB9D85DA6E80"]}
+    for selector in (NotionPageSelector, NotionCommentSelector):
+        assert selector.parse_obj(raw).data_source_ids == [
+            "44485cb5-3784-81ec-b5cf-cb9d85da6e80"
+        ]

@@ -1,8 +1,18 @@
 from port_ocean.core.handlers.port_app_config.models import Selector
-from pydantic.v1 import Field
+from pydantic.v1 import Field, validator
+
+from notion.helpers.ids import normalize_id
 
 
-class NotionPageSelector(Selector):
+class _DataSourceScopedSelector(Selector):
+    data_source_ids: list[str]
+
+    @validator("data_source_ids", each_item=True, allow_reuse=True)
+    def _normalize(cls, value: str) -> str:
+        return normalize_id(value)
+
+
+class NotionPageSelector(_DataSourceScopedSelector):
     data_source_ids: list[str] = Field(
         default_factory=list,
         alias="dataSourceIds",
@@ -14,7 +24,7 @@ class NotionPageSelector(Selector):
     )
 
 
-class NotionCommentSelector(Selector):
+class NotionCommentSelector(_DataSourceScopedSelector):
     data_source_ids: list[str] = Field(
         default_factory=list,
         alias="dataSourceIds",

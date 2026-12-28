@@ -62,3 +62,15 @@ async def test_deleted_database_is_removed() -> None:
     payload = event("database.deleted", DATABASE_ID, "database")
     updated, deleted, _ = await _handle(payload, {**database(), "in_trash": True})
     assert updated == [] and deleted == [{"id": DATABASE_ID}]
+
+
+async def test_moved_data_source_refreshes_its_new_database() -> None:
+    payload = event(
+        "data_source.moved",
+        DATA_SOURCE_ID,
+        "data_source",
+        parent={"id": DATABASE_ID, "type": "database"},
+    )
+    assert await _processor(payload).validate_payload(payload)
+    updated, _, args = await _handle(payload, database())
+    assert args == (f"databases/{DATABASE_ID}",) and updated == [database()]

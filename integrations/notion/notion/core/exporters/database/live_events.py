@@ -11,7 +11,14 @@ DATABASE_EVENTS = frozenset(
         "database.schema_updated",
     }
 )
-# Adding or removing a data source changes the parent database's data_sources.
+# Adding, moving or removing a data source changes the parent database's
+# data_sources. ``data_source.moved`` names only the new parent, so the old
+# parent's list is corrected by the next resync.
 DATA_SOURCE_LIFECYCLE_EVENTS = frozenset(
-    {"data_source.created", "data_source.deleted", "data_source.undeleted"}
+    {
+        "data_source.created",
+        "data_source.moved",
+        "data_source.deleted",
+        "data_source.undeleted",
+    }
 )

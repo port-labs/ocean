@@ -56,7 +56,7 @@ def _processor(payload: dict) -> IgnoredEventsWebhookProcessor:  # type: ignore[
 
 @pytest.mark.parametrize("event_type", NOTION_EVENTS)
 async def test_every_notion_event_has_exactly_one_kind_of_handling(
-    event_type: str,
+    event_type: str, webhook_token: str
 ) -> None:
     payload = event(
         event_type, CHILD_PAGE_ID, "page", parent={"id": "db", "type": "database"}
@@ -64,7 +64,7 @@ async def test_every_notion_event_has_exactly_one_kind_of_handling(
     matched = []
     for cls in PROCESSORS:
         processor = cls(WebhookEvent(trace_id="t", payload=payload, headers={}))
-        if await processor.should_process_event(signed_event(payload, None)):
+        if await processor.should_process_event(signed_event(payload, webhook_token)):
             matched.append(cls.__name__)
     assert matched, f"{event_type} would be answered with an error"
     ignored = "IgnoredEventsWebhookProcessor" in matched
@@ -72,10 +72,12 @@ async def test_every_notion_event_has_exactly_one_kind_of_handling(
 
 
 @pytest.mark.parametrize("event_type", ["view.updated", "file_upload.completed"])
-async def test_unsynced_events_are_acknowledged(event_type: str) -> None:
+async def test_unsynced_events_are_acknowledged(
+    event_type: str, webhook_token: str
+) -> None:
     payload = event(event_type, "x", "view")
     processor = _processor(payload)
-    assert await processor.should_process_event(signed_event(payload, None))
+    assert await processor.should_process_event(signed_event(payload, webhook_token))
     assert await processor.get_matching_kinds(processor.event) == []
     result = await processor.handle_event(payload, MagicMock())
     assert result.updated_raw_results == [] and result.deleted_raw_results == []

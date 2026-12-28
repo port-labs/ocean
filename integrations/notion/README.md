@@ -13,8 +13,8 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 2. **Share content with the connection.** Notion only shows a connection what's shared with it. On each top-level page or database, choose **••• → Connections** and add it. Children are included.
 3. **Turn on live events.**
    - On the connection's **Webhooks** tab, create a subscription for `<integration base URL>/integration/webhook`, and select the page, data source, database and comment events.
-   - Notion sends a verification token once. The integration logs it as `Notion sent a webhook verification token`.
-   - Paste it into **Verify** in Notion, and set it as `notionWebhookVerificationToken` so the integration checks every event's signature.
+   - Notion sends a verification token once. While `notionWebhookVerificationToken` is empty, the integration logs it as `Notion sent a webhook verification token`.
+   - Paste it into **Verify** in Notion, and set it as `notionWebhookVerificationToken`. Every event's signature is checked against it, and live events are ignored until it's set.
 
 ## Kinds
 
@@ -89,6 +89,6 @@ Mapping, next to the default `page` resource:
           lastEditedBy: .last_edited_by.id
 ```
 
-`dataSourceIds` applies to live events too, so edits to pages in other databases never reach `notionPrd`. Reviewer comments sync as `notionComment` entities related to the page.
+`dataSourceIds` applies to live events too, so edits to pages in other databases never reach `notionPrd`. Reviewer comments sync as `notionComment` entities related to the page. Only page discussions sync: inline comments on a block of text don't.
 
 Notion sends no event when a comment is **resolved**. A resolved comment leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).

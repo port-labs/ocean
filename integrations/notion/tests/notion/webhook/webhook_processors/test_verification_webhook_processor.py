@@ -37,3 +37,17 @@ async def test_ignores_regular_events() -> None:
     payload = event("page.created", CHILD_PAGE_ID, "page")
     processor = _processor(payload)
     assert not await processor.should_process_event(processor.event)
+
+
+async def test_does_not_log_a_new_token_once_one_is_configured(
+    webhook_token: str,
+) -> None:
+    messages: list[str] = []
+    sink = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        processor = _processor(VERIFY)
+        assert await processor.should_process_event(processor.event)
+    finally:
+        logger.remove(sink)
+    assert messages
+    assert not any(VERIFY["verification_token"] in m for m in messages)

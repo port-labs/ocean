@@ -64,5 +64,7 @@ async def test_narrowed_resource_skips_comments_on_other_data_sources() -> None:
         skipped = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
         config.selector.data_source_ids = [page()["parent"]["data_source_id"]]
         kept = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
-    assert skipped.updated_raw_results == [] and skipped.deleted_raw_results == []
+    # Removed in case the page moved out of the selected data sources.
+    assert skipped.updated_raw_results == []
+    assert skipped.deleted_raw_results == [{"id": COMMENT_ID}]
     assert kept.updated_raw_results == [{**comment(), "__page_id": CHILD_PAGE_ID}]

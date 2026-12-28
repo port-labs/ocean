@@ -1,6 +1,7 @@
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 
 from notion.clients.http.notion_client import NotionClient
+from notion.clients.models import NotionObject
 from notion.core.exporters.abstract_exporter import AbstractExporter
 from notion.core.exporters.data_source import (
     DataSourceExporter,
@@ -35,14 +36,14 @@ class DatabaseExporter(AbstractExporter[NotionClient]):
         async for batch in data_sources.get_resources(ListDataSourceOptions()):
             databases = []
             for data_source in batch:
-                database_id = (data_source.get("parent") or {}).get("database_id")
+                database_id = NotionObject.of(data_source).parent.database_id
                 if not database_id or database_id in seen:
                     continue
                 seen.add(database_id)
                 database = await self.get_resource(
                     SingleDatabaseOptions(database_id=database_id)
                 )
-                if database and not database.get("in_trash"):
+                if database and NotionObject.of(database).is_live("database"):
                     databases.append(database)
             if databases:
                 yield databases

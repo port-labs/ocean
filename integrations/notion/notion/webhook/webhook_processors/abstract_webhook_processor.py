@@ -16,7 +16,9 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 from port_ocean.core.ocean_types import RAW_ITEM
 
+from notion.clients.models import NotionObject
 from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
+from notion.helpers.ids import normalize_id
 from notion.webhook.models import NotionWebhookEvent
 
 
@@ -24,12 +26,16 @@ async def is_signature_valid(event: WebhookEvent) -> bool:
     """Check ``X-Notion-Signature``: HMAC-SHA256 of the raw body, keyed by the
     subscription's verification token.
 
-    Without a configured token there is nothing to check against, so events are
-    accepted; the processors only use them as a signal to re-fetch from Notion.
+    Without a configured token nothing can be verified, so events are rejected
+    until ``notionWebhookVerificationToken`` is set.
     """
     token = ocean.integration_config.get("notion_webhook_verification_token")
     if not token:
-        return True
+        logger.warning(
+            "Ignored a Notion webhook event: set notionWebhookVerificationToken "
+            "to the subscription's verification token to receive live events"
+        )
+        return False
     request = event._original_request
     if request is None:
         logger.error("Notion webhook event has no original request to verify")
@@ -54,7 +60,7 @@ def deleted(entity_id: str) -> WebhookEventRawResults:
 
 def upserted_or_deleted(entity_id: str, item: RAW_ITEM) -> WebhookEventRawResults:
     """A re-fetched object: gone (404) or trashed means delete, else upsert."""
-    if not item or item.get("in_trash"):
+    if not item or NotionObject.of(item).in_trash:
         return deleted(entity_id)
     return WebhookEventRawResults(updated_raw_results=[item], deleted_raw_results=[])
 
@@ -100,9 +106,13 @@ def selected_data_source_ids(resource_config: ResourceConfig) -> list[str]:
 def outside_selection(page: RAW_ITEM, data_source_ids: list[str]) -> bool:
     """Whether a live page belongs to none of the selected data sources.
 
-    The resync only lists the selected data sources' pages, so live events must
-    not add other pages to a resource that narrows with ``dataSourceIds``.
+    The resync only lists the selected data sources' pages, so a resource that
+    narrows with ``dataSourceIds`` must not gain other pages from live events,
+    and must drop a page that moved out of them.
     """
     if not data_source_ids or not page:
         return False
-    return (page.get("parent") or {}).get("data_source_id") not in data_source_ids
+    parent_id = NotionObject.of(page).parent.data_source_id
+    return not parent_id or normalize_id(parent_id) not in set(
+        map(normalize_id, data_source_ids)
+    )

@@ -3,8 +3,6 @@ from notion.core.exporters.abstract_exporter import BaseOptions
 
 class SingleCommentOptions(BaseOptions):
     comment_id: str
-    # The page the comment belongs to, when the caller knows it (webhooks do).
-    page_id: str | None = None
 
 
 class ListCommentOptions(BaseOptions):

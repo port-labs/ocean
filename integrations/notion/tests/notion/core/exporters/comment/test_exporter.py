@@ -32,19 +32,31 @@ async def test_lists_comments_per_page_and_tags_the_page() -> None:
     assert all(c["capability"] == "Read comments" for c in comment_calls)
 
 
-async def test_get_one_uses_the_known_page_or_the_parent() -> None:
+async def test_get_one_takes_the_page_from_the_comment_itself() -> None:
     fake = FakeNotion(single={f"comments/{COMMENT_ID}": comment()})
     exporter = CommentExporter(as_client(fake))
+    fetched = await exporter.get_resource(SingleCommentOptions(comment_id=COMMENT_ID))
+    assert fetched["__page_id"] == CHILD_PAGE_ID
 
-    known = await exporter.get_resource(
-        SingleCommentOptions(comment_id=COMMENT_ID, page_id="from-webhook")
-    )
-    from_parent = await exporter.get_resource(
-        SingleCommentOptions(comment_id=COMMENT_ID)
-    )
 
-    assert known["__page_id"] == "from-webhook"
-    assert from_parent["__page_id"] == CHILD_PAGE_ID
+def _inline(comment_id: str = "inline-1") -> dict:  # type: ignore[type-arg]
+    return {
+        **comment(comment_id),
+        "parent": {"type": "block_id", "block_id": "a-paragraph-block"},
+    }
+
+
+async def test_inline_block_comments_are_not_synced() -> None:
+    fake = FakeNotion(
+        single={"comments/inline-1": _inline()},
+        paginated={"search": [[page()]], "comments": [[comment(), _inline()]]},
+    )
+    exporter = CommentExporter(as_client(fake))
+    assert (
+        await exporter.get_resource(SingleCommentOptions(comment_id="inline-1")) == {}
+    )
+    batches = await collect(exporter.get_resources(ListCommentOptions()))
+    assert [c["id"] for batch in batches for c in batch] == [COMMENT_ID]
 
 
 async def test_get_one_missing_comment_is_empty() -> None:

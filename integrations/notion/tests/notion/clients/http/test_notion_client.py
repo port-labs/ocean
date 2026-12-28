@@ -7,7 +7,9 @@ import pytest
 
 from notion.clients.http.notion_client import NotionClient
 from notion.helpers.constants import NOTION_VERSION
-from notion.helpers.exceptions import MissingCapabilityError
+from loguru import logger
+
+from notion.helpers.exceptions import IncompleteResultError, MissingCapabilityError
 
 BASE = "https://api.notion.test/v1"
 
@@ -115,3 +117,60 @@ async def test_pagination_stops_without_next_cursor(client: NotionClient) -> Non
 
 def test_token_is_not_in_repr(client: NotionClient) -> None:
     assert "ntn_secret" not in json.dumps(client.base_url) + repr(client)
+
+
+async def test_error_log_has_no_response_body(client: NotionClient) -> None:
+    body = {"message": "untrusted body that must not reach the logs"}
+    messages: list[str] = []
+    sink = logger.add(lambda message: messages.append(str(message)), level="ERROR")
+    try:
+        with patch.object(
+            client._http_client, "request", AsyncMock(return_value=_response(500, body))
+        ):
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.send_api_request("users")
+    finally:
+        logger.remove(sink)
+    assert messages and not any("untrusted body" in m for m in messages)
+    assert "GET users failed with 500" in messages[0]
+
+
+async def test_incomplete_listing_raises_instead_of_ending(
+    client: NotionClient,
+) -> None:
+    capped = _response(
+        200,
+        {
+            "results": [{"id": 1}],
+            "has_more": False,
+            "next_cursor": None,
+            "request_status": {
+                "type": "incomplete",
+                "incomplete_reason": "query_result_limit_reached",
+            },
+        },
+    )
+    with patch.object(client._http_client, "request", AsyncMock(return_value=capped)):
+        with pytest.raises(IncompleteResultError, match="query_result_limit_reached"):
+            async for _ in client.send_paginated_request(
+                "data_sources/ds/query", method="POST"
+            ):
+                pass
+
+
+async def test_complete_request_status_is_a_normal_last_page(
+    client: NotionClient,
+) -> None:
+    done = _response(
+        200,
+        {
+            "results": [{"id": 1}],
+            "has_more": False,
+            "request_status": {"type": "complete"},
+        },
+    )
+    with patch.object(client._http_client, "request", AsyncMock(return_value=done)):
+        batches = [
+            b async for b in client.send_paginated_request("search", method="POST")
+        ]
+    assert batches == [[{"id": 1}]]

@@ -12,8 +12,8 @@ from notion.core.exporters.page import PageExporter, SinglePageOptions
 from notion.kinds import ObjectKind
 from notion.webhook.models import NotionWebhookEvent
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
-    NOTHING,
     NotionAbstractWebhookProcessor,
+    deleted,
     outside_selection,
     selected_data_source_ids,
     upserted_or_deleted,
@@ -29,12 +29,10 @@ class CommentWebhookProcessor(NotionAbstractWebhookProcessor):
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
-        event = NotionWebhookEvent.model_validate(payload)
-        comment_id = event.entity.id
-        page_id = event.data.page_id
+        comment_id = NotionWebhookEvent.model_validate(payload).entity.id
         client = create_notion_client()
         comment = await CommentExporter(client).get_resource(
-            SingleCommentOptions(comment_id=comment_id, page_id=page_id)
+            SingleCommentOptions(comment_id=comment_id)
         )
         data_source_ids = selected_data_source_ids(resource_config)
         if comment and data_source_ids:
@@ -42,5 +40,5 @@ class CommentWebhookProcessor(NotionAbstractWebhookProcessor):
                 SinglePageOptions(page_id=comment["__page_id"])
             )
             if outside_selection(page, data_source_ids):
-                return NOTHING
+                return deleted(comment_id)
         return upserted_or_deleted(comment_id, comment)

@@ -73,7 +73,7 @@ The connection only sees pages and databases shared with it, and their children.
 ### comment
 
 - One call per page, which is the costliest kind. `dataSourceIds` narrows it.
-- Each comment gets `__page_id`, the page it was listed for, or the one named in the webhook payload.
+- Each comment gets `__page_id`: the page it was listed for, or on live events its own `parent.page_id`. The webhook payload's `page_id` is never trusted.
 
 ## Live events
 
@@ -85,8 +85,8 @@ The connection only sees pages and databases shared with it, and their children.
   - Source: https://developers.notion.com/reference/webhooks
 - Signature:
   - Header: `X-Notion-Signature: sha256=<hex HMAC-SHA256 of the raw body, keyed by the verification token>`.
-  - Set the token as `notionWebhookVerificationToken` to enforce it.
-  - Without it, events are accepted. That's safe because processors never trust payload content: they re-fetch the object, and delete only when Notion says it's gone or in the trash.
+  - Set the token as `notionWebhookVerificationToken`. Live events are rejected until it's set; only the one-time verification request is accepted without it.
+  - The token is the signing secret, so it's logged only while `notionWebhookVerificationToken` is empty, during setup.
 - Payloads carry ids only ("use the event as a signal"), so every event is re-fetched.
 
 | Event | Kind | Action |
@@ -95,11 +95,11 @@ The connection only sees pages and databases shared with it, and their children.
 | page.permissions_updated | page | re-fetch; delete if the connection lost access (404) |
 | page.deleted | page | re-fetch; delete if 404 or `in_trash` |
 | data_source.created, .schema_updated, .content_updated, .moved, .undeleted, .deleted | data-source | re-fetch, upsert or delete |
-| data_source.created, .deleted, .undeleted | database | re-fetch the parent database (its `data_sources` changed) |
+| data_source.created, .moved, .deleted, .undeleted | database | re-fetch the parent database named in `data.parent` (its `data_sources` changed). `.moved` names only the new parent, so the old one is corrected at the next resync |
 | database.created, .moved, .undeleted, .deleted (and .content_updated, .schema_updated on older versions) | database | re-fetch, upsert or delete |
 | database.created, .undeleted | data-source | upsert the database's data sources: Notion sends no data_source.created for a new database (verified live) |
 | view.\*, file_upload.\*, any other type | none | acknowledged and ignored, so Notion doesn't retry |
-| comment.created, .updated, .deleted | comment | re-fetch, upsert or delete |
+| comment.created, .updated, .deleted | comment | re-fetch; upsert page discussions, delete if gone. Inline (block) comments are skipped |
 
 - Delivery:
   - Aggregated events (content, moved, deleted) arrive about a minute late.
@@ -110,6 +110,12 @@ The connection only sees pages and databases shared with it, and their children.
 - Users have no events, so they're synced on resync only.
 - **Resolving a comment sends no event** (verified live, December 2026: no delivery within 2 minutes). `GET /comments?block_id=` stops listing it at once, but `GET /comments/{id}` still returns it with no resolved flag. A resolved comment therefore stays in Port until the next resync. Anything that gates on "no open comments" should list the page's comments from Notion at decision time, or run resyncs often enough.
 
+## Incomplete results
+
+- Search, Query a data source and List comments can end a listing with `has_more: false` and `request_status: {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}`, for example at Query's 10,000-row cap.
+- The client raises `IncompleteResultError` on such a page, so the kind fails instead of Ocean deleting what's missing from Port. Narrow the resource with `dataSourceIds`.
+- Source: https://developers.notion.com/reference/query-a-data-source
+
 ## Open questions
 
-- Whether `GET /comments?block_id=<page>` also returns comments on blocks inside the page. Notion's docs don't say. Comment live events cover new block comments either way.
+- Whether `GET /comments?block_id=<page>` also returns comments on blocks inside the page. Notion's docs don't say, so only page discussions (`parent.type == "page_id"`) are synced, from both resync and live events. Syncing inline comments from webhooks alone would let the next resync delete them again.

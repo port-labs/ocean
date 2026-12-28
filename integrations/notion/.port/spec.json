@@ -41,7 +41,7 @@
       "required": false,
       "type": "string",
       "sensitive": true,
-      "description": "The verification token of the connection's webhook subscription. When set, live events must carry a valid <code>X-Notion-Signature</code>. Notion sends it to the integration once, when you create the subscription, and the integration logs it. See <a target=\"_blank\" href=\"https://developers.notion.com/reference/webhooks\">Notion webhooks</a>."
+      "description": "The verification token of the connection's webhook subscription. Required for live events: every event must carry a valid <code>X-Notion-Signature</code>, and events are ignored until this is set. Notion sends it to the integration once, when you create the subscription, and the integration logs it while this is empty. See <a target=\"_blank\" href=\"https://developers.notion.com/reference/webhooks\">Notion webhooks</a>."
     },
     {
       "name": "notionBaseUrl",

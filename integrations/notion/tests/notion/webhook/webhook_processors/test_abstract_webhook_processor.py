@@ -8,6 +8,7 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
     is_signature_valid,
+    outside_selection,
     upserted_or_deleted,
 )
 from tests.payloads import PAGE_ID, event, page
@@ -63,8 +64,9 @@ async def test_missing_original_request_is_rejected(webhook_token: str) -> None:
     )
 
 
-async def test_without_a_configured_token_events_are_accepted() -> None:
-    assert await is_signature_valid(signed_event(PAYLOAD, None))
+async def test_without_a_configured_token_events_are_rejected() -> None:
+    assert not await is_signature_valid(signed_event(PAYLOAD, None))
+    assert not await is_signature_valid(signed_event(PAYLOAD, "any-token"))
 
 
 def test_a_live_object_is_upserted() -> None:
@@ -80,3 +82,10 @@ def test_a_trashed_or_missing_object_is_deleted() -> None:
         result = upserted_or_deleted(PAGE_ID, item)
         assert result.updated_raw_results == []
         assert result.deleted_raw_results == [{"id": PAGE_ID}]
+
+
+def test_selection_compares_ids_in_any_form() -> None:
+    parent_id = page(PAGE_ID)["parent"]["data_source_id"]
+    dashless_upper = parent_id.replace("-", "").upper()
+    assert not outside_selection(page(PAGE_ID), [dashless_upper])
+    assert outside_selection(page(PAGE_ID), ["another-ds"])

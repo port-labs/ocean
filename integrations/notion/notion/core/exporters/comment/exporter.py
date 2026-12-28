@@ -1,6 +1,7 @@
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 
 from notion.clients.http.notion_client import NotionClient
+from notion.clients.models import NotionObject
 from notion.core.exporters.abstract_exporter import AbstractExporter
 from notion.core.exporters.page import ListPageOptions, PageExporter
 
@@ -13,21 +14,31 @@ PAGE_KEY = "__page_id"
 
 
 class CommentExporter(AbstractExporter[NotionClient]):
-    """Open comments on pages. Notion's API doesn't return resolved comments.
+    """Open page discussions. Notion's API doesn't return resolved comments.
 
     Notion lists comments per block, so this makes one call per page (more
     for pages with over 100 comments). Narrow it with ``dataSourceIds``.
     Each comment gets ``__page_id``, the page it belongs to.
+
+    Only page-level discussions are synced. Inline comments are parented by a
+    block, and listing a page's comments isn't documented to include its
+    blocks' comments, so syncing them from webhooks alone would let the next
+    resync delete them again.
     """
 
     async def get_resource(self, options: SingleCommentOptions) -> RAW_ITEM:
+        """The comment, or ``{}`` when it's gone or is an inline block comment.
+
+        Its page comes from the re-fetched comment, never from the webhook.
+        """
         comment = await self.client.send_api_request(
             COMMENT_ENDPOINT.format(comment_id=options.comment_id),
             capability=CAPABILITY,
         )
-        if comment:
-            comment[PAGE_KEY] = options.page_id or _page_id(comment)
-        return comment
+        page_id = NotionObject.of(comment).parent.page_id
+        if not comment or not page_id:
+            return {}
+        return {**comment, PAGE_KEY: page_id}
 
     async def get_resources(
         self, options: ListCommentOptions
@@ -42,9 +53,10 @@ class CommentExporter(AbstractExporter[NotionClient]):
                     params={"block_id": page["id"]},
                     capability=CAPABILITY,
                 ):
-                    yield [{**comment, PAGE_KEY: page["id"]} for comment in comments]
-
-
-def _page_id(comment: RAW_ITEM) -> str | None:
-    parent = comment.get("parent") or {}
-    return parent.get("page_id")
+                    page_level = [
+                        {**comment, PAGE_KEY: page["id"]}
+                        for comment in comments
+                        if NotionObject.of(comment).parent.type == "page_id"
+                    ]
+                    if page_level:
+                        yield page_level

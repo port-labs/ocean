@@ -4,6 +4,7 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_iterator_result
 
 from notion.clients.http.notion_client import NotionClient
+from notion.clients.models import NotionObject
 from notion.core.exporters.abstract_exporter import AbstractExporter
 from notion.core.incremental import (
     NEWEST_FIRST,
@@ -98,8 +99,4 @@ class PageExporter(AbstractExporter[NotionClient]):
 
 
 def _live_pages(results: list[RAW_ITEM]) -> list[RAW_ITEM]:
-    return [
-        item
-        for item in results
-        if item.get("object") == "page" and not item.get("in_trash")
-    ]
+    return [item for item in results if NotionObject.of(item).is_live("page")]

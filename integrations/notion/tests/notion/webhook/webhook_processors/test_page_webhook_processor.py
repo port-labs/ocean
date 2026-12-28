@@ -31,9 +31,11 @@ def _processor(payload: dict) -> PageWebhookProcessor:  # type: ignore[type-arg]
         "page.permissions_updated",
     ],
 )
-async def test_handles_every_page_event(event_type: str) -> None:
+async def test_handles_every_page_event(event_type: str, webhook_token: str) -> None:
     payload = event(event_type, CHILD_PAGE_ID, "page")
-    assert await _processor(payload).should_process_event(signed_event(payload, None))
+    assert await _processor(payload).should_process_event(
+        signed_event(payload, webhook_token)
+    )
 
 
 @pytest.mark.parametrize(
@@ -124,6 +126,11 @@ async def test_narrowed_resource_takes_pages_of_its_data_sources() -> None:
     assert await _handle_with(payload, page(), config) == ([page()], [])
 
 
-async def test_narrowed_resource_skips_pages_of_other_data_sources() -> None:
-    payload = event("page.properties_updated", CHILD_PAGE_ID, "page")
-    assert await _handle_with(payload, page(), _narrowed("another-ds")) == ([], [])
+async def test_narrowed_resource_removes_pages_of_other_data_sources() -> None:
+    # Covers a page that moved out of the selected data source: it must leave
+    # the scoped blueprint instead of keeping its old status there.
+    payload = event("page.moved", CHILD_PAGE_ID, "page")
+    assert await _handle_with(payload, page(), _narrowed("another-ds")) == (
+        [],
+        [{"id": CHILD_PAGE_ID}],
+    )
