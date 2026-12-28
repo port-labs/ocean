@@ -96,7 +96,7 @@ class TestMergeMergeRequestExecutor:
 
         executor.client.merge_merge_request.assert_called_once_with(  # type: ignore[attr-defined]
             "my-group/my-project",
-            "18",
+            18,
             {
                 "merge_commit_message": "Merge it",
                 "squash": True,
@@ -134,7 +134,7 @@ class TestMergeMergeRequestExecutor:
             await executor.execute(run)
 
         executor.client.merge_merge_request.assert_called_once_with(  # type: ignore[attr-defined]
-            "my-group/my-project", "18", {}
+            "my-group/my-project", 18, {}
         )
 
     async def test_false_booleans_are_sent(
@@ -154,7 +154,7 @@ class TestMergeMergeRequestExecutor:
 
         executor.client.merge_merge_request.assert_called_once_with(  # type: ignore[attr-defined]
             "my-group/my-project",
-            "18",
+            18,
             {"squash": False, "should_remove_source_branch": False},
         )
 
@@ -185,15 +185,28 @@ class TestMergeMergeRequestExecutor:
         assert exc_info.value.status_label == "Invalid inputs"
         executor.client.merge_merge_request.assert_not_called()  # type: ignore[attr-defined]
 
-    async def test_missing_merge_request_iid_raises(
-        self, executor: MergeMergeRequestExecutor
+    @pytest.mark.parametrize(
+        "merge_request_iid,error",
+        [
+            (" ", "value is not a valid integer"),
+            ("abc", "value is not a valid integer"),
+            ("18/../../projects", "value is not a valid integer"),
+            ("0", "ensure this value is greater than 0"),
+            ("-1", "ensure this value is greater than 0"),
+        ],
+    )
+    async def test_invalid_merge_request_iid_raises(
+        self, executor: MergeMergeRequestExecutor, merge_request_iid: str, error: str
     ) -> None:
-        run = make_run({"projectId": "my-group/my-project", "mergeRequestIid": " "})
+        run = make_run(
+            {"projectId": "my-group/my-project", "mergeRequestIid": merge_request_iid}
+        )
         with pytest.raises(
-            MissingExecutionPropertyError,
-            match=r"mergeRequestIid\s+ensure this value has at least 1 characters",
+            MissingExecutionPropertyError, match=rf"mergeRequestIid\s+{error}"
         ):
             await executor.execute(run)
+
+        executor.client.merge_merge_request.assert_not_called()  # type: ignore[attr-defined]
 
     async def test_invalid_boolean_raises(
         self, executor: MergeMergeRequestExecutor

@@ -395,6 +395,7 @@ class TestGitLabClient:
                 "PUT",
                 "projects/my-group%2Fmy-project/merge_requests/18/merge",
                 data=payload,
+                retry=False,
             )
 
     async def test_get_issue(self, client: GitLabClient) -> None:

@@ -2169,6 +2169,7 @@ class GitLabClient:
             "PUT",
             f"projects/{encoded_id}/merge_requests/{merge_request_iid}/merge",
             data=data,
+            retry=False,
         )
 
     async def create_merge_request_note(
