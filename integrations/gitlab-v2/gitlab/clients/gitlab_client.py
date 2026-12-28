@@ -2161,7 +2161,7 @@ class GitLabClient:
     async def merge_merge_request(
         self,
         project_id: str | int,
-        merge_request_iid: str | int,
+        merge_request_iid: int,
         data: dict[str, Any],
     ) -> dict[str, Any]:
         encoded_id = quote(str(project_id), safe="")
