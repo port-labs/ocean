@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added a cancel_workflow_run action, enabling GitHub workflow runs to be cancelled from Port.
