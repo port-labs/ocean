@@ -8,6 +8,7 @@ from itertools import batched
 import httpx
 from loguru import logger
 from consts import ALL_EVENTS
+from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     PagerDutyChangeFeedTooLargeError,
@@ -39,8 +40,6 @@ PAGE_SIZE = 100
 OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
-
-INCIDENTS_RESOURCE = "incidents"
 
 # Changed incidents are fetched this many at a time, and each batch is yielded as one,
 # so it also sets how many incidents share one analytics call.
@@ -165,7 +164,7 @@ class PagerDutyClient(OAuthClient):
         self, query_params: PagerdutyIncidentAPIQueryParams | None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for incidents in self.paginate_request_to_pager_duty(
-            resource=INCIDENTS_RESOURCE,
+            resource=Kinds.INCIDENTS,
             params=query_params.generate_request_params() if query_params else None,
         ):
             yield incidents
@@ -216,7 +215,7 @@ class PagerDutyClient(OAuthClient):
         responses = await asyncio.gather(
             *(
                 self.get_single_resource(
-                    INCIDENTS_RESOURCE,
+                    Kinds.INCIDENTS,
                     incident_id,
                     build_single_incident_params(query_params),
                 )
