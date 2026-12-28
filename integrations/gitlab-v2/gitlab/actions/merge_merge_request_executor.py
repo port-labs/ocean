@@ -15,7 +15,7 @@ from gitlab.helpers.exceptions import (
 
 class MergeMergeRequestInput(BaseModel):
     project_id: str = Field(..., alias="projectId", min_length=1)
-    merge_request_iid: str = Field(..., alias="mergeRequestIid", min_length=1)
+    merge_request_iid: int = Field(..., alias="mergeRequestIid", gt=0)
     merge_commit_message: str | None = Field(None, alias="mergeCommitMessage")
     squash: bool | None = None
     squash_commit_message: str | None = Field(None, alias="squashCommitMessage")
