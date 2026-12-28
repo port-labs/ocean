@@ -41,6 +41,12 @@ The account selector supports, besides `pageSize`:
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
 
+### Thread URL
+
+Every thread carries `url`, the link to the thread in Plain. The default mapping stores it as the `url` property of `plainThread`.
+
+The URL contains the Plain workspace ID (`https://app.plain.com/workspace/<workspaceId>/thread/<threadId>`). When several installations sync different Plain workspaces into one Port organization, add a property such as `workspaceId` to your blueprint and map it with `.url | capture("workspace/(?<id>[^/]+)").id`. This is not in the default mapping.
+
 ### Thread links (optional)
 
 Set `includeLinks: true` on the `thread` selector to fetch the issues and threads linked to each thread, such as Jira or Linear issues. Each thread then has a `links` list with up to 25 entries. Each entry has `id`, `sourceType` (for example `jira_issue`, `linear_issue`, `plain_thread`), `sourceId`, `title`, `url`, `status` and `linkType` (for example `RELATED_TO`, or `MERGED_INTO` for a merged thread). It is off by default, the default mapping and the `plainThread` blueprint do not use it, and it needs the `threadLink:read` permission in addition to `thread:read`. Without the flag the thread query is unchanged and no link permission is needed.
