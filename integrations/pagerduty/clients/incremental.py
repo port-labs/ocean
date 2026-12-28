@@ -23,7 +23,7 @@ LOG_ENTRIES_ENDPOINT = "log_entries"
 # Log entries land a little after the change they record, so the window starts
 # slightly before the point it was asked to start from. Re-reading an incident
 # is harmless because the upsert is idempotent.
-CHANGE_FEED_OVERLAP = timedelta(minutes=2)
+CHANGE_FEED_OVERLAP = timedelta(seconds=2)
 
 
 class PagerDutyChangeFeedTooLargeError(Exception):
