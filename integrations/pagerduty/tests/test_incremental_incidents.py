@@ -6,6 +6,7 @@ import httpx
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
+from port_ocean.utils.relative_time import days_ago, to_rfc3339
 
 from clients.pagerduty import MAX_PAGERDUTY_RESOURCES, PAGE_SIZE, PagerDutyClient
 from clients.incremental import (
@@ -62,7 +63,7 @@ def incident(incident_id: str, **overrides: Any) -> dict[str, Any]:
         "id": incident_id,
         "status": "resolved",
         "urgency": "high",
-        "created_at": "2026-12-10T00:00:00Z",
+        "created_at": to_rfc3339(days_ago(1)),
         "service": {"id": "PS1"},
         **overrides,
     }
@@ -262,9 +263,18 @@ def matches(params: PagerdutyIncidentAPIQueryParams, incident: dict[str, Any]) -
 
 
 class TestIncidentMatches:
-    def test_empty_selector_matches_any_incident(self) -> None:
+    def test_empty_selector_matches_a_recent_incident(self) -> None:
+        assert matches(PagerdutyIncidentAPIQueryParams(), incident("P1"))
+
+    def test_without_dates_an_incident_older_than_a_month_is_left_out(self) -> None:
         old = incident("P1", created_at="2020-01-01T00:00:00Z")
-        assert matches(PagerdutyIncidentAPIQueryParams(), old)
+        assert not matches(PagerdutyIncidentAPIQueryParams(), old)
+
+    def test_an_explicit_since_keeps_an_older_incident(self) -> None:
+        old = incident("P1", created_at="2020-01-01T00:00:00Z")
+        assert matches(
+            PagerdutyIncidentAPIQueryParams(since="2019-01-01T00:00:00Z"), old
+        )
 
     def test_date_range_all_ignores_the_window(self) -> None:
         old = incident("P1", created_at="2020-01-01T00:00:00Z")
