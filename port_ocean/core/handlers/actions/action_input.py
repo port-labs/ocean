@@ -13,6 +13,14 @@ class AbstractActionInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     @classmethod
+    def json_properties(cls) -> dict[str, Any]:
+        return cls.model_json_schema().get("properties", {})
+
+    @classmethod
+    def json_required(cls) -> set[str]:
+        return set(cls.model_json_schema().get("required", []))
+
+    @classmethod
     def from_execution_properties(cls, execution_properties: dict[str, Any]) -> Self:
         try:
             return cls.model_validate(execution_properties)

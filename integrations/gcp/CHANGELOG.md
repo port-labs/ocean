@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.9.0 (2026-12-28)
+
+
+### Features
+
+- Added four actions for Vertex AI Agent Runtime agents - trigger_agent sends a prompt, waits for the agent and reports its answer or its failure, and continues a conversation or answers an agent's question; get_agent_task checks a task and cancel_agent_task stops one; delete_agent_session closes a conversation. Existing installations are unaffected until the actions processor is enabled.
+
+
+## 0.8.0 (2026-12-27)
+
+
+### Features
+
+- Added opt-in kinds for GCP agents and their sessions, environments, skills, MCP servers, guardrail policies and tasks, for Agent Registry agents and services, and opt-in version and usage fields for agent runtimes, with example blueprints and mappings; existing installations are unchanged
+
+
+## 0.7.1 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
 ## 0.7.0 (2026-12-27)
 
 

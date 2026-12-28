@@ -377,6 +377,7 @@ Summarise /triage results.
         assert _requests(GH_AW_LOCK, GH_AW_LOCK_PATH) == [(GH_AW_SOURCE_PATH,)]
         [agent] = _detect(GH_AW_LOCK, {GH_AW_SOURCE_PATH: source}, GH_AW_LOCK_PATH)
         assert agent.identifier == f"acme/repo1/{GH_AW_LOCK_PATH}"
+        assert agent.job_display_name == "agent"
         assert agent.job is None
         assert agent.provider == "gh-aw"
         # the compiled lock file wins over the source for the engine
