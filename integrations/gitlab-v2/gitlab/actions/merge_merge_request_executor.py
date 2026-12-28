@@ -2,7 +2,7 @@ from typing import Any, Literal
 
 import httpx
 from loguru import logger
-from pydantic.v1 import BaseModel, Field, ValidationError
+from pydantic.v1 import BaseModel, Field, ValidationError, validator
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 
@@ -11,8 +11,6 @@ from gitlab.helpers.exceptions import (
     GitlabMergeMergeRequestError,
     MissingExecutionPropertyError,
 )
-
-PATH_FIELDS = {"project_id", "merge_request_iid"}
 
 
 class MergeMergeRequestInput(BaseModel):
@@ -30,6 +28,10 @@ class MergeMergeRequestInput(BaseModel):
         extra = "ignore"
         anystr_strip_whitespace = True
 
+    @validator("merge_commit_message", "squash_commit_message", "sha")
+    def blank_as_none(cls, value: str | None) -> str | None:
+        return value or None
+
     @classmethod
     def from_execution_properties(
         cls, execution_properties: dict[str, Any]
@@ -38,6 +40,10 @@ class MergeMergeRequestInput(BaseModel):
             return cls.parse_obj(execution_properties)
         except ValidationError as error:
             raise MissingExecutionPropertyError(str(error)) from error
+
+    def to_gitlab_payload(self) -> dict[str, Any]:
+        """Request body for the merge call; the project and IID go in the URL."""
+        return self.dict(exclude={"project_id", "merge_request_iid"}, exclude_none=True)
 
 
 class MergedMergeRequest(BaseModel):
@@ -76,14 +82,6 @@ class MergeMergeRequestExecutor(AbstractGitlabExecutor):
             run.execution_properties
         )
 
-        payload = {
-            key: value
-            for key, value in inputs.dict(
-                exclude=PATH_FIELDS, exclude_none=True
-            ).items()
-            if value != ""
-        }
-
         await ocean.port_client.post_run_log(
             run,
             f"Merging merge request !{inputs.merge_request_iid} in project {inputs.project_id}",
@@ -94,7 +92,9 @@ class MergeMergeRequestExecutor(AbstractGitlabExecutor):
         async with self._api_client_for_run(run) as api_client:
             try:
                 response = await api_client.merge_merge_request(
-                    inputs.project_id, inputs.merge_request_iid, payload
+                    inputs.project_id,
+                    inputs.merge_request_iid,
+                    inputs.to_gitlab_payload(),
                 )
             except httpx.HTTPStatusError as e:
                 raise GitlabMergeMergeRequestError.from_response(
