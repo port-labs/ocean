@@ -107,12 +107,15 @@ def gh_aw_source_path(lock_path: str) -> str | None:
     return lock_path[: -len(GH_AW_LOCK_SUFFIX)] + ".md"
 
 
-def gh_aw_agent_job(workflow: dict[str, Any]) -> dict[str, Any]:
-    """The job that runs the engine: ``agent`` by gh-aw convention."""
+def gh_aw_agent_job(workflow: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
+    """The job id and job that run the engine: ``agent`` by gh-aw convention."""
     jobs = _jobs(workflow)
     if GH_AW_AGENT_JOB in jobs:
-        return jobs[GH_AW_AGENT_JOB]
-    return next((job for job in jobs.values() if _engine_env(job)), {})
+        return GH_AW_AGENT_JOB, jobs[GH_AW_AGENT_JOB]
+    return next(
+        ((job_id, job) for job_id, job in jobs.items() if _engine_env(job)),
+        (None, {}),
+    )
 
 
 def _names(value: Any) -> list[str]:

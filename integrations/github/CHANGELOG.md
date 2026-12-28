@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.38.0 (2026-12-28)
+
+
+### Features
+
+- Added an `includeJobs` selector to the `workflow-run` kind and a `job_display_name` field to `ci-agent`, and changed per-job `ci-agent` identifiers to `org/repo/path:job`
+
+
 ## 6.37.1 (2026-12-28)
 
 
