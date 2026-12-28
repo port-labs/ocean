@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added four actions for Vertex AI Agent Runtime agents - trigger_agent sends a prompt, waits for the agent and reports its answer or its failure, and continues a conversation or answers an agent's question; get_agent_task checks a task and cancel_agent_task stops one; delete_agent_session closes a conversation. Existing installations are unaffected until the actions processor is enabled.

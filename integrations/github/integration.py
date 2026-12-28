@@ -1350,6 +1350,15 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
+    include_jobs: bool = Field(
+        title="Include Jobs",
+        alias="includeJobs",
+        default=False,
+        description=(
+            "Attach each workflow run's jobs under `__jobs`. "
+            "Costs one extra REST call per workflow run."
+        ),
+    )
 
     @property
     def created_after(self) -> str | None:

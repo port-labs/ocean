@@ -290,6 +290,34 @@
       ]
     },
     {
+      "name": "cancel_workflow_run",
+      "icon": "GithubActions",
+      "description": "Cancel a GitHub workflow run",
+      "inputs": [
+        {
+          "name": "org",
+          "title": "Organization",
+          "type": "string",
+          "description": "The GitHub organization or user that owns the repository",
+          "required": true
+        },
+        {
+          "name": "repo",
+          "title": "Repository",
+          "type": "string",
+          "description": "The name of the GitHub repository",
+          "required": true
+        },
+        {
+          "name": "workflowRunId",
+          "title": "Workflow run ID",
+          "type": "number",
+          "description": "The ID of the workflow run to cancel",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "update_repo_external_custom_properties",
       "icon": "Github",
       "description": "Update GitHub repository external custom properties based on Port entity changes",

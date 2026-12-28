@@ -157,10 +157,12 @@ class ListWorkflowRunOptions(RepositoryIdentifier):
     status: NotRequired[str | None]
     created: NotRequired[str | None]
     incremental_active: NotRequired[bool]
+    include_jobs: NotRequired[bool]
 
 
 class SingleWorkflowRunOptions(RepositoryIdentifier):
     run_id: Required[str]
+    include_jobs: NotRequired[bool]
 
 
 class SingleReleaseOptions(RepositoryIdentifier):

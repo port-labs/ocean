@@ -119,12 +119,60 @@ class TestWorkflowRunWebhookProcessor:
             )
 
         mock_exporter.get_resource.assert_called_once_with(
-            {"organization": "test-org", "repo_name": "test-repo", "run_id": 1}
+            {
+                "organization": "test-org",
+                "repo_name": "test-repo",
+                "run_id": 1,
+                "include_jobs": False,
+            }
         )
 
         assert isinstance(result, WebhookEventRawResults)
         assert result.updated_raw_results == [workflow_run]
         assert result.deleted_raw_results == []
+
+    async def test_handle_event_fetches_jobs_when_the_selector_includes_them(
+        self, workflow_webhook_processor: WorkflowRunWebhookProcessor
+    ) -> None:
+        config = GithubWorkflowRunConfig(
+            kind=ObjectKind.WORKFLOW_RUN,
+            selector=GithubWorkflowRunSelector(query="true", includeJobs=True),
+            port=PortResourceConfig(
+                entity=MappingsConfig(
+                    mappings=EntityMapping(
+                        identifier=".id",
+                        title=".name",
+                        blueprint='"githubWorkflowRun"',
+                        properties={},
+                    )
+                )
+            ),
+        )
+        payload = {
+            "action": "completed",
+            "repository": {"id": 1, "name": "test-repo"},
+            "workflow_run": {"id": 1, "name": "test_worklow"},
+            "organization": {"login": "test-org"},
+        }
+        mock_exporter = AsyncMock()
+        run_with_jobs = {"id": 1, "name": "test_worklow", "__jobs": []}
+        mock_exporter.get_resource.return_value = run_with_jobs
+
+        with patch(
+            "github.webhook.webhook_processors.workflow_run.workflow_run_webhook_processor.RestWorkflowRunExporter",
+            return_value=mock_exporter,
+        ):
+            result = await workflow_webhook_processor.handle_event(payload, config)
+
+        mock_exporter.get_resource.assert_called_once_with(
+            {
+                "organization": "test-org",
+                "repo_name": "test-repo",
+                "run_id": 1,
+                "include_jobs": True,
+            }
+        )
+        assert result.updated_raw_results == [run_with_jobs]
 
     @pytest.mark.parametrize(
         "selector_status,run_status,run_conclusion,expect_deleted",

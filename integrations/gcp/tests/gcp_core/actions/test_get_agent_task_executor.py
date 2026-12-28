@@ -1,0 +1,323 @@
+from collections.abc import Generator
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import port_ocean.context.ocean as ocean_module
+import pytest
+from port_ocean.context.ocean import PortOceanContext, initialize_port_ocean_context
+from port_ocean.core.models import (
+    ActionRun,
+    IntegrationActionInvocationPayload,
+    RunStatus,
+    WorkflowIntegrationActionConfig,
+    WorkflowNodeRun,
+    WorkflowNodeRunStatus,
+)
+from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+
+from gcp_core.actions.exceptions import AgentRuntimeError, AgentTaskFailedError
+from gcp_core.actions.models import A2A_1_0, AgentReply, AgentRuntimeEngine
+
+ACTION = "get_agent_task"
+ENGINE = "projects/308151239094/locations/us-east1/reasoningEngines/5956784563383435264"
+TASK = "230c2aad-93bc-4dea-b595-cbb9ef4d3385"
+
+AGENT = AgentRuntimeEngine.model_validate(
+    {
+        "spec": {
+            "agentCard": {
+                "supportedInterfaces": [
+                    {"protocolBinding": "HTTP+JSON", "protocolVersion": "1.0"}
+                ]
+            }
+        }
+    }
+)
+
+
+def read_refused(status_code: int, message: str) -> AgentRuntimeError:
+    """What `read_task` raises for a refusal."""
+    response = httpx.Response(
+        status_code,
+        json={"error": {"message": message}},
+        request=httpx.Request("GET", "https://x"),
+    )
+    return AgentRuntimeError.from_response(
+        response, f"Could not read task {TASK} on agent runtime '{ENGINE}'"
+    )
+
+
+@pytest.fixture(autouse=True)
+def mock_ocean_context() -> Generator[None, None, None]:
+    mock_app = MagicMock()
+    mock_app.config.integration.config = {"search_all_resources_per_minute_quota": 100}
+    mock_app.cache_provider = AsyncMock()
+    mock_app.cache_provider.get.return_value = None
+    initialize_port_ocean_context(mock_app)
+    yield
+    ocean_module._port_ocean = PortOceanContext(None)
+
+
+@pytest.fixture
+def module(mock_ocean_context: None) -> Any:
+    import gcp_core.actions.get_agent_task_executor
+
+    return gcp_core.actions.get_agent_task_executor
+
+
+@pytest.fixture
+def port_client() -> MagicMock:
+    client = MagicMock()
+    client.post_run_log = AsyncMock()
+    client.report_run_completed = AsyncMock()
+    return client
+
+
+def make_run(**execution_properties: Any) -> ActionRun:
+    return ActionRun(
+        id="run-123",
+        status=RunStatus.IN_PROGRESS,
+        action=ActionRun.Action(identifier=ACTION),
+        payload=IntegrationActionInvocationPayload(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationActionType=ACTION,
+            integrationActionExecutionProperties=execution_properties,
+        ),
+    )
+
+
+def task_body(state: str, text: str | None = None) -> dict[str, Any]:
+    """A task as the A2A read answers it."""
+    status: dict[str, Any] = {"state": state}
+    if text is not None:
+        status["message"] = {"role": "ROLE_AGENT", "content": [{"text": text}]}
+    return {"id": TASK, "contextId": "ctx-1", "status": status}
+
+
+async def run_executor(
+    module: Any, port_client: MagicMock, run: Any, task: Any
+) -> MagicMock:
+    read = (
+        AsyncMock(side_effect=task)
+        if isinstance(task, Exception)
+        else AsyncMock(return_value=AgentReply.from_task(task))
+    )
+    with (
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
+        patch.object(module, "read_task", read),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        await module.GetAgentTaskExecutor().execute(run)
+    return read
+
+
+def make_node_run() -> WorkflowNodeRun:
+    return WorkflowNodeRun(
+        id="wf-1",
+        node_uid="node-1",
+        status=WorkflowNodeRunStatus.IN_PROGRESS,
+        config=WorkflowIntegrationActionConfig(
+            type="INTEGRATION_ACTION",
+            installationId="inst-1",
+            integrationProvider="gcp",
+            integrationInvocationType=ACTION,
+            integrationActionExecutionProperties={
+                "agentRuntime": ENGINE,
+                "taskId": TASK,
+            },
+        ),
+    )
+
+
+async def test_a_read_is_reported_as_made_and_carries_what_the_agent_said(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run()
+
+    await run_executor(
+        module, port_client, run, task_body("TASK_STATE_COMPLETED", "all done")
+    )
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert completed["status_label"] == "Agent replied"
+    assert completed["message"] == f"Agent runtime {ENGINE} replied: all done"
+    assert run.output == {
+        "agentRuntime": ENGINE,
+        "taskId": TASK,
+        "state": "TASK_STATE_COMPLETED",
+        "contextId": "ctx-1",
+        "answer": "all done",
+    }
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "TASK_STATE_FAILED",
+        "TASK_STATE_CANCELED",
+        "TASK_STATE_CANCELLED",
+        "TASK_STATE_REJECTED",
+    ],
+)
+async def test_a_task_that_ended_badly_fails_the_run(
+    module: Any, port_client: MagicMock, state: str
+) -> None:
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    with pytest.raises(AgentTaskFailedError) as error:
+        await run_executor(module, port_client, run, task_body(state, "why it stopped"))
+
+    assert state in str(error.value)
+    assert "why it stopped" in str(error.value)
+    port_client.report_run_completed.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "TASK_STATE_SUBMITTED",
+        "TASK_STATE_WORKING",
+        "TASK_STATE_INPUT_REQUIRED",
+        "TASK_STATE_AUTH_REQUIRED",
+        "STATE_UNSPECIFIED",
+    ],
+)
+async def test_a_task_that_has_not_ended_succeeds_with_its_state_in_the_output(
+    module: Any, port_client: MagicMock, state: str
+) -> None:
+    run = make_node_run()
+
+    await run_executor(module, port_client, run, task_body(state))
+
+    completed = port_client.report_run_completed.await_args.kwargs
+    assert completed["success"] is True
+    assert state in completed["message"]
+    assert run.output["state"] == state
+
+
+async def test_the_state_is_read_from_status_not_the_top_level(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run()
+    body = task_body("TASK_STATE_COMPLETED")
+    body["state"] = "FAILED"
+
+    await run_executor(module, port_client, run, body)
+
+    assert run.output["state"] == "TASK_STATE_COMPLETED"
+
+
+async def test_a_task_without_a_state_publishes_none(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_node_run()
+
+    await run_executor(module, port_client, run, {"id": TASK})
+
+    assert "state" not in run.output
+    assert port_client.report_run_completed.await_args.kwargs["success"] is True
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        pytest.param({"taskId": TASK}, id="no agentRuntime"),
+        pytest.param({"agentRuntime": ENGINE}, id="no taskId"),
+        pytest.param(
+            {"agentRuntime": ENGINE, "taskId": "../../tasks/x"},
+            id="a task id with a path",
+        ),
+        pytest.param(
+            {"agentRuntime": "not-a-name", "taskId": TASK}, id="not a resource name"
+        ),
+    ],
+)
+async def test_invalid_inputs_fail_before_any_call(
+    module: Any, port_client: MagicMock, properties: dict[str, Any]
+) -> None:
+    run = make_run(**properties)
+    read = AsyncMock()
+
+    with (
+        patch("gcp_core.actions.abstract_executor.ocean") as mock_ocean,
+        patch.object(module, "read_engine", AsyncMock(return_value=AGENT)),
+        patch.object(module, "read_task", read),
+        patch(
+            "gcp_core.actions.utils.cloud_platform_token.get",
+            AsyncMock(return_value="tok"),
+        ),
+    ):
+        mock_ocean.port_client = port_client
+        with pytest.raises(InvalidActionParametersError):
+            await module.GetAgentTaskExecutor().execute(run)
+
+    read.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(
+            read_refused(404, "no such task"),
+            id="no such task",
+        ),
+    ],
+)
+async def test_a_failed_read_is_reported_not_raised_raw(
+    module: Any, port_client: MagicMock, failure: Exception
+) -> None:
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    with pytest.raises(AgentRuntimeError):
+        await run_executor(module, port_client, run, failure)
+
+
+async def test_a_failed_read_is_not_labelled_a_failed_send(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+    refused = read_refused(503, "down")
+
+    with pytest.raises(AgentRuntimeError) as error:
+        await run_executor(module, port_client, run, refused)
+
+    assert error.value.status_label == "Check failed"
+
+
+async def test_the_agent_s_words_are_read_under_the_published_spelling(
+    module: Any, port_client: MagicMock
+) -> None:
+    task = {
+        "id": TASK,
+        "status": {
+            "state": "TASK_STATE_COMPLETED",
+            "message": {"parts": [{"text": "all done"}]},
+        },
+    }
+
+    run = make_node_run()
+
+    await run_executor(module, port_client, run=run, task=task)
+
+    assert run.output["answer"] == "all done"
+
+
+async def test_the_task_is_read_in_the_version_the_agent_speaks(
+    module: Any, port_client: MagicMock
+) -> None:
+    run = make_run(agentRuntime=ENGINE, taskId=TASK)
+
+    read = await run_executor(
+        module, port_client, run, task_body("TASK_STATE_COMPLETED")
+    )
+
+    assert read.await_args is not None
+    assert read.await_args.args[3] is A2A_1_0
