@@ -30,8 +30,6 @@ EXTERNAL_ID_PREFIX = "claude_session"
 
 # Session metadata shared by the live stream and the webhook processor, which can run in different processes.
 LIVE_LOGS_METADATA_KEY = "portLiveLogs"
-# Session metadata: where a reattached stream continues from after a graceful restart.
-LIVE_LOGS_RESUME_METADATA_KEY = "portLiveLogsResume"
 
 # Session events that become run log lines.
 LOG_EVENT_TYPES = [
@@ -52,11 +50,36 @@ FILE_TOOLS = ("read", "write", "edit")
 
 class LiveLogsStatus(StrEnum):
     STREAMING = "streaming"  # The stream is posting the run's lines; more can follow.
+    PARTIAL = "partial"  # The stream stopped after posting the lines up to an event.
     POSTED = "posted"  # The stream posted every line of the turn.
 
 
-def live_logs_marker(status: LiveLogsStatus, run_id: str) -> str:
-    return f"{status}:{run_id}"
+def live_logs_marker(
+    status: LiveLogsStatus, run_id: str, event_id: str | None = None
+) -> str:
+    marker = f"{status}:{run_id}"
+    return f"{marker}:{event_id}" if event_id else marker
+
+
+def partial_position(marker: str | None, run_id: str) -> str | None:
+    """The last event whose line was posted, if ``marker`` is ``partial`` for the run."""
+    prefix = f"{live_logs_marker(LiveLogsStatus.PARTIAL, run_id)}:"
+    if marker is None or not marker.startswith(prefix):
+        return None
+    return marker.removeprefix(prefix)
+
+
+def unposted_events(
+    events: list[BetaManagedAgentsSessionEvent], marker: str | None, run_id: str
+) -> list[BetaManagedAgentsSessionEvent]:
+    """The events whose lines the live stream did not post, according to its ``marker``."""
+    if marker == live_logs_marker(LiveLogsStatus.POSTED, run_id):
+        return []
+    position = partial_position(marker, run_id)
+    for index, event in enumerate(events):
+        if event.id == position:
+            return events[index + 1 :]
+    return events
 
 
 def _truncate_log_message(message: str) -> str:

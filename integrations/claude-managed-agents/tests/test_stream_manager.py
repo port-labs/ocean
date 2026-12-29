@@ -23,7 +23,6 @@ from port_ocean.core.models import ActionRun, WorkflowNodeRun
 
 from claude_managed_agents.actions.utils import (
     LIVE_LOGS_METADATA_KEY,
-    LIVE_LOGS_RESUME_METADATA_KEY,
     MAX_LOG_MESSAGE_CHARS,
     format_session_event,
     post_log_batches,
@@ -166,7 +165,26 @@ async def test_releases_logs_when_a_post_fails(post_run_logs: AsyncMock) -> None
 
     await _stream_to_end(client, after_event_id="p1")
 
-    assert _marks(client) == ["streaming:run-1", None]
+    assert _marks(client) == ["streaming:run-1", "partial:run-1:p1"]
+
+
+@pytest.mark.asyncio
+async def test_retries_the_lines_of_a_failed_post(post_run_logs: AsyncMock) -> None:
+    post_run_logs.side_effect = [RuntimeError("busy"), None]
+    client = _client(
+        history=[_prompt("p1")],
+        live=[_message("m1", "a"), _message("m2", "b"), _idle("i1")],
+    )
+
+    await _stream_to_end(client, after_event_id="p1")
+
+    assert _posted(post_run_logs) == ["a", "a", "b"]  # the failed call, then the retry
+    assert _marks(client) == [
+        "streaming:run-1",
+        "partial:run-1:p1",
+        "streaming:run-1",
+        "posted:run-1",
+    ]
 
 
 @pytest.mark.asyncio
@@ -244,7 +262,7 @@ async def test_reconnect_reads_the_events_it_missed(post_run_logs: AsyncMock) ->
     assert _posted(post_run_logs) == ["first", "missed"]
     assert _marks(client) == [
         "streaming:run-1",
-        None,
+        "partial:run-1:m1",
         "streaming:run-1",
         "posted:run-1",
     ]
@@ -264,7 +282,7 @@ async def test_releases_logs_when_the_stream_fails(post_run_logs: AsyncMock) -> 
     with patch(f"{_MODULE}._INITIAL_RECONNECT_BACKOFF", 0):
         await _stream_to_end(client, after_event_id="p1")
 
-    assert _marks(client)[:2] == ["streaming:run-1", None]
+    assert _marks(client)[:2] == ["streaming:run-1", "partial:run-1:p1"]
 
 
 class _OpenStream(_FakeStream):
@@ -277,7 +295,7 @@ class _OpenStream(_FakeStream):
 
 
 @pytest.mark.asyncio
-async def test_shutdown_keeps_an_unfinished_post_and_records_where_to_resume(
+async def test_shutdown_keeps_an_unfinished_post_and_records_the_position(
     post_run_logs: AsyncMock,
 ) -> None:
     posting = asyncio.Event()
@@ -300,10 +318,7 @@ async def test_shutdown_keeps_an_unfinished_post_and_records_where_to_resume(
         await manager.stop()
 
     assert _posted(post_run_logs) == ["a", "a"]  # the cancelled call, then the retry
-    assert client.update_session.await_args.kwargs["metadata"] == {
-        LIVE_LOGS_METADATA_KEY: None,
-        LIVE_LOGS_RESUME_METADATA_KEY: "run-1:m1",
-    }
+    assert _marks(client) == ["streaming:run-1", "partial:run-1:m1"]
 
 
 @pytest.mark.asyncio
@@ -324,6 +339,45 @@ async def test_untrack_leaves_the_stream_of_another_run(
 
 
 @pytest.mark.asyncio
+async def test_releases_the_callers_mark_when_it_cannot_connect(
+    post_run_logs: AsyncMock,
+) -> None:
+    client = _client(history=[], live=[])
+    response = httpx.Response(404, request=httpx.Request("GET", "https://x"))
+    client.async_client.beta.sessions.events.stream.side_effect = NotFoundError(
+        "gone", response=response, body=None
+    )
+    manager = StreamManager(max_concurrent=1, flush_interval=60, flush_batch_size=25)
+
+    with patch(f"{_MODULE}.create_anthropic_client", return_value=client):
+        await manager.track("s1", _run(), after_event_id="p1", marked=True)
+        await asyncio.wait_for(manager._tasks["s1"], timeout=1)
+
+    assert _marks(client) == ["partial:run-1:p1"]
+
+
+@pytest.mark.asyncio
+async def test_a_new_run_keeps_its_mark_when_it_replaces_a_stream(
+    post_run_logs: AsyncMock,
+) -> None:
+    posted = asyncio.Event()
+    post_run_logs.side_effect = lambda *_, **__: posted.set()
+    client = _client(history=[_prompt("p1")], live=[])
+    client.async_client.beta.sessions.events.stream.return_value = _OpenStream(
+        [_message("m1", "a")]
+    )
+    manager = StreamManager(max_concurrent=2, flush_interval=60, flush_batch_size=25)
+
+    with patch(f"{_MODULE}.create_anthropic_client", return_value=client):
+        await manager.track("s1", _run("run-1"), after_event_id="p1")
+        await asyncio.wait_for(posted.wait(), timeout=1)
+        await manager.track("s1", _run("run-2"), after_event_id="p2", marked=True)
+
+        assert _marks(client) == ["streaming:run-1"]
+        await manager.stop()
+
+
+@pytest.mark.asyncio
 async def test_action_runs_are_not_streamed() -> None:
     manager = StreamManager(max_concurrent=1, flush_interval=60, flush_batch_size=25)
 
@@ -332,15 +386,20 @@ async def test_action_runs_are_not_streamed() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "resume, after_event_id",
-    [("run-1:m1", "m1"), ("old-run:m1", None), (None, None)],
+    "marker, after_event_id",
+    [
+        ("partial:run-1:m1", "m1"),
+        ("partial:old-run:m1", None),
+        ("streaming:run-1", None),
+        (None, None),
+    ],
 )
 async def test_reattach_continues_from_the_recorded_event(
-    resume: str | None, after_event_id: str | None
+    marker: str | None, after_event_id: str | None
 ) -> None:
     metadata = {"portExternalRunId": "external"}
-    if resume:
-        metadata[LIVE_LOGS_RESUME_METADATA_KEY] = resume
+    if marker:
+        metadata[LIVE_LOGS_METADATA_KEY] = marker
     run = _run()
     client = MagicMock()
     client.update_session = AsyncMock()

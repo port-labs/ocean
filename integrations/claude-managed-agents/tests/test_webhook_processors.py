@@ -1216,17 +1216,21 @@ def test_status_labels_are_two_words_max() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "markers, posts_logs",
+    "markers, posted_here",
     [
-        ([None], True),
-        (["posted:other-run"], True),
-        (["posted:{run}"], False),
-        (["streaming:{run}", "posted:{run}"], False),
-        (["streaming:{run}"], True),
+        ([None], ["m1", "m2"]),
+        (["posted:other-run"], ["m1", "m2"]),
+        (["posted:{run}"], []),
+        (["streaming:{run}", "posted:{run}"], []),
+        (["streaming:{run}"], ["m1", "m2"]),
+        (["partial:{run}:m1"], ["m2"]),
+        (["streaming:{run}", "partial:{run}:m2"], []),
+        (["partial:{run}:prompt"], ["m1", "m2"]),
+        (["partial:other-run:m1"], ["m1", "m2"]),
     ],
 )
-async def test_trigger_posts_logs_unless_the_live_stream_did(
-    markers: list[str | None], posts_logs: bool
+async def test_trigger_posts_only_the_lines_the_live_stream_did_not(
+    markers: list[str | None], posted_here: list[str]
 ) -> None:
     payload = _webhook_payload()
     processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
@@ -1260,8 +1264,17 @@ async def test_trigger_posts_logs_unless_the_live_stream_did(
             "_build_standard_completion_output",
             AsyncMock(return_value=TriggerAgentSessionOutput(url="u")),
         ),
-        _patch_session_events(_user_message("go"), [[_agent_message("done")]]),
+        _patch_session_events(
+            _user_message("go"),
+            [
+                [
+                    _agent_message("first").model_copy(update={"id": "m1"}),
+                    _agent_message("done").model_copy(update={"id": "m2"}),
+                ]
+            ],
+        ),
     ):
         await processor.handle_event(payload, None)
 
-    assert post_logs.await_count == int(posts_logs)
+    assert post_logs.await_args is not None
+    assert [event.id for event in post_logs.await_args.args[1]] == posted_here

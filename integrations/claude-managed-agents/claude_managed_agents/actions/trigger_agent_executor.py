@@ -44,8 +44,11 @@ from claude_managed_agents.actions.prompt_images import (
 )
 from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.utils import (
+    LIVE_LOGS_METADATA_KEY,
+    LiveLogsStatus,
     build_external_id,
     build_session_link,
+    live_logs_marker,
     normalize_session_config,
 )
 from claude_managed_agents.integration import ObjectKind
@@ -423,13 +426,21 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
 
         if inputs.reportSessionStatus:
             try:
-                await self.client.update_session(
-                    session.id,
-                    metadata={"portExternalRunId": external_id},
+                metadata: dict[str, str | None] = {"portExternalRunId": external_id}
+                # Marked before the stream connects, so a short turn's webhook waits for it.
+                live = isinstance(run, WorkflowNodeRun)
+                if live:
+                    metadata[LIVE_LOGS_METADATA_KEY] = live_logs_marker(
+                        LiveLogsStatus.STREAMING, run.id
+                    )
+                await self.client.update_session(session.id, metadata=metadata)
+                tracked = await get_stream_manager().track(
+                    session.id, run, after_event_id=user_message.id, marked=live
                 )
-                await get_stream_manager().track(
-                    session.id, run, after_event_id=user_message.id
-                )
+                if live and not tracked:
+                    await self.client.update_session(
+                        session.id, metadata={LIVE_LOGS_METADATA_KEY: None}
+                    )
             except Exception as exc:
                 logger.warning(
                     f"Failed to store portExternalRunId on session "

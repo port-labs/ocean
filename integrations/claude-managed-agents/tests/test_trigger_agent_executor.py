@@ -612,6 +612,55 @@ async def test_trigger_agent_managed_port_mcp_skips_vault_without_execution_iden
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tracked", [True, False])
+async def test_trigger_agent_marks_live_logs_before_the_stream_opens(
+    tracked: bool,
+) -> None:
+    client_mock = MagicMock()
+    client_mock.create_session = AsyncMock(return_value=sdk_session())
+    client_mock.send_user_message = AsyncMock(return_value=user_message_event())
+    client_mock.update_session = AsyncMock()
+    executor = build_executor(TriggerAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.port_access_token = None
+    run.execution_identity = None
+    run.execution_properties = {
+        "agentId": "agent_1",
+        "environmentId": "env_1",
+        "prompt": "go",
+        "reportSessionStatus": True,
+    }
+    run.output = {}
+    manager = MagicMock()
+    manager.track = AsyncMock(return_value=tracked)
+    mock_ocean = build_mock_ocean()
+    mock_ocean.port_client.update_run_started = AsyncMock()
+
+    with (
+        patch("claude_managed_agents.actions.trigger_agent_executor.ocean", mock_ocean),
+        patch("claude_managed_agents.actions.abstract_executor.ocean", mock_ocean),
+        patch(
+            "claude_managed_agents.actions.abstract_executor.event_context",
+            mock_event_context,
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.get_stream_manager",
+            return_value=manager,
+        ),
+    ):
+        await executor.execute(run)
+
+    marks = [
+        call.kwargs["metadata"].get("portLiveLogs")
+        for call in client_mock.update_session.await_args_list
+    ]
+    assert marks == (["streaming:run_1"] if tracked else ["streaming:run_1", None])
+    assert manager.track.await_args.kwargs["marked"] is True
+
+
+@pytest.mark.asyncio
 async def test_trigger_agent_managed_port_mcp_fails_without_token() -> None:
     existing_vault = SimpleNamespace(id="vault_1", display_name="user@example.com")
     vault_pages: Iterator[list[Any]] = iter([[existing_vault], []])

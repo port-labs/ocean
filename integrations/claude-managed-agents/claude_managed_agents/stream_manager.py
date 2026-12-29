@@ -35,11 +35,12 @@ from port_ocean.core.models import (
 
 from claude_managed_agents.actions.utils import (
     LIVE_LOGS_METADATA_KEY,
-    LIVE_LOGS_RESUME_METADATA_KEY,
     LOG_EVENT_TYPES,
+    MAX_LOG_ENTRIES_PER_REQUEST,
     LiveLogsStatus,
     format_session_event,
     live_logs_marker,
+    partial_position,
     post_log_batches,
 )
 from claude_managed_agents.clients.anthropic_client import AnthropicClient
@@ -77,11 +78,17 @@ class _SessionStream:
     run: IntegrationRun
     # Where to read from after a (re)connect. None: the stream can't tell what it missed, so it never marks the logs.
     last_event_id: str | None
-    buffer: list[WorkflowNodeRunLog] = field(default_factory=list)
+    # The value last written to the session's LIVE_LOGS_METADATA_KEY.
+    marker: str | None = None
+    # The last event whose line reached Port; ``last_event_id`` until the first post.
+    posted_event_id: str | None = None
+    # Lines not posted yet, with the event each one came from.
+    buffer: list[tuple[str, WorkflowNodeRunLog]] = field(default_factory=list)
     seen_event_ids: set[str] = field(default_factory=set)
     flush_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    mark: LiveLogsStatus | None = None
-    lost_logs: bool = False
+    connected: bool = False
+    # Another run tracks the session now, and the marker is its.
+    superseded: bool = False
 
 
 class StreamManager:
@@ -96,10 +103,10 @@ class StreamManager:
 
     The webhook that completes the run can be handled by another process, so
     the stream marks the session metadata (``LIVE_LOGS_METADATA_KEY``). While
-    the mark is ``streaming``, the webhook processor waits. It skips its own copy
-    of the logs only on ``posted``. The mark is removed when lines may be
-    missing. Only workflow node runs are streamed: a failed post on an action
-    run is not reported.
+    the mark is ``streaming``, the webhook processor waits. It posts nothing on
+    ``posted``, and only the later lines on ``partial``, which the stream writes
+    when it stops early or a post fails. Only workflow node runs are streamed: a
+    failed post on an action run is not reported.
     """
 
     def __init__(
@@ -123,12 +130,14 @@ class StreamManager:
         session_id: str,
         run: IntegrationRun,
         after_event_id: str | None = None,
+        marked: bool = False,
     ) -> bool:
         """Register ``session_id`` for live streaming.
 
         ``after_event_id`` is the event to read from, usually the prompt. Without
         it, the stream posts only what it receives and leaves the run's logs to
-        the webhook.
+        the webhook. ``marked`` says the caller already wrote the ``streaming``
+        mark.
 
         Returns ``False`` for action runs, and when the concurrency cap is
         already reached.
@@ -143,14 +152,19 @@ class StreamManager:
             )
             return False
 
-        if session_id in self._sessions:
+        previous = self._sessions.get(session_id)
+        if previous is not None:
             logger.warning(
                 f"StreamManager: session {session_id} already tracked; "
                 f"re-registering for run {run.id}"
             )
+            previous.superseded = True
             await self.untrack(session_id)
 
         state = _SessionStream(session_id, run, after_event_id)
+        state.posted_event_id = after_event_id
+        if marked:
+            state.marker = live_logs_marker(LiveLogsStatus.STREAMING, run.id)
         self._sessions[session_id] = state
 
         task = asyncio.create_task(
@@ -180,6 +194,7 @@ class StreamManager:
         state = self._sessions.pop(session_id, None)
         if state is not None:
             await self._flush(state)
+            await self._release_logs(state)
 
     @property
     def max_concurrent(self) -> int:
@@ -214,7 +229,7 @@ class StreamManager:
 
         for state in list(self._sessions.values()):
             await self._flush(state)
-            await self._hand_over(state)
+            await self._release_logs(state)
 
     async def _stream_session(self, state: _SessionStream) -> None:
         """Open a live SSE stream for the session and accumulate log entries.
@@ -232,6 +247,7 @@ class StreamManager:
                     timeout=_STREAM_TIMEOUT,
                 )
                 async with stream:
+                    state.connected = True
                     await self._mark_logs(state, LiveLogsStatus.STREAMING)
                     # The stream sends only new events, so read the earlier ones after it is open.
                     for missed in await self._read_missed_events(client, state):
@@ -246,8 +262,9 @@ class StreamManager:
                             return
 
                 # Nothing is streamed until the reconnect, so the webhook must not wait for this stream.
-                await self._release_logs(state)
+                state.connected = False
                 await self._flush(state)
+                await self._release_logs(state)
                 await asyncio.sleep(backoff)
             except asyncio.CancelledError:
                 await self._flush(state)
@@ -255,10 +272,11 @@ class StreamManager:
             except Exception as exc:
                 if self._sessions.get(session_id) is not state:
                     return
+                state.connected = False
+                await self._flush(state)
                 await self._release_logs(state)
                 if isinstance(exc, NotFoundError):
                     logger.info(f"StreamManager: session {session_id} no longer exists")
-                    await self._flush(state)
                     self._forget(state)
                     return
                 logger.warning(
@@ -312,7 +330,7 @@ class StreamManager:
             log = None
 
         if log is not None:
-            state.buffer.append(log)
+            state.buffer.append((event.id, log))
             if len(state.buffer) >= self._flush_batch_size or isinstance(
                 event, _FLUSH_NOW_TYPES
             ):
@@ -326,7 +344,9 @@ class StreamManager:
             f"({event.type!r}), closing stream"
         )
         await self._flush(state)
-        await self._mark_logs(state, LiveLogsStatus.POSTED)
+        # A failed post leaves lines in the buffer, and the webhook posts them.
+        if not state.buffer:
+            await self._mark_logs(state, LiveLogsStatus.POSTED)
         self._forget(state)
         return True
 
@@ -350,52 +370,50 @@ class StreamManager:
             return False
 
     async def _mark_logs(self, state: _SessionStream, status: LiveLogsStatus) -> None:
-        if state.mark == status or state.lost_logs or state.last_event_id is None:
+        if state.superseded or state.last_event_id is None:
             return
-        marker = live_logs_marker(status, state.run.id)
+        position = state.posted_event_id if status == LiveLogsStatus.PARTIAL else None
+        marker = live_logs_marker(status, state.run.id, position)
+        if marker == state.marker:
+            return
         if await self._update_metadata(state, {LIVE_LOGS_METADATA_KEY: marker}):
-            state.mark = status
+            state.marker = marker
 
     async def _release_logs(self, state: _SessionStream) -> None:
-        if state.mark is None:
-            return
-        if await self._update_metadata(state, {LIVE_LOGS_METADATA_KEY: None}):
-            state.mark = None
-
-    async def _hand_over(self, state: _SessionStream) -> None:
-        """On shutdown, record where the next process can continue without reposting."""
-        if state.mark is None or state.lost_logs:
-            await self._release_logs(state)
-            return
-        resume = f"{state.run.id}:{state.last_event_id}"
-        await self._update_metadata(
-            state,
-            {LIVE_LOGS_METADATA_KEY: None, LIVE_LOGS_RESUME_METADATA_KEY: resume},
-        )
+        """Stop the webhook waiting, and tell it where to continue from."""
+        if state.marker is not None:
+            await self._mark_logs(state, LiveLogsStatus.PARTIAL)
 
     async def _flush(self, state: _SessionStream) -> None:
-        """Post buffered log entries to Port and clear the buffer."""
+        """Post buffered lines to Port. Lines that fail stay for the next flush."""
         async with state.flush_lock:
-            logs, state.buffer = state.buffer, []
-            if not logs:
-                return
-            try:
-                await post_log_batches(state.run, logs, should_raise=True)
+            while state.buffer:
+                batch = state.buffer[:MAX_LOG_ENTRIES_PER_REQUEST]
+                try:
+                    await post_log_batches(
+                        state.run, [log for _, log in batch], should_raise=True
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        f"StreamManager: failed to flush {len(batch)} log(s) "
+                        f"for session {state.session_id}, will retry: {exc!r}"
+                    )
+                    await self._release_logs(state)
+                    return
+                del state.buffer[: len(batch)]
+                state.posted_event_id = batch[-1][0]
                 logger.debug(
-                    f"StreamManager: flushed {len(logs)} log(s) "
+                    f"StreamManager: flushed {len(batch)} log(s) "
                     f"for session {state.session_id} to run {state.run.id}"
                 )
-            except asyncio.CancelledError:
-                # Keep the lines for the flush that follows the cancel.
-                state.buffer[:0] = logs
-                raise
-            except Exception as exc:
-                logger.warning(
-                    f"StreamManager: failed to flush {len(logs)} log(s) "
-                    f"for session {state.session_id}: {exc!r}"
+                await self._mark_logs(
+                    state,
+                    (
+                        LiveLogsStatus.STREAMING
+                        if state.connected
+                        else LiveLogsStatus.PARTIAL
+                    ),
                 )
-                state.lost_logs = True
-                await self._release_logs(state)
 
     async def _flush_loop(self) -> None:
         """Periodically flush all active session buffers."""
@@ -431,18 +449,14 @@ async def reattach_active_sessions(manager: StreamManager) -> None:
                 if not external_id:
                     continue
                 try:
-                    resume = session.metadata.get(LIVE_LOGS_RESUME_METADATA_KEY)
-                    if resume:
-                        await client.update_session(
-                            session.id, metadata={LIVE_LOGS_RESUME_METADATA_KEY: None}
-                        )
                     run = await ocean.port_client.find_run_by_external_id(external_id)
                     if run is None or not ocean.port_client.is_run_in_progress(run):
                         continue
-                    run_id, _, event_id = (resume or "").partition(":")
-                    after_event_id = event_id if run_id == run.id else None
+                    marker = session.metadata.get(LIVE_LOGS_METADATA_KEY)
                     if await manager.track(
-                        session.id, run, after_event_id=after_event_id
+                        session.id,
+                        run,
+                        after_event_id=partial_position(marker, run.id),
                     ):
                         count += 1
                 except Exception as exc:

@@ -53,6 +53,7 @@ from claude_managed_agents.actions.utils import (
     build_session_link,
     live_logs_marker,
     post_interaction_logs,
+    unposted_events,
 )
 from claude_managed_agents.clients.client_factory import create_anthropic_client
 from claude_managed_agents.stream_manager import get_stream_manager
@@ -215,12 +216,13 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
         last_error = self._last_error_log_message(log_entries)
 
         # Port accepts no logs after the run is completed, so let the live stream finish first.
-        session = await self._wait_for_live_logs(session_id, run.id)
+        await self._wait_for_live_logs(session_id, run.id)
+        # A stream in this process posts what it holds, and updates its mark.
         await get_stream_manager().untrack(session_id, run.id)
 
-        posted = live_logs_marker(LiveLogsStatus.POSTED, run.id)
-        if session is None or session.metadata.get(LIVE_LOGS_METADATA_KEY) != posted:
-            await post_interaction_logs(run, events)
+        session = await self._fetch_session(session_id)
+        marker = session.metadata.get(LIVE_LOGS_METADATA_KEY) if session else None
+        await post_interaction_logs(run, unposted_events(events, marker, run.id))
 
         webhook_succeeded = isinstance(data, SESSION_SUCCESS_WEBHOOK_DATA)
         success = webhook_succeeded and not interaction_failed
@@ -272,9 +274,7 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
             logger.warning(f"Failed to fetch session {session_id}: {error}")
             return None
 
-    async def _wait_for_live_logs(
-        self, session_id: str, run_id: str
-    ) -> BetaManagedAgentsSession | None:
+    async def _wait_for_live_logs(self, session_id: str, run_id: str) -> None:
         streaming = live_logs_marker(LiveLogsStatus.STREAMING, run_id)
         session = await self._fetch_session(session_id)
         for _ in range(_LIVE_LOGS_WAIT_ATTEMPTS):
@@ -285,7 +285,6 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
                 break
             await asyncio.sleep(1)
             session = await self._fetch_session(session_id)
-        return session
 
     async def _build_standard_completion_output(
         self,
