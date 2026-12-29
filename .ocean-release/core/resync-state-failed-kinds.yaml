@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Report the integration resync state as failed when any kind fails during a full resync, instead of completed
