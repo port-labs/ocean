@@ -136,3 +136,22 @@ def comment(
         "created_by": {"object": "user", "id": USER_ID},
         "rich_text": rich_text("Looks good to me"),
     }
+
+
+def event(
+    event_type: str, entity_id: str, entity_type: str, **data: Any
+) -> dict[str, Any]:
+    """A webhook payload as Notion delivers it: ids only, no object."""
+    return {
+        "id": "1782edd6-a853-4d4a-b02c-9c8c16f28e53",
+        "timestamp": "2026-12-28T10:00:00.000Z",
+        "workspace_id": "13950b26-c203-4f3b-b97d-93ec06319565",
+        "subscription_id": "29d75c0d-5546-4414-8459-7b7a92f1fc4b",
+        "integration_id": "0ef2e0e1-9a7c-4b5c-8d4e-4f4c1d6a1f2b",
+        "api_version": "2025-09-03",
+        "type": event_type,
+        "authors": [{"id": USER_ID, "type": "person"}],
+        "attempt_number": 1,
+        "entity": {"id": entity_id, "type": entity_type},
+        "data": data,
+    }

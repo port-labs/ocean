@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.2-beta (2026-12-29)
+
+
+### Features
+
+- Added live events through Notion webhooks: pages, data sources, databases and comments update within seconds. Every event's `X-Notion-Signature` is verified, and on Port's hosted runtime the verification token is stored as an organization secret.
+
+
 ## 0.1.1-beta (2026-12-29)
 
 

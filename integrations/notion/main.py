@@ -20,6 +20,7 @@ from notion.core.exporters.database import DatabaseExporter, ListDatabaseOptions
 from notion.core.exporters.page import ListPageOptions, PageExporter
 from notion.core.exporters.user import ListUserOptions, UserExporter
 from notion.kinds import ObjectKind
+from notion.webhook.registry import register_live_events
 
 
 @ocean.on_resync(ObjectKind.USER)
@@ -72,3 +73,16 @@ async def resync_comments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     async for batch in CommentExporter(create_notion_client()).get_resources(options):
         logger.info(f"Received {len(batch)} Notion comments")
         yield batch
+
+
+@ocean.on_start()
+async def on_start() -> None:
+    logger.info("Starting the Notion integration")
+    if ocean.app.base_url:
+        logger.info(
+            "Notion webhook subscriptions should point at "
+            f"{ocean.app.base_url.rstrip('/')}/integration/webhook"
+        )
+
+
+register_live_events()

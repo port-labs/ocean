@@ -13,4 +13,9 @@ PAGE_SIZE = 100
 REQUESTS_PER_SECOND = 3.0
 MAX_CONCURRENT_REQUESTS = 3
 
+# Live events
+WEBHOOK_PATH = "/webhook"
+SIGNATURE_HEADER = "x-notion-signature"
+SIGNATURE_PREFIX = "sha256="
+
 DOCS_CAPABILITIES_URL = "https://developers.notion.com/reference/capabilities"
