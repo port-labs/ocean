@@ -15,8 +15,7 @@ COPY ./${BUILD_CONTEXT}/pyproject.toml ./${BUILD_CONTEXT}/poetry.lock /app/
 
 RUN poetry install --without dev --no-root --no-interaction --no-ansi --no-cache
 
-# Replace the venv's pip with the base image's copy. Upstream pip's bundled SBOM lists setuptools 70.3.0
-# (only pkg_resources is vendored), which scanners report as CVE-2025-47273.
+# Use the base image's pip in the venv to avoid false positives in vulnerability scans.
 RUN SYSTEM_SITE=/usr/local/lib/python3.13/site-packages \
     && VENV_SITE=/app/.venv/lib/python3.13/site-packages \
     && rm -rf "$VENV_SITE"/pip "$VENV_SITE"/pip-* \
