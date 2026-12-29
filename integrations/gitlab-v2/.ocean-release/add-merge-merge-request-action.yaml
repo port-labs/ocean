@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added a merge_merge_request action that merges a GitLab merge request, with optional squash, custom commit messages, source branch removal, and an expected head SHA guard

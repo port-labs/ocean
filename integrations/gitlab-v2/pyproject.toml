@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "gitlab-v2"
-version = "0.27.6"
+version = "0.28.0"
 description = "Gitlab"
 authors = ["Shariff <mohammed.s@getport.io>"]
 
