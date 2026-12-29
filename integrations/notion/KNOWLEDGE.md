@@ -85,10 +85,10 @@ The connection only sees pages and databases shared with it, and their children.
   - Source: https://developers.notion.com/reference/webhooks
 - Signature:
   - Header: `X-Notion-Signature: sha256=<hex HMAC-SHA256 of the raw body, keyed by the verification token>`.
-  - The integration keeps the first token it receives and checks signatures with it at once. Live events are rejected until a token is known; only the one-time verification request is accepted without one.
-  - On the hosted runtime it also stores the token as the org secret `_<IDENTIFIER>_<TYPE>_WEBHOOK_VERIFICATION_TOKEN` and patches `integrationSpec.notionWebhookVerificationToken` to point at it, as `claude-managed-agents` does for its signing secret. Port then rolls the pod: the secret mapping is part of the pod template, and the `fetch-secrets` init container reads org secrets only at start. The new pod runs a resync on start.
-  - Self-hosted, the captured token lives in memory only, so `notionWebhookVerificationToken` must be set before a restart.
-  - The token is the signing secret, so it's logged only while no token is known, during setup. A later token is neither logged nor adopted, so a forged verification request can't replace it.
+  - Anyone can send a verification request, so every token that arrives during setup is a candidate (the newest 10 are kept). Notion signs events only after the subscription is verified, with its own token, so the integration adopts the candidate that the first signed event verifies with. Live events are rejected until then; only verification requests are accepted without a signature.
+  - On the hosted runtime it then stores the adopted token as the org secret `_<IDENTIFIER>_<TYPE>_WEBHOOK_VERIFICATION_TOKEN` and patches `integrationSpec.notionWebhookVerificationToken` to point at it, as `claude-managed-agents` does for its signing secret. Port then rolls the pod: the secret mapping is part of the pod template, and the `fetch-secrets` init container reads org secrets only at start. The new pod runs a resync on start.
+  - Self-hosted, the adopted token lives in memory only, so `notionWebhookVerificationToken` must be set before a restart.
+  - The token is the signing secret, so tokens are logged only during setup, while none is in use. Once one is in use, a new token is neither logged nor adopted, so a forged verification request can't replace it.
 - Payloads carry ids only ("use the event as a signal"), so every event is re-fetched.
 
 | Event | Kind | Action |

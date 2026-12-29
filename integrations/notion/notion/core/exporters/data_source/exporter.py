@@ -2,15 +2,23 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_iterator_result
 
 from notion.clients.http.notion_client import NotionClient
-from notion.clients.models import NotionObject
+from notion.clients.models import (
+    LastEditedSort,
+    NotionObject,
+    SearchFilter,
+    SearchRequest,
+)
 from notion.core.exporters.abstract_exporter import AbstractExporter
-from notion.core.incremental import NEWEST_FIRST, edited_on_or_after, edited_since
+from notion.core.incremental import edited_on_or_after, edited_since
 
 from .options import ListDataSourceOptions, SingleDataSourceOptions
 
 SEARCH_ENDPOINT = "search"
 DATA_SOURCE_ENDPOINT = "data_sources/{data_source_id}"
-SEARCH_DATA_SOURCES = {"filter": {"property": "object", "value": "data_source"}}
+SEARCH_DATA_SOURCES = SearchRequest(filter=SearchFilter(value="data_source"))
+SEARCH_RECENT_DATA_SOURCES = SearchRequest(
+    filter=SearchFilter(value="data_source"), sort=LastEditedSort()
+)
 CAPABILITY = "Read content"
 
 
@@ -40,7 +48,7 @@ class DataSourceExporter(AbstractExporter[NotionClient]):
         async for results in self.client.send_paginated_request(
             SEARCH_ENDPOINT,
             method="POST",
-            json={**SEARCH_DATA_SOURCES, **NEWEST_FIRST},
+            json=SEARCH_RECENT_DATA_SOURCES,
             capability=CAPABILITY,
         ):
             recent = [item for item in results if edited_on_or_after(item, since)]

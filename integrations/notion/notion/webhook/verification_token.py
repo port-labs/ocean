@@ -1,10 +1,13 @@
 """The webhook verification token: Notion's signing secret for live events.
 
 Notion sends it once, to the webhook URL, when a subscription is created, and
-someone must paste it back into Notion's Verify dialog. The integration keeps
-it so signatures can be checked right away, and on Port's hosted runtime also
-stores it as an organization secret that ``notionWebhookVerificationToken``
-points at, so nobody has to copy it into the integration's settings.
+someone must paste it back into Notion's Verify dialog. Anyone can send that
+request, so every token that arrives during setup is only a candidate. The
+integration adopts the candidate that the first signed event verifies with:
+Notion signs events only after the subscription is verified, with its own
+token. On Port's hosted runtime the adopted token is also stored as an
+organization secret that ``notionWebhookVerificationToken`` points at, so nobody
+has to copy it into the integration's settings.
 """
 
 import httpx
@@ -13,13 +16,29 @@ from port_ocean.context.ocean import ocean
 
 CONFIG_KEY = "notion_webhook_verification_token"
 SPEC_KEY = "notionWebhookVerificationToken"
+# Enough for a few resends; a flood of forged requests can't push Notion's
+# newest token out.
+MAX_CANDIDATES = 10
 
-_captured: dict[str, str] = {}
+_adopted: dict[str, str] = {}
+_candidates: list[str] = []
 
 
 def current_verification_token() -> str | None:
-    """The configured token, else the one captured from Notion in this process."""
-    return ocean.integration_config.get(CONFIG_KEY) or _captured.get(CONFIG_KEY)
+    """The configured token, else the one adopted in this process."""
+    return ocean.integration_config.get(CONFIG_KEY) or _adopted.get(CONFIG_KEY)
+
+
+def add_candidate(token: str) -> None:
+    if token in _candidates:
+        _candidates.remove(token)
+    _candidates.append(token)
+    del _candidates[:-MAX_CANDIDATES]
+
+
+def candidates() -> list[str]:
+    """Newest first."""
+    return list(reversed(_candidates))
 
 
 def secret_name() -> str:
@@ -32,12 +51,13 @@ def secret_name() -> str:
     )
 
 
-async def capture_verification_token(token: str) -> str | None:
-    """Keep the token and, on the hosted runtime, store it as an org secret.
+async def adopt_verification_token(token: str) -> str | None:
+    """Use the token from now on and, on the hosted runtime, store it as an org secret.
 
     Returns the org secret's name when it was stored, else ``None``.
     """
-    _captured[CONFIG_KEY] = token
+    _adopted[CONFIG_KEY] = token
+    _candidates.clear()
     if not ocean.app.is_saas():
         return None
     name = secret_name()
@@ -62,4 +82,5 @@ async def capture_verification_token(token: str) -> str | None:
 
 def forget_captured_token() -> None:
     """For tests."""
-    _captured.clear()
+    _adopted.clear()
+    _candidates.clear()

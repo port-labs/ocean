@@ -6,14 +6,11 @@ object is an idempotent upsert, while a too-small overlap silently drops edits.
 """
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
-
 from port_ocean.core.ocean_types import RAW_ITEM
 
-OVERLAP = timedelta(minutes=5)
+from notion.clients.models import DataSourceQuery, LastEditedFilter, OnOrAfter
 
-# Search can sort by last_edited_time only, which is what lets it stop early.
-NEWEST_FIRST = {"sort": {"direction": "descending", "timestamp": "last_edited_time"}}
+OVERLAP = timedelta(minutes=5)
 
 
 def edited_since(cursor: datetime) -> datetime:
@@ -22,14 +19,13 @@ def edited_since(cursor: datetime) -> datetime:
     return cursor - OVERLAP
 
 
-def edited_since_filter(since: datetime) -> dict[str, Any]:
-    """A data source query filter for rows edited on or after ``since``."""
-    return {
-        "filter": {
-            "timestamp": "last_edited_time",
-            "last_edited_time": {"on_or_after": since.isoformat()},
-        }
-    }
+def edited_since_query(since: datetime) -> DataSourceQuery:
+    """A data source query for rows edited on or after ``since``."""
+    return DataSourceQuery(
+        filter=LastEditedFilter(
+            last_edited_time=OnOrAfter(on_or_after=since.isoformat())
+        )
+    )
 
 
 def edited_on_or_after(item: RAW_ITEM, since: datetime) -> bool:

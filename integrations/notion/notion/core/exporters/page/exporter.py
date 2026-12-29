@@ -4,13 +4,17 @@ from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.utils.cache import cache_iterator_result
 
 from notion.clients.http.notion_client import NotionClient
-from notion.clients.models import NotionObject
+from notion.clients.models import (
+    LastEditedSort,
+    NotionObject,
+    SearchFilter,
+    SearchRequest,
+)
 from notion.core.exporters.abstract_exporter import AbstractExporter
 from notion.core.incremental import (
-    NEWEST_FIRST,
     edited_on_or_after,
     edited_since,
-    edited_since_filter,
+    edited_since_query,
 )
 
 from .options import ListPageOptions, SinglePageOptions
@@ -18,7 +22,11 @@ from .options import ListPageOptions, SinglePageOptions
 SEARCH_ENDPOINT = "search"
 PAGE_ENDPOINT = "pages/{page_id}"
 QUERY_DATA_SOURCE_ENDPOINT = "data_sources/{data_source_id}/query"
-SEARCH_PAGES = {"filter": {"property": "object", "value": "page"}}
+SEARCH_PAGES = SearchRequest(filter=SearchFilter(value="page"))
+# Newest first is what lets an incremental listing stop early.
+SEARCH_RECENT_PAGES = SearchRequest(
+    filter=SearchFilter(value="page"), sort=LastEditedSort()
+)
 CAPABILITY = "Read content"
 
 
@@ -78,7 +86,7 @@ class PageExporter(AbstractExporter[NotionClient]):
                 async for results in self.client.send_paginated_request(
                     QUERY_DATA_SOURCE_ENDPOINT.format(data_source_id=data_source_id),
                     method="POST",
-                    json=edited_since_filter(since),
+                    json=edited_since_query(since),
                     capability=CAPABILITY,
                 ):
                     if pages := _live_pages(results):
@@ -88,7 +96,7 @@ class PageExporter(AbstractExporter[NotionClient]):
         async for results in self.client.send_paginated_request(
             SEARCH_ENDPOINT,
             method="POST",
-            json={**SEARCH_PAGES, **NEWEST_FIRST},
+            json=SEARCH_RECENT_PAGES,
             capability=CAPABILITY,
         ):
             recent = [item for item in results if edited_on_or_after(item, since)]

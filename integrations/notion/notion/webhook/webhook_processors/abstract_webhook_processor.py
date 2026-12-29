@@ -21,19 +21,24 @@ from notion.config.selectors import DataSourceScopedSelector
 from notion.helpers.constants import SIGNATURE_HEADER, SIGNATURE_PREFIX
 from notion.helpers.ids import normalize_id
 from notion.webhook.models import NotionWebhookEvent
-from notion.webhook.verification_token import current_verification_token
+from notion.webhook.verification_token import (
+    adopt_verification_token,
+    candidates,
+    current_verification_token,
+)
 
 
 async def is_signature_valid(event: WebhookEvent) -> bool:
     """Check ``X-Notion-Signature``: HMAC-SHA256 of the raw body, keyed by the
     subscription's verification token.
 
-    Without a token nothing can be verified, so events are rejected until
-    Notion's verification request has been received or
-    ``notionWebhookVerificationToken`` is set.
+    During setup, before a token is in use, the first event that verifies with
+    one of the logged candidate tokens adopts it. Without any token, events are
+    rejected.
     """
     token = current_verification_token()
-    if not token:
+    pending = [] if token else candidates()
+    if not token and not pending:
         logger.warning(
             "Ignored a Notion webhook event: set notionWebhookVerificationToken "
             "to the subscription's verification token to receive live events"
@@ -47,12 +52,31 @@ async def is_signature_valid(event: WebhookEvent) -> bool:
     if not signature:
         logger.warning("Rejected a Notion webhook without X-Notion-Signature")
         return False
-    digest = hmac.new(token.encode(), await request.body(), hashlib.sha256)
-    expected = SIGNATURE_PREFIX + digest.hexdigest()
-    if not hmac.compare_digest(signature, expected):
-        logger.warning("Rejected a Notion webhook with an invalid signature")
-        return False
-    return True
+    body = await request.body()
+    if token:
+        if _signed_with(token, body, signature):
+            return True
+    else:
+        for candidate in pending:
+            if _signed_with(candidate, body, signature):
+                stored_as = await adopt_verification_token(candidate)
+                logger.info(
+                    "Verified the first signed Notion event and started using its "
+                    "verification token"
+                    + (
+                        f", stored as the organization secret '{stored_as}'"
+                        if stored_as
+                        else ""
+                    )
+                )
+                return True
+    logger.warning("Rejected a Notion webhook with an invalid signature")
+    return False
+
+
+def _signed_with(token: str, body: bytes, signature: str) -> bool:
+    digest = hmac.new(token.encode(), body, hashlib.sha256)
+    return hmac.compare_digest(signature, SIGNATURE_PREFIX + digest.hexdigest())
 
 
 def is_from_this_workspace(event: WebhookEvent) -> bool:

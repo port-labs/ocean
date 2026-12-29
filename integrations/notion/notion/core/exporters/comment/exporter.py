@@ -78,7 +78,11 @@ class CommentExporter(AbstractExporter[NotionClient]):
         self, block_id: str, page_id: str
     ) -> AsyncIterator[list[dict[str, Any]]]:
         async for comments in self.client.send_paginated_request(
-            COMMENTS_ENDPOINT, params={"block_id": block_id}, capability=CAPABILITY
+            COMMENTS_ENDPOINT,
+            params={"block_id": block_id},
+            capability=CAPABILITY,
+            # A page or block deleted mid-resync has no comments left to list.
+            missing_ok=True,
         ):
             if comments:
                 yield [{**comment, PAGE_KEY: page_id} for comment in comments]
@@ -91,6 +95,7 @@ class CommentExporter(AbstractExporter[NotionClient]):
             async for blocks in self.client.send_paginated_request(
                 BLOCK_CHILDREN_ENDPOINT.format(block_id=parent_id),
                 capability=CONTENT_CAPABILITY,
+                missing_ok=True,
             ):
                 for block in blocks:
                     if block.get("type") in NOT_PAGE_CONTENT:

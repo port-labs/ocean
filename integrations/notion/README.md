@@ -18,9 +18,10 @@ There are two ways to install:
 2. **Share content with the connection.** Notion only shows a connection what's shared with it. On each top-level page or database, choose **••• → Connections** and add it. Children are included.
 3. **Turn on live events.**
    - On the connection's **Webhooks** tab, create a subscription for `<integration base URL>/integration/webhook`, and select the page, data source, database and comment events.
-   - Notion sends a verification token once. While `notionWebhookVerificationToken` is empty, the integration logs it as `Notion sent a webhook verification token`.
-   - Paste it into **Verify** in Notion. Every event's signature is checked against it.
-   - On Port's hosted runtime, the integration stores the token as an organization secret and sets `notionWebhookVerificationToken` to it, so there's nothing else to configure. Port then restarts the integration to load the secret, which runs a resync.
+   - Notion sends a verification token once. While `notionWebhookVerificationToken` is empty, the integration logs it as `Received a Notion webhook verification token`.
+   - Paste it into **Verify** in Notion. Anyone can send that request, so if several tokens were logged, try the newest first: Notion accepts only its own.
+   - The integration starts using the token with the first event Notion signs with it, and checks every event's signature against it from then on.
+   - On Port's hosted runtime, the integration then stores the token as an organization secret and sets `notionWebhookVerificationToken` to it, so there's nothing else to configure. Port then restarts the integration to load the secret, which runs a resync.
    - Self-hosted, the integration uses the token right away but keeps it only in memory, so also set `notionWebhookVerificationToken` to it (from your secret store) before the next restart.
 
 ## Kinds
