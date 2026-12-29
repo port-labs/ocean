@@ -1083,8 +1083,6 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     )
                 else:
                     await self._run_resync_complete_hooks()
-                # The DSP is told the resync finished so it reconciles the kinds that did
-                # arrive; the integration's own state must still show the failure.
                 return not kind_errors
             finally:
                 if lifecycle_poll_task is not None:
