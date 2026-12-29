@@ -13,6 +13,10 @@ WORKDIR /app
 
 COPY ./${BUILD_CONTEXT}/pyproject.toml ./${BUILD_CONTEXT}/poetry.lock /app/
 
+# Keep pip out of the runtime venv. Its bundled SBOM lists setuptools 70.3.0 (only pkg_resources is
+# vendored), which scanners report as CVE-2025-47273.
+ENV POETRY_VIRTUALENVS_OPTIONS_NO_PIP=true
+
 RUN poetry install --without dev --no-root --no-interaction --no-ansi --no-cache
 
 FROM ${BASE_RUNNER_PYTHON_IMAGE} AS prod
