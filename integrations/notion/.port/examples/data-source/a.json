@@ -1,0 +1,144 @@
+{
+  "object": "data_source",
+  "id": "44485cb5-3784-81ae-8243-000bed3f5374",
+  "cover": null,
+  "icon": null,
+  "created_time": "2026-12-28T19:35:00.000Z",
+  "created_by": {
+    "object": "user",
+    "id": "44485cb5-3784-8135-aa3e-00276f26edb2"
+  },
+  "last_edited_by": {
+    "object": "user",
+    "id": "44485cb5-3784-8135-aa3e-00276f26edb2"
+  },
+  "last_edited_time": "2026-12-28T19:35:00.000Z",
+  "title": [
+    {
+      "type": "text",
+      "text": {
+        "content": "PRDs",
+        "link": null
+      },
+      "annotations": {
+        "bold": false,
+        "italic": false,
+        "strikethrough": false,
+        "underline": false,
+        "code": false,
+        "color": "default"
+      },
+      "plain_text": "PRDs",
+      "href": null
+    }
+  ],
+  "description": [
+    {
+      "type": "text",
+      "text": {
+        "content": "Product requirement docs. Factory agents write here; a PRD moves on once it's Approved.",
+        "link": null
+      },
+      "annotations": {
+        "bold": false,
+        "italic": false,
+        "strikethrough": false,
+        "underline": false,
+        "code": false,
+        "color": "default"
+      },
+      "plain_text": "Product requirement docs. Factory agents write here; a PRD moves on once it's Approved.",
+      "href": null
+    }
+  ],
+  "is_inline": false,
+  "database_type": null,
+  "properties": {
+    "Factory run": {
+      "id": "%3F%3B%40W",
+      "name": "Factory run",
+      "description": null,
+      "type": "url",
+      "url": {}
+    },
+    "Owner": {
+      "id": "DYKh",
+      "name": "Owner",
+      "description": null,
+      "type": "people",
+      "people": {}
+    },
+    "Status": {
+      "id": "rSIM",
+      "name": "Status",
+      "description": null,
+      "type": "status",
+      "status": {
+        "options": [
+          {
+            "id": "d99e4ef1-60e8-4fbc-83de-461a7a3c22f7",
+            "name": "Draft",
+            "color": "gray",
+            "description": null
+          },
+          {
+            "id": "715fc7cd-179a-409e-ab8b-414f46a06e44",
+            "name": "In review",
+            "color": "yellow",
+            "description": null
+          },
+          {
+            "id": "061f9ac2-b5ca-4e89-8a8b-3559cf544b39",
+            "name": "Approved",
+            "color": "green",
+            "description": null
+          }
+        ],
+        "groups": [
+          {
+            "id": "402ac48c-57b1-4ff4-bba4-57f39fc162fc",
+            "name": "To-do",
+            "color": "gray",
+            "option_ids": [
+              "d99e4ef1-60e8-4fbc-83de-461a7a3c22f7",
+              "715fc7cd-179a-409e-ab8b-414f46a06e44",
+              "061f9ac2-b5ca-4e89-8a8b-3559cf544b39"
+            ]
+          },
+          {
+            "id": "2dd40f91-98b1-460c-b242-fc9dc5a69125",
+            "name": "In progress",
+            "color": "blue",
+            "option_ids": []
+          },
+          {
+            "id": "56589acb-826b-40ac-a5f9-e6230af9c4e0",
+            "name": "Complete",
+            "color": "green",
+            "option_ids": []
+          }
+        ],
+        "default_option": "Draft"
+      }
+    },
+    "Name": {
+      "id": "title",
+      "name": "Name",
+      "description": null,
+      "type": "title",
+      "title": {}
+    }
+  },
+  "parent": {
+    "type": "database_id",
+    "database_id": "44485cb5-3784-81a7-b947-f63aa8e11798"
+  },
+  "database_parent": {
+    "type": "page_id",
+    "page_id": "44485cb5-3784-801b-b6a6-e5de183f9448"
+  },
+  "url": "https://app.notion.com/p/44485cb5378481a7b947f63aa8e11798",
+  "public_url": null,
+  "in_trash": false,
+  "archived": false
+}

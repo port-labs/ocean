@@ -1,0 +1,74 @@
+deleteDependentEntities: true
+createMissingRelatedEntities: true
+resources:
+  - kind: user
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: .name // .id
+          blueprint: '"notionUser"'
+          properties:
+            type: .type
+            email: .person.email // null
+            avatarUrl: .avatar_url
+  - kind: database
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: '[.title[]?.plain_text] | join("")'
+          blueprint: '"notionDatabase"'
+          properties:
+            url: .url
+            publicUrl: .public_url
+            description: '[.description[]?.plain_text] | join("")'
+            isInline: .is_inline
+            dataSourceCount: .data_sources | length
+            createdTime: .created_time
+            lastEditedTime: .last_edited_time
+  - kind: data-source
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: '[.title[]?.plain_text] | join("")'
+          blueprint: '"notionDataSource"'
+          properties:
+            url: .url
+            description: '[.description[]?.plain_text] | join("")'
+            propertyNames: .properties | keys
+            propertiesSchema: .properties | map_values({id, type})
+            statusOptions: '[.properties[] | select(.type == "status") | .status.options[].name]'
+            createdTime: .created_time
+            lastEditedTime: .last_edited_time
+          relations:
+            database: .parent.database_id
+  - kind: page
+    selector:
+      query: 'true'
+      dataSourceIds: []
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: '[.properties[] | select(.type == "title") | .title[]?.plain_text] | join("")'
+          blueprint: '"notionPage"'
+          properties:
+            url: .url
+            publicUrl: .public_url
+            status: '[.properties[] | select(.type == "status") | .status.name] | first'
+            properties: .properties
+            createdTime: .created_time
+            lastEditedTime: .last_edited_time
+          relations:
+            dataSource: .parent.data_source_id // null
+            parentPage: .parent.page_id // null
+            createdBy: .created_by.id
+            lastEditedBy: .last_edited_by.id

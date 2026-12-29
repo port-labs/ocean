@@ -1,0 +1,11 @@
+{
+  "object": "user",
+  "id": "444d872b-594c-8107-a6e9-00028fc8194a",
+  "name": "Ada Lovelace",
+  "avatar_url": "https://example.com/avatar.png",
+  "type": "person",
+  "person": {
+    "email": "reviewer@example.com",
+    "email_verified": true
+  }
+}

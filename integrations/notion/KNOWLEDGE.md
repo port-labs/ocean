@@ -1,0 +1,72 @@
+# Notion integration knowledge
+
+## Docs
+
+- API reference: https://developers.notion.com/reference/intro
+- Changes by version: https://developers.notion.com/reference/changes-by-version
+
+## Integration-wide
+
+- Base URL: `https://api.notion.com/v1`. No regional or self-hosted variants.
+- App host (deep links): every object has its own `url` (`https://app.notion.com/p/...`). Notion says these URLs aren't stable, so identifiers are always the object `id`. Source: https://developers.notion.com/reference/versioning
+- Auth: `Authorization: Bearer <internal integration secret>`, which starts with `ntn_` (older ones with `secret_`). It doesn't expire. Source: https://developers.notion.com/guides/connections-and-tokens/internal-connections
+- Version: every request sends `Notion-Version: 2025-09-03`.
+  - This version splits a database into a container (`/v1/databases`) and its data sources (`/v1/data_sources`). The property schema lives on the data source.
+  - **Why not `2026-12-01`, the latest:** on 2026-12-01, Search and Query a data source return only the title property unless `filter_properties` names the others. Syncing every page's status would then need one Retrieve page call per page. At 3 requests a second, a 3,000-page workspace would take about 17 extra minutes per resync. On 2025-09-03 they return all properties.
+  - Moving to a newer version is a matter of `NOTION_VERSION` plus that per-page fetch.
+  - Source: https://developers.notion.com/guides/get-started/upgrade-guide-2026-12-01
+- Pagination: cursor based, with `start_cursor` and `page_size` (max 100) in, and `results`, `has_more` and `next_cursor` out. GET endpoints take these as query params; Search and Query a data source take them in the POST body. Source: https://developers.notion.com/reference/pagination
+- Rate limits:
+  - 180 requests a minute per connection (an average of 3 a second); 600 a minute on Business and Enterprise.
+  - 429 `rate_limited` comes with `Retry-After` in seconds. Ocean's HTTP client retries 429 and honours `Retry-After`.
+  - The client also paces itself to 3 requests a second, with at most 3 in flight (`NotionClient`).
+  - Source: https://developers.notion.com/reference/request-limits
+- Errors: `{"object":"error","status":...,"code":...,"message":...}`.
+  - 404 `object_not_found` means the object was deleted or isn't shared with the connection: the client returns `{}`.
+  - 403 `restricted_resource` means a capability is missing: the client raises `MissingCapabilityError` naming the capability.
+  - Source: https://developers.notion.com/reference/status-codes
+
+### Resources (sync kinds)
+
+| Kind | List endpoint | Get-one endpoint | Parent | Notes |
+|---|---|---|---|---|
+| user | GET /users | GET /users/{id} | none | Members and bots; guests aren't listed |
+| database | via data sources' `parent.database_id` | GET /databases/{id} | page or workspace | Search can't return databases on 2025-09-03 |
+| data-source | POST /search `{"filter":{"value":"data_source"}}` | GET /data_sources/{id} | database | Search returns the full property schema |
+| page | POST /search `{"filter":{"value":"page"}}`, or POST /data_sources/{id}/query per selected data source | GET /pages/{id} | data source, page, workspace or block | Properties include status |
+
+### Permissions / capabilities
+
+| Kind / feature | Capability | Required? |
+|---|---|---|
+| database, data-source, page | Read content | yes |
+| user | Read user information (with emails for `email`) | for the user kind |
+
+The connection only sees pages and databases shared with it, and their children. Source: https://developers.notion.com/reference/capabilities
+
+### Data formats
+
+- Timestamps: ISO 8601 (`2026-12-21T10:00:00.000Z`).
+- Rich text: arrays of `{plain_text, ...}`; mappings join the `plain_text` values.
+- Status property value: `{"type":"status","status":{"id","name","color"} | null}`.
+
+## Kind notes
+
+### page
+
+- The default lists every page shared with the connection through Search. Notion's docs warn that Search isn't a complete inventory, because its index lags.
+- `dataSourceIds` on the selector switches to querying those data sources, which is exact.
+- Trashed pages are dropped.
+- The default mapping's `status` is the first property of type `status`.
+
+### database
+
+- On 2025-09-03, Search returns pages and data sources, not databases.
+- Databases are therefore discovered from the data sources' `parent.database_id`, each retrieved once.
+- A database object has no `created_by` or `last_edited_by` on this version (verified against the live API); authorship lives on the data source and its pages.
+
+## Incomplete results
+
+- Search and Query a data source can end a listing with `has_more: false` and `request_status: {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}`, for example at Query's 10,000-row cap.
+- The client raises `IncompleteResultError` on such a page, so the kind fails instead of Ocean deleting what's missing from Port. Narrow the resource with `dataSourceIds`.
+- Source: https://developers.notion.com/reference/query-a-data-source
