@@ -1,8 +1,8 @@
-from notion.config.selectors import NotionCommentSelector
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 
+from notion.config.selectors import NotionCommentSelector
 from notion.webhook.webhook_processors import comment_webhook_processor
 from notion.webhook.webhook_processors.comment_webhook_processor import (
     CommentWebhookProcessor,
@@ -75,3 +75,36 @@ async def test_narrowed_resource_skips_comments_on_other_data_sources() -> None:
     assert skipped.updated_raw_results == []
     assert skipped.deleted_raw_results == [{"id": COMMENT_ID}]
     assert kept.updated_raw_results == [{**comment(), "__page_id": CHILD_PAGE_ID}]
+
+
+async def test_inline_comment_syncs_only_when_the_selector_opts_in() -> None:
+    inline = {
+        **comment(),
+        "parent": {"type": "block_id", "block_id": "a-paragraph-block"},
+    }
+    responses = {
+        f"comments/{COMMENT_ID}": inline,
+        "blocks/a-paragraph-block": {
+            "object": "block",
+            "parent": {"type": "page_id", "page_id": CHILD_PAGE_ID},
+        },
+    }
+    client = MagicMock()
+    client.send_api_request = AsyncMock(
+        side_effect=lambda endpoint, **_: responses[endpoint]
+    )
+    config = MagicMock()
+    with patch.object(
+        comment_webhook_processor, "create_notion_client", return_value=client
+    ):
+        config.selector = NotionCommentSelector.parse_obj({"query": "true"})
+        off = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
+        config.selector = NotionCommentSelector.parse_obj(
+            {"query": "true", "includeInlineComments": True}
+        )
+        on = await _processor(PAYLOAD).handle_event(PAYLOAD, config)
+    # Off, the resync wouldn't list it either, so it's removed, not added.
+    assert off.updated_raw_results == [] and off.deleted_raw_results == [
+        {"id": COMMENT_ID}
+    ]
+    assert on.updated_raw_results == [{**inline, "__page_id": CHILD_PAGE_ID}]

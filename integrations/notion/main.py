@@ -66,7 +66,10 @@ async def resync_pages(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_resync(ObjectKind.COMMENT)
 async def resync_comments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     selector = cast(NotionCommentResourceConfig, event.resource_config).selector
-    options = ListCommentOptions(data_source_ids=selector.data_source_ids)
+    options = ListCommentOptions(
+        data_source_ids=selector.data_source_ids,
+        include_inline=selector.include_inline_comments,
+    )
     async for batch in CommentExporter(create_notion_client()).get_resources(options):
         logger.info(f"Received {len(batch)} Notion comments")
         yield batch

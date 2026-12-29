@@ -101,7 +101,7 @@ The connection only sees pages and databases shared with it, and their children.
 | database.created, .moved, .undeleted, .deleted (and .content_updated, .schema_updated on older versions) | database | re-fetch, upsert or delete |
 | database.created, .undeleted | data-source | upsert the database's data sources: Notion sends no data_source.created for a new database (verified live) |
 | view.\*, file_upload.\*, any other type | none | acknowledged and ignored, so Notion doesn't retry |
-| comment.created, .updated, .deleted | comment | re-fetch; upsert page discussions, delete if gone. Inline (block) comments are skipped |
+| comment.created, .updated, .deleted | comment | re-fetch; upsert, delete if gone. Inline (block) comments only with `includeInlineComments`; their page is found by following the block's parents |
 
 - Delivery:
   - Aggregated events (content, moved, deleted) arrive about a minute late.
@@ -120,4 +120,4 @@ The connection only sees pages and databases shared with it, and their children.
 
 ## Open questions
 
-- Whether `GET /comments?block_id=<page>` also returns comments on blocks inside the page. Notion's docs don't say, so only page discussions (`parent.type == "page_id"`) are synced, from both resync and live events. Syncing inline comments from webhooks alone would let the next resync delete them again.
+- `GET /comments?block_id=<page>` returns only the page's own discussion, not comments on its blocks (checked against the API). With `includeInlineComments`, the resync walks the page's blocks (`GET /blocks/{id}/children`, recursively, skipping child pages and databases) and lists comments per block: one call per block. Live events follow the same switch, so a resync never deletes what a webhook added.

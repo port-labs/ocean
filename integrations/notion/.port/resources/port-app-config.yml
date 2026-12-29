@@ -76,6 +76,7 @@ resources:
     selector:
       query: 'true'
       dataSourceIds: []
+      includeInlineComments: false
     port:
       entity:
         mappings:
@@ -85,6 +86,7 @@ resources:
           properties:
             text: '[.rich_text[]?.plain_text] | join("")'
             discussionId: .discussion_id
+            blockId: .parent.block_id
             createdTime: .created_time
             lastEditedTime: .last_edited_time
           relations:

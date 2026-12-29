@@ -36,3 +36,14 @@ class NotionCommentSelector(DataSourceScopedSelector):
             "one API call per page, so narrowing this speeds up the resync."
         ),
     )
+    include_inline_comments: bool = Field(
+        default=False,
+        alias="includeInlineComments",
+        title="Include inline comments",
+        description=(
+            "Also sync comments on a page's text and blocks, not only its "
+            "page-level discussion. Notion lists these per block, so the resync "
+            "reads every block of every selected page: narrow it with "
+            "dataSourceIds."
+        ),
+    )

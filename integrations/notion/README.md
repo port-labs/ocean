@@ -91,6 +91,6 @@ Mapping, next to the default `page` resource:
           lastEditedBy: .last_edited_by.id
 ```
 
-`dataSourceIds` applies to live events too, so edits to pages in other databases never reach `notionPrd`. Reviewer comments sync as `notionComment` entities related to the page. Only page discussions sync: inline comments on a block of text don't.
+`dataSourceIds` applies to live events too, so edits to pages in other databases never reach `notionPrd`. Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, so keep `dataSourceIds` set.
 
 Notion sends no event when a comment is **resolved**. A resolved comment leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).

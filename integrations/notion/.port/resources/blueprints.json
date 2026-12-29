@@ -205,6 +205,11 @@
           "type": "string",
           "title": "Discussion"
         },
+        "blockId": {
+          "type": "string",
+          "title": "Block",
+          "description": "The block an inline comment is on. Empty for page-level comments."
+        },
         "createdTime": {
           "type": "string",
           "format": "date-time",

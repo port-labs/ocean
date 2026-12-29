@@ -6,6 +6,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from notion.clients.client_factory import create_notion_client
+from notion.config.selectors import NotionCommentSelector
 from notion.core.exporters.comment import CommentExporter, SingleCommentOptions
 from notion.core.exporters.comment.live_events import COMMENT_EVENTS
 from notion.core.exporters.page import PageExporter, SinglePageOptions
@@ -32,7 +33,10 @@ class CommentWebhookProcessor(NotionAbstractWebhookProcessor):
         comment_id = NotionWebhookEvent.model_validate(payload).entity.id
         client = create_notion_client()
         comment = await CommentExporter(client).get_resource(
-            SingleCommentOptions(comment_id=comment_id)
+            SingleCommentOptions(
+                comment_id=comment_id,
+                include_inline=_includes_inline(resource_config),
+            )
         )
         data_source_ids = selected_data_source_ids(resource_config)
         if comment and data_source_ids:
@@ -42,3 +46,10 @@ class CommentWebhookProcessor(NotionAbstractWebhookProcessor):
             if outside_selection(page, data_source_ids):
                 return deleted(comment_id)
         return upserted_or_deleted(comment_id, comment)
+
+
+def _includes_inline(resource_config: ResourceConfig) -> bool:
+    selector = resource_config.selector
+    return isinstance(selector, NotionCommentSelector) and (
+        selector.include_inline_comments
+    )
