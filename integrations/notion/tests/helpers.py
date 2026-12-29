@@ -2,6 +2,20 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+from pydantic import BaseModel
+
+
+def _as_dicts(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Request bodies as the API receives them, so tests can compare plain JSON."""
+    return {
+        key: (
+            value.model_dump(exclude_none=True)
+            if isinstance(value, BaseModel)
+            else value
+        )
+        for key, value in kwargs.items()
+    }
+
 
 class FakeNotion:
     """Stands in for NotionClient: answers by endpoint and records every call."""
@@ -18,12 +32,12 @@ class FakeNotion:
     async def send_paginated_request(
         self, endpoint: str, **kwargs: Any
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        self.calls.append((endpoint, kwargs))
+        self.calls.append((endpoint, _as_dicts(kwargs)))
         for batch in self.paginated.get(endpoint, []):
             yield batch
 
     async def send_api_request(self, endpoint: str, **kwargs: Any) -> dict[str, Any]:
-        self.calls.append((endpoint, kwargs))
+        self.calls.append((endpoint, _as_dicts(kwargs)))
         return dict(self.single.get(endpoint, {}))
 
 

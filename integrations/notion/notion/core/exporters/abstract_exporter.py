@@ -10,7 +10,7 @@ ClientT = TypeVar("ClientT", bound=NotionClient)
 
 
 class BaseOptions(BaseModel):
-    """Options every exporter accepts. Built from the selector in main.py."""
+    """Options every exporter accepts. Built from the resource config in core/registry.py."""
 
 
 class AbstractExporter(ABC, Generic[ClientT]):
