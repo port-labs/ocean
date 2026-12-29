@@ -1216,39 +1216,45 @@ def test_status_labels_are_two_words_max() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "live_logs_run_id, posts_logs", [(None, True), ("other-run", True), ("own", False)]
+    "markers, posts_logs",
+    [
+        ([None], True),
+        (["posted:other-run"], True),
+        (["posted:{run}"], False),
+        (["streaming:{run}", "posted:{run}"], False),
+        (["streaming:{run}"], True),
+    ],
 )
-async def test_trigger_skips_logs_the_live_stream_posted(
-    live_logs_run_id: str | None, posts_logs: bool
+async def test_trigger_posts_logs_unless_the_live_stream_did(
+    markers: list[str | None], posts_logs: bool
 ) -> None:
     payload = _webhook_payload()
     processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
     run = _wf_node_run()
-    metadata = {}
-    if live_logs_run_id is not None:
-        owner = run.id if live_logs_run_id == "own" else live_logs_run_id
-        metadata = {LIVE_LOGS_METADATA_KEY: owner}
+    sessions = [
+        MagicMock(
+            metadata=(
+                {LIVE_LOGS_METADATA_KEY: marker.format(run=run.id)} if marker else {}
+            )
+        )
+        for marker in markers
+    ]
+
+    async def _fetch(_session_id: str) -> MagicMock:
+        return sessions.pop(0) if len(sessions) > 1 else sessions[0]
 
     mock_ocean = MagicMock()
     mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=run)
     mock_ocean.port_client.is_run_in_progress = MagicMock(return_value=True)
     mock_ocean.port_client.report_run_completed = AsyncMock()
     post_logs = AsyncMock()
+    module = "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor"
 
     with (
-        patch(
-            "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor.ocean",
-            mock_ocean,
-        ),
-        patch(
-            "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor.post_interaction_logs",
-            post_logs,
-        ),
-        patch.object(
-            processor,
-            "_fetch_session",
-            AsyncMock(return_value=MagicMock(metadata=metadata)),
-        ),
+        patch(f"{module}.ocean", mock_ocean),
+        patch(f"{module}.post_interaction_logs", post_logs),
+        patch(f"{module}.asyncio.sleep", AsyncMock()),
+        patch.object(processor, "_fetch_session", _fetch),
         patch.object(
             processor,
             "_build_standard_completion_output",
