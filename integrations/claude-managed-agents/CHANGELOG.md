@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.19 (2026-12-29)
+
+
+### Bug Fixes
+
+- Post Claude session logs to the Port run while the session runs, including one line per tool call, instead of only when it ends
+
+
 ## 0.19.18 (2026-12-28)
 
 
