@@ -8,6 +8,7 @@ from aiolimiter import AsyncLimiter
 from loguru import logger
 from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.utils import http_async_client
+from pydantic import BaseModel
 
 from notion.clients.models import NotionListResponse
 from notion.helpers.constants import (
@@ -17,7 +18,11 @@ from notion.helpers.constants import (
     PAGE_SIZE,
     REQUESTS_PER_SECOND,
 )
-from notion.helpers.exceptions import IncompleteResultError, MissingCapabilityError
+from notion.helpers.exceptions import (
+    IncompleteResultError,
+    ListingNotFoundError,
+    MissingCapabilityError,
+)
 
 Method = Literal["GET", "POST"]
 
@@ -49,8 +54,8 @@ class NotionClient:
         self,
         endpoint: str,
         method: Method = "GET",
-        params: dict[str, Any] | None = None,
-        json: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
+        json: BaseModel | None = None,
         capability: str | None = None,
     ) -> dict[str, Any]:
         """Send one request. A 404 returns ``{}``: the object is gone or not shared.
@@ -58,10 +63,21 @@ class NotionClient:
         ``capability`` names the integration capability the endpoint needs, so a
         403 tells the user exactly what to turn on.
         """
+        body = json.model_dump(exclude_none=True) if json is not None else None
+        return await self._send(endpoint, method, params, body, capability)
+
+    async def _send(
+        self,
+        endpoint: str,
+        method: Method,
+        params: dict[str, Any] | None,
+        body: dict[str, Any] | None,
+        capability: str | None,
+    ) -> dict[str, Any]:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         async with self._semaphore, self._rate_limiter:
             response = await self._http_client.request(
-                method, url, params=params, json=json, headers=self._headers
+                method, url, params=params, json=body, headers=self._headers
             )
         try:
             response.raise_for_status()
@@ -83,35 +99,40 @@ class NotionClient:
         self,
         endpoint: str,
         method: Method = "GET",
-        params: dict[str, Any] | None = None,
-        json: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
+        json: BaseModel | None = None,
         capability: str | None = None,
+        missing_ok: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Yield each page of ``results``, following ``next_cursor``.
 
         GET endpoints take the cursor in the query string, POST endpoints in the
         body, as the Notion pagination docs describe. A page Notion marks
         incomplete raises :class:`IncompleteResultError`.
+
+        A 404 raises :class:`ListingNotFoundError`, because an empty listing would
+        let Ocean delete everything it held. ``missing_ok`` is for listings under
+        one object, such as a page's comments, where the object being gone means
+        there's nothing to list.
         """
+        base_body = json.model_dump(exclude_none=True) if json is not None else {}
         cursor: str | None = None
         while True:
             paging: dict[str, Any] = {"page_size": PAGE_SIZE}
             if cursor:
                 paging["start_cursor"] = cursor
             if method == "GET":
-                response = await self.send_api_request(
-                    endpoint,
-                    params={**(params or {}), **paging},
-                    capability=capability,
+                response = await self._send(
+                    endpoint, "GET", {**(params or {}), **paging}, None, capability
                 )
             else:
-                response = await self.send_api_request(
-                    endpoint,
-                    method="POST",
-                    params=params,
-                    json={**(json or {}), **paging},
-                    capability=capability,
+                response = await self._send(
+                    endpoint, "POST", params, {**base_body, **paging}, capability
                 )
+            if not response:
+                if missing_ok:
+                    return
+                raise ListingNotFoundError(endpoint)
             page = NotionListResponse.model_validate(response)
             if page.is_incomplete:
                 raise IncompleteResultError(

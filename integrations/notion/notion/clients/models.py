@@ -28,6 +28,40 @@ class NotionListResponse(BaseModel):
         )
 
 
+class SearchFilter(BaseModel):
+    property: Literal["object"] = "object"
+    value: Literal["page", "data_source"]
+
+
+class LastEditedSort(BaseModel):
+    """Search can sort by ``last_edited_time`` only."""
+
+    timestamp: Literal["last_edited_time"] = "last_edited_time"
+    direction: Literal["ascending", "descending"] = "descending"
+
+
+class SearchRequest(BaseModel):
+    """The body of POST /search, without paging."""
+
+    filter: SearchFilter
+    sort: LastEditedSort | None = None
+
+
+class OnOrAfter(BaseModel):
+    on_or_after: str
+
+
+class LastEditedFilter(BaseModel):
+    timestamp: Literal["last_edited_time"] = "last_edited_time"
+    last_edited_time: OnOrAfter
+
+
+class DataSourceQuery(BaseModel):
+    """The body of POST /data_sources/{id}/query, without paging."""
+
+    filter: LastEditedFilter | None = None
+
+
 class NotionParent(BaseModel):
     """Where a Notion object lives. Only the key matching ``type`` is set."""
 

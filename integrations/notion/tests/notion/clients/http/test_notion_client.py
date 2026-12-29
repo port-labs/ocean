@@ -6,10 +6,15 @@ import httpx
 import pytest
 
 from notion.clients.http.notion_client import NotionClient
+from notion.clients.models import SearchFilter, SearchRequest
 from notion.helpers.constants import NOTION_VERSION
 from loguru import logger
 
-from notion.helpers.exceptions import IncompleteResultError, MissingCapabilityError
+from notion.helpers.exceptions import (
+    IncompleteResultError,
+    ListingNotFoundError,
+    MissingCapabilityError,
+)
 
 BASE = "https://api.notion.test/v1"
 
@@ -86,7 +91,7 @@ async def test_post_pagination_sends_cursor_in_body(client: NotionClient) -> Non
         _response(200, {"results": [], "has_more": False, "next_cursor": None}),
     ]
     request = AsyncMock(side_effect=pages)
-    search = {"filter": {"property": "object", "value": "page"}}
+    search = SearchRequest(filter=SearchFilter(value="page"))
     with patch.object(client._http_client, "request", request):
         batches = [
             b
@@ -98,8 +103,12 @@ async def test_post_pagination_sends_cursor_in_body(client: NotionClient) -> Non
     assert batches == [[{"id": 1}]]  # an empty last page yields nothing
     bodies = [call.kwargs["json"] for call in request.call_args_list]
     assert bodies == [
-        {**search, "page_size": 100},
-        {**search, "page_size": 100, "start_cursor": "c2"},
+        {**search.model_dump(exclude_none=True), "page_size": 100},
+        {
+            **search.model_dump(exclude_none=True),
+            "page_size": 100,
+            "start_cursor": "c2",
+        },
     ]
     assert all(call.args[0] == "POST" for call in request.call_args_list)
 
@@ -174,3 +183,24 @@ async def test_complete_request_status_is_a_normal_last_page(
             b async for b in client.send_paginated_request("search", method="POST")
         ]
     assert batches == [[{"id": 1}]]
+
+
+async def test_a_listing_that_404s_fails_instead_of_reading_as_empty(
+    client: NotionClient,
+) -> None:
+    # An empty listing would make Ocean delete everything the kind held.
+    with patch.object(
+        client._http_client, "request", AsyncMock(return_value=_response(404))
+    ):
+        with pytest.raises(ListingNotFoundError):
+            async for _ in client.send_paginated_request(
+                "data_sources/gone/query", method="POST"
+            ):
+                pass
+        batches = [
+            b
+            async for b in client.send_paginated_request(
+                "comments", params={"block_id": "gone"}, missing_ok=True
+            )
+        ]
+    assert batches == []
