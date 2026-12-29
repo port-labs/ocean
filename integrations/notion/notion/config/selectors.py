@@ -24,3 +24,26 @@ class NotionPageSelector(DataSourceScopedSelector):
             "database). Empty syncs every page shared with the integration."
         ),
     )
+
+
+class NotionCommentSelector(DataSourceScopedSelector):
+    data_source_ids: list[str] = Field(
+        default_factory=list,
+        alias="dataSourceIds",
+        title="Data source IDs",
+        description=(
+            "Sync only comments on the pages of these data sources. Comments cost "
+            "one API call per page, so narrowing this speeds up the resync."
+        ),
+    )
+    include_inline_comments: bool = Field(
+        default=False,
+        alias="includeInlineComments",
+        title="Include inline comments",
+        description=(
+            "Also sync comments on a page's text and blocks, not only its "
+            "page-level discussion. Notion lists these per block, so the resync "
+            "reads every block of every selected page: narrow it with "
+            "dataSourceIds."
+        ),
+    )

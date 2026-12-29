@@ -72,3 +72,23 @@ resources:
             parentPage: .parent.page_id // null
             createdBy: .created_by.id
             lastEditedBy: .last_edited_by.id
+  - kind: comment
+    selector:
+      query: 'true'
+      dataSourceIds: []
+      includeInlineComments: false
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: '[.rich_text[]?.plain_text] | join("") | .[0:80]'
+          blueprint: '"notionComment"'
+          properties:
+            text: '[.rich_text[]?.plain_text] | join("")'
+            discussionId: .discussion_id
+            blockId: .parent.block_id
+            createdTime: .created_time
+            lastEditedTime: .last_edited_time
+          relations:
+            page: .__page_id
+            author: .created_by.id

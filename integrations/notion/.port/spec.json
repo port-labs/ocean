@@ -21,6 +21,9 @@
         },
         {
           "kind": "page"
+        },
+        {
+          "kind": "comment"
         }
       ]
     }
@@ -31,7 +34,7 @@
       "required": true,
       "type": "string",
       "sensitive": true,
-      "description": "Internal integration secret (starts with <code>ntn_</code>). Create a connection at <a target=\"_blank\" href=\"https://www.notion.so/profile/integrations\">Notion integrations</a> with the Read content capability, plus Read user information for users, then share the pages and databases to sync with it."
+      "description": "Internal integration secret (starts with <code>ntn_</code>). Create a connection at <a target=\"_blank\" href=\"https://www.notion.so/profile/integrations\">Notion integrations</a> with the Read content capability, plus Read comments for comments and Read user information for users, then share the pages and databases to sync with it."
     },
     {
       "name": "notionBaseUrl",

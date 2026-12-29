@@ -18,9 +18,10 @@ def test_every_kind_is_in_the_config() -> None:
 
 
 def test_data_source_ids_are_normalized_to_notions_form() -> None:
-    from notion.config.selectors import NotionPageSelector
+    from notion.config.selectors import NotionCommentSelector, NotionPageSelector
 
     raw = {"query": "true", "dataSourceIds": ["44485CB5378481ECB5CFCB9D85DA6E80"]}
-    assert NotionPageSelector.parse_obj(raw).data_source_ids == [
-        "44485cb5-3784-81ec-b5cf-cb9d85da6e80"
-    ]
+    for selector in (NotionPageSelector, NotionCommentSelector):
+        assert selector.parse_obj(raw).data_source_ids == [
+            "44485cb5-3784-81ec-b5cf-cb9d85da6e80"
+        ]

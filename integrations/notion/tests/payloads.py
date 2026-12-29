@@ -7,6 +7,7 @@ DATABASE_ID = "248104cd-477e-80fd-b757-e945d38000bd"
 DATA_SOURCE_ID = "248104cd-477e-80af-bc30-000bd28de8f9"
 PAGE_ID = "be633bf1-dfa0-436d-b259-571129a590e5"
 CHILD_PAGE_ID = "59833787-2cf9-4fdf-8782-e53db20768a5"
+COMMENT_ID = "249911a1-25e8-80b5-a2b1-001d9e2b6839"
 
 
 def rich_text(text: str) -> list[dict[str, Any]]:
@@ -119,4 +120,19 @@ def workspace_page(page_id: str = PAGE_ID) -> dict[str, Any]:
         "properties": {
             "title": {"id": "title", "type": "title", "title": rich_text("Home")}
         },
+    }
+
+
+def comment(
+    comment_id: str = COMMENT_ID, page_id: str = CHILD_PAGE_ID
+) -> dict[str, Any]:
+    return {
+        "object": "comment",
+        "id": comment_id,
+        "parent": {"type": "page_id", "page_id": page_id},
+        "discussion_id": "f1407351-36f5-4c49-a13c-49f8ba11776d",
+        "created_time": "2026-12-03T10:00:00.000Z",
+        "last_edited_time": "2026-12-03T10:00:00.000Z",
+        "created_by": {"object": "user", "id": USER_ID},
+        "rich_text": rich_text("Looks good to me"),
     }

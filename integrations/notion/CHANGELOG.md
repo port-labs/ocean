@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.1-beta (2026-12-29)
+
+
+### Features
+
+- Added the `comment` kind: open comments on pages, related to their page and author. `includeInlineComments` also syncs comments on a page's text and blocks.
+
+
 ## 0.1.0-beta (2026-12-29)
 
 

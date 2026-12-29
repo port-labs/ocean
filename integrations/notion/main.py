@@ -7,7 +7,11 @@ from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
 
 from notion.clients.client_factory import create_notion_client
-from notion.config.resources import NotionPageResourceConfig
+from notion.config.resources import (
+    NotionCommentResourceConfig,
+    NotionPageResourceConfig,
+)
+from notion.core.exporters.comment import CommentExporter, ListCommentOptions
 from notion.core.exporters.data_source import (
     DataSourceExporter,
     ListDataSourceOptions,
@@ -55,4 +59,16 @@ async def resync_pages(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     )
     async for batch in PageExporter(create_notion_client()).get_resources(options):
         logger.info(f"Received {len(batch)} Notion pages")
+        yield batch
+
+
+@ocean.on_resync(ObjectKind.COMMENT)
+async def resync_comments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    selector = cast(NotionCommentResourceConfig, event.resource_config).selector
+    options = ListCommentOptions(
+        data_source_ids=selector.data_source_ids,
+        include_inline=selector.include_inline_comments,
+    )
+    async for batch in CommentExporter(create_notion_client()).get_resources(options):
+        logger.info(f"Received {len(batch)} Notion comments")
         yield batch
