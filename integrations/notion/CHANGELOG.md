@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.3-beta (2026-12-29)
+
+
+### Features
+
+- Added OAuth installation through Port's Notion app. Port delivers live events to OAuth installations, so there is no webhook subscription or verification token to set up.
+
+
 ## 0.1.2-beta (2026-12-29)
 
 

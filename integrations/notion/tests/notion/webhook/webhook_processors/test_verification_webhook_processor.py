@@ -141,3 +141,19 @@ async def test_store_failure_keeps_the_token_in_memory() -> None:
     ):
         assert await capture_verification_token("tok") is None
     assert current_verification_token() == "tok"
+
+
+async def test_oauth_installation_never_takes_a_handshake_token() -> None:
+    from notion.webhook.verification_token import current_verification_token
+
+    messages, sink = _capture_logs()
+    try:
+        with patch.object(
+            ocean.app.config, "oauth_access_token_file_path", "/tmp/token"
+        ):
+            processor = _processor(VERIFY)
+            assert await processor.should_process_event(processor.event)
+    finally:
+        logger.remove(sink)
+    assert current_verification_token() is None
+    assert not any(VERIFY["verification_token"] in m for m in messages)
