@@ -34,3 +34,19 @@ class IncompleteResultError(Exception):
             f"({reason or 'no reason given'}). Narrow the resource with "
             "dataSourceIds so each listing stays under Notion's limits."
         )
+
+
+class ListingNotFoundError(Exception):
+    """Notion answered 404 to a listing, such as a selected data source that was
+    deleted or isn't shared with the integration.
+
+    Raising fails the kind instead of letting Ocean treat it as an empty listing
+    and delete everything it held for that kind.
+    """
+
+    def __init__(self, endpoint: str) -> None:
+        super().__init__(
+            f"Notion returned 404 for {endpoint}: it was deleted or isn't shared "
+            "with the integration. Share it with the connection, or remove it from "
+            "the selector's dataSourceIds."
+        )
