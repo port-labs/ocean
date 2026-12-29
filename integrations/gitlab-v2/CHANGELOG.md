@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.28.0 (2026-12-29)
+
+
+### Features
+
+- Added a merge_merge_request action that merges a GitLab merge request, with optional squash, custom commit messages, source branch removal, and an expected head SHA guard
+
+
 ## 0.27.6 (2026-12-28)
 
 
