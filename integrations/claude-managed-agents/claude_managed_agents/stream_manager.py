@@ -125,6 +125,12 @@ class StreamManager:
         self._shutdown = asyncio.Event()
         self._flush_task: asyncio.Task[None] | None = None
 
+    def can_track(self, run: IntegrationRun) -> bool:
+        """Whether :meth:`track` would accept ``run`` now."""
+        return (
+            isinstance(run, WorkflowNodeRun) and len(self._tasks) < self._max_concurrent
+        )
+
     async def track(
         self,
         session_id: str,
@@ -145,7 +151,7 @@ class StreamManager:
         if not isinstance(run, WorkflowNodeRun):
             return False
 
-        if len(self._tasks) >= self._max_concurrent:
+        if not self.can_track(run):
             logger.warning(
                 f"StreamManager at capacity ({self._max_concurrent} concurrent "
                 f"streams); session {session_id} will not be streamed live"

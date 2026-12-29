@@ -107,6 +107,7 @@ async def on_start() -> None:
         manager = get_stream_manager()
         await manager.start()
         signal_handler.register(manager.stop)
+        await reattach_active_sessions(manager)
 
     if not event_listener.should_process_webhooks:
         logger.info(
@@ -124,9 +125,6 @@ async def on_start() -> None:
         return
 
     await create_webhook_client().upsert_webhook(base_url)
-
-    if event_listener.should_run_actions:
-        await reattach_active_sessions(get_stream_manager())
 
 
 register_live_events_webhooks()

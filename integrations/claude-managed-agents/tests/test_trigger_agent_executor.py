@@ -612,10 +612,8 @@ async def test_trigger_agent_managed_port_mcp_skips_vault_without_execution_iden
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("tracked", [True, False])
-async def test_trigger_agent_marks_live_logs_before_the_stream_opens(
-    tracked: bool,
-) -> None:
+@pytest.mark.parametrize("live", [True, False])
+async def test_trigger_agent_writes_the_session_metadata_once(live: bool) -> None:
     client_mock = MagicMock()
     client_mock.create_session = AsyncMock(return_value=sdk_session())
     client_mock.send_user_message = AsyncMock(return_value=user_message_event())
@@ -634,7 +632,8 @@ async def test_trigger_agent_marks_live_logs_before_the_stream_opens(
     }
     run.output = {}
     manager = MagicMock()
-    manager.track = AsyncMock(return_value=tracked)
+    manager.can_track.return_value = live
+    manager.track = AsyncMock(return_value=live)
     mock_ocean = build_mock_ocean()
     mock_ocean.port_client.update_run_started = AsyncMock()
 
@@ -652,12 +651,10 @@ async def test_trigger_agent_marks_live_logs_before_the_stream_opens(
     ):
         await executor.execute(run)
 
-    marks = [
-        call.kwargs["metadata"].get("portLiveLogs")
-        for call in client_mock.update_session.await_args_list
-    ]
-    assert marks == (["streaming:run_1"] if tracked else ["streaming:run_1", None])
-    assert manager.track.await_args.kwargs["marked"] is True
+    client_mock.update_session.assert_awaited_once()
+    metadata = client_mock.update_session.await_args.kwargs["metadata"]
+    assert metadata.get("portLiveLogs") == ("streaming:run_1" if live else None)
+    assert manager.track.await_args.kwargs["marked"] is live
 
 
 @pytest.mark.asyncio

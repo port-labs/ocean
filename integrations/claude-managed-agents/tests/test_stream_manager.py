@@ -385,6 +385,21 @@ async def test_action_runs_are_not_streamed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_cannot_track_without_a_free_slot(post_run_logs: AsyncMock) -> None:
+    client = _client(history=[_prompt("p1")], live=[])
+    client.async_client.beta.sessions.events.stream.return_value = _OpenStream([])
+    manager = StreamManager(max_concurrent=1, flush_interval=60, flush_batch_size=25)
+
+    with patch(f"{_MODULE}.create_anthropic_client", return_value=client):
+        assert manager.can_track(_run())
+        await manager.track("s1", _run(), after_event_id="p1")
+
+        assert not manager.can_track(_run("run-2"))
+        assert not await manager.track("s2", _run("run-2"), after_event_id="p2")
+        await manager.stop()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "marker, after_event_id",
     [
@@ -472,7 +487,7 @@ def test_mcp_tool_lines_name_the_server() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("handles_webhooks", [True, False])
-async def test_actions_process_starts_the_stream_manager(
+async def test_actions_process_starts_the_stream_manager_and_reattaches(
     handles_webhooks: bool,
 ) -> None:
     mock_ocean = MagicMock()
@@ -497,9 +512,10 @@ async def test_actions_process_starts_the_stream_manager(
 
         with (
             patch.object(main, "get_stream_manager", return_value=manager),
-            patch.object(main, "reattach_active_sessions", AsyncMock()),
+            patch.object(main, "reattach_active_sessions", AsyncMock()) as reattach,
             patch.object(main, "signal_handler", new=MagicMock()),
         ):
             await main.on_start()
 
     manager.start.assert_awaited_once()
+    reattach.assert_awaited_once_with(manager)
