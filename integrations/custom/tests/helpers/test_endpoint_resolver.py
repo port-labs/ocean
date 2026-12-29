@@ -4,6 +4,7 @@ from typing import Any
 from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from http_server.helpers.endpoint_resolver import (
@@ -17,6 +18,14 @@ from http_server.overrides import (
     ApiPathParameter,
     HttpServerSelector,
 )
+
+
+def _http_status_error(status_code: int, url: str) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", url)
+    response = httpx.Response(status_code, request=request)
+    return httpx.HTTPStatusError(
+        f"Client error '{status_code}'", request=request, response=response
+    )
 
 
 class TestExtractPathParameters:
@@ -246,6 +255,33 @@ class TestQueryApiForParameters:
         # Assert - no batches yielded when empty
         assert result == []
 
+    @patch("initialize_client.init_client")
+    async def test_query_reraises_fetch_error(
+        self, mock_init_client: MagicMock
+    ) -> None:
+        """A failed parameter fetch must raise, not resolve zero endpoints"""
+        mock_client = AsyncMock()
+
+        async def mock_fetch(
+            *args: Any, **kwargs: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            raise _http_status_error(403, "https://example.com/api/teams")
+            yield []  # Make this a generator
+
+        mock_client.fetch_paginated_data = mock_fetch
+        mock_init_client.return_value = mock_client
+
+        param_config = ApiPathParameter(
+            endpoint="/api/teams",
+            method="GET",
+            field=".id",
+            query_params={},
+            headers={},
+        )
+
+        with pytest.raises(httpx.HTTPStatusError):
+            _ = [batch async for batch in query_api_for_parameters(param_config)]
+
 
 @pytest.mark.asyncio
 class TestResolveDynamicEndpoints:
@@ -353,6 +389,37 @@ class TestResolveDynamicEndpoints:
 
         # Assert - returns empty list when no values found
         assert result == []
+
+    @patch("initialize_client.init_client")
+    async def test_resolve_raises_when_parameter_discovery_fails(
+        self, mock_init_client: MagicMock
+    ) -> None:
+        """A 403 on the parameter endpoint must fail resolution, not yield nothing"""
+        mock_client = AsyncMock()
+
+        async def mock_fetch(
+            *args: Any, **kwargs: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            raise _http_status_error(403, "https://example.com/api/teams")
+            yield []  # Make this a generator
+
+        mock_client.fetch_paginated_data = mock_fetch
+        mock_init_client.return_value = mock_client
+
+        param_config = ApiPathParameter(
+            endpoint="/api/teams",
+            method="GET",
+            field=".id",
+            query_params={},
+            headers={},
+        )
+        selector = HttpServerSelector(
+            query="true", path_parameters={"team_id": param_config}
+        )
+        kind = "/api/v1/teams/{team_id}/members"
+
+        with pytest.raises(httpx.HTTPStatusError):
+            _ = [batch async for batch in resolve_dynamic_endpoints(selector, kind)]
 
     @patch("http_server.helpers.endpoint_resolver.query_api_for_parameters")
     async def test_resolve_with_multiple_parameters_warns(

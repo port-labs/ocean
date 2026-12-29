@@ -107,3 +107,34 @@ resources:
             apiRequests: .api_requests
             successfulRequests: .successful_requests
             failedRequests: .failed_requests
+  - kind: agent-usage
+    selector:
+      query: 'true'
+      lookbackDays: 30
+    port:
+      entity:
+        mappings:
+          # Callers can send any agent id; Port rejects some characters.
+          identifier: >-
+            (.date + "@" + .agent_id) | gsub("[^A-Za-z0-9@_.+:/=-]"; "-")
+          title: (.agent_name // .agent_id) + " " + .date
+          blueprint: '"litellmAgentUsage"'
+          properties:
+            date: .date + "T00:00:00Z"
+            agentId: .agent_id
+            agentName: .agent_name
+            spend: .spend
+            promptTokens: .prompt_tokens
+            completionTokens: .completion_tokens
+            totalTokens: .total_tokens
+            cacheReadInputTokens: .cache_read_input_tokens
+            cacheCreationInputTokens: .cache_creation_input_tokens
+            apiRequests: .api_requests
+            successfulRequests: .successful_requests
+            failedRequests: .failed_requests
+          relations:
+            # Only agents the agent kind syncs, so Port creates no empty agent.
+            # The agent selectors are checked against each agent as listed, so
+            # a query on the MCP server or skill ids the agent kind resolves
+            # can give a different answer here.
+            agent: if .agent_in_catalog then .agent_id else null end

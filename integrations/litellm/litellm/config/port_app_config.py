@@ -4,6 +4,7 @@ from port_ocean.core.handlers.port_app_config.models import PortAppConfig
 
 from litellm.config.resources import (
     LitellmAgentResourceConfig,
+    LitellmAgentUsageResourceConfig,
     LitellmMcpServerResourceConfig,
     LitellmMemoryResourceConfig,
     LitellmModelCostResourceConfig,
@@ -18,6 +19,7 @@ class LitellmPortAppConfig(PortAppConfig):
         | LitellmSkillResourceConfig
         | LitellmMemoryResourceConfig
         | LitellmModelCostResourceConfig
+        | LitellmAgentUsageResourceConfig
     ] = Field(
         title="Resources",
         description="LiteLLM kinds to sync into Port",

@@ -6,9 +6,9 @@ from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 
 from litellm.config.selectors import (
     LitellmAgentSelector,
+    LitellmDailySpendSelector,
     LitellmMcpServerSelector,
     LitellmMemorySelector,
-    LitellmModelCostSelector,
     LitellmSkillSelector,
 )
 from litellm.kinds import ObjectKind
@@ -69,6 +69,16 @@ class LitellmModelCostResourceConfig(ResourceConfig):
         title="Model Cost",
         description="Daily spend and token usage per model on the LiteLLM proxy",
     )
-    selector: LitellmModelCostSelector = Field(
+    selector: LitellmDailySpendSelector = Field(
         title="Selector", description="Which days of LiteLLM model spend to sync"
+    )
+
+
+class LitellmAgentUsageResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.AGENT_USAGE] = Field(
+        title="Agent Usage",
+        description="Daily A2A requests, tokens, and spend per agent on the LiteLLM proxy",
+    )
+    selector: LitellmDailySpendSelector = Field(
+        title="Selector", description="Which days of LiteLLM agent usage to sync"
     )

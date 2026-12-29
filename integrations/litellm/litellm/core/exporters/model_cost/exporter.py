@@ -1,17 +1,15 @@
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 
-from pydantic import ValidationError
-
 from port_ocean.core.ocean_types import RAW_ITEM
 
 from litellm.core.exporters.abstract_exporter import AbstractExporter
+from litellm.core.exporters.daily_activity import parse_daily_activity
 from litellm.core.exporters.model_cost.models import (
     DailyActivityParams,
     DailyActivityResponse,
 )
 from litellm.core.exporters.model_cost.options import ListModelCostOptions
-from litellm.helpers.exceptions import LitellmResponseError
 
 # The aggregated route returns every day in the range in one response, so no
 # day is split across pages (the paginated /user/daily/activity pages over
@@ -65,29 +63,9 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
                 mode="json"
             ),
         )
-        try:
-            activity = DailyActivityResponse.model_validate(payload)
-        except ValidationError as error:
-            # Name the failing fields only: the values can hold key data.
-            fields = sorted({".".join(map(str, e["loc"])) for e in error.errors()})
-            raise LitellmResponseError(
-                f"LiteLLM returned unexpected daily activity from "
-                f"{DAILY_ACTIVITY_ENDPOINT} at {', '.join(fields[:5])}. "
-                "Check the proxy version."
-            ) from None
-        if activity.metadata.has_more:
-            raise LitellmResponseError(
-                f"LiteLLM returned only part of {DAILY_ACTIVITY_ENDPOINT}. "
-                "Check the proxy version."
-            )
-        for day in activity.results:
-            if day.metrics.api_requests and not day.breakdown.model_groups:
-                # Yielding nothing for the day would delete its entities in Port.
-                raise LitellmResponseError(
-                    f"LiteLLM reported requests on {day.date} from "
-                    f"{DAILY_ACTIVITY_ENDPOINT} but no model group breakdown. "
-                    "Check the proxy version."
-                )
+        activity = parse_daily_activity(
+            payload, DailyActivityResponse, DAILY_ACTIVITY_ENDPOINT, "model group"
+        )
         for day in activity.results:
             records = [
                 {
@@ -95,7 +73,7 @@ class ModelCostExporter(AbstractExporter[ListModelCostOptions]):
                     "model_group": model_group,
                     **entry.metrics.model_dump(),
                 }
-                for model_group, entry in day.breakdown.model_groups.items()
+                for model_group, entry in day.entries.items()
                 if is_model_group(model_group)
             ]
             if records:

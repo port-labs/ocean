@@ -7,6 +7,179 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.28.0 (2026-12-29)
+
+
+### Features
+
+- Added a merge_merge_request action that merges a GitLab merge request, with optional squash, custom commit messages, source branch removal, and an expected head SHA guard
+
+
+## 0.27.6 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.27.5 (2026-12-28)
+
+
+### Improvements
+
+- Add test coverage for asking the user to sign in again when GitLab rejects their token
+
+
+## 0.27.4 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.27.3 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.27.2 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.27.1 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.27.0 (2026-12-24)
+
+
+### Features
+
+- Added test connection (probe) support, verifying the GitLab token and the read access of each resource kind in each group the token belongs to
+
+
+## 0.26.2 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.26.1 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.26.0 (2026-12-24)
+
+
+### Features
+
+- >-
+    Pipeline webhook events now refresh the related merge-request entities when
+    enrichWithHeadChecks is enabled, so __checksSummary (checks_status,
+    required_checks_failing and required_checks_pending) stays current as
+    pipelines progress. Only open merge requests are refreshed: merge request
+    pipelines refresh the merge request in the event, and branch pipelines
+    refresh the open merge requests of that branch with one extra list call per
+    event
+
+
+## 0.25.0 (2026-12-23)
+
+
+### Features
+
+- >-
+    Attach __reviewSummary to merge requests when enrichWithReviewDiscussion is
+    enabled, with review_status (approved, changes_requested, review_required, none
+    or unknown) relative to the head commit and last_changes_requested_at, for the
+    software factory _pull_request. Adds one approvals call per merge request, and
+    lists diff versions only while a request for changes is pending. Normalized
+    __comments now report created_at as ISO 8601 with a +00:00 offset (for
+    example 2026-10-01T00:00:00+00:00) instead of GitLab's Z suffix
+
+
+## 0.24.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.24.0 (2026-12-23)
+
+
+### Improvements
+
+- >-
+    Merge request __checksSummary now lists the names of the failing and pending
+    required jobs and bridges of the head pipeline (jobs with allow_failure are
+    skipped) instead of the pipeline name when enrichWithHeadChecks is enabled.
+    required_checks_failing and required_checks_pending are null when the jobs of a
+    non-successful pipeline were not read (enrichWithHeadChecks off, or the request
+    failed); use `// []` in mapping JQ where an array is expected. A merge request
+    without a head pipeline now gets a __checksSummary object with checks_status
+    "none" and empty lists, instead of a null __checksSummary; mappings that check
+    `.__checksSummary == null` should check `.__checksSummary.checks_status == "none"`
+    instead
+
+
+## 0.23.2 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.23.1 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.23.0 (2026-12-22)
+
+
+### Features
+
+- Added the identityOauthUsePortApp setting. On Hosted by Port GitLab installations it makes workflow identity propagation use Port's shared GitLab OAuth app instead of customer-provided credentials.
+
+
+## 0.22.0 (2026-12-22)
+
+
+### Features
+
+- >-
+    Normalize merge request __commits for software factory _pull_request (sha,
+    authored_at, author_role, co_author_emails, is_merge) when enrichWithCommits
+    is enabled. Custom JQ that read raw GitLab fields (for example id or
+    authored_date) on __commits will break; use the normalized field names instead.
+    is_merge follows parent_ids when GitLab returns them.
+
+
 ## 0.21.4 (2026-12-21)
 
 

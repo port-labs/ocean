@@ -26,7 +26,10 @@ async def test_pat_auth_provider_returns_basic_header() -> None:
 async def test_bearer_auth_provider_returns_bearer_header() -> None:
     provider = BearerAuthProvider("user-oauth-token")
     headers = await provider.get_auth_headers()
-    assert headers == {"Authorization": "Bearer user-oauth-token"}
+    assert headers == {
+        "Authorization": "Bearer user-oauth-token",
+        "X-TFS-FedAuthRedirect": "Suppress",
+    }
 
 
 @pytest.mark.asyncio

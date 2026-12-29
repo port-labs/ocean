@@ -7,6 +7,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.9.2 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.9.1 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.9.0 (2026-12-28)
+
+
+### Features
+
+- Added four actions for Vertex AI Agent Runtime agents - trigger_agent sends a prompt, waits for the agent and reports its answer or its failure, and continues a conversation or answers an agent's question; get_agent_task checks a task and cancel_agent_task stops one; delete_agent_session closes a conversation. Existing installations are unaffected until the actions processor is enabled.
+
+
+## 0.8.0 (2026-12-27)
+
+
+### Features
+
+- Added opt-in kinds for GCP agents and their sessions, environments, skills, MCP servers, guardrail policies and tasks, for Agent Registry agents and services, and opt-in version and usage fields for agent runtimes, with example blueprints and mappings; existing installations are unchanged
+
+
+## 0.7.1 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.7.0 (2026-12-27)
+
+
+### Features
+
+- Allow installing the integration hosted by Port, authenticating with a service account key that Port stores as a secret
+
+
+## 0.6.21 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.6.20 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.6.19 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.6.18 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.6.17 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.6.16 (2026-12-23)
+
+
+### Bug Fixes
+
+- Fix incremental sync failing when a batch of projects exceeds Cloud Logging's 200 log view limit
+
+
+## 0.6.15 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.6.14 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
 ## 0.6.13 (2026-12-21)
 
 

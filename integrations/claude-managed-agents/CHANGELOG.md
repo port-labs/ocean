@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.18 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.19.17 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.19.16 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.19.15 (2026-12-27)
+
+
+### Bug Fixes
+
+- Factory stages with many skills no longer fail to start with `display_name: maximum string length is 255`. A virtual MCP credential's name now uses a hash of its URL in place of the query.
+
+
+## 0.19.14 (2026-12-27)
+
+
+### Improvements
+
+- The trigger agent action now deletes unused virtual MCP credentials from its vault, not only the factory executer's, so a vault does not fill up as factory stages change their MCP servers (#99572827)
+
+
+## 0.19.13 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.19.12 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.19.11 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.19.10 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.19.9 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.19.8 (2026-12-23)
+
+
+### Improvements
+
+- Prune the vault credentials of the software factory executer MCP server before adding one, deleting those unused for 7 days and keeping at most 10, so a vault doesn't reach its limit of 20 credentials
+
+
+## 0.19.7 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.19.6 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
 ## 0.19.5 (2026-12-21)
 
 

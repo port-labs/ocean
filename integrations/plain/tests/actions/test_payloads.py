@@ -6,6 +6,7 @@ from actions.payloads import (
     AssignThreadPayload,
     ChangeThreadPriorityPayload,
     CreateThreadPayload,
+    LinkThreadPayload,
     SetThreadFieldsPayload,
 )
 
@@ -68,3 +69,57 @@ def test_set_fields_limits() -> None:
         SetThreadFieldsPayload.from_execution_properties(
             {"threadId": "th_1", "fields": {f"k{n}": n for n in range(26)}}
         )
+
+
+@pytest.mark.parametrize(
+    "props,expected",
+    [
+        (
+            {"jiraIssueId": "105477"},
+            {"jiraIssue": {"jiraIssueId": "105477"}},
+        ),
+        (
+            {"linearIssueId": "l_1", "linearIssueUrl": "https://linear.app/x/1"},
+            {
+                "linearIssue": {
+                    "linearIssueId": "l_1",
+                    "linearIssueUrl": "https://linear.app/x/1",
+                }
+            },
+        ),
+        (
+            {"plainThreadId": "th_2", "linkType": "MERGED_INTO"},
+            {"plainThread": {"plainThreadId": "th_2", "linkType": "MERGED_INTO"}},
+        ),
+        ({"plainThreadId": "th_2"}, {"plainThread": {"plainThreadId": "th_2"}}),
+        ({"plainTaskId": "t_1"}, {"plainTask": {"plainTaskId": "t_1"}}),
+        (
+            {"sourceId": "42", "sourceType": "github_issue"},
+            {"sourceId": "42", "sourceType": "github_issue"},
+        ),
+    ],
+)
+def test_link_thread_builds_the_input_for_each_target(
+    props: dict[str, str], expected: dict[str, object]
+) -> None:
+    payload = LinkThreadPayload.from_execution_properties({"threadId": "th_1", **props})
+
+    assert payload.to_input() == {"threadId": "th_1", **expected}
+
+
+@pytest.mark.parametrize(
+    "props",
+    [
+        {},
+        {"jiraIssueId": "1", "plainTaskId": "t_1"},
+        {"linearIssueId": "l_1"},
+        {"linearIssueUrl": "https://linear.app/x/1"},
+        {"sourceId": "42"},
+        {"sourceType": "github_issue"},
+        {"jiraIssueId": "1", "linkType": "RELATED_TO"},
+        {"plainThreadId": "th_2", "linkType": "SUCCEEDED_BY"},
+    ],
+)
+def test_link_thread_rejects_invalid_targets(props: dict[str, str]) -> None:
+    with pytest.raises(InvalidActionParametersError):
+        LinkThreadPayload.from_execution_properties({"threadId": "th_1", **props})

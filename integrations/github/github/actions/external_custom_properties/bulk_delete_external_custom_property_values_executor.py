@@ -15,6 +15,7 @@ from github.actions.external_custom_properties.utils import (
 )
 from github.clients.http.base_client import AbstractGithubClient
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.core.models import IntegrationRun
 from port_ocean.utils.async_iterators import throttle_batch_operation
 
@@ -56,6 +57,8 @@ class BulkDeleteExternalCustomPropertyValuesExecutor(
                 method="DELETE",
                 ignore_default_errors=False,
             )
+        except UserAuthRequiredError:
+            raise
         except Exception as error:
             return BulkOperationOutcome(
                 target=organization,

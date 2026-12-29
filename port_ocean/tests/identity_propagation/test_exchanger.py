@@ -7,6 +7,7 @@ import pytest
 
 from port_ocean.identity_propagation import token_exchanger as exchanger
 from port_ocean.identity_propagation.token_exchanger import resolve_user_token
+from port_ocean.identity_propagation.user_token import get_user_token
 from port_ocean.identity_propagation.verifier import IdentityClaims
 from port_ocean.identity_propagation.vault.base import TokenRecord, VaultClient
 from port_ocean.core.models import (
@@ -121,6 +122,21 @@ async def test_returns_the_stored_token_on_a_vault_hit(mock_vault: MagicMock) ->
 
     assert await resolve_user_token(generate_identity_run()) == "gho_live"
     mock_vault.read.assert_awaited_once_with("org_1", "jane@acme.com", "github")
+
+
+async def test_the_user_token_is_recorded_only_for_its_own_run(
+    mock_vault: MagicMock,
+) -> None:
+    mock_vault.read.return_value = TokenRecord(
+        access_token="gho_live", expires_at=VALID_UNTIL
+    )
+
+    await resolve_user_token(generate_identity_run())
+    assert get_user_token() == "gho_live"
+
+    # The same worker then picks up a run that does not act as a user
+    await resolve_user_token(MagicMock(spec=ActionRun))
+    assert get_user_token() is None
 
 
 async def test_rejects_an_identity_token_for_another_node_run(

@@ -84,7 +84,7 @@ class IntegrationTestHarness:
         port_blueprints: dict[str, dict[str, Any]] | None = None,
         config_overrides: dict[str, Any] | None = None,
         port_search_entities_response: list[dict[str, Any]] | None = None,
-        dsp_enabled: bool = False,
+        dsp_enabled: bool = True,
     ) -> None:
         self.integration_path = str(Path(integration_path).resolve())
         self.port_mapping_config = port_mapping_config
@@ -282,10 +282,8 @@ class IntegrationTestHarness:
         raised: list[Exception] = []
         reconciliation_success = True
         try:
-            # Call with silent=False so errors are raised and can be captured
             reconciliation_success = await self._ocean.integration.sync_raw_all(
                 trigger_type="machine",
-                silent=False,
             )
         except ExceptionGroup as e:
             raised = _flatten_exception_tree(e)

@@ -54,6 +54,10 @@ class DailyActivity(BaseModel):
     metrics: SpendMetrics = Field(default_factory=SpendMetrics)
     breakdown: DailyBreakdown = Field(default_factory=DailyBreakdown)
 
+    @property
+    def entries(self) -> dict[str, BreakdownEntry]:
+        return self.breakdown.model_groups
+
 
 class DailySpendMetadata(BaseModel):
     model_config = ConfigDict(extra="ignore")

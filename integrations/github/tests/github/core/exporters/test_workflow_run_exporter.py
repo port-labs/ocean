@@ -1,8 +1,10 @@
+import importlib
 import re
 from datetime import datetime, UTC
 from typing import Any
 from collections.abc import AsyncGenerator
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
+import httpx
 import pytest
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.workflow_runs_exporter import (
@@ -15,6 +17,8 @@ from github.core.options import (
 )
 from integration import GithubWorkflowRunSelector
 from port_ocean.context.event import event_context
+from port_ocean.context.ocean import ocean
+from port_ocean.context.resource import resource_context
 
 TEST_DATA: dict[str, Any] = {
     "total_count": 1,
@@ -174,6 +178,139 @@ async def test_get_paginated_resources_with_incremental_cursor(
         )
 
 
+JOBS_DATA: dict[str, Any] = {
+    "total_count": 2,
+    "jobs": [
+        {"id": 1, "run_id": 30433642, "name": "Agent review", "conclusion": "success"},
+        {"id": 2, "run_id": 30433642, "name": "lint", "conclusion": "skipped"},
+    ],
+}
+RUNS_URL = "/repos/test-org/test/actions/workflows/159038/runs"
+JOBS_URL = "/repos/test-org/test/actions/runs/30433642/jobs"
+
+
+@pytest.mark.asyncio
+async def test_get_paginated_resources_with_jobs(rest_client: GithubRestClient) -> None:
+    options: ListWorkflowRunOptions = {
+        "organization": "test-org",
+        "repo_name": "test",
+        "max_runs": 100,
+        "workflow_id": 159038,
+        "include_jobs": True,
+    }
+    exporter = RestWorkflowRunExporter(rest_client)
+
+    async def mock_paginated_request(
+        url: str, *args: Any, **kwargs: Any
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        yield JOBS_DATA if url.endswith("/jobs") else TEST_DATA
+
+    with patch.object(
+        rest_client, "send_paginated_request", side_effect=mock_paginated_request
+    ) as mock_request:
+        async with event_context("test_event"):
+            batches = [
+                batch async for batch in exporter.get_paginated_resources(options)
+            ]
+
+    assert batches == [
+        [
+            {
+                **TEST_DATA["workflow_runs"][0],
+                "__repository": "test",
+                "__organization": "test-org",
+                "__jobs": JOBS_DATA["jobs"],
+            }
+        ]
+    ]
+    assert [call.args[0] for call in mock_request.call_args_list] == [
+        f"{rest_client.base_url}{RUNS_URL}",
+        f"{rest_client.base_url}{JOBS_URL}",
+    ]
+    assert mock_request.call_args_list[0].args[1] == {}
+    assert mock_request.call_args_list[1].kwargs == {"ignore_default_errors": False}
+
+
+@pytest.mark.asyncio
+async def test_failed_jobs_fetch_keeps_the_run_without_jobs(
+    rest_client: GithubRestClient,
+) -> None:
+    options: ListWorkflowRunOptions = {
+        "organization": "test-org",
+        "repo_name": "test",
+        "max_runs": 100,
+        "workflow_id": 159038,
+        "include_jobs": True,
+    }
+    exporter = RestWorkflowRunExporter(rest_client)
+
+    async def mock_paginated_request(
+        url: str, *args: Any, **kwargs: Any
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        if url.endswith("/jobs"):
+            raise httpx.HTTPStatusError(
+                "forbidden",
+                request=httpx.Request("GET", url),
+                response=httpx.Response(403, request=httpx.Request("GET", url)),
+            )
+        yield TEST_DATA
+
+    with patch.object(
+        rest_client, "send_paginated_request", side_effect=mock_paginated_request
+    ) as mock_request:
+        async with event_context("test_event"):
+            batches = [
+                batch async for batch in exporter.get_paginated_resources(options)
+            ]
+
+    assert batches == [
+        [
+            {
+                **TEST_DATA["workflow_runs"][0],
+                "__repository": "test",
+                "__organization": "test-org",
+            }
+        ]
+    ]
+    assert (
+        mock_request.call_args_list[-1].args[0] == f"{rest_client.base_url}{JOBS_URL}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_single_resource_with_jobs(rest_client: GithubRestClient) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    options: SingleWorkflowRunOptions = {
+        "organization": "test-org",
+        "repo_name": "test",
+        "run_id": "30433642",
+        "include_jobs": True,
+    }
+
+    async def mock_request(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return TEST_DATA["workflow_runs"][0]
+
+    async def mock_paginated_request(
+        *args: Any, **kwargs: Any
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        yield JOBS_DATA
+
+    with (
+        patch.object(rest_client, "send_api_request", side_effect=mock_request),
+        patch.object(
+            rest_client, "send_paginated_request", side_effect=mock_paginated_request
+        ) as mock_paginated,
+    ):
+        async with event_context("test_event"):
+            workflow_run = await exporter.get_resource(options)
+
+    assert workflow_run is not None
+    assert workflow_run["__jobs"] == JOBS_DATA["jobs"]
+    mock_paginated.assert_called_once_with(
+        f"{rest_client.base_url}{JOBS_URL}", ignore_default_errors=False
+    )
+
+
 def test_build_workflow_run_params_with_none_values() -> None:
     """Covers the main.py path where status/created are always passed
     but may be None when the selector has no filter set."""
@@ -235,3 +372,83 @@ def test_workflow_run_selector_since_takes_precedence_over_since_date() -> None:
     result = selector.created_after
     assert result is not None
     assert re.match(r"^>=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$", result)
+
+
+@pytest.fixture
+def github_main(mock_ocean_context: None) -> Any:
+    with (
+        patch.object(
+            ocean.app.integration,
+            "on_start",
+            side_effect=lambda function: function,
+        ),
+        patch.object(
+            ocean.app.integration,
+            "on_resync",
+            side_effect=lambda function, _: function,
+        ),
+        patch.object(
+            ocean.app.integration,
+            "on_incremental_resync",
+            side_effect=lambda function, _: function,
+        ),
+    ):
+        return importlib.import_module("main")
+
+
+async def _aiter(*pages: Any) -> AsyncGenerator[Any, None]:
+    for page in pages:
+        yield page
+
+
+@pytest.mark.asyncio
+async def test_resync_workflow_runs_fetches_runs_for_every_workflow_page(
+    github_main: Any,
+) -> None:
+    org_exporter = MagicMock()
+    org_exporter.get_paginated_resources.return_value = _aiter(
+        [{"login": "test-org", "type": "Organization"}]
+    )
+    repo_exporter = MagicMock()
+    repo_exporter.get_paginated_resources.return_value = _aiter([{"name": "repo"}])
+    workflow_exporter = MagicMock()
+    workflow_exporter.get_paginated_resources.return_value = _aiter(
+        [{"id": 1}, {"id": 2}], [{"id": 3}]
+    )
+    run_exporter = MagicMock()
+    run_exporter.get_paginated_resources.side_effect = lambda options: _aiter(
+        [{"workflow_id": options["workflow_id"]}]
+    )
+
+    with (
+        patch.object(github_main, "create_github_client", return_value=MagicMock()),
+        patch.object(
+            github_main,
+            "get_auth_provider",
+            return_value=MagicMock(
+                list_authenticators=AsyncMock(return_value=[MagicMock()])
+            ),
+        ),
+        patch.object(
+            github_main, "RestOrganizationExporter", return_value=org_exporter
+        ),
+        patch.object(github_main, "RestRepositoryExporter", return_value=repo_exporter),
+        patch.object(
+            github_main, "RestWorkflowExporter", return_value=workflow_exporter
+        ),
+        patch.object(github_main, "RestWorkflowRunExporter", return_value=run_exporter),
+    ):
+        async with event_context("test_event") as event:
+            event.port_app_config = MagicMock(repository_type="all")
+            async with resource_context(
+                MagicMock(
+                    kind="workflow-run",
+                    selector=MagicMock(statuses=None, created_after=None),
+                )
+            ):
+                batches = [
+                    batch
+                    async for batch in github_main.resync_workflow_runs("workflow-run")
+                ]
+
+    assert sorted(run["workflow_id"] for batch in batches for run in batch) == [1, 2, 3]
