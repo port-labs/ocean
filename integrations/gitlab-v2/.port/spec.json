@@ -268,6 +268,57 @@
       ]
     },
     {
+      "name": "merge_merge_request",
+      "icon": "GitLab",
+      "description": "Merge a GitLab merge request",
+      "inputs": [
+        {
+          "name": "projectId",
+          "title": "Project",
+          "type": "string",
+          "description": "GitLab project path (e.g., \"my-group/my-project\") or numeric ID",
+          "required": true
+        },
+        {
+          "name": "mergeRequestIid",
+          "title": "Merge request IID",
+          "type": "number",
+          "description": "The internal ID shown in the merge request URL (for example, !42 → enter 42). This is the project-scoped IID, not the global ID.",
+          "required": true
+        },
+        {
+          "name": "mergeCommitMessage",
+          "title": "Merge commit message",
+          "type": "string",
+          "description": "Custom merge commit message. Defaults to the project's merge commit template."
+        },
+        {
+          "name": "squash",
+          "title": "Squash",
+          "type": "boolean",
+          "description": "Squash the merge request's commits into a single commit on merge. Defaults to the merge request's own setting."
+        },
+        {
+          "name": "squashCommitMessage",
+          "title": "Squash commit message",
+          "type": "string",
+          "description": "Custom squash commit message, used when the commits are squashed"
+        },
+        {
+          "name": "shouldRemoveSourceBranch",
+          "title": "Remove source branch",
+          "type": "boolean",
+          "description": "Delete the source branch after merging. Defaults to the merge request's own setting."
+        },
+        {
+          "name": "sha",
+          "title": "Expected head SHA",
+          "type": "string",
+          "description": "If set, the merge only happens when the source branch HEAD matches this SHA, so new commits pushed after review are not merged by accident"
+        }
+      ]
+    },
+    {
       "name": "set_merge_request_comment_reaction",
       "icon": "GitLab",
       "description": "Add or remove a reaction on a merge request comment",
