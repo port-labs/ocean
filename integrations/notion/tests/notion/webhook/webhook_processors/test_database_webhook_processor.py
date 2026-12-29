@@ -56,6 +56,23 @@ async def test_new_data_source_refreshes_its_parent_database() -> None:
 async def test_data_source_event_without_a_database_parent_is_invalid() -> None:
     payload = event("data_source.created", DATA_SOURCE_ID, "data_source")
     assert not await _processor(payload).validate_payload(payload)
+    other = event(
+        "data_source.created",
+        DATA_SOURCE_ID,
+        "data_source",
+        parent={"id": DATABASE_ID, "type": "page"},
+    )
+    assert not await _processor(other).validate_payload(other)
+
+
+async def test_parent_without_a_type_is_the_database() -> None:
+    # Notion's documented payload names the parent by id only.
+    payload = event(
+        "data_source.deleted", DATA_SOURCE_ID, "data_source", parent={"id": DATABASE_ID}
+    )
+    assert await _processor(payload).validate_payload(payload)
+    _, _, args = await _handle(payload, database())
+    assert args == (f"databases/{DATABASE_ID}",)
 
 
 async def test_deleted_database_is_removed() -> None:

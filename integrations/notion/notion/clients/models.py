@@ -93,3 +93,17 @@ class NotionObject(BaseModel):
 
     def is_live(self, object_type: str) -> bool:
         return self.object == object_type and not self.in_trash
+
+
+class DataSourceRef(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+
+
+class NotionDatabase(BaseModel):
+    """The part of a database object the live events read: its data sources."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    data_sources: list[DataSourceRef] = []

@@ -1,4 +1,5 @@
 from loguru import logger
+from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
@@ -11,7 +12,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from notion.webhook.verification_token import (
-    capture_verification_token,
+    add_candidate,
     current_verification_token,
 )
 
@@ -19,15 +20,11 @@ from notion.webhook.verification_token import (
 class VerificationWebhookProcessor(AbstractWebhookProcessor):
     """Handles the one-time ``verification_token`` Notion sends a new subscription.
 
-    Notion shows no token in its UI: someone reads it from the endpoint and
-    pastes it into the subscription's Verify dialog. The same token signs every
-    later event. The first token is kept for signature checks and, on Port's
-    hosted runtime, stored as an organization secret that
-    ``notionWebhookVerificationToken`` points at.
-
-    It's written to the log only during setup, while no token is known, since
-    someone has to paste it into Notion. A later token is neither logged nor
-    adopted, so a forged verification request can't replace the real one.
+    Notion shows no token in its UI: someone reads it from the log and pastes it
+    into the subscription's Verify dialog. Anyone can send this request, so each
+    token is only a candidate until an event signed with it arrives (see
+    ``verification_token``). Tokens are logged only during setup, while no token
+    is in use, since someone has to paste the real one into Notion.
     """
 
     async def should_process_event(self, event: WebhookEvent) -> bool:
@@ -42,18 +39,20 @@ class VerificationWebhookProcessor(AbstractWebhookProcessor):
                 "Resend token in Notion."
             )
             return True
-        stored_as = await capture_verification_token(token)
-        where = (
-            f"It's stored as the Port organization secret '{stored_as}' and set "
-            "as the integration's notionWebhookVerificationToken"
-            if stored_as
-            else "Also set it as the integration's notionWebhookVerificationToken "
-            "so it survives a restart"
-        )
+        add_candidate(token)
         logger.warning(
-            "Notion sent a webhook verification token. Paste it into the "
+            "Received a Notion webhook verification token. Paste it into the "
             "subscription's Verify dialog in your Notion connection settings. "
-            f"{where}. Token: {token}"
+            "Anyone can send this request, so if several tokens were logged, try "
+            "the newest first: Notion accepts only its own. The integration starts "
+            "using the token with the first event Notion signs with it"
+            + (
+                ", and stores it as a Port organization secret."
+                if ocean.app.is_saas()
+                else "; also set it as notionWebhookVerificationToken so it "
+                "survives a restart."
+            )
+            + f" Token: {token}"
         )
         return True
 

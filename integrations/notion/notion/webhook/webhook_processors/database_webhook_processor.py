@@ -35,8 +35,12 @@ class DatabaseWebhookProcessor(NotionAbstractWebhookProcessor):
         event = NotionWebhookEvent.model_validate(payload)
         if event.type in DATABASE_EVENTS:
             return True
+        # A data source's parent is always a database. Notion's examples omit
+        # ``type``, so only a parent that names another type is skipped.
         parent = event.data.parent
-        return parent is not None and parent.type == "database" and bool(parent.id)
+        return (
+            parent is not None and bool(parent.id) and parent.type in (None, "database")
+        )
 
     async def handle_event(
         self, payload: EventPayload, resource_config: ResourceConfig

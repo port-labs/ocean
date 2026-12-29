@@ -62,7 +62,7 @@ def _capture_logs() -> tuple[list[str], int]:
     )
 
 
-async def test_self_hosted_keeps_the_token_for_signature_checks() -> None:
+async def test_the_token_notion_signs_with_is_adopted() -> None:
     from notion.webhook.verification_token import current_verification_token
     from notion.webhook.webhook_processors.abstract_webhook_processor import (
         is_signature_valid,
@@ -72,15 +72,34 @@ async def test_self_hosted_keeps_the_token_for_signature_checks() -> None:
         signed_event,
     )
 
-    processor = _processor(VERIFY)
-    assert await processor.should_process_event(processor.event)
-    assert current_verification_token() == VERIFY["verification_token"]
-    # Events Notion signs with that token now pass without any manual setting.
+    forged = {"verification_token": "forged-token"}
+    messages, sink = _capture_logs()
+    try:
+        for payload in (forged, VERIFY):
+            processor = _processor(payload)
+            assert await processor.should_process_event(processor.event)
+    finally:
+        logger.remove(sink)
+    # Both are logged: a forged request can't hide Notion's token.
+    assert any("forged-token" in m for m in messages)
+    assert any(VERIFY["verification_token"] in m for m in messages)
+    assert current_verification_token() is None
+
     assert await is_signature_valid(signed_event(PAYLOAD, VERIFY["verification_token"]))
-    assert not await is_signature_valid(signed_event(PAYLOAD, "attacker-token"))
+    assert current_verification_token() == VERIFY["verification_token"]
+    # The forged candidate is dropped once Notion's token is known.
+    assert not await is_signature_valid(signed_event(PAYLOAD, "forged-token"))
 
 
-async def test_hosted_stores_the_token_as_an_org_secret() -> None:
+async def test_hosted_stores_the_adopted_token_as_an_org_secret() -> None:
+    from notion.webhook.webhook_processors.abstract_webhook_processor import (
+        is_signature_valid,
+    )
+    from tests.notion.webhook.webhook_processors.test_abstract_webhook_processor import (
+        PAYLOAD,
+        signed_event,
+    )
+
     port_client = MagicMock()
     port_client.upsert_organization_secret = AsyncMock()
     port_client.patch_integration = AsyncMock()
@@ -90,10 +109,14 @@ async def test_hosted_stores_the_token_as_an_org_secret() -> None:
     ):
         ocean.app.config.integration.identifier = "my-notion"
         ocean.app.config.integration.type = "notion"
+        processor = _processor(VERIFY)
+        assert await processor.should_process_event(processor.event)
+        port_client.upsert_organization_secret.assert_not_awaited()
         messages, sink = _capture_logs()
         try:
-            processor = _processor(VERIFY)
-            assert await processor.should_process_event(processor.event)
+            assert await is_signature_valid(
+                signed_event(PAYLOAD, VERIFY["verification_token"])
+            )
         finally:
             logger.remove(sink)
 
@@ -104,30 +127,25 @@ async def test_hosted_stores_the_token_as_an_org_secret() -> None:
     port_client.patch_integration.assert_awaited_once_with(
         spec={"integrationSpec": {"notionWebhookVerificationToken": name}}
     )
-    assert any(name in m for m in messages)
+    assert not any(VERIFY["verification_token"] in m for m in messages)
 
 
-async def test_a_second_token_is_neither_logged_nor_adopted() -> None:
-    from notion.webhook.verification_token import current_verification_token
+async def test_only_the_newest_candidates_are_kept() -> None:
+    from notion.webhook.verification_token import MAX_CANDIDATES, candidates
 
-    first = _processor(VERIFY)
-    assert await first.should_process_event(first.event)
-    forged = {"verification_token": "forged-token"}
-    messages, sink = _capture_logs()
-    try:
-        processor = _processor(forged)
+    for n in range(MAX_CANDIDATES + 5):
+        processor = _processor({"verification_token": f"tok-{n}"})
         assert await processor.should_process_event(processor.event)
-    finally:
-        logger.remove(sink)
-    assert current_verification_token() == VERIFY["verification_token"]
-    assert not any("forged-token" in m for m in messages)
+    kept = candidates()
+    assert len(kept) == MAX_CANDIDATES
+    assert kept[0] == f"tok-{MAX_CANDIDATES + 4}"
 
 
 async def test_store_failure_keeps_the_token_in_memory() -> None:
     import httpx
 
     from notion.webhook.verification_token import (
-        capture_verification_token,
+        adopt_verification_token,
         current_verification_token,
     )
 
@@ -139,5 +157,5 @@ async def test_store_failure_keeps_the_token_in_memory() -> None:
         patch.object(ocean.app, "is_saas", return_value=True),
         patch.object(ocean.app, "port_client", port_client),
     ):
-        assert await capture_verification_token("tok") is None
+        assert await adopt_verification_token("tok") is None
     assert current_verification_token() == "tok"

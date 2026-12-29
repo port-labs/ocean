@@ -6,7 +6,7 @@ from port_ocean.core.handlers.webhook.webhook_event import (
 )
 
 from notion.clients.client_factory import create_notion_client
-from notion.clients.models import NotionObject
+from notion.clients.models import NotionDatabase, NotionObject
 from notion.core.exporters.data_source import (
     DataSourceExporter,
     SingleDataSourceOptions,
@@ -41,9 +41,9 @@ class DataSourceWebhookProcessor(NotionAbstractWebhookProcessor):
                 SingleDatabaseOptions(database_id=event.entity.id)
             )
             data_sources = []
-            for ref in database.get("data_sources", []):
+            for ref in NotionDatabase.model_validate(database).data_sources:
                 data_source = await exporter.get_resource(
-                    SingleDataSourceOptions(data_source_id=ref["id"])
+                    SingleDataSourceOptions(data_source_id=ref.id)
                 )
                 if data_source and NotionObject.of(data_source).is_live("data_source"):
                     data_sources.append(data_source)
