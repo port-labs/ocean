@@ -5,6 +5,7 @@ import httpx
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
 
 from gitlab.clients.base_client import HTTPBaseClient
 from gitlab.clients.rate_limiter.rate_limit_wrapper import GitLabRateLimitWrapper
@@ -112,6 +113,27 @@ class TestHTTPBaseClient:
                 params=None,
                 json=data,
             )
+
+    async def test_send_api_request_without_retry_skips_transport_retries(
+        self, client: HTTPBaseClient
+    ) -> None:
+        mock_response = MagicMock()
+        mock_response.json.return_value = {"iid": 18}
+        mock_response.raise_for_status = MagicMock()
+
+        with patch.object(
+            client._client, "request", AsyncMock(return_value=mock_response)
+        ) as mock_request:
+            await client.send_api_request("PUT", "projects/1/merge", retry=False)
+
+        mock_request.assert_called_once_with(
+            method="PUT",
+            url=f"{client.base_url}/projects/1/merge",
+            headers=client._headers,
+            params=None,
+            json=None,
+            extensions={SKIP_RETRY_EXTENSION_KEY: True},
+        )
 
     async def test_send_api_request_404(self, client: HTTPBaseClient) -> None:
         """Test API request with 404 response"""
