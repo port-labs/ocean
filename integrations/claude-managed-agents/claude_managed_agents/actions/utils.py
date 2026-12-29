@@ -1,7 +1,17 @@
+from enum import StrEnum
 from typing import Any, Literal
 
+from anthropic.types.beta.sessions.beta_managed_agents_agent_custom_tool_use_event import (
+    BetaManagedAgentsAgentCustomToolUseEvent,
+)
+from anthropic.types.beta.sessions.beta_managed_agents_agent_mcp_tool_use_event import (
+    BetaManagedAgentsAgentMCPToolUseEvent,
+)
 from anthropic.types.beta.sessions.beta_managed_agents_agent_message_event import (
     BetaManagedAgentsAgentMessageEvent,
+)
+from anthropic.types.beta.sessions.beta_managed_agents_agent_tool_use_event import (
+    BetaManagedAgentsAgentToolUseEvent,
 )
 from anthropic.types.beta.sessions.beta_managed_agents_session_error_event import (
     BetaManagedAgentsSessionErrorEvent,
@@ -17,6 +27,68 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRunLog
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
 EXTERNAL_ID_PREFIX = "claude_session"
+
+# Session metadata shared by the live stream and the webhook processor, which can run in different processes.
+LIVE_LOGS_METADATA_KEY = "portLiveLogs"
+
+# Session events that become run log lines.
+LOG_EVENT_TYPES = [
+    "agent.message",
+    "agent.tool_use",
+    "agent.mcp_tool_use",
+    "agent.custom_tool_use",
+    "session.error",
+]
+
+# Port rejects a whole request that has more entries, or a longer message, than these.
+MAX_LOG_ENTRIES_PER_REQUEST = 100
+MAX_LOG_MESSAGE_CHARS = 16_000
+
+# Built-in tools whose `file_path` input is safe to show. Other inputs, such as shell commands, can hold secrets.
+FILE_TOOLS = ("read", "write", "edit")
+
+
+class LiveLogsStatus(StrEnum):
+    STREAMING = "streaming"  # The stream is posting the run's lines; more can follow.
+    PARTIAL = "partial"  # The stream stopped after posting the lines up to an event.
+    POSTED = "posted"  # The stream posted every line of the turn.
+
+
+def live_logs_marker(
+    status: LiveLogsStatus, run_id: str, event_id: str | None = None
+) -> str:
+    marker = f"{status}:{run_id}"
+    return f"{marker}:{event_id}" if event_id else marker
+
+
+def partial_position(marker: str | None, run_id: str) -> str | None:
+    """The last event whose line was posted, if ``marker`` is ``partial`` for the run."""
+    prefix = f"{live_logs_marker(LiveLogsStatus.PARTIAL, run_id)}:"
+    if marker is None or not marker.startswith(prefix):
+        return None
+    return marker.removeprefix(prefix)
+
+
+def unposted_events(
+    events: list[BetaManagedAgentsSessionEvent], marker: str | None, run_id: str
+) -> list[BetaManagedAgentsSessionEvent]:
+    """The events whose lines the live stream did not post, according to its ``marker``."""
+    if marker == live_logs_marker(LiveLogsStatus.POSTED, run_id):
+        return []
+    position = partial_position(marker, run_id)
+    for index, event in enumerate(events):
+        if event.id == position:
+            return events[index + 1 :]
+    return events
+
+
+def _truncate_log_message(message: str) -> str:
+    # Port counts UTF-16 units, so an emoji counts twice.
+    encoded = message.encode("utf-16-le")
+    if len(encoded) <= 2 * MAX_LOG_MESSAGE_CHARS:
+        return message
+    kept = encoded[: 2 * (MAX_LOG_MESSAGE_CHARS - 1)]
+    return kept.decode("utf-16-le", errors="ignore") + "…"
 
 
 def build_external_id(session_id: str, user_message_event_id: str) -> str:
@@ -88,8 +160,9 @@ def format_session_event(
 ) -> WorkflowNodeRunLog | None:
     """Return a log entry for ``event``, or ``None`` if the event type is not logged.
 
-    ``agent.message`` events become INFO lines; ``session.error`` events become
-    WARN (retrying) or ERROR (exhausted).  All other event types are ignored.
+    ``agent.message`` and tool use events become INFO lines; ``session.error``
+    events become WARN (retrying) or ERROR (exhausted).  All other event types
+    are ignored.
     """
     if isinstance(event, BetaManagedAgentsAgentMessageEvent):
         text = "\n".join(
@@ -98,16 +171,45 @@ def format_session_event(
             if isinstance(block, BetaManagedAgentsTextBlock)
         )
         if text:
-            return WorkflowNodeRunLog(level="INFO", message=text)
+            return WorkflowNodeRunLog(level="INFO", message=_truncate_log_message(text))
+    elif isinstance(event, BetaManagedAgentsAgentToolUseEvent):
+        path = event.input.get("file_path") if event.name in FILE_TOOLS else None
+        suffix = f" {path}" if isinstance(path, str) else ""
+        return WorkflowNodeRunLog(
+            level="INFO",
+            message=_truncate_log_message(f"Tool: {event.name}{suffix}"),
+        )
+    elif isinstance(event, BetaManagedAgentsAgentMCPToolUseEvent):
+        return WorkflowNodeRunLog(
+            level="INFO", message=f"Tool: {event.mcp_server_name} / {event.name}"
+        )
+    elif isinstance(event, BetaManagedAgentsAgentCustomToolUseEvent):
+        return WorkflowNodeRunLog(level="INFO", message=f"Tool: {event.name}")
     elif isinstance(event, BetaManagedAgentsSessionErrorEvent):
         level: Literal["WARN", "ERROR"] = (
             "WARN" if event.error.retry_status.type == "retrying" else "ERROR"
         )
         return WorkflowNodeRunLog(
             level=level,
-            message=f"Session error ({event.error.type}): {event.error.message}",
+            message=_truncate_log_message(
+                f"Session error ({event.error.type}): {event.error.message}"
+            ),
         )
     return None
+
+
+async def post_log_batches(
+    run: IntegrationRun,
+    logs: list[WorkflowNodeRunLog],
+    *,
+    should_raise: bool = False,
+) -> None:
+    for start in range(0, len(logs), MAX_LOG_ENTRIES_PER_REQUEST):
+        await ocean.port_client.post_run_logs(
+            run,
+            logs[start : start + MAX_LOG_ENTRIES_PER_REQUEST],
+            should_raise=should_raise,
+        )
 
 
 async def post_interaction_logs(
@@ -116,9 +218,7 @@ async def post_interaction_logs(
 ) -> None:
     """Format interaction events and post any resulting log lines to ``run``.
 
-    Only ``agent.message`` and ``session.error`` events produce log lines.
     Best-effort: never raises.
     """
     logs = [log for event in events if (log := format_session_event(event)) is not None]
-    if logs:
-        await ocean.port_client.post_run_logs(run, logs)
+    await post_log_batches(run, logs)

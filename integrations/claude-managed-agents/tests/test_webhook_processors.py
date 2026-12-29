@@ -51,6 +51,8 @@ from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
 from port_ocean.core.models import WorkflowNodeRun
 
 from claude_managed_agents.actions.utils import build_external_id
+from claude_managed_agents.actions.types import TriggerAgentSessionOutput
+from claude_managed_agents.actions.utils import LIVE_LOGS_METADATA_KEY
 from claude_managed_agents.webhook_processors.session_webhook_processor import (
     SessionWebhookProcessor,
 )
@@ -1210,3 +1212,69 @@ async def test_trigger_completion_includes_url_when_session_fetch_fails() -> Non
 def test_status_labels_are_two_words_max() -> None:
     for label in (SESSION_COMPLETED_STATUS_LABEL, SESSION_FAILED_STATUS_LABEL):
         assert len(label.split()) <= 2, label
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "markers, posted_here",
+    [
+        ([None], ["m1", "m2"]),
+        (["posted:other-run"], ["m1", "m2"]),
+        (["posted:{run}"], []),
+        (["streaming:{run}", "posted:{run}"], []),
+        (["streaming:{run}"], ["m1", "m2"]),
+        (["partial:{run}:m1"], ["m2"]),
+        (["streaming:{run}", "partial:{run}:m2"], []),
+        (["partial:{run}:prompt"], ["m1", "m2"]),
+        (["partial:other-run:m1"], ["m1", "m2"]),
+    ],
+)
+async def test_trigger_posts_only_the_lines_the_live_stream_did_not(
+    markers: list[str | None], posted_here: list[str]
+) -> None:
+    payload = _webhook_payload()
+    processor = TriggerAgentWebhookProcessor(_event(payload["data"]))
+    run = _wf_node_run()
+    sessions = [
+        MagicMock(
+            metadata=(
+                {LIVE_LOGS_METADATA_KEY: marker.format(run=run.id)} if marker else {}
+            )
+        )
+        for marker in markers
+    ]
+
+    async def _fetch(_session_id: str) -> MagicMock:
+        return sessions.pop(0) if len(sessions) > 1 else sessions[0]
+
+    mock_ocean = MagicMock()
+    mock_ocean.port_client.find_run_by_external_id = AsyncMock(return_value=run)
+    mock_ocean.port_client.is_run_in_progress = MagicMock(return_value=True)
+    mock_ocean.port_client.report_run_completed = AsyncMock()
+    post_logs = AsyncMock()
+    module = "claude_managed_agents.webhook_processors.trigger_agent_webhook_processor"
+
+    with (
+        patch(f"{module}.ocean", mock_ocean),
+        patch(f"{module}.post_interaction_logs", post_logs),
+        patch(f"{module}.asyncio.sleep", AsyncMock()),
+        patch.object(processor, "_fetch_session", _fetch),
+        patch.object(
+            processor,
+            "_build_standard_completion_output",
+            AsyncMock(return_value=TriggerAgentSessionOutput(url="u")),
+        ),
+        _patch_session_events(
+            _user_message("go"),
+            [
+                [
+                    _agent_message("first").model_copy(update={"id": "m1"}),
+                    _agent_message("done").model_copy(update={"id": "m2"}),
+                ]
+            ],
+        ),
+    ):
+        await processor.handle_event(payload, None)
+
+    assert post_logs.await_args is not None
+    assert [event.id for event in post_logs.await_args.args[1]] == posted_here
