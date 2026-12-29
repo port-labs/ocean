@@ -1,0 +1,31 @@
+resources:
+  - kind: copilot-studio-agent
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .botid
+          title: .name // .schemaname // .botid
+          blueprint: '"copilotStudioAgent"'
+          properties:
+            schemaName: .schemaname
+            state: if .statecode == 0 then "Active" elif .statecode == 1 then "Inactive" else null end
+            description: .description
+            ownerId: ._ownerid_value
+            createdBy: ._createdby_value
+            language: .language
+            template: .template
+            statusCode: .statuscode
+            authenticationMode: .authenticationmode
+            accessControlPolicy: .accesscontrolpolicy
+            agentLifecycle: .agentlifecycle
+            modelSeries: (.configuration // "{}" | fromjson? // {}) | .agentSettings.model.series
+            webSearchEnabled: (.configuration // "{}" | fromjson? // {}) | .agentSettings.web.enableWebSearch
+            channels: (.configuration // "{}" | fromjson? // {}) | [.channels[]?.channelId]
+            lastPublishStatus: (.synchronizationstatus // "{}" | fromjson? // {}) | .lastFinishedPublishOperation.status
+            publishedOn: .publishedon
+            createdOn: .createdon
+            modifiedOn: .modifiedon
+          relations:
+            environment: .__environment.id

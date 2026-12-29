@@ -7,6 +7,198 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.6.64 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.6.63 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.6.62 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.6.61 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.6.60 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.6.59 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.6.58 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.6.57 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.6.56 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.6.55 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.6.54 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.6.53 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.6.52 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.6.51 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.6.50 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.6.49 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.6.48 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.6.47 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.6.46 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.6.45 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.6.44 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.6.43 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.6.42 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.6.41 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
 ## 0.6.40 (2026-11-30)
 
 

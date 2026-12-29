@@ -7,6 +7,217 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.1.0 (2026-12-28)
+
+
+### Improvements
+
+- Integration definitions sync at startup no longer depends on the FACTORY_CUSTOM_EXECUTORS organization feature flag
+
+
+## 1.0.1 (2026-12-28)
+
+
+### Bug Fixes
+
+- Pause identity-propagated runs and ask the user to sign in again when the provider rejects their token before it expires, instead of failing the run
+
+
+## 1.0.0 (2026-12-27)
+
+
+### Breaking Changes
+
+- The FactoryExecutor contract now expects `prompt`, `sessionId` and each setting as separate action inputs instead of `task` and `settings`, and a setting declared with `sensitive_field()` must be a sensitive input too. `task` is optional
+
+
+## 0.74.0 (2026-12-24)
+
+
+### Features
+
+- Added the FactoryExecutor contract (start, resume and cancel actions, settings and instructions) that an integration sets as `factory_executor` to run as a factory executor, published as the `factory-executor` definition, and the `FactoryTaskEnvelope` model of the task that its start and resume actions receive. Added `ACTION_EXECUTION_IDENTITIES` to action executors, published in the `actions` definition as the execution identities Port lets the action run with
+
+
+## 0.73.0 (2026-12-24)
+
+
+### Features
+
+- At startup, integrations compare the sha256 of each of their definitions (spec, port-app-config, port-app-config-ui and actions) with the ones Port has, and send the definitions only when they differ, so Port shows the schemas of the code that is actually running. The sync is gated by the organization feature flag FACTORY_CUSTOM_EXECUTORS. It runs in the background and a failure does not affect the integration
+
+
+## 0.72.0 (2026-12-24)
+
+
+### Deprecations
+
+- Deprecated the `ocean port-app-config schema` command in favor of `ocean definitions export`, which the release workflow now uses to upload every definition and their manifest
+
+
+## 0.71.0 (2026-12-24)
+
+
+### Features
+
+- Added the integration definitions registry (spec, port-app-config, port-app-config-ui and actions) and the `ocean definitions export` command, which writes each definition as JSON together with a manifest of their sha256 values, so Port can tell whether a running integration matches its release
+
+
+## 0.70.0 (2026-12-23)
+
+
+### Improvements
+
+- Remove the in-Ocean transform, load, and reconcile path; resync and live events only extract raw data and deliver it via lakehouse ingest and DSP lifecycle.
+
+
+## 0.69.0 (2026-12-23)
+
+
+### Improvements
+
+- Ocean now always processes through the DSP path. The processing_mode and lakehouse_enabled settings are accepted but ignored, and outbound access to the Port ingest endpoint is required. Live-event webhook processing fails when lakehouse ingest fails instead of dropping the batch silently.
+
+
+## 0.68.0 (2026-12-23)
+
+
+### Features
+
+- Action executors can declare ACTION_INPUTS, ACTION_ICON and ACTION_DESCRIPTION and integrations list them in `action_executors`, so their actions can be published with the JSON schema of their inputs. A new `JqObject` input type renders as format jqObject. The port_app_config schema generation moved into shared builders with no change in output
+
+
+## 0.67.5 (2026-12-21)
+
+
+### Bug Fixes
+
+- Functions registered with on_resync_complete now run after a resync that was handed off to the DSP, as they do after a resync that was reconciled by Ocean. A resync_complete hook that raises is now logged and no longer fails the resync or stops the remaining hooks.
+
+
+## 0.67.4 (2026-12-17)
+
+
+### Improvements
+
+- The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints, derives entities from the raw data posted to the lakehouse, and approximates reconciliation deletes with the threshold, enableDelete and related-entity rules of Ocean's own reconciliation
+
+
+## 0.67.3 (2026-12-17)
+
+
+### Improvements
+
+- Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
+
+
+## 0.67.2 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Debian-based integration images run apt upgrades at build time so published
+    images pick up OS security fixes (PORT-18969).
+
+
+## 0.67.1 (2026-12-15)
+
+
+### Bug Fixes
+
+- >-
+    Register resync-abort shutdown handling only on pods with resync enabled,
+    so live-events and actions-processor pods no longer mark an in-flight resync as
+    aborted when they shut down. (#78782337)
+
+
+## 0.67.0 (2026-12-13)
+
+
+### Features
+
+- Added `UniqueList`, a pydantic list type in `port_ocean.utils.pydantic_types` that removes duplicates while preserving order
+
+
+## 0.66.6 (2026-12-10)
+
+
+### Bug Fixes
+
+- Optimized bump all time
+
+
+## 0.66.5 (2026-12-09)
+
+
+### Improvements
+
+- Add a unit test that get_port_diff keeps entities with the same identifier in different blueprints apart
+
+
+## 0.66.4 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Removed the aiostream dependency and reimplemented
+    stream_async_iterators_tasks with asyncio, keeping fail-fast with sibling
+    cancellation and backpressure.
+
+
+## 0.66.3 (2026-12-09)
+
+
+### Improvements
+
+- >-
+    Modernize type annotations across Ocean core and integrations for Ruff UP
+    (pyupgrade) rules, using built-in generics and collections.abc imports.
+
+
+## 0.66.2 (2026-12-08)
+
+
+### Improvements
+
+- Standardized dev linter dependency versions (black, ruff, pylint) globally across Ocean core, all integrations, and the integration cookiecutter
+
+
+## 0.66.1 (2026-12-08)
+
+
+### Bug Fixes
+
+- >-
+    Stop skipping the outbound IP check for every getport.io and port.io host.
+    Exact hosts that should skip the check are now configured with
+    OCEAN__TRUSTED_OUTBOUND_HOSTS.
+
+
+## 0.66.0 (2026-12-03)
+
+
+### Improvements
+
+- >-
+    Strengthen outbound HTTP IP validation in SaaS runtime for IPv6 global unicast
+    and IPv4-mapped address forms.
+
+
+## 0.65.1 (2026-12-01)
+
+
+### Features
+
+- Added `_local_acquire_concurrency` and `_local_release_concurrency` hooks to `RateLimitWrapper`. When Redis centralized admission is enabled, `async with` calls them to hold the in-flight slot for the full scope, including retries. Cross-pod quota waits stay in `acquire()`.
+
+### Bug Fixes
+
+- Fix incremental sync doing nothing for integrations whose kinds come from the customer's mapping, so those integrations now sync on the incremental interval.
+
+
 ## 0.65.0 (2026-11-30)
 
 

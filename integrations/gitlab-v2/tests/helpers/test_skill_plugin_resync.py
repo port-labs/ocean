@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterator, Optional
+from typing import Any
+from collections.abc import AsyncIterator
 
 import pytest
 
@@ -35,14 +36,14 @@ class FakeGitLabClient:
         path: str,
         ref: str = "main",
         *,
-        recursive: Optional[bool] = None,
+        recursive: bool | None = None,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         self.tree_calls.append((path, ref))
         yield [entry for entry in self.tree if entry["path"].startswith(f"{path}/")]
 
     async def get_file_content(
         self, project_id: str, file_path: str, ref: str
-    ) -> Optional[str]:
+    ) -> str | None:
         return self.folder_contents[file_path]
 
     async def search_files(
@@ -51,7 +52,7 @@ class FakeGitLabClient:
         query: SearchQuery,
         skip_parsing: bool = False,
         repositories: list[str] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
         strategy: str = "repositoryTree",
     ) -> AsyncIterator[list[dict[str, Any]]]:
@@ -74,7 +75,7 @@ class FakeGitLabClient:
         *,
         skip_parsing: bool = False,
         repositories: list[str | dict[str, Any]] | None = None,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         max_concurrent: int = 10,
     ) -> AsyncIterator[list[dict[str, Any]]]:
         self.pattern_search_calls.append(
@@ -119,7 +120,7 @@ class FakeGitLabClient:
         ]
 
     async def get_projects(
-        self, params: Optional[dict[str, Any]] = None
+        self, params: dict[str, Any] | None = None
     ) -> AsyncIterator[list[dict[str, Any]]]:
         yield self.projects
 

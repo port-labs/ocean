@@ -1,0 +1,124 @@
+import asyncio
+from http import HTTPStatus
+
+from httpx import HTTPStatusError, RequestError
+from loguru import logger
+from port_ocean.core.probe import ProbeCheckStatus, ProbeContext
+
+from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
+from probe.permissions import PagerDutyKindPermissionVerdict, endpoint_for
+
+
+class AuthenticationFailedError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class PagerDutyPermissionProbe:
+    """Verifies the PagerDuty token can read each selected kind.
+
+    PagerDuty exposes no permissions API, so each declared permission is checked
+    by listing its endpoint once (``limit=1``, no retries). The first request is
+    the authentication check and runs alone: a 401, a 404, or a network error
+    fails the probe. A 403 denies only that permission. A 429 or 5xx leaves it
+    UNKNOWN.
+    """
+
+    def __init__(self, context: ProbeContext) -> None:
+        self.context = context
+        self.permission_verdict = PagerDutyKindPermissionVerdict()
+
+    async def run(self) -> None:
+        required = list(
+            dict.fromkeys(
+                permission
+                for kind in self.context.available_kinds
+                for permission in self.permission_verdict.kind_permissions.get(kind, ())
+            )
+        )
+        client = PagerDutyClient.from_ocean_configuration()
+        permissions: dict[str, bool] = {}
+        unverified: dict[str, str] = {}
+
+        try:
+            if required:
+                first, *rest = required
+                checked = [await self._check_permission(client, first)]
+                checked.extend(
+                    await asyncio.gather(
+                        *(
+                            self._check_permission(client, permission)
+                            for permission in rest
+                        )
+                    )
+                )
+                for permission, (granted, reason) in zip(required, checked):
+                    if granted is None:
+                        unverified[permission] = reason
+                    else:
+                        permissions[permission] = granted
+        except AuthenticationFailedError as error:
+            await self.context.fail(error.message)
+            return
+
+        await self._resolve_checks(permissions, unverified)
+
+    async def _check_permission(
+        self, client: PagerDutyClient, permission: str
+    ) -> tuple[bool | None, str]:
+        """Return whether *permission* is held, or None and why it couldn't be
+        verified. A rejected token, a wrong API URL, or an unreachable PagerDuty
+        fails the whole probe."""
+        endpoint = endpoint_for(permission)
+        try:
+            await client.check_read_access(endpoint)
+        except PagerDutyEndpointNotFoundError as error:
+            raise AuthenticationFailedError(
+                "Could not find the PagerDuty API at the configured API URL, "
+                "please ensure the API URL is correct."
+            ) from error
+        except HTTPStatusError as error:
+            status_code = error.response.status_code
+            if status_code == HTTPStatus.UNAUTHORIZED:
+                raise AuthenticationFailedError(
+                    "Failed to verify PagerDuty authentication: the API token was "
+                    "rejected. Ensure the token is valid and that the API URL matches "
+                    "your PagerDuty region."
+                ) from error
+            if status_code == HTTPStatus.FORBIDDEN:
+                return False, ""
+            logger.warning(f"PagerDuty probe of {endpoint}: HTTP {status_code}")
+            if status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                return (
+                    None,
+                    f"PagerDuty rate limited GET /{endpoint}, "
+                    "so access couldn't be verified.",
+                )
+            return (
+                None,
+                f"GET /{endpoint} returned HTTP {status_code}, "
+                "so access couldn't be verified.",
+            )
+        except RequestError as error:
+            raise AuthenticationFailedError(
+                "PagerDuty could not be reached while verifying authentication: "
+                f"{error}"
+            ) from error
+        return True, ""
+
+    async def _resolve_checks(
+        self, permissions: dict[str, bool], unverified: dict[str, str]
+    ) -> None:
+        checks = await self.context.setup_unscoped_checks()
+        for check in checks:
+            needed = self.permission_verdict.kind_permissions.get(check.kind, ())
+            reasons = [unverified[p] for p in needed if p in unverified]
+            if reasons:
+                check.status = ProbeCheckStatus.UNKNOWN
+                check.message = " ".join(reasons)
+            else:
+                check.status, check.message = self.permission_verdict.verdict(
+                    check.kind, permissions
+                )
+        await self.context.update_progress()

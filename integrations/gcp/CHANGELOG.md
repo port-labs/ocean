@@ -7,6 +7,238 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.9.2 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.9.1 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.9.0 (2026-12-28)
+
+
+### Features
+
+- Added four actions for Vertex AI Agent Runtime agents - trigger_agent sends a prompt, waits for the agent and reports its answer or its failure, and continues a conversation or answers an agent's question; get_agent_task checks a task and cancel_agent_task stops one; delete_agent_session closes a conversation. Existing installations are unaffected until the actions processor is enabled.
+
+
+## 0.8.0 (2026-12-27)
+
+
+### Features
+
+- Added opt-in kinds for GCP agents and their sessions, environments, skills, MCP servers, guardrail policies and tasks, for Agent Registry agents and services, and opt-in version and usage fields for agent runtimes, with example blueprints and mappings; existing installations are unchanged
+
+
+## 0.7.1 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.7.0 (2026-12-27)
+
+
+### Features
+
+- Allow installing the integration hosted by Port, authenticating with a service account key that Port stores as a secret
+
+
+## 0.6.21 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.6.20 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.6.19 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.6.18 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.6.17 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.6.16 (2026-12-23)
+
+
+### Bug Fixes
+
+- Fix incremental sync failing when a batch of projects exceeds Cloud Logging's 200 log view limit
+
+
+## 0.6.15 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.6.14 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.6.13 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.6.12 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.6.11 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.6.10 (2026-12-15)
+
+
+### Bug Fixes
+
+- Bump pyasn1 and setuptools to resolve CRITICAL and HIGH CVEs blocking customer image import (PORT-18969)
+
+
+## 0.6.9 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.6.8 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.6.7 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.6.6 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.6.5 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.6.4 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.6.3 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.6.2 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.6.1 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.6.0 (2026-12-02)
+
+
+### Features
+
+- Added incremental sync, which asks Cloud Audit Logs which projects changed since the last run and re-reads only those projects, so changes reach Port within the incremental interval instead of at the next full resync.
+
+
+## 0.5.9 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
 ## 0.5.8 (2026-11-30)
 
 

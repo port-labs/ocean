@@ -7,6 +7,206 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.33 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.2.32 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.2.31 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.2.30 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.2.29 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.2.28 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.2.27 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.2.26 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.2.25 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.2.24 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.2.23 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.2.22 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.2.21 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.2.20 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.2.19 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.2.18 (2026-12-14)
+
+
+### Features
+
+- Add installationDocs for install modal embedded documentation.
+
+
+## 0.2.17 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.2.16 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.2.15 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.2.14 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.2.13 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.2.12 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.2.11 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.2.10 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.2.9 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
 ## 0.2.8 (2026-11-30)
 
 

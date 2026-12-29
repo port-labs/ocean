@@ -4,6 +4,19 @@
   "icon": "Azure",
   "docs": "https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/cloud-providers/azure",
   "formMappingEnabled": true,
+  "aliases": {
+    "azure": {},
+    "azure-foundry": {
+      "title": "Azure Foundry",
+      "icon": "MicrosoftFoundry",
+      "section": "AI Agents"
+    },
+    "copilot-studio": {
+      "title": "Copilot Studio",
+      "icon": "CopilotStudio",
+      "section": "AI Agents"
+    }
+  },
   "features": [
     {
       "type": "exporter",
@@ -50,6 +63,12 @@
         },
         {
           "kind": "foundry-toolbox"
+        },
+        {
+          "kind": "copilot-studio-agent"
+        },
+        {
+          "kind": "copilot-studio-agent-component"
         }
       ]
     }
@@ -92,6 +111,13 @@
       "required": false,
       "default": false,
       "description": "When true, registers Foundry account webhooks on startup so invoke runs can complete via response.* events. Leave false unless you use Foundry invoke actions with reportInvocationStatus."
+    },
+    {
+      "name": "copilotStudioEnvironmentUrls",
+      "title": "Copilot Studio environment URLs",
+      "type": "array",
+      "required": false,
+      "description": "List of Dataverse environment URLs (e.g. https://contoso.crm.dynamics.com) to sync Copilot Studio agents from. Copilot Studio is synced only for the environments listed here. The integration's app registration must be added as an application user in each environment."
     }
   ],
   "deploymentMethodRequirements": [

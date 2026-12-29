@@ -4,16 +4,16 @@ from port_ocean.core.handlers.port_app_config.models import (
     Selector,
 )
 from pydantic.v1 import Field, BaseModel
-from typing import ClassVar, List, Literal
+from typing import ClassVar, Literal
 
 
 class RegionPolicy(BaseModel):
-    allow: List[str] = Field(
+    allow: list[str] = Field(
         default_factory=list,
         title="Allowed Regions",
         description="List of AWS regions to explicitly include when syncing resources. If non-empty, only these regions will be synced. Example: ['us-east-1', 'eu-west-1']",
     )
-    deny: List[str] = Field(
+    deny: list[str] = Field(
         default_factory=list,
         title="Excluded Regions",
         description="List of AWS regions to explicitly exclude when syncing resources. Regions in this list will always be skipped. Example: ['ap-southeast-1', 'sa-east-1']",

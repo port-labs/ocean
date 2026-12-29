@@ -1,7 +1,8 @@
 """Tests for OktaGroupExporter."""
 
 import pytest
-from typing import Any, AsyncGenerator, Dict, List, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, Mock
 
 from okta.core.exporters.group_exporter import OktaGroupExporter
@@ -26,19 +27,19 @@ class TestOktaGroupExporter:
         self, exporter: OktaGroupExporter, mock_client: Any
     ) -> None:
         """Test getting paginated group resources."""
-        mock_groups: List[Dict[str, Any]] = [
+        mock_groups: list[dict[str, Any]] = [
             {"id": "group1", "profile": {"name": "Group 1"}},
             {"id": "group2", "profile": {"name": "Group 2"}},
         ]
 
         async def mock_get_groups(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield mock_groups
 
         object.__setattr__(mock_client, "send_paginated_request", mock_get_groups)
 
-        groups: List[Dict[str, Any]] = []
+        groups: list[dict[str, Any]] = []
         async for group_batch in exporter.get_paginated_resources({}):
             groups.extend(group_batch)
 
@@ -55,7 +56,7 @@ class TestOktaGroupExporter:
 
         cast(Any, mock_client).send_api_request = AsyncMock(return_value=mock_group)
 
-        group: Dict[str, Any] = await exporter.get_resource("group1")
+        group: dict[str, Any] = await exporter.get_resource("group1")
 
         assert group["id"] == "group1"
         # No strict mock call assertions to keep type checker satisfied

@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 import pytest
 
@@ -353,7 +353,7 @@ class TestMatchMarker:
             ),
         ],
     )
-    def test_match_marker(self, path: str, expected: Optional[tuple[str, str]]) -> None:
+    def test_match_marker(self, path: str, expected: tuple[str, str] | None) -> None:
         assert match_marker(path, ALL_PROVIDERS) == expected
 
     def test_only_selected_providers_match(self) -> None:

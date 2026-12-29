@@ -1,6 +1,7 @@
 from asyncio import Event, sleep, wait_for
 from types import SimpleNamespace
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -471,7 +472,6 @@ async def test_resync_request_arriving_during_startup_resync_is_not_dropped(
         set_metric=MagicMock(),
         sync_state="",
         send_metrics_to_webhook=AsyncMock(),
-        report_sync_metrics=AsyncMock(),
         clear_sync_context=MagicMock(),
         current_resource_kind=lambda: "kind",
         event_id="",

@@ -1,6 +1,6 @@
 from inspect import getmembers
 from pathlib import Path
-from typing import Type, Any, Dict
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -11,8 +11,8 @@ from port_ocean.utils.misc import get_integration_class, get_spec_file, load_mod
 
 def create_default_app(
     path: str,
-    config_factory: Type[BaseModel] | None = None,
-    config_override: Dict[str, Any] | None = None,
+    config_factory: type[BaseModel] | None = None,
+    config_override: dict[str, Any] | None = None,
 ) -> Ocean:
 
     try:
@@ -24,12 +24,13 @@ def create_default_app(
         integration_class=integration_class,
         config_factory=config_factory,
         config_override=config_override,
+        integration_root=Path(path).resolve(),
     )
 
 
 def load_ocean_app(
     path: str = ".",
-    config_override: Dict[str, Any] | None = None,
+    config_override: dict[str, Any] | None = None,
 ) -> Ocean:
     """Load an integration's configured Ocean app without starting its runtime."""
     spec = get_spec_file(Path(path))
@@ -39,4 +40,6 @@ def load_ocean_app(
     default_app = create_default_app(path, config_factory, config_override)
 
     app_module = load_module(str(Path(path) / "main.py"))
-    return {name: item for name, item in getmembers(app_module)}.get("app", default_app)
+    app = {name: item for name, item in getmembers(app_module)}.get("app", default_app)
+    app.bind_integration_root(path)
+    return app

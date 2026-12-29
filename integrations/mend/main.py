@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from typing import Optional, cast
+from datetime import datetime, UTC
+from typing import cast
 
 from loguru import logger
 from port_ocean.context.event import event
@@ -47,7 +47,7 @@ async def on_security_finding_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     # sync window are picked up on the next run. Only persisted as the new
     # marker if the resync completes without raising — partial failure must
     # not advance the cursor, otherwise the skipped projects would be lost.
-    sync_started_at = datetime.now(timezone.utc)
+    sync_started_at = datetime.now(UTC)
 
     full_sync_interval_minutes = int(
         ocean.integration_config.get("full_sync_interval_minutes", 720)
@@ -58,7 +58,7 @@ async def on_security_finding_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     )
 
     if full_sync_due:
-        last_sync_time: Optional[datetime] = None
+        last_sync_time: datetime | None = None
         last_full_label = (
             last_full_sync_time.isoformat() if last_full_sync_time else "never"
         )

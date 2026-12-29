@@ -1,4 +1,5 @@
-from typing import AsyncGenerator, List, Dict, Any
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 from botocore.exceptions import ClientError
 import pytest
@@ -117,7 +118,7 @@ class TestEbsVolumeExporter:
         mock_proxy.client = mock_client
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [
                 {"VolumeId": "vol-111", "VolumeType": "gp3"},
                 {"VolumeId": "vol-222", "VolumeType": "io2"},
@@ -125,7 +126,7 @@ class TestEbsVolumeExporter:
             yield [{"VolumeId": "vol-333", "VolumeType": "gp2"}]
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())
@@ -174,11 +175,11 @@ class TestEbsVolumeExporter:
         mock_proxy.client = mock_client
         mock_proxy_class.return_value.__aenter__.return_value = mock_proxy
 
-        async def mock_paginate() -> AsyncGenerator[List[Dict[str, Any]], None]:
+        async def mock_paginate() -> AsyncGenerator[list[dict[str, Any]], None]:
             yield []
 
         class MockPaginator:
-            def paginate(self) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            def paginate(self) -> AsyncGenerator[list[dict[str, Any]], None]:
                 return mock_paginate()
 
         mock_proxy.get_paginator = MagicMock(return_value=MockPaginator())

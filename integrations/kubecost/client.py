@@ -86,15 +86,18 @@ class KubeCostClient:
             logger.error(f"HTTP occurred while fetching kubecost data: {e}")
             raise
 
-    def sanity_check(self) -> None:
+    async def sanity_check(self) -> None:
         try:
-            response = httpx.get(f"{self.kubecost_host}/model/installInfo", timeout=5)
+            response = await self.http_client.get(
+                f"{self.kubecost_host}/model/installInfo", timeout=5
+            )
             response.raise_for_status()
             logger.info("Kubecost sanity check passed")
             logger.info(f"Kubecost version: {response.json().get('version')}")
         except httpx.HTTPStatusError as e:
             logger.error(
-                f"Kubecost failed connectivity check to the Kubecost instance because of HTTP error: {e.response.status_code} and response text: {e.response.text}"
+                "Kubecost failed connectivity check because of HTTP error: "
+                f"{e.response.status_code}"
             )
             raise
         except httpx.HTTPError as e:

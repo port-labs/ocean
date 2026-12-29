@@ -24,7 +24,7 @@ def is_ssl_error(error: Exception) -> bool:
         if id(current) in seen:
             break
         seen.add(id(current))
-        if isinstance(current, (ssl.SSLError, ssl.SSLCertVerificationError)):
+        if isinstance(current, ssl.SSLError | ssl.SSLCertVerificationError):
             return True
         # Check both __cause__ (explicit) and __context__ (implicit)
         next_error = getattr(current, "__cause__", None)

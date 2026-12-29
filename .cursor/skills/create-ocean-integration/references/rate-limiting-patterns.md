@@ -1,136 +1,184 @@
 # Rate Limiting Patterns
 
-## Preferred: Use aiolimiter
+## Rate limiting is optional
 
-Use the `aiolimiter` library for rate limiting. Only implement custom rate limiters for special cases.
+**Implementing a rate limiter is optional.** Ocean's HTTP client (`OceanAsyncClient`) already retries 429 and 5xx responses with backoff and honors `Retry-After`. For most integrations that is enough.
 
-```python
-from aiolimiter import AsyncLimiter
+Add a rate limiter only when the API publishes quota information (for example `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers) and you want Ocean to pace requests before hitting a 429, including across pods through the centralized (Redis) limiter.
 
-class BaseClient:
-    def __init__(self, requests_per_second: float = 10):
-        # 10 requests per second with burst of 1
-        self.rate_limiter = AsyncLimiter(requests_per_second, 1)
-    
-    async def send_api_request(self, endpoint: str, ...) -> Dict[str, Any]:
-        async with self.rate_limiter:
-            response = await self._http_client.request(...)
-            return response.json()
-```
+When you do add one, split it into two files under `clients/` (see [structure.md](structure.md)):
 
-## Pattern 1: Overall Rate Limit (requests per time window)
+- **`rate_limiter.py`** — vendor-local logic only (semaphore, parse quota headers, proactive waits, throttle after 429/timeouts). No subclass of core types.
+- **`rate_limit_wrapper.py`** — subclass `port_ocean.rate_limiting.RateLimitWrapper`; hold a `<Name>RateLimiter` instance and implement the abstract hooks for local vs Redis mode.
 
-```python
-from aiolimiter import AsyncLimiter
+A `clients/rate_limiter/` package with `limiter.py` + `rate_limit_wrapper.py` is fine when the limiter grows (github, gitlab-v2).
 
-# 100 requests per minute
-rate_limiter = AsyncLimiter(100, 60)
+| Scenario | What to do |
+|----------|------------|
+| No documented limits | Nothing. Rely on default retry handling; add a wrapper if 429s show up |
+| API returns quota headers | Subclass `RateLimitWrapper` and pass it to `RetryConfig` |
+| Concurrency cap only | Subclass `RateLimitWrapper` with an `asyncio.Semaphore` for the local slot |
+| Different quotas per API (REST vs GraphQL) | One wrapper per API, each with its own `pool` name |
 
-# 1000 requests per hour
-rate_limiter = AsyncLimiter(1000, 3600)
+## How `RateLimitWrapper` works
 
-async def make_request():
-    async with rate_limiter:
-        # Request is rate-limited
-        return await client.get(url)
-```
+`RateLimitWrapper` (`port_ocean/rate_limiting/rate_limit_wrapper.py`) is an abstract base class. The HTTP client holds one wrapper per API, and its `pool` argument names the Redis bucket (such as `"rest"`).
 
-## Pattern 2: Concurrent Limit (max simultaneous requests)
+- **Redis mode** (`ocean.centralized_rate_limiter` is installed): `acquire()` waits for cross-pod admission, and `record_rate_limit_response()` publishes the quota parsed from response headers. Locally, only a concurrency slot is held.
+- **Local mode** (no centralized limiter): the wrapper uses your `_local_acquire`, `_local_release` and `_local_ingest_response`.
+- `async with wrapper:` holds an in-flight slot for the whole outbound call, including retries.
+- Pass `redis_enabled=False` to the base `__init__` for a credential that must not share the Redis bucket (for example a user token).
 
-Use `asyncio.Semaphore` for concurrent limits (aiolimiter handles rate, not concurrency):
+### Members to implement
 
-```python
-import asyncio
-from aiolimiter import AsyncLimiter
+| Member | Purpose |
+|--------|---------|
+| `_local_acquire()` | Full local admission (concurrency plus quota pacing) |
+| `_local_release(exc_type, exc_val, exc_tb)` | Release after `_local_acquire` |
+| `_local_ingest_response(response, context)` | Update local state from a response |
+| `_notify_transport_rate_limit_retry(response)` | Record a 429 before the transport sleeps |
+| `_parse_centralized_state(response, context)` | Return a `CentralizedRateLimitState` from quota headers, or `None` when they are absent |
+| `_centralized_is_rate_limited(response)` | `True` when the response should set the shared `blocked_until` (usually a 429) |
+| `_local_is_close_to_rate_limit` (property) | Whether an action executor should pause |
+| `_local_seconds_until_rate_limit_reset` (property) | How long that pause should be |
 
-class RateLimitedClient:
-    def __init__(self, requests_per_second: float = 10, max_concurrent: int = 5):
-        self.rate_limiter = AsyncLimiter(requests_per_second, 1)
-        self.semaphore = asyncio.Semaphore(max_concurrent)
-    
-    async def send_api_request(self, endpoint: str) -> Dict[str, Any]:
-        async with self.semaphore:  # Limit concurrent requests
-            async with self.rate_limiter:  # Limit request rate
-                return await self._http_client.request(endpoint)
-```
+Also override `_local_acquire_concurrency` and `_local_release_concurrency` to take and release the semaphore. They are no-ops by default and are what runs in Redis mode.
 
-## Pattern 3: Different Limits per Endpoint Type
+## Minimal implementation
 
 ```python
-from aiolimiter import AsyncLimiter
-
-class MultiLimiterClient:
-    def __init__(self):
-        # REST: 100 req/min, GraphQL: 30 req/min
-        self.rest_limiter = AsyncLimiter(100, 60)
-        self.graphql_limiter = AsyncLimiter(30, 60)
-    
-    async def rest_request(self, endpoint: str) -> Dict[str, Any]:
-        async with self.rest_limiter:
-            return await self._http_client.get(endpoint)
-    
-    async def graphql_request(self, query: str) -> Dict[str, Any]:
-        async with self.graphql_limiter:
-            return await self._http_client.post("/graphql", json={"query": query})
-```
-
-## Custom Implementation: Header-Based Rate Limiter
-
-Only use when API returns rate limit info in headers and you need to track remaining quota:
-
-```python
-from dataclasses import dataclass
-from typing import Optional
 import asyncio
 import time
+from http import HTTPStatus
+from types import TracebackType
 
-@dataclass
-class RateLimitInfo:
-    remaining: int
-    reset_at: float  # Unix timestamp
-    limit: int
+import httpx
+from port_ocean.rate_limiting.models import CentralizedRateLimitState
+from port_ocean.rate_limiting.rate_limit_wrapper import RateLimitWrapper
 
-class HeaderBasedRateLimiter:
-    """Use only when you need to read rate limit headers from responses."""
-    
-    def __init__(self, max_concurrent: int = 10):
-        self.semaphore = asyncio.Semaphore(max_concurrent)
-        self.rate_limit_info: Optional[RateLimitInfo] = None
-        self._lock = asyncio.Lock()
-    
-    async def __aenter__(self):
-        await self.semaphore.acquire()
-        
-        async with self._lock:
-            if self.rate_limit_info and self.rate_limit_info.remaining <= 1:
-                sleep_time = self.rate_limit_info.reset_at - time.time()
-                if sleep_time > 0:
-                    logger.info(f"Rate limit near, sleeping {sleep_time}s")
-                    await asyncio.sleep(sleep_time)
-    
-    async def __aexit__(self, *args):
-        self.semaphore.release()
-    
-    def on_response(self, headers: Dict[str, str]) -> None:
-        remaining = headers.get("X-RateLimit-Remaining")
-        reset = headers.get("X-RateLimit-Reset")
-        limit = headers.get("X-RateLimit-Limit")
-        
-        if remaining and reset:
-            self.rate_limit_info = RateLimitInfo(
-                remaining=int(remaining),
-                reset_at=float(reset),
-                limit=int(limit) if limit else 0,
-            )
+REST_POOL = "rest"
+MAX_CONCURRENT_REQUESTS = 10
+MIN_REMAINING_FOR_ACTIONS = 20
+
+
+def _header_int(headers: httpx.Headers, name: str) -> int | None:
+    raw = headers.get(name)
+    try:
+        return int(raw) if raw is not None else None
+    except ValueError:
+        return None
+
+
+class ServiceRateLimitWrapper(RateLimitWrapper):
+    def __init__(self, pool: str = REST_POOL) -> None:
+        super().__init__(pool)
+        self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
+        self._remaining: int | None = None
+        self._reset_at: float | None = None
+
+    # Local mode: concurrency slot (add quota pacing here if you need it)
+    async def _local_acquire(self) -> None:
+        await self._semaphore.acquire()
+
+    async def _local_release(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self._semaphore.release()
+
+    # Redis mode: same slot, no local quota sleeps (Redis already waited)
+    async def _local_acquire_concurrency(self) -> None:
+        await self._semaphore.acquire()
+
+    async def _local_release_concurrency(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc_val: BaseException | None,
+        _exc_tb: TracebackType | None,
+    ) -> None:
+        self._semaphore.release()
+
+    async def _local_ingest_response(
+        self, response: httpx.Response, context: str
+    ) -> None:
+        self._remaining = _header_int(response.headers, "x-ratelimit-remaining")
+        reset = _header_int(response.headers, "x-ratelimit-reset")
+        self._reset_at = float(reset) if reset is not None else None
+
+    async def _notify_transport_rate_limit_retry(
+        self, response: httpx.Response
+    ) -> None:
+        await self._local_ingest_response(response, "transport-retry")
+
+    def _parse_centralized_state(
+        self, response: httpx.Response, context: str
+    ) -> CentralizedRateLimitState | None:
+        limit = _header_int(response.headers, "x-ratelimit-limit")
+        remaining = _header_int(response.headers, "x-ratelimit-remaining")
+        reset = _header_int(response.headers, "x-ratelimit-reset")  # unix timestamp
+        if limit is None or remaining is None or reset is None:
+            return None  # header-less response: don't overwrite good state
+        reset_at = float(reset)
+        return CentralizedRateLimitState(
+            remaining=remaining,
+            limit=limit,
+            reset_at=reset_at,
+            blocked_until=(
+                reset_at if self._centralized_is_rate_limited(response) else None
+            ),
+        )
+
+    def _centralized_is_rate_limited(self, response: httpx.Response) -> bool:
+        return response.status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+    @property
+    def _local_is_close_to_rate_limit(self) -> bool:
+        return (
+            self._remaining is not None
+            and self._reset_at is not None
+            and self._reset_at > time.time()
+            and self._remaining < MIN_REMAINING_FOR_ACTIONS
+        )
+
+    @property
+    def _local_seconds_until_rate_limit_reset(self) -> float:
+        if not self._local_is_close_to_rate_limit or self._reset_at is None:
+            return 0.0
+        return max(self._reset_at - time.time(), 0.0)
 ```
 
-## Decision Matrix
+Adjust the header names and the reset format (unix timestamp vs seconds from now) to the vendor's API.
 
-| Scenario | Implementation |
-|----------|----------------|
-| Known requests/second or requests/minute limit | `aiolimiter.AsyncLimiter` |
-| Concurrent request limit only | `asyncio.Semaphore` |
-| Both rate and concurrent limits | Combine `AsyncLimiter` + `Semaphore` |
-| Different limits per endpoint type | Multiple `AsyncLimiter` instances |
-| API returns rate limit headers to track | Custom header-based limiter |
-| No documented limits | Use Ocean defaults, add if 429s occur |
+## Wiring it into the client
+
+Pass the wrapper to `RetryConfig`. `RetryTransport` then calls `acquire()` before each attempt and reports each response back to the wrapper. Wrap the outbound call in `async with` so the concurrency slot spans retries.
+
+```python
+from http import HTTPStatus
+from typing import Any
+
+from port_ocean.context.ocean import ocean
+from port_ocean.helpers.async_client import OceanAsyncClient
+from port_ocean.helpers.retry import RetryConfig
+
+
+class ServiceClient:
+    def __init__(self) -> None:
+        self._rate_limiter = ServiceRateLimitWrapper(pool=REST_POOL)
+        self.http_client = OceanAsyncClient(
+            retry_config=RetryConfig(
+                additional_retry_status_codes=[HTTPStatus.INTERNAL_SERVER_ERROR],
+                retry_after_headers=["x-ratelimit-reset"],
+                rate_limiter=self._rate_limiter,
+            ),
+            timeout=ocean.config.client_timeout,
+        )
+
+    async def send_api_request(self, endpoint: str) -> dict[str, Any]:
+        async with self._rate_limiter:
+            response = await self.http_client.get(endpoint)
+            response.raise_for_status()
+            return response.json()
+```

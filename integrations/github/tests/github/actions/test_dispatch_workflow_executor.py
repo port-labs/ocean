@@ -1,7 +1,8 @@
 """Tests for DispatchWorkflowExecutor."""
 
-from datetime import datetime, timezone
-from typing import Any, Generator
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import httpx
@@ -26,6 +27,7 @@ from port_ocean.core.models import (
     RunStatus,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 
 
 def make_run(execution_properties: dict[str, Any]) -> ActionRun:
@@ -472,6 +474,24 @@ class TestDispatchWorkflowExecutor:
         mock_port_client.report_run_completed.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_user_auth_required_is_not_reported_as_a_failure(
+        self, executor: DispatchWorkflowExecutor, mock_rest_client: MagicMock
+    ) -> None:
+        mock_rest_client.make_request.side_effect = UserAuthRequiredError()
+
+        with pytest.raises(UserAuthRequiredError):
+            await executor.execute(
+                make_run(
+                    {
+                        "org": "port-labs",
+                        "repo": "ocean",
+                        "workflow": "deploy.yml",
+                        "workflowInputs": {"ref": "main"},
+                    }
+                )
+            )
+
+    @pytest.mark.asyncio
     async def test_github_http_error_raises(
         self,
         executor: DispatchWorkflowExecutor,
@@ -705,7 +725,7 @@ class TestLegacyDispatchWorkflowExecutor:
 
 class TestLegacyDispatchCreatedFilter:
     def test_drops_subsecond_precision(self) -> None:
-        now = datetime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=timezone.utc)
+        now = datetime(2026, 10, 21, 14, 39, 36, 502590, tzinfo=UTC)
 
         assert (
             DispatchWorkflowExecutor._legacy_dispatch_created_filter(now)
@@ -713,7 +733,7 @@ class TestLegacyDispatchCreatedFilter:
         )
 
     def test_same_second_github_created_at_still_matches(self) -> None:
-        now = datetime(2026, 10, 22, 4, 32, 1, 502590, tzinfo=timezone.utc)
+        now = datetime(2026, 10, 22, 4, 32, 1, 502590, tzinfo=UTC)
         github_created_at = "2026-10-22T04:32:01Z"
 
         assert (

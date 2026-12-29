@@ -1,7 +1,8 @@
 import asyncio
 from enum import StrEnum
 from urllib.parse import urlparse
-from typing import Any, AsyncGenerator, AsyncIterator, Optional
+from typing import Any
+from collections.abc import AsyncGenerator, AsyncIterator
 
 import httpx
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
@@ -74,8 +75,8 @@ class TerraformClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
         follow_redirects: bool = False,
     ) -> dict[str, Any]:
         url = (
@@ -106,7 +107,7 @@ class TerraformClient:
             raise
 
     async def get_paginated_resources(
-        self, endpoint: str, params: Optional[dict[str, Any]] = None
+        self, endpoint: str, params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         params = {**(params or {}), "page[size]": PAGE_SIZE}
         next_url = endpoint
@@ -139,7 +140,7 @@ class TerraformClient:
     async def get_paginated_organization_resources(
         self,
         resource_path: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         skip_inaccessible_organizations: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         logger.info(f"Starting to fetch {resource_path} across all organizations")
@@ -182,7 +183,7 @@ class TerraformClient:
             yield projects
 
     async def get_paginated_teams(
-        self, params: Optional[dict[str, Any]] = None
+        self, params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for teams in self.get_paginated_organization_resources(
             "teams", params, skip_inaccessible_organizations=True
@@ -190,7 +191,7 @@ class TerraformClient:
             yield teams
 
     async def get_paginated_organization_memberships(
-        self, params: Optional[dict[str, Any]] = None
+        self, params: dict[str, Any] | None = None
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         async for memberships in self.get_paginated_organization_resources(
             "organization-memberships", params, skip_inaccessible_organizations=True

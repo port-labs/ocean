@@ -1,5 +1,5 @@
 import re
-from typing import Any, Dict, Union, cast
+from typing import Any, cast
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -61,7 +61,7 @@ class ProjectWithMemberWebhookProcessor(_GitlabAbstractWebhookProcessor):
         # project_create requires project_id plus name/path fields (see validate_payload).
         # project_destroy is handled below and does not use this ref for fetch.
         project_ref = cast(
-            Union[str, int],
+            str | int,
             payload.get("project_id") or payload.get("project_path_with_namespace"),
         )
         event_name = payload["event_name"]
@@ -102,7 +102,7 @@ class ProjectWithMemberWebhookProcessor(_GitlabAbstractWebhookProcessor):
     def _strip_deleted_suffix(self, value: str) -> str:
         return re.sub(r"(-deleted)?-\d+$", "", value)
 
-    def _parse_deleted_payload(self, payload: EventPayload) -> Dict[str, Any]:
+    def _parse_deleted_payload(self, payload: EventPayload) -> dict[str, Any]:
         return {
             "id": payload["project_id"],
             "name": self._strip_deleted_suffix(payload["name"]),

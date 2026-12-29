@@ -2,7 +2,8 @@ import asyncio
 from asyncio import BoundedSemaphore
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from google.api_core.exceptions import GoogleAPICallError, PermissionDenied
 from google.auth.exceptions import GoogleAuthError
@@ -48,6 +49,14 @@ _LEVELS = (
             AssetTypesWithSpecialHandling.SUBSCRIPTION.value,
             AssetTypesWithSpecialHandling.CLOUD_RESOURCE.value,
             AssetTypesWithSpecialHandling.IAM_POLICY.value,
+            AssetTypesWithSpecialHandling.REASONING_ENGINE.value,
+            AssetTypesWithSpecialHandling.REGISTRY_AGENT.value,
+            AssetTypesWithSpecialHandling.MCP_SERVER.value,
+            AssetTypesWithSpecialHandling.AGENT_SESSION.value,
+            AssetTypesWithSpecialHandling.AGENT_SKILL.value,
+            AssetTypesWithSpecialHandling.AGENT_ENVIRONMENT.value,
+            AssetTypesWithSpecialHandling.AGENT_POLICY.value,
+            AssetTypesWithSpecialHandling.AGENT_TASK.value,
             CUSTOM_KIND,
         ),
         get_client=clients.get_projects_client,

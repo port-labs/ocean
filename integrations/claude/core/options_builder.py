@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from typing import Literal
 
 from loguru import logger
@@ -31,7 +31,7 @@ PLATFORM_BUCKET_LIMITS: dict[str, int] = {"1m": 1440, "1h": 168, "1d": 31}
 
 # The Claude AI (Enterprise) analytics endpoints only expose data from this
 # date onwards, and a usage/cost range may span at most 31 days.
-ANALYTICS_MIN_DATE = datetime(2026, 1, 1, tzinfo=timezone.utc)
+ANALYTICS_MIN_DATE = datetime(2026, 1, 1, tzinfo=UTC)
 ANALYTICS_MAX_RANGE_DAYS = 31
 
 # The users endpoint rejects any date newer than this many days ago with a 400
@@ -51,7 +51,7 @@ _RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _utc_today() -> date:
@@ -69,12 +69,12 @@ def _parse_rfc3339(value: str) -> datetime:
         candidate = candidate[:-1] + "+00:00"
     parsed = datetime.fromisoformat(candidate)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _format_rfc3339(value: datetime) -> str:
-    return value.astimezone(timezone.utc).strftime(_RFC3339_FORMAT)
+    return value.astimezone(UTC).strftime(_RFC3339_FORMAT)
 
 
 def resolve_analytics_range(

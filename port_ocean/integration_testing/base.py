@@ -6,7 +6,8 @@ and get full resync testing with minimal boilerplate.
 
 import inspect
 import os
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import pytest
 
@@ -16,6 +17,13 @@ from port_ocean.integration_testing.transport import InterceptTransport
 
 class BaseIntegrationTest:
     """Base class for integration tests.
+
+    Ocean production code always runs resyncs through the DSP path. The
+    ``dsp_enabled`` class attribute configures the harness only: mock org feature
+    flags, the assertion that lifecycle ran when expected, and entity derivation
+    from raw batches when the resync reported to the lifecycle API. Set
+    ``dsp_enabled = False`` on a subclass only when you intentionally test
+    harness behaviour without DSP simulation flags.
 
     Subclass this and override:
       - create_third_party_transport() — define third-party API mock routes
@@ -49,6 +57,14 @@ class BaseIntegrationTest:
             async def test_resync_produces_entities(self, resync: ResyncResult):
                 assert len(resync.upserted_entities) > 0
     """
+
+    # Harness DSP simulation (see class docstring). Default matches production.
+    dsp_enabled: bool = True
+
+    # HTTP status the mocked lakehouse ingest endpoint answers with. Set to an
+    # error status (403 fails fast, 5xx is retried with a long backoff) to test
+    # how a failed delivery of raw data surfaces.
+    lake_write_status: int = 200
 
     @property
     def integration_path(self) -> str:
@@ -100,7 +116,9 @@ class BaseIntegrationTest:
             third_party_transport=self.create_third_party_transport(),
             config_overrides=self.create_integration_config(),
             port_search_entities_response=self.get_port_search_entities_response(),
+            dsp_enabled=self.dsp_enabled,
         )
+        h.port_mock.lake_write_status = self.lake_write_status
         try:
             await h.start()
             yield h

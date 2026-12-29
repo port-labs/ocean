@@ -14,7 +14,10 @@ from redis.exceptions import NoScriptError
 from port_ocean.context.ocean import ocean
 from port_ocean.consumers.redis_client import RedisClient
 from port_ocean.consumers.redis_connection import RedisConnectionHelper
-from port_ocean.consumers.redis_stream_utils import is_redis_connection_error
+from port_ocean.consumers.redis_stream_utils import (
+    describe_exception,
+    is_redis_connection_error,
+)
 from port_ocean.rate_limiting.models import (
     AcquireResult,
     CentralizedRateLimitState,
@@ -228,7 +231,8 @@ class CentralizedRateLimiter:
             if is_redis_connection_error(error):
                 logger.warning(
                     "Centralized rate limiter acquire failed (Redis unavailable); allowing request",
-                    error=str(error),
+                    error_type=type(error).__name__,
+                    error=describe_exception(error),
                 )
                 return self._allow()
             raise
@@ -260,10 +264,12 @@ class CentralizedRateLimiter:
             if is_redis_connection_error(error):
                 logger.warning(
                     "Centralized rate limiter record_response failed (Redis unavailable); skipping write",
-                    error=str(error),
+                    error_type=type(error).__name__,
+                    error=describe_exception(error),
                 )
                 return
             logger.warning(
                 "Centralized rate limiter record_response error; continuing",
-                error=str(error),
+                error_type=type(error).__name__,
+                error=describe_exception(error),
             )

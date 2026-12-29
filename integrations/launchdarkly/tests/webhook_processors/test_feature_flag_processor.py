@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -17,7 +17,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     EntityMapping,
     MappingsConfig,
 )
-from typing import Generator
+from collections.abc import Generator
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def feature_flag_processor(
 
 
 @pytest.fixture
-def valid_feature_flag_payload() -> Dict[str, Any]:
+def valid_feature_flag_payload() -> dict[str, Any]:
     return {
         "kind": ObjectKind.FEATURE_FLAG,
         "_links": {"canonical": {"href": "/api/v2/flags/project-1/flag-1"}},
@@ -42,7 +42,7 @@ def valid_feature_flag_payload() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def invalid_feature_flag_payload() -> Dict[str, Any]:
+def invalid_feature_flag_payload() -> dict[str, Any]:
     return {
         "kind": ObjectKind.AUDITLOG,
         "_links": {"canonical": {"href": "/api/v2/flags/project-1/flag-1"}},
@@ -102,7 +102,7 @@ class TestFeatureFlagWebhookProcessor:
 
     async def test_should_process_event(
         self,
-        valid_feature_flag_payload: Dict[str, Any],
+        valid_feature_flag_payload: dict[str, Any],
         feature_flag_processor: FeatureFlagWebhookProcessor,
         mock_client: AsyncMock,
     ) -> None:
@@ -139,7 +139,7 @@ class TestFeatureFlagWebhookProcessor:
         self,
         feature_flag_processor: FeatureFlagWebhookProcessor,
         mock_client: AsyncMock,
-        valid_feature_flag_payload: Dict[str, Any],
+        valid_feature_flag_payload: dict[str, Any],
         resource_kind: ObjectKind,
         is_deletion: bool,
         expected_updated_count: int,
@@ -203,7 +203,7 @@ class TestFeatureFlagWebhookProcessor:
     async def test_flag_deletion_includes_environments_when_option_enabled(
         self,
         feature_flag_processor: FeatureFlagWebhookProcessor,
-        valid_feature_flag_payload: Dict[str, Any],
+        valid_feature_flag_payload: dict[str, Any],
     ) -> None:
         """With includeEnvironmentConfig the delete record lists the environments from the event."""
         valid_feature_flag_payload["titleVerb"] = "deleted"

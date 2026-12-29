@@ -1,6 +1,7 @@
 """Tests for bulk external custom property values executors."""
 
-from typing import Any, Generator
+from typing import Any
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -17,6 +18,7 @@ from github.actions.external_custom_properties.utils import (
     REPOSITORY_VALUES_BATCH_SIZE,
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -451,4 +453,40 @@ class TestBulkDeleteExternalCustomPropertyValuesExecutor:
         assert (
             await bulk_delete_executor._get_partition_key(run)
             == "external_custom_properties/lifecycle"
+        )
+
+
+@pytest.mark.asyncio
+async def test_bulk_update_user_auth_required_is_not_reported_as_a_failure(
+    bulk_update_executor: BulkUpdateExternalCustomPropertyValuesExecutor,
+    mock_rest_client: MagicMock,
+) -> None:
+    mock_rest_client.make_request.side_effect = UserAuthRequiredError()
+
+    with pytest.raises(UserAuthRequiredError):
+        await bulk_update_executor.execute(
+            make_run(
+                "bulk_update_external_custom_property_values",
+                {
+                    "org": "port-labs",
+                    "propertyName": "lifecycle",
+                    "repositoryValues": [{"repository_name": "ocean", "value": "GA"}],
+                },
+            )
+        )
+
+
+@pytest.mark.asyncio
+async def test_bulk_delete_user_auth_required_is_not_reported_as_a_failure(
+    bulk_delete_executor: BulkDeleteExternalCustomPropertyValuesExecutor,
+    mock_rest_client: MagicMock,
+) -> None:
+    mock_rest_client.make_request.side_effect = UserAuthRequiredError()
+
+    with pytest.raises(UserAuthRequiredError):
+        await bulk_delete_executor.execute(
+            make_run(
+                "bulk_delete_external_custom_property_values",
+                {"orgs": ["port-labs"], "propertyName": "lifecycle"},
+            )
         )

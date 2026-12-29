@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Dict, List, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -8,6 +9,10 @@ from port_ocean.helpers.ip_blocker import IPBlockerTransport
 from port_ocean.helpers.retry import RetryConfig, RetryTransport
 from port_ocean.helpers.ssl import resolve_verify_param
 from port_ocean.helpers.stream import Stream
+from port_ocean.identity_propagation.user_token import (
+    UserTokenTransport,
+    get_user_token,
+)
 
 
 class OceanAsyncClient(httpx.AsyncClient):
@@ -20,7 +25,7 @@ class OceanAsyncClient(httpx.AsyncClient):
 
     def __init__(
         self,
-        transport_class: Type[RetryTransport] = RetryTransport,
+        transport_class: type[RetryTransport] = RetryTransport,
         transport_kwargs: dict[str, Any] | None = None,
         retry_config: RetryConfig | None = None,
         **kwargs: Any,
@@ -37,7 +42,16 @@ class OceanAsyncClient(httpx.AsyncClient):
     ) -> httpx.AsyncBaseTransport:
         if ocean.config.disable_ip_outbound_blocker:
             return transport
-        return IPBlockerTransport(wrapped=transport)
+        return IPBlockerTransport(
+            wrapped=transport,
+            trusted_hosts=ocean.config.trusted_outbound_hosts,
+        )
+
+    @staticmethod
+    def _build_http_transport(**kwargs: Any) -> httpx.AsyncBaseTransport:
+        transport = httpx.AsyncHTTPTransport(**kwargs)
+        user_token = get_user_token()
+        return UserTokenTransport(transport, user_token) if user_token else transport
 
     def _init_transport(  # type: ignore[override]
         self,
@@ -49,7 +63,7 @@ class OceanAsyncClient(httpx.AsyncClient):
             return super()._init_transport(transport=transport, **kwargs)
 
         inner = self._transport_class(
-            wrapped_transport=httpx.AsyncHTTPTransport(**kwargs),
+            wrapped_transport=self._build_http_transport(**kwargs),
             retry_config=self._retry_config,
             logger=logger,
             **(self._transport_kwargs or {}),
@@ -60,7 +74,7 @@ class OceanAsyncClient(httpx.AsyncClient):
         self, proxy: httpx.Proxy, **kwargs: Any
     ) -> httpx.AsyncBaseTransport:
         inner = self._transport_class(
-            wrapped_transport=httpx.AsyncHTTPTransport(proxy=proxy, **kwargs),
+            wrapped_transport=self._build_http_transport(proxy=proxy, **kwargs),
             retry_config=self._retry_config,
             logger=logger,
             **(self._transport_kwargs or {}),
@@ -83,7 +97,7 @@ class StreamingClientWrapper:
         url: str,
         target_items_path: str,
         **kwargs: Any,
-    ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         A wrapper that provides a unified async generator interface for both streaming
         and non-streaming HTTP GET requests.

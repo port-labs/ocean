@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from pathlib import Path
-from typing import Iterable
+from collections.abc import Iterable
 
 import yaml
 from pydantic import ValidationError

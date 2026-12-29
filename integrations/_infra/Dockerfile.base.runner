@@ -11,4 +11,6 @@ ENV PIP_ROOT_USER_ACTION=ignore
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends librdkafka-dev \
-    && apt-get clean
+    && apt-get upgrade -y \
+    && apt-get clean \
+    && /usr/local/bin/python3.13 -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1'

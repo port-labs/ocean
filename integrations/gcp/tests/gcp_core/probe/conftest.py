@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Generator
+from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

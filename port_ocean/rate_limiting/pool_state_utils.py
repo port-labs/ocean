@@ -1,7 +1,8 @@
 """Redis pool hash parsing, sync-tier gates, and record field mapping."""
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from port_ocean.rate_limiting.constants import (
     DEFAULT_RATE_LIMITED_BLOCK_SECONDS,

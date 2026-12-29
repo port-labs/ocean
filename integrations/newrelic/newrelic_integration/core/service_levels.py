@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterable, Tuple, Optional
+from typing import Any
+from collections.abc import AsyncIterable
 import httpx
 from port_ocean.context.ocean import ocean
 from port_ocean.utils import http_async_client
@@ -90,7 +91,7 @@ class ServiceLevelsHandler:
     @staticmethod
     async def _extract_service_levels(
         response: dict[Any, Any],
-    ) -> Tuple[Optional[str], list[dict[Any, Any]]]:
+    ) -> tuple[str | None, list[dict[Any, Any]]]:
         """Extract service levels from the response. used by send_paginated_graph_api_request"""
         if not response:
             logger.debug("Empty response in extract_service_levels")

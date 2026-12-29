@@ -10,13 +10,17 @@
     }
   ],
   "saas": {
-    "enabled": false
+    "enabled": true,
+    "incrementalSync": {
+      "enabled": true
+    }
   },
   "configurations": [
     {
       "name": "encodedADCConfiguration",
       "type": "string",
       "required": false,
+      "sensitive": true,
       "description": "Base64 encoding of your Google Cloud's ADC Credentials configuration file. For more information, see the <a href=\"https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/cloud-providers/gcp/installation\" target=\"_blank\">Google documentation</a>"
     },
     {
@@ -61,6 +65,158 @@
       "example": "gcp_cloud_run",
       "title": "GCP's Cloud Run",
       "version": ">=0.0.31"
+    }
+  ],
+  "actionsProcessingEnabled": true,
+  "actions": [
+    {
+      "name": "trigger_agent",
+      "icon": "GoogleCloud",
+      "description": "Send a prompt to a Vertex AI Agent Runtime agent and report its answer, or start the task without waiting for it",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent, as the gcpAgentRuntime entity's identifier gives it: projects/{project}/locations/{location}/reasoningEngines/{engine}",
+          "required": true
+        },
+        {
+          "name": "prompt",
+          "title": "Prompt",
+          "type": "string",
+          "description": "What to ask the agent",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "Continues an earlier conversation, with the sessionId a previous trigger_agent run published. The prompt is sent as the user the session belongs to, so anyone who can run this action can continue any session whose id they have. When left out, a session is opened if the agent's method takes one. Agents reached over A2A use contextId instead.",
+          "required": false
+        },
+        {
+          "name": "userId",
+          "title": "User ID",
+          "type": "string",
+          "description": "Who a new session is opened for. Defaults to the Port run id. With sessionId it is optional, and the run fails if the session belongs to someone else. Not supported for agents reached over A2A, and refused when the agent's method declares no user.",
+          "required": false
+        },
+        {
+          "name": "contextId",
+          "title": "Context ID",
+          "type": "string",
+          "description": "Continues an earlier conversation on an agent reached over A2A, with the contextId a previous trigger_agent run published. On its own it starts a new task in that conversation. Runs of this action on the same context are executed in order. Refused for other agents, which use sessionId.",
+          "required": false
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "Answers a question an agent reached over A2A asked, with the taskId that run published. Set contextId from the same run too. Refused for agents not reached over A2A.",
+          "required": false
+        },
+        {
+          "name": "classMethod",
+          "title": "Class method",
+          "type": "string",
+          "description": "The agent method to send the prompt through. Leave it out to use the agent's own published methods. Needed when the agent publishes no method list, unless it is an ADK agent. The method must take a parameter called message. Refused for agents reached over A2A.",
+          "required": false
+        },
+        {
+          "name": "apiMode",
+          "title": "API mode",
+          "type": "string",
+          "description": "Set to stream or async_stream when the method named in classMethod streams its answer. Only for an agent that publishes no method list, and refused for any other.",
+          "required": false
+        },
+        {
+          "name": "timeoutSeconds",
+          "title": "Timeout (seconds)",
+          "type": "number",
+          "description": "How long to wait for the agent, from 1 to 3600 seconds (default 600), counted from when the prompt is sent. If an agent reached over A2A is still working when it ends, or its task cannot be checked, the run succeeds with the taskId for get_agent_task to check. Any other agent fails the run.",
+          "required": false,
+          "default": 600
+        },
+        {
+          "name": "reportCompletion",
+          "title": "Report completion",
+          "type": "boolean",
+          "description": "Wait for an agent reached over A2A to finish and report its answer. Turned off, the run ends as soon as the agent accepts the prompt, with the taskId to check later. Other agents answer on the same connection, so the run always waits for them.",
+          "default": true,
+          "required": false
+        },
+        {
+          "name": "includeConversation",
+          "title": "Include conversation",
+          "type": "boolean",
+          "description": "Read the session's most recent turns after the agent answers, and publish them in the run output, which only workflow runs have. Needs a session, so it does nothing for agents reached over A2A. A long conversation is published from its latest turns, with turnsTruncated set. A read the API refuses does not fail the run.",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "get_agent_task",
+      "icon": "GoogleCloud",
+      "description": "Check a task an agent reached over A2A is working on, and report its state and answer",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent the task belongs to, as trigger_agent publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The task to read, as trigger_agent publishes it in taskId",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "cancel_agent_task",
+      "icon": "GoogleCloud",
+      "description": "Cancel a task an agent reached over A2A is working on",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent the task belongs to, as trigger_agent publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "taskId",
+          "title": "Task ID",
+          "type": "string",
+          "description": "The task to cancel, as trigger_agent publishes it in taskId",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "delete_agent_session",
+      "icon": "GoogleCloud",
+      "description": "Close a session on a Vertex AI Agent Runtime agent and delete everything said in it",
+      "inputs": [
+        {
+          "name": "agentRuntime",
+          "title": "Agent runtime",
+          "type": "string",
+          "description": "Resource name of the agent holding the session, as trigger_agent publishes it in agentRuntime",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "title": "Session ID",
+          "type": "string",
+          "description": "The session to close, as trigger_agent publishes it in sessionId",
+          "required": true
+        }
+      ]
     }
   ]
 }

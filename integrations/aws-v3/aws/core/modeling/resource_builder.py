@@ -1,4 +1,4 @@
-from typing import Any, Dict, Self
+from typing import Any, Self
 
 
 from aws.core.modeling.resource_models import ResourceModel
@@ -55,7 +55,7 @@ class ResourceBuilder[ResourceModelT: ResourceModel[Any]]:
         self._type = type
         return self
 
-    def build(self) -> Dict[str, Any]:
+    def build(self) -> dict[str, Any]:
         """
         Finalize and return the constructed resource model.
 

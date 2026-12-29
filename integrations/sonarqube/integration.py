@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.api import APIPortAppConfig
@@ -36,11 +36,11 @@ class SonarQubeComponentSearchFilter(BaseModel):
         title="Quality Gate Status",
         description="Filter by Quality Gate status (e.g. OK, WARN, ERROR)",
     )
-    languages: Union[str, list[str]] | None = Field(
+    languages: str | list[str] | None = Field(
         title="Languages",
         description="Include only components whose primary language matches one of the specified values (e.g. 'java', ['python', 'js'])",
     )
-    tags: Union[str, list[str]] | None = Field(
+    tags: str | list[str] | None = Field(
         title="Tags",
         description="Include only components that have at least one of the specified tags (e.g. 'security', ['security', 'finance'])",
     )
@@ -110,6 +110,19 @@ class SonarQubeGAProjectAPIFilter(BaseSonarQubeApiFilter):
             value["projects"] = ",".join(self.projects)
 
         return value
+
+
+class SonarQubeGAProjectsKindApiFilter(SonarQubeGAProjectAPIFilter):
+    tags: list[str] | None = Field(
+        title="Tags",
+        description="Include only projects that have at least one of the specified tags (e.g. ['security', 'finance']). SonarQube's projects/search has no tags filter, so this is applied by the integration and needs one extra API call per project",
+    )
+
+    def generate_request_params(self) -> dict[str, Any]:
+        # tags can't be sent to projects/search; they are applied client side
+        params = super().generate_request_params()
+        params.pop("tags", None)
+        return params
 
 
 class SonarQubeIssueApiFilter(BaseSonarQubeApiFilter):
@@ -303,7 +316,13 @@ class SonarQubeProjectResourceConfig(CustomResourceConfig):
 
 
 class SonarQubeGAProjectSelector(SonarQubeMetricsSelector):
-    api_filters: SonarQubeGAProjectAPIFilter | None = Field(
+    include_tags: bool = Field(
+        alias="includeTags",
+        default=False,
+        title="Include Tags",
+        description="Expose the project tags as `__tags` for use in the mapping. projects/search doesn't return tags, so this needs one extra API call per project",
+    )
+    api_filters: SonarQubeGAProjectsKindApiFilter | None = Field(
         alias="apiFilters",
         title="API Filters",
         description="Query parameters to filter the projects to retrieve",

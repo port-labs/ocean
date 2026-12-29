@@ -1,5 +1,6 @@
 import json
-from typing import Any, Callable, Awaitable, TypeVar, cast
+from typing import Any, TypeVar, cast
+from collections.abc import Callable, Awaitable
 from aiobotocore.session import AioSession
 from aws.auth.region_resolver import RegionResolver
 from loguru import logger

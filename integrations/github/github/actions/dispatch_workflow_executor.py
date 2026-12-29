@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from typing import Any
 
@@ -34,6 +34,7 @@ from github.actions.abstract_github_executor import (
     AbstractGithubExecutor,
 )
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 
 MAX_WORKFLOW_POLL_ATTEMPTS = 30
 WORKFLOW_POLL_DELAY_SECONDS = 2
@@ -127,7 +128,7 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
     @staticmethod
     def _legacy_dispatch_created_filter(now: datetime | None = None) -> str:
         """GitHub's created search compares timestamps at whole-second precision."""
-        timestamp = now or datetime.now(timezone.utc)
+        timestamp = now or datetime.now(UTC)
         # GitHub stores `created_at` as UTC whole seconds (…Z). isoformat() emits
         # microseconds, and a run at 14:39:36Z does not match created>=14:39:36.001.
         return timestamp.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -372,6 +373,8 @@ class DispatchWorkflowExecutor(AbstractGithubExecutor):
                 f"Workflow run started: {workflow_run['html_url']}",
                 should_raise=False,
             )
+        except UserAuthRequiredError:
+            raise
         except Exception as e:
             error_message = str(e)
             if isinstance(e, httpx.HTTPStatusError):

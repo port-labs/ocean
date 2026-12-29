@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from bitbucket_cloud.webhook_processors.webhook_client import BitbucketWebhookClient
 
 

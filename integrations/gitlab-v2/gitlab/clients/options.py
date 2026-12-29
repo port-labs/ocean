@@ -1,11 +1,11 @@
-from typing import Literal, NotRequired, TypedDict, Optional
+from typing import Literal, NotRequired, TypedDict
 
 
 class IssueOptions(TypedDict):
     """Options for fetching issues."""
 
-    issue_type: NotRequired[Optional[Literal["issue", "incident", "test_case", "task"]]]
-    labels: NotRequired[Optional[str]]
+    issue_type: NotRequired[Literal["issue", "incident", "test_case", "task"] | None]
+    labels: NotRequired[str | None]
     non_archived: NotRequired[bool]
-    state: NotRequired[Optional[Literal["opened", "closed"]]]
-    updated_after: NotRequired[Optional[str]]
+    state: NotRequired[Literal["opened", "closed"] | None]
+    updated_after: NotRequired[str | None]

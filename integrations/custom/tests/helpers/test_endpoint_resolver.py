@@ -1,8 +1,10 @@
 """Tests for endpoint resolver utilities"""
 
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from http_server.helpers.endpoint_resolver import (
@@ -16,6 +18,14 @@ from http_server.overrides import (
     ApiPathParameter,
     HttpServerSelector,
 )
+
+
+def _http_status_error(status_code: int, url: str) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", url)
+    response = httpx.Response(status_code, request=request)
+    return httpx.HTTPStatusError(
+        f"Client error '{status_code}'", request=request, response=response
+    )
 
 
 class TestExtractPathParameters:
@@ -66,14 +76,14 @@ class TestValidateEndpointParameters:
     def test_missing_all_parameters(self) -> None:
         """Test validation with all parameters missing"""
         param_names = ["team_id", "org_id"]
-        path_parameters: Dict[str, Any] = {}
+        path_parameters: dict[str, Any] = {}
         result = validate_endpoint_parameters(param_names, path_parameters)
         assert result == ["team_id", "org_id"]
 
     def test_empty_parameter_list(self) -> None:
         """Test validation with no parameters needed"""
-        param_names: List[str] = []
-        path_parameters: Dict[str, Any] = {}
+        param_names: list[str] = []
+        path_parameters: dict[str, Any] = {}
         result = validate_endpoint_parameters(param_names, path_parameters)
         assert result == []
 
@@ -116,7 +126,7 @@ class TestGenerateResolvedEndpoints:
         """Test generating with empty values list"""
         template = "/api/v1/teams/{team_id}/members"
         param_name = "team_id"
-        values: List[str] = []
+        values: list[str] = []
         result = generate_resolved_endpoints(template, param_name, values)
         assert result == []
 
@@ -136,7 +146,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [
                 {"id": "team-1", "name": "Team 1"},
                 {"id": "team-2", "name": "Team 2"},
@@ -180,7 +190,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [
                 {"id": "team-1", "active": True},
                 {"id": "team-2", "active": False},
@@ -224,7 +234,7 @@ class TestQueryApiForParameters:
 
         async def mock_fetch(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield []
 
         mock_client.fetch_paginated_data = mock_fetch
@@ -244,6 +254,33 @@ class TestQueryApiForParameters:
 
         # Assert - no batches yielded when empty
         assert result == []
+
+    @patch("initialize_client.init_client")
+    async def test_query_reraises_fetch_error(
+        self, mock_init_client: MagicMock
+    ) -> None:
+        """A failed parameter fetch must raise, not resolve zero endpoints"""
+        mock_client = AsyncMock()
+
+        async def mock_fetch(
+            *args: Any, **kwargs: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            raise _http_status_error(403, "https://example.com/api/teams")
+            yield []  # Make this a generator
+
+        mock_client.fetch_paginated_data = mock_fetch
+        mock_init_client.return_value = mock_client
+
+        param_config = ApiPathParameter(
+            endpoint="/api/teams",
+            method="GET",
+            field=".id",
+            query_params={},
+            headers={},
+        )
+
+        with pytest.raises(httpx.HTTPStatusError):
+            _ = [batch async for batch in query_api_for_parameters(param_config)]
 
 
 @pytest.mark.asyncio
@@ -289,7 +326,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields batches of values
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[List[str], None]:
+        ) -> AsyncGenerator[list[str], None]:
             yield ["team-1", "team-2"]
 
         mock_query.side_effect = mock_query_gen
@@ -327,7 +364,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields no batches
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[List[str], None]:
+        ) -> AsyncGenerator[list[str], None]:
             return
             yield  # Make this a generator
 
@@ -353,6 +390,37 @@ class TestResolveDynamicEndpoints:
         # Assert - returns empty list when no values found
         assert result == []
 
+    @patch("initialize_client.init_client")
+    async def test_resolve_raises_when_parameter_discovery_fails(
+        self, mock_init_client: MagicMock
+    ) -> None:
+        """A 403 on the parameter endpoint must fail resolution, not yield nothing"""
+        mock_client = AsyncMock()
+
+        async def mock_fetch(
+            *args: Any, **kwargs: Any
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
+            raise _http_status_error(403, "https://example.com/api/teams")
+            yield []  # Make this a generator
+
+        mock_client.fetch_paginated_data = mock_fetch
+        mock_init_client.return_value = mock_client
+
+        param_config = ApiPathParameter(
+            endpoint="/api/teams",
+            method="GET",
+            field=".id",
+            query_params={},
+            headers={},
+        )
+        selector = HttpServerSelector(
+            query="true", path_parameters={"team_id": param_config}
+        )
+        kind = "/api/v1/teams/{team_id}/members"
+
+        with pytest.raises(httpx.HTTPStatusError):
+            _ = [batch async for batch in resolve_dynamic_endpoints(selector, kind)]
+
     @patch("http_server.helpers.endpoint_resolver.query_api_for_parameters")
     async def test_resolve_with_multiple_parameters_warns(
         self, mock_query: MagicMock
@@ -362,7 +430,7 @@ class TestResolveDynamicEndpoints:
         # Setup mock query as async generator that yields batch
         async def mock_query_gen(
             param_config: ApiPathParameter,
-        ) -> AsyncGenerator[List[str], None]:
+        ) -> AsyncGenerator[list[str], None]:
             yield ["org-1"]
 
         mock_query.side_effect = mock_query_gen

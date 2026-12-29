@@ -1,5 +1,6 @@
 import pytest
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import MagicMock
 
 from armorcode.clients.http.armorcode_client import ArmorcodeClient

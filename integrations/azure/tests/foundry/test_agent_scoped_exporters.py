@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
-from typing import Any, AsyncIterator
+from typing import Any
+from collections.abc import AsyncIterator
 from unittest.mock import MagicMock
 
 import pytest
@@ -46,6 +47,7 @@ async def test_lists_conversations_per_agent_endpoint() -> None:
             project_endpoint=_PROJECT,
             project_id=_PROJECT_ID,
             since_days=30,
+            include_latest_response=False,
         )
     ):
         pages.append(page)
@@ -71,6 +73,7 @@ async def test_lists_conversations_project_scope_only() -> None:
             project_id=_PROJECT_ID,
             since_days=30,
             endpoint_scopes=[EndpointScope.PROJECT],
+            include_latest_response=False,
         )
     ):
         pages.append(page)
@@ -101,6 +104,7 @@ async def test_lists_conversations_both_scopes_are_separate_stores() -> None:
             project_id=_PROJECT_ID,
             since_days=30,
             endpoint_scopes=[EndpointScope.AGENT, EndpointScope.PROJECT],
+            include_latest_response=False,
         )
     ):
         pages.append(page)

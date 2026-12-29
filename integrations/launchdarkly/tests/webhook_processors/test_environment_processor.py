@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -16,7 +16,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     EntityMapping,
     MappingsConfig,
 )
-from typing import Generator
+from collections.abc import Generator
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def environment_processor(
 
 
 @pytest.fixture
-def valid_environment_payload() -> Dict[str, Any]:
+def valid_environment_payload() -> dict[str, Any]:
     return {
         "kind": ObjectKind.ENVIRONMENT,
         "_links": {
@@ -79,7 +79,7 @@ class TestEnvironmentWebhookProcessor:
 
     async def test_should_process_event(
         self,
-        valid_environment_payload: Dict[str, Any],
+        valid_environment_payload: dict[str, Any],
         environment_processor: EnvironmentWebhookProcessor,
         mock_client: AsyncMock,
     ) -> None:
@@ -109,7 +109,7 @@ class TestEnvironmentWebhookProcessor:
         self,
         environment_processor: EnvironmentWebhookProcessor,
         mock_client: AsyncMock,
-        valid_environment_payload: Dict[str, Any],
+        valid_environment_payload: dict[str, Any],
         is_deletion: bool,
         expected_updated_count: int,
         expected_deleted_count: int,

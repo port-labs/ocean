@@ -23,6 +23,16 @@ def is_redis_connection_error(error: BaseException) -> bool:
     return isinstance(error, _REDIS_CONNECTION_ERRORS)
 
 
+def describe_exception(error: BaseException) -> str:
+    """``Type: message``, using ``repr`` when ``str(error)`` is empty.
+
+    ``TimeoutError()`` and ``ConnectionError()`` stringify to ``""``, which is
+    what production was storing in the log ``error`` field.
+    """
+    message = str(error).strip() or repr(error)
+    return f"{type(error).__name__}: {message}"
+
+
 def iter_xreadgroup_streams(response: Any) -> Iterator[tuple[Any, list[Any]]]:
     """Yield ``(stream, messages)`` from an XREADGROUP reply.
 

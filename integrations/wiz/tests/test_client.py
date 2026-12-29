@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, List
+from typing import Any
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from port_ocean.context.ocean import initialize_port_ocean_context
@@ -6,7 +7,7 @@ from port_ocean.exceptions.core import OceanAbortException
 from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedError
 
 from wiz.client import WizClient
-from wiz.constants import VULNERABILITY_FINDING_SEVERITIES
+from wiz.constants import VULNERABILITY_FINDING_SEVERITIES, VULNERABILITY_FINDINGS_GQL
 from wiz.options import (
     SbomArtifactOptions,
     VulnerabilityFindingOptions,
@@ -16,13 +17,13 @@ from wiz.pagination import PaginationPartition, VulnerabilityFindingPartitionStr
 
 
 def mock_paginated_generator(
-    *pages: List[Any],
-) -> AsyncGenerator[List[Any], None]:
+    *pages: list[Any],
+) -> AsyncGenerator[list[Any], None]:
     """
     Returns a generator that yields each page in sequence.
     """
 
-    async def _gen() -> AsyncGenerator[List[Any], None]:
+    async def _gen() -> AsyncGenerator[list[Any], None]:
         for page in pages:
             yield page
 
@@ -30,13 +31,13 @@ def mock_paginated_generator(
 
 
 def _mock_ready_partition_crawl_stream(
-    generator: AsyncGenerator[List[Any], None],
+    generator: AsyncGenerator[list[Any], None],
 ) -> type:
     class MockReadyPartitionCrawlStream:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             pass
 
-        def __aiter__(self) -> AsyncGenerator[List[Any], None]:
+        def __aiter__(self) -> AsyncGenerator[list[Any], None]:
             return generator
 
     return MockReadyPartitionCrawlStream
@@ -637,3 +638,10 @@ async def test_get_sbom_artifacts_fans_out_group_fetches(
 
         assert len(results) == 2
         assert mock_grouped_fetch.call_count == 2
+
+
+def test_vulnerability_findings_query_requests_vulnerable_asset() -> None:
+    assert "vulnerableAsset" in VULNERABILITY_FINDINGS_GQL
+    assert "... on VulnerableAssetBase" in VULNERABILITY_FINDINGS_GQL
+    for field in ("id", "name", "type", "providerUniqueId"):
+        assert field in VULNERABILITY_FINDINGS_GQL

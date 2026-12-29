@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from aws.core.exporters.eks.cluster.models import (
     EksCluster,
@@ -119,7 +119,7 @@ class TestEksClusterModels:
             status="ACTIVE",
             endpoint="https://ABC123DEF4567890.gr7.us-west-2.eks.amazonaws.com",
             platformVersion="eks.5",
-            createdAt=datetime.fromtimestamp(1640995200, tz=timezone.utc),
+            createdAt=datetime.fromtimestamp(1640995200, tz=UTC),
         )
 
         assert (
@@ -132,7 +132,7 @@ class TestEksClusterModels:
         )
         assert properties.platformVersion == "eks.5"
 
-        expected_datetime = datetime.fromtimestamp(1640995200, tz=timezone.utc)
+        expected_datetime = datetime.fromtimestamp(1640995200, tz=UTC)
         assert properties.createdAt == expected_datetime
 
     def test_eks_cluster_resource_model(self) -> None:

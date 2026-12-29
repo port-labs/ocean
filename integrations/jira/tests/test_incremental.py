@@ -1,8 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from jira.helpers.incremental import apply_cursor_to_jql
 
-CURSOR = datetime(2026, 10, 13, 15, 45, 45, tzinfo=timezone.utc)
+CURSOR = datetime(2026, 10, 13, 15, 45, 45, tzinfo=UTC)
 # The cursor as unquoted epoch milliseconds.
 BOUND = "updated >= 1791906345000"
 
@@ -95,5 +95,5 @@ def test_configured_time_clause_caps_the_cursor_window() -> None:
 
 def test_cursor_in_the_future_falls_back_to_a_full_scope_run() -> None:
     """A future cursor is corrupt state; narrowing on it would skip real changes."""
-    cursor = datetime.now(timezone.utc) + timedelta(minutes=10)
+    cursor = datetime.now(UTC) + timedelta(minutes=10)
     assert apply_cursor_to_jql("project = TEST", cursor) == "project = TEST"

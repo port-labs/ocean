@@ -1,5 +1,3 @@
-from typing import List
-
 import gitlab
 from gitlab import Gitlab
 from gitlab_integration.gitlab_service import GitlabService
@@ -28,7 +26,7 @@ def generate_gitlab_client(host: str, token: str) -> Gitlab:
     return gitlab_client
 
 
-def get_all_services() -> List[GitlabService]:
+def get_all_services() -> list[GitlabService]:
     logic_settings = ocean.integration_config
     all_tokens_services = []
 
@@ -45,7 +43,7 @@ def get_all_services() -> List[GitlabService]:
     return all_tokens_services
 
 
-def get_cached_all_services() -> List[GitlabService]:
+def get_cached_all_services() -> list[GitlabService]:
     try:
         all_services = event.attributes.get("all_tokens_services")
         if not all_services:

@@ -10,9 +10,6 @@ from claude_managed_agents.actions.update_agent_executor import (
     AGENT_UPDATED_STATUS_LABEL,
     UpdateAgentExecutor,
 )
-from claude_managed_agents.actions.port_mcp_utils import (
-    PORT_MCP_SERVER_NAME,
-)
 from port_ocean.core.models import ActionRun, WorkflowNodeRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
 
@@ -128,7 +125,7 @@ async def test_update_agent_executor_requires_at_least_one_update_field() -> Non
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "properties",
-    [{"enablePortMcp": False}, {"config": {}}],
+    [{"enablePortMcp": True}, {"config": {}}],
 )
 async def test_update_agent_executor_rejects_updates_with_empty_payload(
     properties: dict[str, Any],
@@ -225,11 +222,9 @@ async def test_update_agent_executor_raises_on_update_failure() -> None:
 
 
 @pytest.mark.asyncio
-async def test_update_agent_executor_wires_port_mcp_when_flag_true() -> None:
+async def test_update_agent_executor_ignores_legacy_enable_port_mcp() -> None:
     client_mock = MagicMock()
-    current = sdk_agent(version=1, mcp_servers=[])
-    current.tools = []
-    client_mock.get_agent = AsyncMock(return_value=current)
+    client_mock.get_agent = AsyncMock(return_value=sdk_agent(version=1))
     client_mock.update_agent = AsyncMock(return_value=sdk_agent())
     executor = build_executor(UpdateAgentExecutor, client_mock)
 
@@ -254,63 +249,8 @@ async def test_update_agent_executor_wires_port_mcp_when_flag_true() -> None:
     ):
         await executor.execute(run)
 
-    payload = client_mock.update_agent.await_args.kwargs["payload"]
-    assert payload["description"] == "d"
-    assert "metadata" not in payload
-    assert any(
-        getattr(s, "name", None) == PORT_MCP_SERVER_NAME for s in payload["mcp_servers"]
-    )
-    assert "enablePortMcp" not in payload
-    assert "config" not in payload
-
-
-@pytest.mark.asyncio
-async def test_update_agent_keeps_existing_tools_when_enabling_port_mcp() -> None:
-    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
-        BetaManagedAgentsMCPServerURLDefinition,
-    )
-
-    existing_tool = MagicMock()
-    existing_tool.type = "agent_toolset_20260401"
-    existing_tool.name = "existing"
-    current = sdk_agent(version=1)
-    current.tools = [existing_tool]
-    current.mcp_servers = [
-        BetaManagedAgentsMCPServerURLDefinition(
-            type="url", name="other", url="https://example.com"
-        )
-    ]
-    current.metadata = {"keep": "yes"}
-    client_mock = MagicMock()
-    client_mock.get_agent = AsyncMock(return_value=current)
-    client_mock.update_agent = AsyncMock(return_value=sdk_agent())
-    executor = build_executor(UpdateAgentExecutor, client_mock)
-
-    run = MagicMock()
-    run.id = "run_1"
-    run.execution_properties = {"agentId": "agent_1", "enablePortMcp": True}
-
-    mock_ocean = build_mock_ocean()
-    mock_ocean.port_client.report_run_completed = AsyncMock()
-
-    with (
-        patch("claude_managed_agents.actions.update_agent_executor.ocean", mock_ocean),
-        patch("claude_managed_agents.actions.abstract_executor.ocean", mock_ocean),
-        patch(
-            "claude_managed_agents.actions.abstract_executor.event_context",
-            mock_event_context,
-        ),
-    ):
-        await executor.execute(run)
-
-    payload = client_mock.update_agent.await_args.kwargs["payload"]
-    assert any(getattr(tool, "name", None) == "existing" for tool in payload["tools"])
-    assert any(
-        getattr(server, "name", None) == "other" for server in payload["mcp_servers"]
-    )
-    assert any(
-        getattr(server, "name", None) == PORT_MCP_SERVER_NAME
-        for server in payload["mcp_servers"]
+    client_mock.update_agent.assert_awaited_once_with(
+        "agent_1", version=1, payload={"description": "d"}
     )
 
 

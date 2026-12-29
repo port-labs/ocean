@@ -1,14 +1,13 @@
 from datetime import datetime, timedelta
-from typing import Optional
 
 from loguru import logger
 
 # Process-local markers — survive across polling cycles within the same process.
-_in_process_last_sync: Optional[datetime] = None
-_in_process_last_full_sync: Optional[datetime] = None
+_in_process_last_sync: datetime | None = None
+_in_process_last_full_sync: datetime | None = None
 
 
-async def get_last_sync_time() -> Optional[datetime]:
+async def get_last_sync_time() -> datetime | None:
     """Return the start time of the last *successful* sync, or None.
 
     Callers use this as the lower bound for delta queries; persisting it
@@ -35,7 +34,7 @@ async def set_last_sync_time(dt: datetime) -> None:
     logger.info(f"Saved last sync marker: {dt.isoformat()}")
 
 
-async def get_last_full_sync_time() -> Optional[datetime]:
+async def get_last_full_sync_time() -> datetime | None:
     """Return the start time of the last *successful* full sync, or None."""
     return _in_process_last_full_sync
 
@@ -55,7 +54,7 @@ async def set_last_full_sync_time(dt: datetime) -> None:
 
 def is_full_sync_due(
     now: datetime,
-    last_full_sync: Optional[datetime],
+    last_full_sync: datetime | None,
     full_sync_interval_minutes: int,
 ) -> bool:
     """Decide whether the current run should bypass the delta marker.

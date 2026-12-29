@@ -1,6 +1,6 @@
 """Shared fixtures for custom authentication tests"""
 
-from typing import Dict, Any
+from typing import Any
 from unittest.mock import MagicMock, AsyncMock
 import pytest
 
@@ -15,7 +15,7 @@ def mock_entity_processor() -> MagicMock:
     """Mock Ocean's entity processor for JQ evaluation"""
     mock_processor = AsyncMock()
 
-    async def mock_search(data: Dict[str, Any], jq_path: str) -> Any:
+    async def mock_search(data: dict[str, Any], jq_path: str) -> Any:
         """Simple mock JQ processor"""
         if jq_path == ".access_token":
             return data.get("access_token")
@@ -32,7 +32,7 @@ def mock_entity_processor() -> MagicMock:
 
 
 @pytest.fixture
-def auth_config() -> Dict[str, Any]:
+def auth_config() -> dict[str, Any]:
     """Base auth configuration"""
     return {"base_url": "https://api.example.com", "verify_ssl": True}
 

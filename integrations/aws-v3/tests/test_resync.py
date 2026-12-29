@@ -1,6 +1,7 @@
 import asyncio
 from types import SimpleNamespace
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Type, cast, Tuple
+from typing import Any, cast
+from collections.abc import AsyncIterator, Callable
 
 import pytest
 from unittest.mock import AsyncMock
@@ -23,7 +24,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 
 
-async def _aiter_from_list(batches: List[Any]) -> AsyncIterator[Any]:
+async def _aiter_from_list(batches: list[Any]) -> AsyncIterator[Any]:
     for batch in batches:
         yield batch
 
@@ -50,16 +51,16 @@ def fake_stream_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class _Request:
-    def __init__(self, region: str, include: List[str], account_id: str) -> None:
+    def __init__(self, region: str, include: list[str], account_id: str) -> None:
         self.region = region
         self.include = include
         self.account_id = account_id
 
 
 def _make_exporter(
-    region_to_batches: Dict[str, List[Any]],
-    failures: Optional[Dict[str, Exception]] = None,
-) -> Type[Any]:
+    region_to_batches: dict[str, list[Any]],
+    failures: dict[str, Exception] | None = None,
+) -> type[Any]:
     class _Exporter:
         def __init__(self, session: Any) -> None:
             self.session = session
@@ -79,11 +80,11 @@ def _make_exporter(
 class TestSafeIterate:
     @pytest.mark.asyncio
     async def test_yields_items_when_no_error(self) -> None:
-        async def gen() -> AsyncIterator[List[Dict[str, int]]]:
+        async def gen() -> AsyncIterator[list[dict[str, int]]]:
             for i in [1, 2, 3]:
                 yield [{"n": i}]
 
-        out: List[Any] = []
+        out: list[Any] = []
         async for x in resync.safe_iterate(gen(), "us-east-1", "TestKind"):
             out.append(x)
 
@@ -95,7 +96,7 @@ class TestSafeIterate:
     ) -> None:
         test_exc = Exception("AccessDenied")
 
-        async def gen() -> AsyncIterator[List[Dict[str, int]]]:
+        async def gen() -> AsyncIterator[list[dict[str, int]]]:
             if False:
                 yield [{"n": 0}]
             raise test_exc
@@ -104,7 +105,7 @@ class TestSafeIterate:
             resync, "is_access_denied_exception", lambda e: e is test_exc
         )
 
-        out: List[Any] = []
+        out: list[Any] = []
         async for x in resync.safe_iterate(gen(), "us-east-1", "TestKind"):
             out.append(x)
 
@@ -116,7 +117,7 @@ class TestSafeIterate:
     ) -> None:
         test_exc = Exception("OtherError")
 
-        async def gen() -> AsyncIterator[List[Dict[str, int]]]:
+        async def gen() -> AsyncIterator[list[dict[str, int]]]:
             if False:
                 yield [{"n": 0}]
             raise test_exc
@@ -152,7 +153,7 @@ class TestHandleGlobalResourceResync:
 
         exporter = cast(Any, _Exporter(None))
         strategy = resync.GlobalResyncStrategy(exporter, options_factory, "Kind")
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in strategy.run(regions):
             out.append(batch)
 
@@ -184,7 +185,7 @@ class TestHandleGlobalResourceResync:
 
         exporter = cast(Any, _Exporter(None))
         strategy = resync.GlobalResyncStrategy(exporter, options_factory, "Kind")
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in strategy.run(regions):
             out.append(batch)
 
@@ -220,7 +221,7 @@ class TestHandleGlobalResourceResync:
 
         exporter = cast(Any, _Exporter(None))
         strategy = resync.GlobalResyncStrategy(exporter, options_factory, "Kind")
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in strategy.run(regions):
             out.append(batch)
 
@@ -255,7 +256,7 @@ class TestHandleRegionalResourceResync:
         strategy = resync.RegionalResyncStrategy(
             exporter, options_factory, "Kind", account_id="123"
         )
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in strategy.run(regions):
             out.append(batch)
 
@@ -292,7 +293,7 @@ class TestHandleRegionalResourceResync:
         strategy = resync.RegionalResyncStrategy(
             exporter, options_factory, "Kind", account_id="123"
         )
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in strategy.run(regions):
             out.append(batch)
 
@@ -308,7 +309,7 @@ class TestResyncResource:
         fake_stream_tasks: None,
     ) -> None:
         # Mock accounts and regions
-        async def _accounts() -> AsyncIterator[Tuple[Dict[str, str], Any]]:
+        async def _accounts() -> AsyncIterator[tuple[dict[str, str], Any]]:
             yield ({"Id": "111111111111", "Name": "Account 1"}, object())
 
         monkeypatch.setattr(resync, "get_all_account_sessions", lambda: _accounts())
@@ -341,9 +342,9 @@ class TestResyncResource:
         )
 
         service = resync.ResyncAWSService(
-            "Kind", Exporter, cast(Type[ResourceRequestModel], _Request), regional=True
+            "Kind", Exporter, cast(type[ResourceRequestModel], _Request), regional=True
         )
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in service:
             out.append(batch)
 
@@ -352,7 +353,7 @@ class TestResyncResource:
     @pytest.mark.asyncio
     async def test_global_flow_with_skip(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Mock accounts and regions
-        async def _accounts() -> AsyncIterator[Tuple[Dict[str, str], Any]]:
+        async def _accounts() -> AsyncIterator[tuple[dict[str, str], Any]]:
             yield ({"Id": "111111111111", "Name": "Account 1"}, object())
 
         monkeypatch.setattr(resync, "get_all_account_sessions", lambda: _accounts())
@@ -387,9 +388,9 @@ class TestResyncResource:
         monkeypatch.setattr(resync, "is_access_denied_exception", lambda e: e is ad_exc)
 
         service = resync.ResyncAWSService(
-            "Kind", Exporter, cast(Type[ResourceRequestModel], _Request), regional=False
+            "Kind", Exporter, cast(type[ResourceRequestModel], _Request), regional=False
         )
-        out: List[Any] = []
+        out: list[Any] = []
         async for batch in service:
             out.append(batch)
 
@@ -455,7 +456,7 @@ class TestRequestExtras:
             def __init__(
                 self,
                 region: str,
-                include: List[str],
+                include: list[str],
                 account_id: str,
                 type_name: str = "",
                 use_get_resource_api: bool = False,
@@ -477,7 +478,7 @@ class TestRequestExtras:
                 async for item in _aiter_from_list([["x"]]):
                     yield item
 
-        async def _accounts() -> AsyncIterator[Tuple[Dict[str, str], Any]]:
+        async def _accounts() -> AsyncIterator[tuple[dict[str, str], Any]]:
             yield ({"Id": "111111111111", "Name": "Account 1"}, object())
 
         monkeypatch.setattr(resync, "get_all_account_sessions", lambda: _accounts())
@@ -497,7 +498,7 @@ class TestRequestExtras:
         service = resync.ResyncAWSService(
             "AWS::IAM::Role",
             cast(Any, _CapturingExporter),
-            cast(Type[ResourceRequestModel], _ExtendedRequest),
+            cast(type[ResourceRequestModel], _ExtendedRequest),
             regional=True,
             request_extras={
                 "type_name": "AWS::IAM::Role",
@@ -531,9 +532,9 @@ class TestRegionalBucketDiscoveryResync:
         fake_semaphore_iter: None,
         fake_stream_tasks: None,
         regional_bucket_discovery: bool,
-        expected_calls: List[Tuple[str, bool]],
+        expected_calls: list[tuple[str, bool]],
     ) -> None:
-        async def _accounts() -> AsyncIterator[Tuple[Dict[str, str], Any]]:
+        async def _accounts() -> AsyncIterator[tuple[dict[str, str], Any]]:
             yield ({"Id": "111111111111", "Name": "Account 1"}, object())
 
         monkeypatch.setattr(resync, "get_all_account_sessions", lambda: _accounts())
@@ -546,7 +547,7 @@ class TestRegionalBucketDiscoveryResync:
             query="true", regionalBucketDiscovery=regional_bucket_discovery
         )
         _patch_event_selector(monkeypatch, selector)
-        calls: List[Tuple[str, bool]] = []
+        calls: list[tuple[str, bool]] = []
 
         class _Exporter:
             def __init__(self, session: Any) -> None:
@@ -561,7 +562,7 @@ class TestRegionalBucketDiscoveryResync:
         metadata = kind_to_export_metadata[ObjectKind.S3_BUCKET]
         service = resync.ResyncAWSService(
             "AWS::S3::Bucket",
-            cast(Type[Any], _Exporter),
+            cast(type[Any], _Exporter),
             metadata.paginated_request_model,
             regional=metadata.resolve_regional(selector),
             request_extras=metadata.build_request_extras(selector),

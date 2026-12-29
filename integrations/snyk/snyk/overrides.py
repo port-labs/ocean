@@ -5,7 +5,7 @@ from port_ocean.core.handlers.port_app_config.models import (
     Selector,
 )
 from pydantic.v1 import BaseModel, Field
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 from port_ocean.core.integrations.base import BaseIntegration
 
 
@@ -24,60 +24,60 @@ class GenerateQueryParamMixin(BaseModel):
 
 
 class SnykProjectAPIQueryParams(GenerateQueryParamMixin):
-    target_id: Optional[list[str]] = Field(
+    target_id: list[str] | None = Field(
         default=None,
         title="Target IDs",
         description="Only return projects in the provided targets",
     )
-    target_reference: Optional[str] = Field(
+    target_reference: str | None = Field(
         default=None,
         title="Target Reference",
         description="Return projects that match the provided target reference",
     )
-    target_file: Optional[str] = Field(
+    target_file: str | None = Field(
         default=None,
         title="Target File",
         description="Return projects that match the provided target file",
     )
-    target_runtime: Optional[str] = Field(
+    target_runtime: str | None = Field(
         default=None,
         title="Target Runtime",
         description="Return projects that match the provided target runtime",
     )
-    names: Optional[list[str]] = Field(
+    names: list[str] | None = Field(
         default=None,
         title="Names",
         description="Return projects that match the provided names",
     )
-    names_start_with: Optional[list[str]] = Field(
+    names_start_with: list[str] | None = Field(
         default=None,
         title="Names start with",
         description="Return projects with names starting with the specified prefix.",
     )
-    origins: Optional[list[str]] = Field(
+    origins: list[str] | None = Field(
         default=None,
         title="Origins",
         description="Return projects that match the provided origins.",
     )
 
-    types: Optional[list[str]] = Field(
+    types: list[str] | None = Field(
         default=None,
         title="Types",
         description="Return projects of the provided type (e.g. npm, pip, docker)",
     )
-    tags: Optional[list[str]] = Field(
+    tags: list[str] | None = Field(
         default=None,
         title="Tags",
         description="Return projects that match all the provided tags (key=value format). Tag values must not contain commas.",
     )
-    business_criticality: Optional[
-        list[Literal["critical", "high", "medium", "low"]]
-    ] = Field(
-        default=None,
-        title="Business Criticality",
-        description="Return projects with the provided business criticality",
+    business_criticality: list[Literal["critical", "high", "medium", "low"]] | None = (
+        Field(
+            default=None,
+            title="Business Criticality",
+            description="Return projects with the provided business criticality",
+        )
     )
-    environment: Optional[
+    environment: (
         list[
             Literal[
                 "frontend",
@@ -91,17 +91,18 @@ class SnykProjectAPIQueryParams(GenerateQueryParamMixin):
                 "distributed",
             ]
         ]
-    ] = Field(
+        | None
+    ) = Field(
         default=None,
         title="Environment",
         description="Return projects with the provided environment",
     )
-    lifecycle: Optional[list[Literal["production", "development", "sandbox"]]] = Field(
+    lifecycle: list[Literal["production", "development", "sandbox"]] | None = Field(
         default=None,
         title="Lifecycle",
         description="Return projects with the provided lifecycle",
     )
-    ids: Optional[list[str]] = Field(
+    ids: list[str] | None = Field(
         default=None,
         title="Project IDs",
         description="Return only projects with the provided IDs",
@@ -109,46 +110,47 @@ class SnykProjectAPIQueryParams(GenerateQueryParamMixin):
 
 
 class SnykVulnerabilityAPIQueryParams(GenerateQueryParamMixin):
-    type: Optional[
+    type: (
         Literal["package_vulnerability", "license", "cloud", "code", "custom", "config"]
-    ] = Field(default=None, title="Type", description="The type of an issue.")
-    updated_before: Optional[str] = Field(
+        | None
+    ) = Field(default=None, title="Type", description="The type of an issue.")
+    updated_before: str | None = Field(
         default=None,
         title="Updated Before",
         description="Return issues last updated before this date. Must be RFC3339 with timezone (e.g. 2021-05-29T09:50:54Z).",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    updated_after: Optional[str] = Field(
+    updated_after: str | None = Field(
         default=None,
         title="Updated After",
         description="Return issues last updated after this date. Must be RFC3339 with timezone (e.g. 2021-05-29T09:50:54Z).",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    created_before: Optional[str] = Field(
+    created_before: str | None = Field(
         default=None,
         title="Created Before",
         description="Return issues created before this date. Must be RFC3339 with timezone (e.g. 2021-05-29T09:50:54Z).",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    created_after: Optional[str] = Field(
+    created_after: str | None = Field(
         default=None,
         title="Created After",
         description="Return issues created after this date. Must be RFC3339 with timezone (e.g. 2021-05-29T09:50:54Z).",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    effective_severity_level: Optional[
-        list[Literal["info", "low", "medium", "high", "critical"]]
-    ] = Field(
+    effective_severity_level: (
+        list[Literal["info", "low", "medium", "high", "critical"]] | None
+    ) = Field(
         default=None,
         title="Effective Severity Level",
         description="A filter to select issues with the provided effective severity level.",
     )
-    status: Optional[list[Literal["open", "resolved"]]] = Field(
+    status: list[Literal["open", "resolved"]] | None = Field(
         default=None,
         title="Status",
         description="A filter to select issues with the provided status.",
     )
-    ignored: Optional[bool] = Field(
+    ignored: bool | None = Field(
         default=None,
         title="Ignored Issues Only",
         description="When true, return only ignored issues. When false, return only non-ignored issues. Omit to return all.",
@@ -156,32 +158,32 @@ class SnykVulnerabilityAPIQueryParams(GenerateQueryParamMixin):
 
 
 class SnykPolicyAPIQueryParams(GenerateQueryParamMixin):
-    search: Optional[str] = Field(
+    search: str | None = Field(
         default=None,
         title="Search Filter",
         description="Filter policies by keyword matched against ignore_type, ignored_by.name, or ignored_by.email in policy rules (e.g. 'wont-fix' or 'alice@example.com').",
     )
 
-    review: Optional[
-        list[Literal["pending", "approved", "rejected", "not-required"]]
-    ] = Field(
-        default=None,
-        title="Review State",
-        description="Filter policies to only those whose rules match the specified review state(s).",
+    review: list[Literal["pending", "approved", "rejected", "not-required"]] | None = (
+        Field(
+            default=None,
+            title="Review State",
+            description="Filter policies to only those whose rules match the specified review state(s).",
+        )
     )
-    expires_before: Optional[str] = Field(
+    expires_before: str | None = Field(
         default=None,
         title="Expires Before",
         description="Select only policies with an expiry strictly before the given time. e.g 2024-03-16T00:00:00Z",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    expires_after: Optional[str] = Field(
+    expires_after: str | None = Field(
         default=None,
         title="Expires After",
         description="Select only policies with an expiry strictly past the given time. e.g 2024-03-16T00:00:00Z",
         regex=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
     )
-    expires_never: Optional[bool] = Field(
+    expires_never: bool | None = Field(
         default=None,
         title="Expires Never",
         description="Select only policies that never expire.",
@@ -195,7 +197,7 @@ class ProjectSelector(Selector):
         title="Attach Issues to Project",
         description="Whether to attach issues to the project during ingestion.",
     )
-    api_query_params: Optional[SnykProjectAPIQueryParams] = Field(
+    api_query_params: SnykProjectAPIQueryParams | None = Field(
         alias="apiQueryParams",
         default=None,
         title="API Query Params",
@@ -204,13 +206,13 @@ class ProjectSelector(Selector):
 
 
 class VulnerabilitySelector(Selector):
-    api_query_params: Optional[SnykVulnerabilityAPIQueryParams] = Field(
+    api_query_params: SnykVulnerabilityAPIQueryParams | None = Field(
         alias="apiQueryParams",
         default=None,
         title="API Query Params",
         description="Snyk issue API query params, for more information please look at the <a href='https://docs.snyk.io/snyk-api/reference/issues#get-orgs-org_id-issues'>API docs </a>",
     )
-    project_query_params: Optional[SnykProjectAPIQueryParams] = Field(
+    project_query_params: SnykProjectAPIQueryParams | None = Field(
         alias="projectQueryParams",
         default=None,
         title="Project Query Params",
@@ -231,7 +233,7 @@ class VulnerabilitySelector(Selector):
 
 
 class PolicySelector(Selector):
-    api_query_params: Optional[SnykPolicyAPIQueryParams] = Field(
+    api_query_params: SnykPolicyAPIQueryParams | None = Field(
         alias="apiQueryParams",
         default=None,
         title="API Query Params",
@@ -251,27 +253,27 @@ class ProjectResourceConfig(ResourceConfig):
 
 
 class SnykTargetAPIQueryParams(GenerateQueryParamMixin):
-    exclude_empty: Optional[bool] = Field(
+    exclude_empty: bool | None = Field(
         default=None,
         title="Exclude Empty",
         description="When false, returns all targets including those with no associated projects. When true, returns only targets with at least one project.",
     )
-    is_private: Optional[bool] = Field(
+    is_private: bool | None = Field(
         default=None,
         title="Is Private",
         description="Return targets that match the provided value of is_private.",
     )
-    url: Optional[str] = Field(
+    url: str | None = Field(
         default=None,
         title="URL",
         description="Return targets that match the provided remote URL.",
     )
-    display_name: Optional[str] = Field(
+    display_name: str | None = Field(
         default=None,
         title="Display Name",
         description="Return targets with display names starting with the provided string.",
     )
-    created_gte: Optional[str] = Field(
+    created_gte: str | None = Field(
         default=None,
         title="Created At or After",
         description="Return only targets created at or after the specified date. Must be RFC3339 with timezone (e.g. 2022-01-01T16:00:00Z).",
@@ -286,7 +288,7 @@ class TargetSelector(Selector):
         title="Attach Project Data",
         description="Whether to attach project data to the target during ingestion.",
     )
-    api_query_params: Optional[SnykTargetAPIQueryParams] = Field(
+    api_query_params: SnykTargetAPIQueryParams | None = Field(
         alias="apiQueryParams",
         default=None,
         title="API Query Params",

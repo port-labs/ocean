@@ -1,5 +1,5 @@
 import json
-from typing import Callable, List
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import httpx
@@ -81,7 +81,7 @@ async def test_get_files_by_descriptors_retries_on_503(
         {"path": "/src/app.py", "objectId": "abc"},
         {"path": "/src/util.py", "objectId": "def"},
     ]
-    requests_seen: List[httpx.Request] = []
+    requests_seen: list[httpx.Request] = []
     responses = [
         httpx.Response(503),
         httpx.Response(200, json={"value": [expected_files]}),
@@ -118,7 +118,7 @@ async def test_get_files_by_descriptors_does_not_retry_on_502(
 ) -> None:
     # Only 503 is retried; other 5xx must surface immediately so that a real
     # upstream error isn't masked by retries that can't help.
-    requests_seen: List[httpx.Request] = []
+    requests_seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests_seen.append(request)
@@ -145,7 +145,7 @@ async def test_get_files_by_descriptors_exhausts_503_retries_then_raises(
     # If 503s persist past the budget, the method must raise instead of
     # silently returning [], otherwise persistent outages would look like
     # "no files in repository" and could cause false deletions.
-    requests_seen: List[httpx.Request] = []
+    requests_seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests_seen.append(request)

@@ -1,4 +1,5 @@
-from typing import Any, AsyncIterator, List
+from typing import Any
+from collections.abc import AsyncIterator
 import pytest
 from unittest.mock import AsyncMock, patch
 from port_ocean.core.handlers.webhook.webhook_event import (
@@ -255,7 +256,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield sast_scan_result_data
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -293,7 +294,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield []  # Empty results
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -329,7 +330,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources_raises_error(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             raise Exception("API Error")
             yield []  # This line will never be reached
 
@@ -386,7 +387,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield batch1
             yield batch2
 
@@ -450,7 +451,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield []
 
         mock_exporter.get_paginated_resources = mock_get_paginated_resources
@@ -501,7 +502,7 @@ class TestSastScanResultWebhookProcessor:
 
         async def mock_get_paginated_resources(
             options: Any,
-        ) -> AsyncIterator[List[dict[str, Any]]]:
+        ) -> AsyncIterator[list[dict[str, Any]]]:
             yield [
                 {
                     "result_id": "sast-result-minimal",

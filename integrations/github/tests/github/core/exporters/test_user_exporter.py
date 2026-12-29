@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 from github.helpers.utils import ObjectKind
 from port_ocean.core.handlers.port_app_config.models import (
     PortResourceConfig,

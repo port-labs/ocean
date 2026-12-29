@@ -2,7 +2,8 @@ import asyncio
 import base64
 import httpx
 from loguru import logger
-from typing import Any, AsyncGenerator, Generator, Optional, cast
+from typing import Any, cast
+from collections.abc import AsyncGenerator, Generator
 from port_ocean.context.ocean import ocean
 from port_ocean.utils import http_async_client
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
@@ -113,8 +114,8 @@ class SonarQubeClient:
         self,
         endpoint: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         logger.debug(
             f"Sending API request to {method} {endpoint} with query params: {query_params}"
@@ -143,8 +144,8 @@ class SonarQubeClient:
         endpoint: str,
         data_key: str,
         method: str = "GET",
-        query_params: Optional[dict[str, Any]] = None,
-        json_data: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
+        json_data: dict[str, Any] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         params = {**query_params} if query_params else {}
         params["ps"] = PAGE_SIZE
@@ -213,7 +214,7 @@ class SonarQubeClient:
     @cache_iterator_result()
     async def get_components(
         self,
-        query_params: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Retrieve all components from SonarQube organization.
@@ -282,6 +283,22 @@ class SonarQubeClient:
         )
         return response.get("component", {}).get("measures", [])
 
+    async def get_tags(self, project_key: str) -> list[str]:
+        """
+        Retrieve the tags of a project. projects/search doesn't return them,
+        components/show does.
+
+        :param project_key: A string containing the project key.
+
+        :return: A list of tags set on the project.
+        """
+        logger.info(f"Fetching tags in : {project_key}")
+        response = await self._send_api_request(
+            endpoint=Endpoints.COMPONENT_SHOW,
+            query_params={"component": project_key},
+        )
+        return response.get("component", {}).get("tags", [])
+
     async def get_branches(self, project_key: str) -> list[Any]:
         """A function to make API request to SonarQube and retrieve branches within an organization"""
         logger.info(f"Fetching all branches in : {project_key}")
@@ -290,16 +307,27 @@ class SonarQubeClient:
         )
         return response.get("branches", [])
 
-    async def get_single_project(self, project: dict[str, Any]) -> dict[str, Any]:
+    async def get_single_project(
+        self, project: dict[str, Any], include_tags: bool = False
+    ) -> dict[str, Any]:
         """
         Retrieves project information from SonarQube API.
 
         :param project (dict[str, Any]): A project dictionary containing information about a project.
+        :param include_tags (bool): Whether to expose the project tags as `__tags`. Tags that are
+            already on the project (webhook / tag filter) are reused, otherwise it costs one API call.
 
         :return (list[Any]): A list containing projects data for your organization.
         """
         project_key = cast(str, project.get("key"))
         logger.info(f"Fetching all project information for: {project_key}")
+
+        if include_tags:
+            project["__tags"] = (
+                project["tags"]
+                if "tags" in project
+                else await self.get_tags(project_key)
+            )
 
         project["__measures"] = await self.get_measures(project_key)
 
@@ -319,8 +347,28 @@ class SonarQubeClient:
 
         return project
 
+    async def _filter_projects_by_tags(
+        self, projects: list[dict[str, Any]], tags: list[str]
+    ) -> list[dict[str, Any]]:
+        """Keep the projects that have at least one of the given tags."""
+        projects_tags = await asyncio.gather(
+            *[self.get_tags(project["key"]) for project in projects]
+        )
+        wanted = set(tags)
+        matching = []
+        for project, project_tags in zip(projects, projects_tags):
+            if wanted.intersection(project_tags):
+                # kept on the project so enrichment doesn't fetch them again
+                project["tags"] = project_tags
+                matching.append(project)
+        return matching
+
     async def get_custom_projects(
-        self, params: dict[str, Any] = {}, enrich_project: bool = False
+        self,
+        params: dict[str, Any] = {},
+        enrich_project: bool = False,
+        tags: list[str] | None = None,
+        include_tags: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         if self.organization_id:
             params["organization"] = self.organization_id
@@ -331,11 +379,19 @@ class SonarQubeClient:
             method="GET",
             query_params=params,
         ):
+            if tags:
+                projects = await self._filter_projects_by_tags(projects, tags)
+                if not projects:
+                    continue
+
             # if enrich_project is True, fetch the project details
-            # including measures, branches and link
+            # including measures, branches, tags and link
             if enrich_project:
                 yield await asyncio.gather(
-                    *[self.get_single_project(project) for project in projects]
+                    *[
+                        self.get_single_project(project, include_tags=include_tags)
+                        for project in projects
+                    ]
                 )
             else:
                 yield projects
@@ -377,7 +433,7 @@ class SonarQubeClient:
     async def get_issues_by_component(
         self,
         component: dict[str, Any],
-        query_params: Optional[dict[str, Any]] = None,
+        query_params: dict[str, Any] | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """
         Retrieve issues data across a single component (in this case, project) from SonarQube API.
@@ -608,19 +664,25 @@ class SonarQubeClient:
                         f"Error occurred while fetching portfolio details: {e}"
                     )
 
-    def sanity_check(self) -> None:
+    async def sanity_check(self) -> None:
         try:
-            response = httpx.get(f"{self.base_url}/api/system/status", timeout=5)
+            response = await self.http_client.get(
+                f"{self.base_url}/api/system/status", timeout=5
+            )
             response.raise_for_status()
             logger.info("Sonarqube sanity check passed")
             if response.headers.get("content-type") == "application/json":
-                logger.info(f"Sonarqube status: {response.json().get('status')}")
-                logger.info(f"Sonarqube version: {response.json().get('version')}")
+                payload = response.json()
+                logger.info(f"Sonarqube status: {payload.get('status')}")
+                logger.info(f"Sonarqube version: {payload.get('version')}")
             else:
-                logger.info(f"Sonarqube sanity check response: {response.text}")
+                logger.info(
+                    "Sonarqube sanity check passed (non-JSON response, body omitted)"
+                )
         except httpx.HTTPStatusError as e:
             logger.error(
-                f"Sonarqube failed connectivity check to the sonarqube instance because of HTTP error: {e.response.status_code} and response text: {e.response.text}"
+                "Sonarqube failed connectivity check because of HTTP error: "
+                f"{e.response.status_code}"
             )
             raise
         except httpx.HTTPError as e:

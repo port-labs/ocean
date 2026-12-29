@@ -59,6 +59,18 @@ class GitlabUpdateMergeRequestError(ActionExecutionError):
         return cls(f"{prefix}: {_response_detail(response)}")
 
 
+class GitlabMergeMergeRequestError(ActionExecutionError):
+    """Raised when the GitLab API returns an error while merging a merge request."""
+
+    DEFAULT_STATUS_LABEL = "Merge failed"
+
+    @classmethod
+    def from_response(
+        cls, response: httpx.Response, prefix: str
+    ) -> "GitlabMergeMergeRequestError":
+        return cls(f"{prefix}: {_response_detail(response)}")
+
+
 class GitlabCreateMergeRequestCommentError(ActionExecutionError):
     """Raised when the GitLab API returns an error while creating a merge request note."""
 

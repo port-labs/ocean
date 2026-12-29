@@ -1,6 +1,5 @@
 import asyncio
 import time
-from typing import Optional
 
 import httpx
 from loguru import logger
@@ -22,8 +21,8 @@ class MendAuthenticator:
         self.email = email
         self.user_key = user_key
         self.org_uuid = org_uuid
-        self._jwt_token: Optional[str] = None
-        self._token_expires_at: Optional[float] = None
+        self._jwt_token: str | None = None
+        self._token_expires_at: float | None = None
         self._refresh_lock = asyncio.Lock()
 
     @property

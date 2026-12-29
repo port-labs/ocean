@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from cursor_cloud_agents.actions.utils import build_agent_link
@@ -20,7 +20,7 @@ _V0_TO_AGENT_STATUS = {
 
 
 def format_datetime_for_catalog(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def enrich_v0_agent_raw_for_catalog(

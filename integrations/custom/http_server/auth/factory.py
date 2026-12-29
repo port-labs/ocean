@@ -1,4 +1,4 @@
-from typing import Dict, Any, Type
+from typing import Any
 import httpx
 
 from http_server.auth.base import AuthHandler
@@ -8,7 +8,7 @@ from http_server.auth.basic import BasicAuth
 from http_server.auth.no_auth import NoAuth
 from http_server.auth.custom import CustomAuth
 
-AUTH_HANDLERS: Dict[str, Type[AuthHandler]] = {
+AUTH_HANDLERS: dict[str, type[AuthHandler]] = {
     "bearer_token": BearerTokenAuth,
     "api_key": ApiKeyAuth,
     "basic": BasicAuth,
@@ -19,7 +19,7 @@ AUTH_HANDLERS: Dict[str, Type[AuthHandler]] = {
 def get_auth_handler(
     auth_type: str,
     client: httpx.AsyncClient,
-    config: Dict[str, Any],
+    config: dict[str, Any],
 ) -> AuthHandler:
     """Get the appropriate authentication handler"""
     if auth_type == "custom":

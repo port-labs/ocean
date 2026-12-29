@@ -1,6 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from typing import Any, Dict, List, AsyncGenerator
+from typing import Any
+from collections.abc import AsyncGenerator
 
 # Mock the integration module and other dependencies
 with patch.dict(
@@ -30,7 +31,7 @@ class TestFetcher:
         return mock_selector
 
     @pytest.fixture
-    def mock_dast_scan_environment(self) -> Dict[str, Any]:
+    def mock_dast_scan_environment(self) -> dict[str, Any]:
         """Create a mock DAST scan environment."""
         return {
             "environmentId": "env-1",
@@ -47,7 +48,7 @@ class TestFetcher:
 
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"resultId": "result-1", "severity": "critical"}]
 
         mock_dast_scan_result_exporter.get_paginated_resources = (
@@ -71,7 +72,7 @@ class TestFetcher:
 
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [
                 {"resultId": f"result-{i}", "severity": "critical"} for i in range(3)
             ]
@@ -99,7 +100,7 @@ class TestFetcher:
 
         async def mock_paginated_resources(
             *args: Any, **kwargs: Any
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             # First batch: 3 results
             yield [
                 {"resultId": f"result-{i}", "severity": "critical"} for i in range(3)
@@ -135,7 +136,7 @@ class TestFetcher:
 
         async def mock_paginated_resources(
             options: Any,
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             call_args["options"] = options
             yield []
 

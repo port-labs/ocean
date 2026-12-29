@@ -7,25 +7,24 @@ lives in ``required_checks``.
 
 import asyncio
 from itertools import batched
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
-import httpx
 from loguru import logger
 
 from github.clients.http.graphql_client import GithubGraphQLClient
+from github.core.exporters.pull_request_exporter.graphql_pr_batch_fetch import (
+    fetch_graphql_pr_batch,
+)
 from github.core.exporters.pull_request_exporter.required_checks import (
     PullRequestChecks,
     RequiredChecksSummary,
     apply_required_checks,
+    is_eligible_for_required_checks_enrichment,
     parse_pull_request_node,
     summarize_required_checks,
 )
-from github.helpers.exceptions import (
-    GraphQLClientError,
-    GraphQLErrorGroup,
-    GraphQLForbiddenFieldError,
-    RateLimitException,
-)
+from github.helpers.exceptions import GraphQLErrorGroup
 from github.helpers.gql_queries import (
     REQUIRED_CHECKS_CONTEXTS_PAGE_SIZE,
     generate_pull_requests_required_checks_gql,
@@ -44,24 +43,6 @@ _CONTEXTS_PAGE_SIZE_BACKOFF = (REQUIRED_CHECKS_CONTEXTS_PAGE_SIZE, 50, 25, 10)
 # A pull request with more checks than this is reported as unknown rather than read
 # without bound.
 MAX_CONTEXT_PAGES_PER_PR = 10
-
-
-# What reading the checks can fail with: GraphQL errors, HTTP errors and rate limits.
-# Anything else is a bug and should surface rather than leave the status unknown.
-_FETCH_ERRORS = (
-    GraphQLErrorGroup,
-    GraphQLForbiddenFieldError,
-    GraphQLClientError,
-    RateLimitException,
-    httpx.HTTPError,
-)
-
-
-def _is_too_heavy(error: Exception) -> bool:
-    """Whether GitHub rejected the query for its size, so fewer PRs may fit."""
-    return isinstance(
-        error, GraphQLErrorGroup
-    ) or GithubGraphQLClient.is_query_too_expensive(error)
 
 
 class GraphQLRequiredChecksEnricher:
@@ -91,49 +72,41 @@ class GraphQLRequiredChecksEnricher:
 
     async def enrich(self, pull_requests: list[dict[str, Any]]) -> None:
         """Set the required checks fields on each pull request, in place."""
-        numbers = [pr["number"] for pr in pull_requests if pr.get("number")]
-        if not numbers:
+        eligible = {
+            pr["number"]: pr
+            for pr in pull_requests
+            if pr.get("number") and is_eligible_for_required_checks_enrichment(pr)
+        }
+        if not eligible:
             return
 
-        chunks = [list(chunk) for chunk in batched(numbers, GRAPHQL_PRS_PER_QUERY)]
-        summaries: dict[int, Optional[RequiredChecksSummary]] = {}
+        chunks = [list(chunk) for chunk in batched(eligible, GRAPHQL_PRS_PER_QUERY)]
+        summaries: dict[int, RequiredChecksSummary | None] = {}
         for chunk_summaries in await asyncio.gather(
             *(self._summarize_chunk(chunk) for chunk in chunks)
         ):
             summaries.update(chunk_summaries)
 
-        for pull_request in pull_requests:
-            number = pull_request.get("number")
-            apply_required_checks(
-                pull_request, summaries.get(number) if number else None
-            )
+        for number, pull_request in eligible.items():
+            apply_required_checks(pull_request, summaries.get(number))
 
     async def _summarize_chunk(
         self, numbers: list[int]
-    ) -> dict[int, Optional[RequiredChecksSummary]]:
-        try:
-            checks = await self._fetch_chunk(numbers)
-        except _FETCH_ERRORS as error:
-            if _is_too_heavy(error) and len(numbers) > 1:
-                middle = len(numbers) // 2
-                logger.warning(
-                    f"[GraphQL] Required checks query for {self._organization}/"
-                    f"{self._repo_name}#{numbers} was too heavy; retrying as "
-                    f"{middle} and {len(numbers) - middle} pull request(s)"
-                )
-                halves = await asyncio.gather(
-                    self._summarize_chunk(numbers[:middle]),
-                    self._summarize_chunk(numbers[middle:]),
-                )
-                return {**halves[0], **halves[1]}
-            logger.warning(
-                "[GraphQL] Failed to compute required checks status for "
-                f"{self._organization}/{self._repo_name}#{numbers}",
-                exc_info=True,
-            )
-            return {number: None for number in numbers}
+    ) -> dict[int, RequiredChecksSummary | None]:
+        return await fetch_graphql_pr_batch(
+            numbers,
+            organization=self._organization,
+            repo_name=self._repo_name,
+            query_label="Required checks",
+            fetch=self._fetch_and_summarize,
+            on_failure=lambda batch: {number: None for number in batch},
+        )
 
-        summaries: dict[int, Optional[RequiredChecksSummary]] = {}
+    async def _fetch_and_summarize(
+        self, numbers: list[int]
+    ) -> dict[int, RequiredChecksSummary | None]:
+        checks = await self._fetch_chunk(numbers)
+        summaries: dict[int, RequiredChecksSummary | None] = {}
         for number in numbers:
             pr_checks = checks.get(number)
             if pr_checks is None or not pr_checks.complete:
@@ -155,12 +128,12 @@ class GraphQLRequiredChecksEnricher:
 
     async def _fetch_chunk(self, numbers: list[int]) -> dict[int, PullRequestChecks]:
         checks: dict[int, PullRequestChecks] = {}
-        cursors: dict[int, Optional[str]] = {number: None for number in numbers}
+        cursors: dict[int, str | None] = {number: None for number in numbers}
         pages_read = {number: 0 for number in numbers}
 
         while cursors:
             repository = await self._query(cursors)
-            next_cursors: dict[int, Optional[str]] = {}
+            next_cursors: dict[int, str | None] = {}
             for number, cursor in cursors.items():
                 pr_node = repository.get(required_checks_alias(number))
                 # Anything but an open PR (it may have closed since it was listed) has
@@ -193,7 +166,7 @@ class GraphQLRequiredChecksEnricher:
             cursors = next_cursors
         return checks
 
-    async def _query(self, cursors: Mapping[int, Optional[str]]) -> dict[str, Any]:
+    async def _query(self, cursors: Mapping[int, str | None]) -> dict[str, Any]:
         """One query. A single pull request is retried with smaller pages of checks when
         GitHub rejects it as too heavy.
 
@@ -217,7 +190,7 @@ class GraphQLRequiredChecksEnricher:
         return await self._send(query, cursors, page_sizes[-1])
 
     async def _send(
-        self, query: str, cursors: Mapping[int, Optional[str]], page_size: int
+        self, query: str, cursors: Mapping[int, str | None], page_size: int
     ) -> dict[str, Any]:
         variables = {"organization": self._organization, "repo": self._repo_name}
         payload = self._client.build_graphql_payload(

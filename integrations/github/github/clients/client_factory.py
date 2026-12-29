@@ -1,5 +1,5 @@
 import os
-from typing import Dict, Literal, Type, overload
+from typing import Literal, overload
 
 from loguru import logger
 from github.clients.auth import get_auth_provider
@@ -14,11 +14,11 @@ from github.clients.rate_limiter.registry import GitHubRateLimiterRegistry
 from github.clients.utils import integration_config
 from github.helpers.utils import GithubClientType
 
-_CLIENT_CLASSES: Dict[GithubClientType, Type[AbstractGithubClient]] = {
+_CLIENT_CLASSES: dict[GithubClientType, type[AbstractGithubClient]] = {
     GithubClientType.REST: GithubRestClient,
     GithubClientType.GRAPHQL: GithubGraphQLClient,
 }
-_clients: Dict[tuple[str, GithubClientType], AbstractGithubClient] = {}
+_clients: dict[tuple[str, GithubClientType], AbstractGithubClient] = {}
 
 
 def _reset_after_fork() -> None:

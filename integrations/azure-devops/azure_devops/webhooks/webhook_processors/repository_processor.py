@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 
 from loguru import logger
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
@@ -67,7 +67,7 @@ class RepositoryWebhookProcessor(AzureDevOpsBaseWebhookProcessor):
     @staticmethod
     async def _get_repository_data(
         client: AzureDevopsClient, repository_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         repository = await client.get_repository(repository_id)
         if not repository:
             logger.warning(f"Repository with ID {repository_id} not found")

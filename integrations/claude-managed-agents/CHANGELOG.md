@@ -7,6 +7,235 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.18 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.19.17 (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.19.16 (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.19.15 (2026-12-27)
+
+
+### Bug Fixes
+
+- Factory stages with many skills no longer fail to start with `display_name: maximum string length is 255`. A virtual MCP credential's name now uses a hash of its URL in place of the query.
+
+
+## 0.19.14 (2026-12-27)
+
+
+### Improvements
+
+- The trigger agent action now deletes unused virtual MCP credentials from its vault, not only the factory executer's, so a vault does not fill up as factory stages change their MCP servers (#99572827)
+
+
+## 0.19.13 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.19.12 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.19.11 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.19.10 (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.19.9 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.19.8 (2026-12-23)
+
+
+### Improvements
+
+- Prune the vault credentials of the software factory executer MCP server before adding one, deleting those unused for 7 days and keeping at most 10, so a vault doesn't reach its limit of 20 credentials
+
+
+## 0.19.7 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.19.6 (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.19.5 (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.19.4 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.19.3 (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
+## 0.19.2 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.2
+
+
+## 0.19.1 (2026-12-15)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.1
+
+
+## 0.19.0 (2026-12-14)
+
+
+### Breaking Changes
+
+- >-
+    Removed virtualMcpServerIds and enablePortMcp from create, update, and trigger_agent;
+    Port MCP is no longer written to the agent resource. trigger_agent accepts mcpServers
+    (full URLs) for per-session MCP via agent overrides; when omitted, sessions whose
+    workflow node has executionIdentity get Port MCP by default (pass an empty list to
+    opt out). Port URLs require executionIdentity on the workflow node.
+
+
+## 0.18.14 (2026-12-13)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.0
+
+
+## 0.18.13 (2026-12-10)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.6
+
+
+## 0.18.12 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.5
+
+
+## 0.18.11 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.4
+
+
+## 0.18.10 (2026-12-09)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.3
+
+
+## 0.18.9 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.2
+
+
+## 0.18.8 (2026-12-08)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.1
+
+
+## 0.18.7 (2026-12-03)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.66.0
+
+
+## 0.18.6 (2026-12-01)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.65.1
+
+
 ## 0.18.5 (2026-11-30)
 
 

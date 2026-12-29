@@ -1,6 +1,6 @@
 """Tests for pagination handlers"""
 
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 import pytest
 
@@ -30,7 +30,7 @@ class TestNextLinkPagination:
 
     @pytest.fixture
     def mock_get_nested_value(self) -> MagicMock:
-        def _get_nested(data: Dict[str, Any], path: str) -> Any:
+        def _get_nested(data: dict[str, Any], path: str) -> Any:
             keys = path.split(".")
             value: Any = data
             for key in keys:
@@ -59,9 +59,9 @@ class TestNextLinkPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             return mock_response
 
@@ -73,7 +73,7 @@ class TestNextLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://graph.microsoft.com/v1.0/applications",
             method="GET",
@@ -106,15 +106,15 @@ class TestNextLinkPagination:
 
         responses = [page1, page2, page3]
         response_index = 0
-        captured_urls: List[str] = []
-        captured_params: List[Optional[Dict[str, Any]]] = []
+        captured_urls: list[str] = []
+        captured_params: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_urls.append(url)
@@ -132,7 +132,7 @@ class TestNextLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://graph.microsoft.com/v1.0/applications",
             method="GET",
@@ -177,15 +177,15 @@ class TestNextLinkPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_urls: List[str] = []
-        captured_params: List[Optional[Dict[str, Any]]] = []
+        captured_urls: list[str] = []
+        captured_params: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_urls.append(url)
@@ -195,7 +195,7 @@ class TestNextLinkPagination:
             response_index += 1
             return mock_response
 
-        def custom_get_nested(data: Dict[str, Any], path: str) -> Any:
+        def custom_get_nested(data: dict[str, Any], path: str) -> Any:
             if path == "links.next":
                 return data.get("links", {}).get("next")
             return None
@@ -208,7 +208,7 @@ class TestNextLinkPagination:
             get_nested_value_fn=MagicMock(side_effect=custom_get_nested),
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -242,14 +242,14 @@ class TestNextLinkPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_urls: List[str] = []
+        captured_urls: list[str] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_urls.append(url)
@@ -269,7 +269,7 @@ class TestNextLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/ex/tenant/cloud-id-123/wiki/api/v2/spaces",
             method="GET",
@@ -300,7 +300,7 @@ class TestCursorPagination:
 
     @pytest.fixture
     def mock_get_nested_value(self) -> MagicMock:
-        def _get_nested(data: Dict[str, Any], path: str) -> Any:
+        def _get_nested(data: dict[str, Any], path: str) -> Any:
             current: Any = data
             for key in path.split("."):
                 if not isinstance(current, dict) or key not in current:
@@ -326,15 +326,15 @@ class TestCursorPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -359,7 +359,7 @@ class TestCursorPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/query",
             method="POST",
@@ -399,15 +399,15 @@ class TestCursorPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -432,7 +432,7 @@ class TestCursorPagination:
         )
 
         original_body = {"filter": "active"}
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -464,15 +464,15 @@ class TestCursorPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -498,7 +498,7 @@ class TestCursorPagination:
         )
 
         original_body = {"filter": "active"}
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -534,9 +534,9 @@ class TestCursorPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal request_count
             request_count += 1
@@ -560,7 +560,7 @@ class TestCursorPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -589,7 +589,7 @@ class TestOffsetPagination:
 
     @pytest.fixture
     def mock_get_nested_value(self) -> MagicMock:
-        def _get_nested(data: Dict[str, Any], path: str) -> Any:
+        def _get_nested(data: dict[str, Any], path: str) -> Any:
             current: Any = data
             for key in path.split("."):
                 if not isinstance(current, dict) or key not in current:
@@ -619,15 +619,15 @@ class TestOffsetPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -651,7 +651,7 @@ class TestOffsetPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/serving-layer/query",
             method="POST",
@@ -686,15 +686,15 @@ class TestOffsetPagination:
         """Non-object JSON bodies cannot merge offset fields; use query params"""
         page1 = {"data": [{"id": "1"}] * 10, "has_more": False}
 
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             captured_params.append(params)
             captured_bodies.append(body)
@@ -716,7 +716,7 @@ class TestOffsetPagination:
         )
 
         list_body = [{"filter": "active"}]
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="POST",
@@ -738,14 +738,14 @@ class TestOffsetPagination:
     ) -> None:
         """Non-numeric initial_offset falls back to 0 instead of raising"""
         page1 = {"data": [{"id": "1"}], "has_more": False}
-        captured_params: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             captured_params.append(params)
             mock_response = MagicMock()
@@ -765,7 +765,7 @@ class TestOffsetPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -789,15 +789,15 @@ class TestOffsetPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -820,7 +820,7 @@ class TestOffsetPagination:
         )
 
         original_body = {"filter": "active"}
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -848,15 +848,15 @@ class TestOffsetPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -880,7 +880,7 @@ class TestOffsetPagination:
         )
 
         original_body = {"filter": "active"}
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -918,14 +918,14 @@ class TestOffsetPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_bodies.append(body)
@@ -949,7 +949,7 @@ class TestOffsetPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/query",
             method="POST",
@@ -985,14 +985,14 @@ class TestOffsetPagination:
 
         responses = [page1, page2]
         response_index = 0
-        captured_bodies: List[Optional[Dict[str, Any]]] = []
+        captured_bodies: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_bodies.append(body)
@@ -1016,7 +1016,7 @@ class TestOffsetPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/query",
             method="POST",
@@ -1046,9 +1046,9 @@ class TestOffsetPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal request_count
             request_count += 1
@@ -1070,7 +1070,7 @@ class TestOffsetPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1099,9 +1099,9 @@ class TestOffsetPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal request_count
             request_count += 1
@@ -1124,7 +1124,7 @@ class TestOffsetPagination:
         )
 
         with patch("http_server.handlers.logger.warning") as mock_warning:
-            results: List[List[Dict[str, Any]]] = []
+            results: list[list[dict[str, Any]]] = []
             async for batch in handler.fetch_all(
                 url="https://api.example.com/items",
                 method="GET",
@@ -1247,9 +1247,9 @@ class TestHeaderLinkPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             return mock_response
 
@@ -1261,7 +1261,7 @@ class TestHeaderLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.github.com/users/octocat/repos",
             method="GET",
@@ -1290,15 +1290,15 @@ class TestHeaderLinkPagination:
             (page3, {}),
         ]
         response_index = 0
-        captured_urls: List[str] = []
-        captured_params: List[Optional[Dict[str, Any]]] = []
+        captured_urls: list[str] = []
+        captured_params: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_urls.append(url)
@@ -1318,7 +1318,7 @@ class TestHeaderLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.github.com/users/octocat/repos",
             method="GET",
@@ -1360,9 +1360,9 @@ class TestHeaderLinkPagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             data, links = responses[response_index]
@@ -1380,7 +1380,7 @@ class TestHeaderLinkPagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1390,6 +1390,203 @@ class TestHeaderLinkPagination:
             results.append(batch)
 
         assert len(results) == 2
+
+    async def test_relative_link_header_resolved_against_base_url(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """Relative Link header URLs are resolved against integration base_url"""
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+
+        snowflake_base = "https://acct.snowflakecomputing.com"
+        relative_next = (
+            "/api/v2/statements/01bca5e1-0001-1234-0000-000000000000" "?partition=1"
+        )
+
+        responses = [
+            (page1, {"next": {"url": relative_next}}),
+            (page2, {}),
+        ]
+        response_index = 0
+        captured_urls: list[str] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_urls.append(url)
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": snowflake_base},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url=f"{snowflake_base}/api/v2/statements",
+            method="POST",
+            params={},
+            headers={},
+            body={"statement": "SELECT * FROM features"},
+        ):
+            results.append(batch)
+
+        assert len(results) == 2
+        assert captured_urls[0] == f"{snowflake_base}/api/v2/statements"
+        assert captured_urls[1] == f"{snowflake_base}{relative_next}"
+
+    async def test_post_follow_up_pages_use_get_without_body_or_params(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """After POST page 1, Link follow-ups use GET with no body or params."""
+        snowflake_base = "https://acct.snowflakecomputing.com"
+        statement_id = "01bca5e1-0001-1234-0000-000000000000"
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+        page3 = [{"id": "3"}]
+        link_page2 = f"/api/v2/statements/{statement_id}?partition=1"
+        link_page3 = f"/api/v2/statements/{statement_id}?partition=2"
+
+        responses = [
+            (page1, {"next": {"url": link_page2}}),
+            (page2, {"next": {"url": link_page3}}),
+            (page3, {}),
+        ]
+        response_index = 0
+        captured_requests: list[
+            tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]
+        ] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_requests.append((url, method, params, body))
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        request_body = {"statement": "SELECT * FROM features", "timeout": 60}
+        request_params = {"async": "true"}
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": snowflake_base},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url=f"{snowflake_base}/api/v2/statements",
+            method="POST",
+            params=request_params,
+            headers={},
+            body=request_body,
+        ):
+            results.append(batch)
+
+        assert len(results) == 3
+        assert len(captured_requests) == 3
+
+        url0, method0, params0, body0 = captured_requests[0]
+        assert url0 == f"{snowflake_base}/api/v2/statements"
+        assert method0 == "POST"
+        assert params0 == request_params
+        assert body0 == request_body
+
+        url1, method1, params1, body1 = captured_requests[1]
+        assert url1 == f"{snowflake_base}{link_page2}"
+        assert method1 == "GET"
+        assert params1 is None
+        assert body1 is None
+
+        url2, method2, params2, body2 = captured_requests[2]
+        assert url2 == f"{snowflake_base}{link_page3}"
+        assert method2 == "GET"
+        assert params2 is None
+        assert body2 is None
+
+    async def test_absolute_link_header_unchanged(
+        self,
+        mock_client: MagicMock,
+        mock_extract_items: MagicMock,
+        mock_get_nested_value: MagicMock,
+    ) -> None:
+        """Absolute Link header URLs are used as-is (no regression)"""
+        page1 = [{"id": "1"}]
+        page2 = [{"id": "2"}]
+        absolute_next = "https://api.github.com/repos?page=2"
+
+        responses = [
+            (page1, {"next": {"url": absolute_next}}),
+            (page2, {}),
+        ]
+        response_index = 0
+        captured_urls: list[str] = []
+
+        async def mock_make_request(
+            url: str,
+            method: str,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
+        ) -> MagicMock:
+            nonlocal response_index
+            captured_urls.append(url)
+            data, links = responses[response_index]
+            mock_response = MagicMock()
+            mock_response.json.return_value = data
+            mock_response.links = links
+            response_index += 1
+            return mock_response
+
+        handler = HeaderLinkPagination(
+            client=mock_client,
+            config={"base_url": "https://api.github.com"},
+            extract_items_fn=mock_extract_items,
+            make_request_fn=mock_make_request,
+            get_nested_value_fn=mock_get_nested_value,
+        )
+
+        results: list[list[dict[str, Any]]] = []
+        async for batch in handler.fetch_all(
+            url="https://api.github.com/users/octocat/repos",
+            method="GET",
+            params={"per_page": "100"},
+            headers={},
+        ):
+            results.append(batch)
+
+        assert len(results) == 2
+        assert captured_urls[1] == absolute_next
 
 
 class TestPagePagination:
@@ -1407,7 +1604,7 @@ class TestPagePagination:
 
     @pytest.fixture
     def mock_get_nested_value(self) -> MagicMock:
-        def _get_nested(data: Dict[str, Any], path: str) -> Any:
+        def _get_nested(data: dict[str, Any], path: str) -> Any:
             keys = path.split(".")
             value: Any = data
             for key in keys:
@@ -1459,14 +1656,14 @@ class TestPagePagination:
 
         responses = [page1, page2, page3]
         response_index = 0
-        captured_params: List[Optional[Dict[str, Any]]] = []
+        captured_params: list[dict[str, Any] | None] = []
 
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             captured_params.append(params)
@@ -1489,7 +1686,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1523,9 +1720,9 @@ class TestPagePagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             mock_response = MagicMock()
@@ -1541,7 +1738,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1568,9 +1765,9 @@ class TestPagePagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             mock_response = MagicMock()
@@ -1586,7 +1783,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1613,9 +1810,9 @@ class TestPagePagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             mock_response = MagicMock()
@@ -1635,7 +1832,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1663,9 +1860,9 @@ class TestPagePagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             mock_response = MagicMock()
@@ -1681,7 +1878,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",
@@ -1708,9 +1905,9 @@ class TestPagePagination:
         async def mock_make_request(
             url: str,
             method: str,
-            params: Optional[Dict[str, Any]],
-            headers: Dict[str, str],
-            body: Optional[Dict[str, Any]] = None,
+            params: dict[str, Any] | None,
+            headers: dict[str, str],
+            body: dict[str, Any] | None = None,
         ) -> MagicMock:
             nonlocal response_index
             mock_response = MagicMock()
@@ -1726,7 +1923,7 @@ class TestPagePagination:
             get_nested_value_fn=mock_get_nested_value,
         )
 
-        results: List[List[Dict[str, Any]]] = []
+        results: list[list[dict[str, Any]]] = []
         async for batch in handler.fetch_all(
             url="https://api.example.com/items",
             method="GET",

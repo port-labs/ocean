@@ -1,5 +1,6 @@
 from enum import StrEnum
-from typing import Any, AsyncGenerator, Optional
+from typing import Any
+from collections.abc import AsyncGenerator
 from urllib.parse import urlparse, urljoin
 import httpx
 
@@ -39,8 +40,8 @@ class JenkinsClient:
         self,
         method: str,
         endpoint: str,
-        params: Optional[dict[str, Any]] = None,
-        json: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Common method for making API requests to Jenkins.
@@ -132,7 +133,7 @@ class JenkinsClient:
     async def _get_paginated_resources(
         self,
         resource: str,
-        parent_job: Optional[dict[str, Any]] = None,
+        parent_job: dict[str, Any] | None = None,
         max_builds_per_job: int = PAGE_SIZE,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         page_size = max_builds_per_job
@@ -206,7 +207,7 @@ class JenkinsClient:
 
         return {"tree": jobs_query + jobs_pagination}
 
-    def _build_base_url(self, parent_job: Optional[dict[str, Any]]) -> str:
+    def _build_base_url(self, parent_job: dict[str, Any] | None) -> str:
         if not parent_job or not parent_job.get("url"):
             return self.jenkins_base_url
         url = parent_job["url"].rstrip("/")

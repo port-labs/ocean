@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
-from typing import Any, AsyncGenerator, Generator, List
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,7 +14,7 @@ from azure_devops.client.auth import PatAuthProvider
 
 MOCK_ORG_URL = "https://dev.azure.com/testorg"
 MOCK_AUTH_PROVIDER = PatAuthProvider("token")
-CURSOR = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+CURSOR = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
@@ -53,12 +54,12 @@ async def test_generate_builds_passes_min_time_when_incremental(
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, "port")
     captured_params: list[dict[str, Any]] = []
 
-    async def mock_generate_projects() -> AsyncGenerator[List[dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         captured_params.append(kwargs.get("additional_params", {}))
         yield [{"id": 1, "buildNumber": "1"}]
 
@@ -86,12 +87,12 @@ async def test_generate_release_deployments_passes_min_modified_time(
     client = AzureDevopsClient(MOCK_ORG_URL, MOCK_AUTH_PROVIDER, "port")
     captured_params: list[dict[str, Any]] = []
 
-    async def mock_generate_projects() -> AsyncGenerator[List[dict[str, Any]], None]:
+    async def mock_generate_projects() -> AsyncGenerator[list[dict[str, Any]], None]:
         yield [{"id": "proj1", "name": "Project One"}]
 
     async def mock_get_paginated(
         url: str, **kwargs: Any
-    ) -> AsyncGenerator[List[dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         captured_params.append(kwargs.get("additional_params", {}))
         yield [{"id": 1}]
 
@@ -186,7 +187,7 @@ async def test_fetch_test_runs_incremental_uses_date_window_params(
 
     async def mock_get_paginated(
         url: str, params: dict[str, Any] | None = None, **kwargs: Any
-    ) -> AsyncGenerator[List[dict[str, Any]], None]:
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
         captured_params.append(params or {})
         yield []
 

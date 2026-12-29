@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-from typing import Tuple
 
 import pytest
 
@@ -17,7 +16,7 @@ from port_ocean.tests.smoke.helpers.workflows import (
 
 
 @pytest.fixture
-def port_client_for_fake_integration() -> Tuple[SmokeTestDetails, PortClient]:
+def port_client_for_fake_integration() -> tuple[SmokeTestDetails, PortClient]:
     from port_ocean.tests.smoke.helpers.details import get_smoke_test_details
 
     smoke_test_details = get_smoke_test_details()
@@ -27,7 +26,7 @@ def port_client_for_fake_integration() -> Tuple[SmokeTestDetails, PortClient]:
 
 @pytest.fixture
 async def workflow_resources(
-    port_client_for_fake_integration: Tuple[SmokeTestDetails, PortClient],
+    port_client_for_fake_integration: tuple[SmokeTestDetails, PortClient],
 ) -> AsyncGenerator[WorkflowResources, None]:
     _, port_client = port_client_for_fake_integration
     resources = await setup_workflow_resources(

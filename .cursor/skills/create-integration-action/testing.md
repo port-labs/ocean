@@ -6,7 +6,9 @@ of mocks so that `execution_properties` behaves like production.
 
 ## Executor tests
 
-Mirror the executor's path, e.g. `tests/actions/test_trigger_pipeline_executor.py`.
+Mirror the executor under `tests/<pkg>/`, e.g.
+`tests/gitlab/actions/test_trigger_pipeline_executor.py` (same `<pkg>/actions/` path as
+[structure.md](../create-ocean-integration/references/structure.md)).
 
 ```python
 from typing import Any

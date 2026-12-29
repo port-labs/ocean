@@ -6,7 +6,8 @@ from collections import defaultdict
 from copy import deepcopy
 
 from loguru import logger
-from typing import Awaitable, Callable, Any, Type
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from gitlab_integration.events.hooks.base import HookHandler
 from gitlab_integration.gitlab_service import GitlabService
@@ -104,10 +105,10 @@ class EventHandler(BaseEventHandler):
 class SystemEventHandler(BaseEventHandler):
     def __init__(self) -> None:
         super().__init__()
-        self._hook_handlers: dict[str, list[Type[HookHandler]]] = defaultdict(list)
+        self._hook_handlers: dict[str, list[type[HookHandler]]] = defaultdict(list)
         self._clients: list[GitlabService] = []
 
-    def on(self, hook_handler: Type[HookHandler]) -> None:
+    def on(self, hook_handler: type[HookHandler]) -> None:
         for system_event in hook_handler.system_events:
             self._hook_handlers[system_event].append(hook_handler)
 

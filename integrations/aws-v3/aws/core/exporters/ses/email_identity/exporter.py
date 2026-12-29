@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.ses.email_identity.actions import (
     EmailIdentityRecord,
@@ -17,8 +18,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class SesEmailIdentityExporter(IResourceExporter[list[EmailIdentityRecord]]):
     _service_name: SupportedServices = "sesv2"
-    _model_cls: Type[EmailIdentity] = EmailIdentity
-    _actions_map: Type[SesEmailIdentityActionsMap] = SesEmailIdentityActionsMap
+    _model_cls: type[EmailIdentity] = EmailIdentity
+    _actions_map: type[SesEmailIdentityActionsMap] = SesEmailIdentityActionsMap
     _supported_regions: frozenset[str] = SES_SUPPORTED_REGIONS
 
     async def get_resource(self, options: SingleEmailIdentityRequest) -> dict[str, Any]:

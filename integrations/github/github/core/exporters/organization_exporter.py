@@ -5,7 +5,7 @@ from github.core.exporters.abstract_exporter import AbstractGithubExporter
 from github.clients.http.rest_client import GithubRestClient
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from port_ocean.context.event import event
-from typing import Optional, cast
+from typing import cast
 
 from integration import GithubPortAppConfig
 from github.core.options import ListOrganizationOptions, SingleOrganizationOptions
@@ -67,7 +67,7 @@ class RestOrganizationExporter(AbstractGithubExporter[GithubRestClient]):
 
     async def get_resource[ExporterOptionsT: SingleOrganizationOptions](
         self, options: SingleOrganizationOptions
-    ) -> Optional[RAW_ITEM]:
+    ) -> RAW_ITEM | None:
         return await self.client.send_api_request(
             f"{self.client.base_url}/users/{options['organization']}"
         )

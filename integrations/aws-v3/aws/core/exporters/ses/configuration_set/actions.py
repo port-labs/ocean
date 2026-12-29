@@ -1,4 +1,4 @@
-from typing import Any, NotRequired, Type, TypedDict
+from typing import Any, NotRequired, TypedDict
 from aws.core.interfaces.action import Action, ActionMap
 from aws.core.helpers.utils import execute_concurrent_aws_operations
 
@@ -59,8 +59,8 @@ class ListConfigurationSetsAction(Action[list[ConfigurationSetRecord]]):
 class SesConfigurationSetActionsMap(ActionMap[list[ConfigurationSetRecord]]):
     """Groups all actions for SES configuration sets."""
 
-    defaults: list[Type[Action[list[ConfigurationSetRecord]]]] = [
+    defaults: list[type[Action[list[ConfigurationSetRecord]]]] = [
         ListConfigurationSetsAction,
         GetConfigurationSetAction,
     ]
-    options: list[Type[Action[list[ConfigurationSetRecord]]]] = []
+    options: list[type[Action[list[ConfigurationSetRecord]]]] = []

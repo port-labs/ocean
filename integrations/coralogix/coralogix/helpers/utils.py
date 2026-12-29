@@ -1,6 +1,6 @@
 import re
 from enum import StrEnum
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 from urllib.parse import urlparse
 
 MGMT_API_PREFIX = "mgmt/openapi/5"
@@ -68,7 +68,7 @@ def validate_label_filter(value: str) -> str:
     return text
 
 
-def required_permission(endpoint: str) -> Optional[str]:
+def required_permission(endpoint: str) -> str | None:
     endpoint = endpoint.lstrip("/")
     for prefix, permission in REQUIRED_PERMISSIONS.items():
         if endpoint.startswith(prefix):

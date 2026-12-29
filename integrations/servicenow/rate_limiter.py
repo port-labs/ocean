@@ -1,6 +1,5 @@
 import asyncio
 import time
-from typing import Optional
 
 import httpx
 from loguru import logger
@@ -35,11 +34,11 @@ class ServiceNowRateLimiter:
     ) -> None:
         self._lock = asyncio.Lock()
 
-        self._limit: Optional[int] = None
-        self._reset_time: Optional[float] = None
+        self._limit: int | None = None
+        self._reset_time: float | None = None
         self._request_count: int = 0
         self._fallback_429_cooldown_seconds = float(fallback_429_cooldown_seconds)
-        self._cooldown_until: Optional[float] = None
+        self._cooldown_until: float | None = None
 
     @property
     def seconds_until_reset(self) -> float:

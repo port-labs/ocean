@@ -1,4 +1,5 @@
-from typing import Any, Dict, Generator
+from typing import Any
+from collections.abc import Generator
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -20,7 +21,7 @@ def issue_processor(mock_webhook_event: WebhookEvent) -> IssueWebhookProcessor:
 
 
 @pytest.fixture
-def valid_issue_payload() -> Dict[str, Any]:
+def valid_issue_payload() -> dict[str, Any]:
     return {
         "action": "create",
         "type": "Issue",
@@ -34,7 +35,7 @@ def valid_issue_payload() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def invalid_issue_payload() -> Dict[str, Any]:
+def invalid_issue_payload() -> dict[str, Any]:
     return {
         "type": "Issue",
         "data": {
@@ -45,7 +46,7 @@ def invalid_issue_payload() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def non_issue_payload() -> Dict[str, Any]:
+def non_issue_payload() -> dict[str, Any]:
     return {
         "action": "create",
         "type": "IssueLabel",
@@ -140,10 +141,10 @@ class TestIssueWebhookProcessor:
         self,
         mock_exporter: AsyncMock,
         issue_processor: IssueWebhookProcessor,
-        valid_issue_payload: Dict[str, Any],
+        valid_issue_payload: dict[str, Any],
         mock_resource_config: ResourceConfig,
         action: str,
-        expected_results: Dict[str, Any],
+        expected_results: dict[str, Any],
     ) -> None:
         # Mock response data
         mock_issue_data = {

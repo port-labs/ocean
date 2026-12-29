@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any
 from urllib.parse import quote
 
 from loguru import logger
@@ -33,7 +33,7 @@ class SkillExporter(RestFileExporter):
         super().__init__(*args, **kwargs)
         self.include_skill_folder = include_skill_folder
 
-    async def get_paginated_resources[ExporterOptionsT: List[ListFileSearchOptions]](
+    async def get_paginated_resources[ExporterOptionsT: list[ListFileSearchOptions]](
         self, options: ExporterOptionsT
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
         repositories = options
@@ -81,7 +81,7 @@ class SkillExporter(RestFileExporter):
         repo_name: str,
         branch: str,
         pattern: str,
-        changed_since: Optional[datetime] = None,
+        changed_since: datetime | None = None,
     ) -> list[dict[str, Any]]:
         """SKILL.md entries matching ``pattern``, limited to skills changed since ``changed_since``.
 
@@ -118,9 +118,9 @@ class SkillExporter(RestFileExporter):
         organization: str,
         path_globs: list[str],
         include_skill_folder: bool,
-        blob_sha: Optional[str] = None,
-        ref: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
+        blob_sha: str | None = None,
+        ref: str | None = None,
+    ) -> dict[str, Any] | None:
         """Build the skill raw item, or None if its skill folder is too large.
 
         Folder files are read at `ref` (defaults to `branch`). Pass a commit SHA
@@ -157,7 +157,7 @@ class SkillExporter(RestFileExporter):
         ref: str,
         skill_md_path: str,
         skill_md_size: int,
-    ) -> Optional[list[SkillFile]]:
+    ) -> list[SkillFile] | None:
         """Fetch the text files in the skill folder at `ref` (branch or commit
         SHA), sorted by relative path.
 

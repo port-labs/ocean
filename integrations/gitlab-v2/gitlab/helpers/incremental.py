@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
 
@@ -43,7 +43,7 @@ def build_project_list_params(
 
 def build_issue_params(
     options: IssueOptions,
-    updated_after: Optional[datetime],
+    updated_after: datetime | None,
 ) -> dict[str, Any]:
     """Query params for ``GET /groups/{id}/issues``."""
     params = {
@@ -76,14 +76,6 @@ def _parse_optional_iso_datetime(value: str | datetime | None) -> datetime | Non
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def build_pipeline_params(
-    api_query_params: dict[str, Any] | None,
-    cursor: datetime | None,
-) -> dict[str, Any]:
-    """Query params for ``GET /projects/{id}/pipelines``."""
-    return merge_updated_after_params(api_query_params, cursor)
-
-
 def build_cursor_updated_after_params(
     api_query_params: dict[str, Any] | None,
     cursor: datetime,
@@ -97,9 +89,11 @@ def build_cursor_updated_after_params(
     params = {
         key: value
         for key, value in (api_query_params or {}).items()
-        if key not in TIMESTAMP_SELECTORS and key != "order_by" and value is not None
+        if value is not None
     }
-    params = UPDATED_AFTER_INCREMENTAL.merge_params(params, cursor)
+    params = UPDATED_AFTER_INCREMENTAL.merge_params_replacing(
+        params, cursor, TIMESTAMP_SELECTORS
+    )
     params["order_by"] = "updated_at"
     return params
 
@@ -118,10 +112,11 @@ def build_incremental_project_params(
     return build_cursor_updated_after_params(base_params, cursor)
 
 
-def merge_updated_after_params(
+def build_pipeline_params(
     api_query_params: dict[str, Any] | None,
     cursor: datetime | None,
 ) -> dict[str, Any]:
+    """Query params for ``GET /projects/{id}/pipelines``."""
     raw = dict(api_query_params or {})
     selector_updated_after = _parse_optional_iso_datetime(
         raw.pop("updated_after", None)

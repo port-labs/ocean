@@ -1,13 +1,13 @@
 from __future__ import annotations
 from enum import StrEnum, EnumMeta
-from typing import Any, Set, Type, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 from types import NotImplementedType
 
 
 @runtime_checkable
 class HasValues(Protocol):
     @classmethod
-    def values(cls) -> Set[str]: ...
+    def values(cls) -> set[str]: ...
 
 
 class EventEnumMeta(EnumMeta):
@@ -16,8 +16,8 @@ class EventEnumMeta(EnumMeta):
     """
 
     def __add__[T: HasValues](
-        cls: Type[T], other: Any
-    ) -> Set[str] | NotImplementedType:
+        cls: type[T], other: Any
+    ) -> set[str] | NotImplementedType:
         if isinstance(other, type) and issubclass(other, HasValues):
             return set(cls.values()) | set(other.values())
         elif isinstance(other, set):
@@ -25,8 +25,8 @@ class EventEnumMeta(EnumMeta):
         return NotImplemented
 
     def __radd__[T: HasValues](
-        cls: Type[T], other: Any
-    ) -> Type[T] | Set[str] | NotImplementedType:
+        cls: type[T], other: Any
+    ) -> type[T] | set[str] | NotImplementedType:
         # Handle case where the class is on the right side of the addition
         if isinstance(other, set):
             return other | set(cls.values())

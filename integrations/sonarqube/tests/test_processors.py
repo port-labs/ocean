@@ -9,7 +9,8 @@ from integration import (
     SonarQubeComponentProjectSelector,
     SonarQubeProjectResourceConfig,
 )
-from typing import Any, AsyncGenerator, Dict, List
+from typing import Any
+from collections.abc import AsyncGenerator
 
 
 from port_ocean.core.handlers.port_app_config.models import (
@@ -139,8 +140,8 @@ async def test_analysis_handle_event_cloud(
         mock_client.get_single_component.return_value = {"key": "test"}
 
         async def mock_analysis_generator(
-            component: Dict[str, Any],
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            component: dict[str, Any],
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             yield [{"analysis": "data"}]
 
         mock_client.get_analysis_by_project = mock_analysis_generator
@@ -212,8 +213,8 @@ async def test_issue_handle_event(
         test_issues = [[{"issue": "1"}, {"issue": "2"}], [{"issue": "3"}]]
 
         async def mock_issues_generator(
-            component: Dict[str, Any], query_params: Dict[str, Any] = {}
-        ) -> AsyncGenerator[List[Dict[str, Any]], None]:
+            component: dict[str, Any], query_params: dict[str, Any] = {}
+        ) -> AsyncGenerator[list[dict[str, Any]], None]:
             assert component == mock_component
             for batch in test_issues:
                 yield batch
@@ -286,3 +287,36 @@ async def test_project_handle_event_skips_empty_project(
         )
 
         assert result.updated_raw_results == []
+
+
+@pytest.mark.asyncio
+async def test_project_handle_event_exposes_tags_from_components_show(
+    mock_ocean_context: Any,
+    project_processor: ProjectWebhookProcessor,
+    project_resource_config: SonarQubeProjectResourceConfig,
+) -> None:
+    from client import SonarQubeClient
+
+    client = SonarQubeClient("https://sonarqube.com", "token", None, "app_host", True)
+
+    async def fake_request(endpoint: str, **_: Any) -> dict[str, Any]:
+        if endpoint == "components/show":
+            return {"component": {"key": "test", "tags": ["a", "b"]}}
+        if endpoint == "measures/component":
+            return {"component": {"measures": []}}
+        return {"branches": [{"isMain": True, "name": "main"}]}
+
+    project_resource_config.selector.metrics = ["bugs"]
+
+    with (
+        patch(
+            "webhook_processors.project_webhook_processor.init_sonar_client",
+            return_value=client,
+        ),
+        patch.object(client, "_send_api_request", side_effect=fake_request),
+    ):
+        result = await project_processor.handle_event(
+            {"project": {"key": "test"}}, project_resource_config
+        )
+
+    assert result.updated_raw_results[0]["__tags"] == ["a", "b"]

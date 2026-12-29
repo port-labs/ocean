@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 import httpx
@@ -82,7 +82,7 @@ class CursorClient:
         logger.info("Cursor Analytics API connectivity validated successfully")
 
     async def validate_admin_connection(self) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         await self.send_api_request(
             "POST",
             "/teams/daily-usage-data",

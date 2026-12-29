@@ -2,7 +2,8 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 import json
 from contextlib import asynccontextmanager
-from typing import Any, AsyncGenerator, Dict, Generator
+from typing import Any
+from collections.abc import AsyncGenerator, Generator
 
 from port_ocean.context.ocean import initialize_port_ocean_context
 from port_ocean.context.event import EventContext
@@ -53,7 +54,7 @@ def mock_session() -> AsyncMock:
         if service_name == "cloudformation":
 
             class MockCloudFormationClient:
-                async def describe_method(self, **kwargs: Any) -> Dict[str, Any]:
+                async def describe_method(self, **kwargs: Any) -> dict[str, Any]:
                     return {
                         "NextToken": None,
                         "ResourceList": [
@@ -68,7 +69,7 @@ def mock_session() -> AsyncMock:
         elif service_name == "cloudcontrol":
 
             class MockCloudControlClient:
-                async def list_resources(self, **kwargs: Any) -> Dict[str, Any]:
+                async def list_resources(self, **kwargs: Any) -> dict[str, Any]:
                     return {
                         "NextToken": None,
                         "ResourceDescriptions": [
@@ -79,7 +80,7 @@ def mock_session() -> AsyncMock:
                         ],
                     }
 
-                async def get_resource(self, **kwargs: Any) -> Dict[str, Any]:
+                async def get_resource(self, **kwargs: Any) -> dict[str, Any]:
                     return {
                         "ResourceDescription": {
                             "Properties": json.dumps({"Name": "test-resource"}),
@@ -92,7 +93,7 @@ def mock_session() -> AsyncMock:
                     class AsyncPaginatorMock:
                         async def paginate(
                             self, **kwargs: Any
-                        ) -> AsyncGenerator[Dict[str, Any], None]:
+                        ) -> AsyncGenerator[dict[str, Any], None]:
                             yield {
                                 "ResourceDescriptions": [
                                     {
@@ -114,7 +115,7 @@ def mock_session() -> AsyncMock:
                     class AsyncPaginatorMock:
                         async def paginate(
                             self, **kwargs: Any
-                        ) -> AsyncGenerator[Dict[str, Any], None]:
+                        ) -> AsyncGenerator[dict[str, Any], None]:
                             yield {
                                 "Groups": [
                                     {

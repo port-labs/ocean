@@ -2,13 +2,12 @@ import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from typing import Optional
 
 from loguru import logger
 
 from azure_devops.webhooks.webhook_event import WebhookSubscription
 
-CreateSubscription = Callable[[WebhookSubscription], Awaitable[Optional[str]]]
+CreateSubscription = Callable[[WebhookSubscription], Awaitable[str | None]]
 DeleteSubscription = Callable[[WebhookSubscription], Awaitable[None]]
 
 
@@ -37,9 +36,9 @@ def dedupe_subscriptions_by_id(
 def plan_webhook_subscription_reconciliation(
     webhook_subscriptions: list[WebhookSubscription],
     webhook_url: str,
-    auth_username: Optional[str],
-    webhook_secret: Optional[str],
-    project_id: Optional[str],
+    auth_username: str | None,
+    webhook_secret: str | None,
+    project_id: str | None,
     existing_subscriptions: list[WebhookSubscription],
     project_scoped_only_event_types: Collection[str],
 ) -> WebhookSubscriptionReconciliationPlan:
@@ -118,7 +117,7 @@ async def create_webhook_subscription_batch(
 
     semaphore = asyncio.BoundedSemaphore(max_concurrent_requests)
 
-    async def create(subscription: WebhookSubscription) -> Optional[str]:
+    async def create(subscription: WebhookSubscription) -> str | None:
         async with semaphore:
             try:
                 return await create_subscription(subscription)
@@ -201,9 +200,9 @@ async def delete_webhook_subscriptions(
 def _build_desired_subscription(
     subscription: WebhookSubscription,
     webhook_url: str,
-    auth_username: Optional[str],
-    webhook_secret: Optional[str],
-    project_id: Optional[str],
+    auth_username: str | None,
+    webhook_secret: str | None,
+    project_id: str | None,
 ) -> WebhookSubscription:
     desired_subscription = subscription.copy(deep=True)
     desired_subscription.set_webhook_details(
@@ -217,7 +216,7 @@ def _build_desired_subscription(
 
 def _select_subscription_to_keep(
     matching_subscriptions: list[WebhookSubscription],
-) -> Optional[WebhookSubscription]:
+) -> WebhookSubscription | None:
     for subscription in matching_subscriptions:
         if (
             subscription.is_enabled()
@@ -231,7 +230,7 @@ def _select_subscription_to_keep(
 def _log_webhook_reconciliation_decision(
     desired_subscription: WebhookSubscription,
     matching_subscriptions: list[WebhookSubscription],
-    kept_subscription: Optional[WebhookSubscription],
+    kept_subscription: WebhookSubscription | None,
     action: str,
 ) -> None:
     selected_subscription = kept_subscription or (

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Self
-
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -9,7 +7,6 @@ from pydantic import (
     SkipValidation,
     ValidationError,
     field_validator,
-    model_validator,
 )
 from port_ocean.core.models import IntegrationRun
 
@@ -45,6 +42,7 @@ class CreateAgentContext(BaseModel):
     pr_url: str | None = None
     model: object | None = None
     auto_create_pr: bool | None = None
+    enable_port_mcp: bool = False
     config: dict[str, object] = Field(default_factory=dict)
 
     @field_validator("api_version", mode="before")
@@ -61,15 +59,6 @@ class CreateAgentContext(BaseModel):
             raise InvalidActionParametersError("config must be an object")
         return raw
 
-    @model_validator(mode="after")
-    def _validate_report_completion_policy(self) -> Self:
-        if self.api_version == API_VERSION_V1 and self.report_completion:
-            raise InvalidActionParametersError(
-                "reportCompletion is only supported on create_agent with apiVersion v0 "
-                "(v1 has no webhooks)"
-            )
-        return self
-
     @classmethod
     def from_run(cls, run: IntegrationRun) -> CreateAgentContext:
         props = run.execution_properties
@@ -84,6 +73,7 @@ class CreateAgentContext(BaseModel):
                 pr_url=props.get("prUrl"),
                 model=props.get("model"),
                 auto_create_pr=props.get("autoCreatePr"),
+                enable_port_mcp=bool(props.get("enablePortMcp", False)),
                 config=props.get("config", {}),
             )
         except ValidationError as error:

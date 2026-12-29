@@ -48,8 +48,6 @@ def _reset_trigger_agent_executor_caches() -> Iterator[None]:
         TriggerAgentExecutor,
     )
 
-    TriggerAgentExecutor._agent_cache._store.clear()
     TriggerAgentExecutor._port_mcp_cache._store.clear()
     yield
-    TriggerAgentExecutor._agent_cache._store.clear()
     TriggerAgentExecutor._port_mcp_cache._store.clear()

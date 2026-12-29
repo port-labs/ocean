@@ -273,6 +273,9 @@ commits(first: 1) {
 """
 
 
+PR_DRAFT_FIELD_NAME = "isDraft"
+
+
 def _pr_optional_field_defs(
     options: PullRequestGraphQLOptions,
 ) -> list[tuple[str, str]]:
@@ -284,7 +287,7 @@ def _pr_optional_field_defs(
         ("updatedAt", "updatedAt"),
         ("closedAt", "closedAt"),
         ("mergedAt", "mergedAt"),
-        ("isDraft", "isDraft"),
+        (PR_DRAFT_FIELD_NAME, PR_DRAFT_FIELD_NAME),
         ("headRefName", "headRefName"),
         ("baseRefName", "baseRefName"),
         ("mergeable", "mergeable"),
@@ -489,7 +492,12 @@ def resolve_excluded_pr_fields(
     options: PullRequestGraphQLOptions,
     extra_excluded_fields: Iterable[str] | None = None,
 ) -> set[str]:
-    return set(options.exclude_graphql_fields) | set(extra_excluded_fields or [])
+    user_excluded = set(options.exclude_graphql_fields)
+    if options.include_required_checks_status:
+        user_excluded.discard(PR_DRAFT_FIELD_NAME)
+    if not options.include_review_and_check_status:
+        user_excluded.update({"reviewDecision", "statusCheckRollup"})
+    return user_excluded | set(extra_excluded_fields or [])
 
 
 def generate_pr_fields(
@@ -625,6 +633,197 @@ def _pr_required_checks_selection(pr_number: int, after: str | None) -> str:
 
 def required_checks_alias(pr_number: int) -> str:
     return f"pr_{pr_number}"
+
+
+_GRAPHQL_COMMENT_AUTHOR = """
+          author {
+            login
+            avatarUrl
+            url
+            __typename
+          }"""
+
+
+def _pr_comments_selection(
+    *,
+    include_issue_comments: bool,
+    include_reviews: bool,
+    include_review_comments: bool,
+) -> str:
+    lines = ["      number"]
+    if include_issue_comments:
+        lines.append(f"""      comments(last: $commentLimit) {{
+        nodes {{
+          databaseId
+          body
+          createdAt
+          updatedAt
+          url
+{_GRAPHQL_COMMENT_AUTHOR}
+        }}
+      }}""")
+    if include_reviews:
+        lines.append(f"""      reviews(last: $commentLimit) {{
+        nodes {{
+          databaseId
+          body
+          submittedAt
+          url
+          state
+{_GRAPHQL_COMMENT_AUTHOR}
+        }}
+      }}""")
+    if include_review_comments:
+        lines.append(f"""      reviewThreads(last: $commentLimit) {{
+        nodes {{
+          comments(last: $commentLimit) {{
+            nodes {{
+              databaseId
+              body
+              createdAt
+              updatedAt
+              url
+              path
+{_GRAPHQL_COMMENT_AUTHOR}
+            }}
+          }}
+        }}
+      }}""")
+    return "\n".join(lines)
+
+
+def generate_pull_requests_review_and_checks_gql(pr_numbers: Iterable[int]) -> str:
+    """Aliased pullRequest selections for reviewDecision and statusCheckRollup only."""
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+      reviewDecision
+      statusCheckRollup {{ state }}
+    }}""" for number in pr_numbers
+    )
+    return f"""
+query PullRequestsReviewAndChecks(
+  $organization: String!,
+  $repo: String!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
+
+
+def generate_pull_requests_comments_gql(
+    pr_numbers: Iterable[int],
+    comment_types: Iterable[str],
+) -> str:
+    """Aliased pullRequest selections for the last-N comment streams per PR."""
+    types = set(comment_types)
+    include_issue = "comment" in types
+    include_reviews = "review-summary" in types
+    include_inline = "review" in types
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+{_pr_comments_selection(
+    include_issue_comments=include_issue,
+    include_reviews=include_reviews,
+    include_review_comments=include_inline,
+)}
+    }}""" for number in pr_numbers
+    )
+    return f"""
+query PullRequestsComments(
+  $organization: String!,
+  $repo: String!,
+  $commentLimit: Int!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
+
+
+PULL_REQUEST_COMMITS_PAGE_SIZE = 100
+
+_COMMIT_USER_FIELDS = """                login
+                databaseId
+                id
+                avatarUrl
+                url"""
+
+
+def _pr_commits_selection(after: str | None) -> str:
+    after_argument = f", after: {json.dumps(after)}" if after else ""
+    return f"""
+      number
+      commits(first: $first{after_argument}) {{
+        pageInfo {{
+          hasNextPage
+          endCursor
+        }}
+        nodes {{
+          commit {{
+            id
+            oid
+            url
+            message
+            tree {{
+              oid
+            }}
+            signature {{
+              isValid
+              state
+            }}
+            author {{
+              name
+              email
+              date
+              user {{
+{_COMMIT_USER_FIELDS}
+              }}
+            }}
+            committer {{
+              name
+              email
+              date
+              user {{
+{_COMMIT_USER_FIELDS}
+              }}
+            }}
+            parents(first: 2) {{
+              nodes {{
+                oid
+              }}
+            }}
+          }}
+        }}
+      }}"""
+
+
+def generate_pull_requests_commits_gql(
+    cursors_by_pr_number: Mapping[int, str | None],
+) -> str:
+    """One aliased pullRequest selection per PR, each reading a page of its commits.
+
+    ``cursors_by_pr_number`` maps a PR number to the commits cursor to continue from
+    (``None`` for the first page). The page size is the ``$first`` variable.
+    """
+    selections = "\n".join(
+        f"""    {required_checks_alias(number)}: pullRequest(number: {number}) {{
+{_pr_commits_selection(after)}
+    }}""" for number, after in cursors_by_pr_number.items()
+    )
+    return f"""
+query PullRequestsCommits(
+  $organization: String!,
+  $repo: String!,
+  $first: Int!
+) {{
+  repository(owner: $organization, name: $repo) {{
+{selections}
+  }}
+}}
+"""
 
 
 def generate_pull_requests_required_checks_gql(

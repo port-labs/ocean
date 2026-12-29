@@ -135,8 +135,8 @@ jobs:
       - name: Report PR context to Port workflow node run
         if: inputs.node_type == 'fetch_pr_context'
         env:
-          PORT_CLIENT_ID: ${{ secrets.PORT_CLIENT_ID }}
-          PORT_CLIENT_SECRET: ${{ secrets.PORT_CLIENT_SECRET }}
+          PORT_CLIENT_ID: ${{ secrets.PORT_MAIN_CLIENT_ID }}
+          PORT_CLIENT_SECRET: ${{ secrets.PORT_MAIN_CLIENT_SECRET }}
           WORKFLOW_RUN_ID: ${{ inputs.workflow_run_id }}
           HEAD_SHA: ${{ steps.pr-meta.outputs.head_sha }}
           HEAD_REF: ${{ steps.pr-meta.outputs.head_ref }}
@@ -144,6 +144,8 @@ jobs:
           CHANGED_FILES: ${{ steps.pr-files.outputs.changed_files }}
           PR_DIFF: ${{ steps.pr-diff.outputs.pr_diff }}
         run: |
+          set -euo pipefail
+
           TOKEN=$(curl -fsSL -X POST "https://api.port.io/v1/auth/access_token" \
             -H "Content-Type: application/json" \
             -d '{"clientId":"'"$PORT_CLIENT_ID"'","clientSecret":"'"$PORT_CLIENT_SECRET"'"}' \

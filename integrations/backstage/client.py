@@ -1,4 +1,4 @@
-from typing import Any, List, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -10,9 +10,7 @@ PAGE_SIZE = 20
 class BackstageClient:
     BASE_ENDPOINT = "api/catalog/entities/by-query"
 
-    def __init__(
-        self, backstage_host: str, backstage_token: Optional[str] = None
-    ) -> None:
+    def __init__(self, backstage_host: str, backstage_token: str | None = None) -> None:
         logger.info(f"Initializing BackstageClient with host: {backstage_host}")
         self.backstage_host = backstage_host
         self.backstage_token = backstage_token
@@ -38,7 +36,7 @@ class BackstageClient:
         return entity
 
     async def _get_paginated_entities(
-        self, kind: str, cursor: Optional[str] = None, page_size: int = PAGE_SIZE
+        self, kind: str, cursor: str | None = None, page_size: int = PAGE_SIZE
     ) -> Any:
         params = {"limit": page_size, "filter": f"kind={kind}"}
         if cursor:
@@ -49,7 +47,7 @@ class BackstageClient:
         parsed_response = response.json()
         next_cursor = parsed_response.get("pageInfo", {}).get("nextCursor")
         total = parsed_response.get("totalItems")
-        entities: List[Any] = parsed_response.get("items", [])
+        entities: list[Any] = parsed_response.get("items", [])
 
         return next_cursor, total, [self._add_identifier(entity) for entity in entities]
 

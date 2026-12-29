@@ -3,7 +3,9 @@ import ipaddress
 import sys
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable, Dict, Type
+from typing import Any
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, FastAPI
@@ -25,11 +27,14 @@ from port_ocean.context.ocean import (
 )
 from port_ocean.core.handlers.actions.execution_manager import ExecutionManager
 from port_ocean.core.handlers.resync_state_updater import ResyncStateUpdater
+from port_ocean.core.integration_definitions.syncer import sync_definitions
 from port_ocean.core.handlers.webhook.processor_manager import (
     LiveEventsProcessorManager,
 )
 from port_ocean.core.integrations.base import BaseIntegration
-from port_ocean.core.integrations.mixins.utils import is_dsp_mode_enabled
+from port_ocean.core.integrations.mixins.utils import (
+    warn_if_deprecated_dsp_settings_overridden,
+)
 from port_ocean.health import create_health_router, set_ready
 from port_ocean.log.sensetive import sensitive_log_filter
 from port_ocean.middlewares import request_handler
@@ -42,7 +47,7 @@ from port_ocean.identity_propagation.verifier import (
     PortIdentityTokenVerifier,
     UnavailableIdentityTokenVerifier,
 )
-from port_ocean.utils.misc import IntegrationStateStatus
+from port_ocean.utils.misc import IntegrationStateStatus, get_integration_version
 from port_ocean.utils.repeat import repeat_every
 from port_ocean.utils.signal import signal_handler
 from port_ocean.version import __integration_version__
@@ -61,10 +66,14 @@ class Ocean:
         app: FastAPI | None = None,
         integration_class: Callable[[PortOceanContext], BaseIntegration] | None = None,
         integration_router: APIRouter | None = None,
-        config_factory: Type[BaseModel] | None = None,
-        config_override: Dict[str, Any] | None = None,
+        config_factory: type[BaseModel] | None = None,
+        config_override: dict[str, Any] | None = None,
+        integration_root: Path | None = None,
     ):
         initialize_port_ocean_context(self)
+        self.integration_root = (
+            integration_root.resolve() if integration_root is not None else None
+        )
         self.fast_api_app = app or FastAPI()
         self.fast_api_app.middleware("http")(request_handler)
 
@@ -73,6 +82,7 @@ class Ocean:
             **(config_override or {}),
         )
         self._warn_non_default_ssl_settings()
+        warn_if_deprecated_dsp_settings_overridden(self.config)
         # add the integration sensitive configuration to the sensitive patterns to mask out
         sensitive_log_filter.hide_sensitive_strings(
             *self.config.get_sensitive_fields_data()
@@ -85,7 +95,7 @@ class Ocean:
             client_secret=self.config.port.client_secret,
             integration_identifier=self.config.integration.identifier,
             integration_type=self.config.integration.type,
-            integration_version=__integration_version__,
+            integration_version=self._resolved_integration_version(),
             feature_flags_cache_ttl_seconds=self.config.port.feature_flags_cache_ttl_seconds,
             blueprint_cache_ttl_seconds=self.config.port.blueprint_cache_ttl_seconds,
         )
@@ -119,6 +129,7 @@ class Ocean:
         self.integration = (
             integration_class(ocean) if integration_class else BaseIntegration(ocean)
         )
+        self._register_integration_action_executors()
 
         self.resync_state_updater = ResyncStateUpdater(
             self.port_client, self.config.scheduled_resync_interval
@@ -156,9 +167,32 @@ class Ocean:
 
         self.app_initialized = False
         self._status_heartbeat_task: asyncio.Task[None] | None = None
+        self._definitions_sync_task: asyncio.Task[None] | None = None
 
-        signal_handler.register(self._report_resync_aborted, priority=100)
+        if self.config.event_listener.should_resync:
+            signal_handler.register(self._report_resync_aborted, priority=100)
         signal_handler.register(self._stop_status_heartbeat, priority=90)
+        signal_handler.register(self._stop_definitions_sync, priority=90)
+
+    def bind_integration_root(self, path: str | Path) -> None:
+        """Set the integration directory (``ocean sail PATH`` does not chdir)."""
+        self.integration_root = Path(path).resolve()
+        version = self._resolved_integration_version()
+        self.port_client.integration_version = version
+        self.port_client.auth.integration_version = version
+
+    def _resolved_integration_version(self) -> str:
+        root = self.integration_root or Path(".")
+        return get_integration_version(root) or __integration_version__
+
+    def _definitions_sync_root(self) -> Path:
+        return self.integration_root or Path(".")
+
+    def _register_integration_action_executors(self) -> None:
+        # The integration's action_executors are the single source of truth for
+        # which executors run; they are registered here, not in main.py.
+        for executor_cls in self.integration.action_executors:
+            ocean.register_action_executor(executor_cls())
 
     def _warn_non_default_ssl_settings(self) -> None:
         for label, client_ssl in (
@@ -193,14 +227,13 @@ class Ocean:
                     logger.info(
                         "Graceful shutdown completed - sync state set to aborted"
                     )
-                    if await is_dsp_mode_enabled():
-                        resync_id = self.metrics.event_id.strip()
-                        if resync_id:
-                            await self.lifecycle_client.notify_resync_aborted(
-                                resync_id=resync_id,
-                                integration_id=self.config.integration.identifier,
-                                integration_type=self.config.integration.type,
-                            )
+                    resync_id = self.metrics.event_id.strip()
+                    if resync_id:
+                        await self.lifecycle_client.notify_resync_aborted(
+                            resync_id=resync_id,
+                            integration_id=self.config.integration.identifier,
+                            integration_type=self.config.integration.type,
+                        )
                 else:
                     logger.info(
                         "Graceful shutdown completed - sync was already completed, status unchanged"
@@ -216,6 +249,34 @@ class Ocean:
             except asyncio.CancelledError:
                 pass
             self._status_heartbeat_task = None
+
+    def _start_definitions_sync(self) -> None:
+        """Sync the integration's definitions in the background.
+
+        Never raises and never delays startup.
+        """
+
+        async def sync() -> None:
+            try:
+                await sync_definitions(
+                    self.port_client,
+                    type(self.integration),
+                    self._definitions_sync_root(),
+                    self._resolved_integration_version(),
+                )
+            except Exception as error:
+                logger.warning(f"Syncing integration definitions failed: {error!r}")
+
+        self._definitions_sync_task = asyncio.create_task(sync())
+
+    async def _stop_definitions_sync(self) -> None:
+        if self._definitions_sync_task is not None:
+            self._definitions_sync_task.cancel()
+            try:
+                await self._definitions_sync_task
+            except asyncio.CancelledError:
+                pass
+            self._definitions_sync_task = None
 
     def _get_caching_provider(self) -> CacheProvider:
         if self.config.caching_storage_mode:
@@ -322,7 +383,7 @@ class Ocean:
     def load_external_oauth_access_token(self) -> str | None:
         if self.config.oauth_access_token_file_path is not None:
             try:
-                with open(self.config.oauth_access_token_file_path, "r") as f:
+                with open(self.config.oauth_access_token_file_path) as f:
                     return f.read()
             except Exception as e:
                 logger.debug(
@@ -404,6 +465,7 @@ class Ocean:
                     self.config.centralized_rate_limiter,
                     org_id=org_id,
                 )
+                self._start_definitions_sync()
                 await self.integration.start()
                 await self._register_addons()
                 await self._setup_status_heartbeat()

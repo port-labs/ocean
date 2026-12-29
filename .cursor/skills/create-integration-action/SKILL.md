@@ -109,19 +109,14 @@ action that appears inert locally is usually one of these two conditions rather 
 
 ### Step 1: Locate the integration and choose placement
 
-Placement follows the integration's existing package topology. Check whether a package
-directory named after the product sits next to `main.py`:
+Integration Python code lives in the snake_case `<pkg>/` tree defined in
+[structure.md](../create-ocean-integration/references/structure.md). Put all action code there:
 
-| Topology                                              | Actions go in                            | Import as                |
-| ----------------------------------------------------- | ---------------------------------------- | ------------------------ |
-| Named package (`github/`, `gitlab/`, `azure_devops/`) | `integrations/<name>/<package>/actions/` | `from github.actions...` |
-| Flat (`actions/`, `clients/` at integration root)     | `integrations/<name>/actions/`           | `from actions...`        |
-
-Match whichever the integration already uses.
-
-`github` groups a family of related actions into a subpackage
-(`actions/external_custom_properties/`), which pays off once several actions share helpers. A
-lone action sits flat in `actions/`.
+| What | Path |
+| ---- | ---- |
+| Executors | `<pkg>/actions/<action_name>_executor.py` |
+| Shared helpers (external ids, request bodies) | `<pkg>/actions/utils.py` or a subpackage |
+| Abstract executor + registry | `<pkg>/actions/abstract_<name>_executor.py`, `<pkg>/actions/registry.py` |
 
 ### Step 2: Decide sync vs webhook completion
 
@@ -339,10 +334,16 @@ Notes on the shape above:
   fields out of it.
 - The log and completion `message` carry all the detail a user sees, so spend the words there.
 
+**Identity propagation.** If the integration has `identityOauth*` settings in `.port/spec.json`,
+don't call the third party through `self.client`: the action would silently run as the integration
+instead of the user. Follow Steps 6-8 of
+[add-identity-propagation](../add-identity-propagation/SKILL.md).
+
 A pydantic model beats dict access once inputs are structured (nested objects or lists),
 following whatever pydantic version the integration already imports. Keep it beside the executor
-and give it a `from_execution_properties` classmethod;
-`cursor-cloud-agents/actions/request_bodies.py` is the reference for that shape.
+and subclass `AbstractActionInput` for `from_execution_properties`;
+`integrations/cursor-cloud-agents/cursor_cloud_agents/actions/trigger_agent/models.py` is the
+reference for that shape.
 
 ### Step 6: Add exceptions
 
@@ -432,16 +433,13 @@ from port_ocean.context.ocean import ocean
 from <pkg>.actions.trigger_pipeline_executor import TriggerPipelineExecutor
 
 
-def register_actions_executors() -> None:
-    """Register all actions executors."""
+def register_action_executors() -> None:
+    """Register all action executors."""
     ocean.register_action_executor(TriggerPipelineExecutor())
 ```
 
-Call it from the integration's `main.py` at module level, after webhook registration:
-
-```python
-register_actions_executors()
-```
+Call it from `main.py` at module level (after webhook registration), as in
+[structure.md](../create-ocean-integration/references/structure.md):
 
 Executors are instantiated at import time, so keep `__init__` cheap and safe — see the
 lazy-client note in Step 3. Two executors sharing an `ACTION_NAME` raise
@@ -494,9 +492,9 @@ make lint
 - [ ] `ACTION_NAME` matches `actions[].name` in `.port/spec.json`
 - [ ] Input keys read from `run.execution_properties` match the spec's camelCase input names
 - [ ] `actionsProcessingEnabled: true` present in `.port/spec.json`
-- [ ] Executor registered in `registry.py` and called from `main.py`
-- [ ] Executor placed to match the integration's existing package topology
+- [ ] Executor under `<pkg>/actions/`, registered in `registry.py`, and `register_action_executors()` called from `main.py`
 - [ ] `__init__` is safe at import time, or the client is resolved lazily
+- [ ] If the spec has `identityOauth*` settings, third-party calls use the per-run client
 
 **Async completion:**
 

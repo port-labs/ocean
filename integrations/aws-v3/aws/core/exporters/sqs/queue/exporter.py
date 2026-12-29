@@ -1,4 +1,5 @@
-from typing import Any, AsyncGenerator, Type
+from typing import Any
+from collections.abc import AsyncGenerator
 from aws.core.client.proxy import AioBaseClientProxy
 from aws.core.exporters.sqs.queue.actions import SqsQueueActionsMap
 from aws.core.exporters.sqs.queue.models import Queue
@@ -13,8 +14,8 @@ from aws.core.modeling.resource_inspector import ResourceInspector
 
 class SqsQueueExporter(IResourceExporter[list[str]]):
     _service_name: SupportedServices = "sqs"
-    _model_cls: Type[Queue] = Queue
-    _actions_map: Type[SqsQueueActionsMap] = SqsQueueActionsMap
+    _model_cls: type[Queue] = Queue
+    _actions_map: type[SqsQueueActionsMap] = SqsQueueActionsMap
 
     async def get_resource(self, options: SingleQueueRequest) -> dict[str, Any]:
         """Fetch detailed attributes of a single SQS queue."""
