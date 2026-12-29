@@ -70,8 +70,12 @@ class HTTPBaseClient:
         path: str,
         params: dict[str, Any] | None = None,
         data: dict[str, Any] | None = None,
+        retry: bool = True,
     ) -> dict[str, Any]:
         url = f"{self.base_url}/{path}"
+        extra: dict[str, Any] = (
+            {} if retry else {"extensions": {SKIP_RETRY_EXTENSION_KEY: True}}
+        )
 
         async with self._rate_limiter:
             logger.info(f"Sending {method} request to {url}")
@@ -83,6 +87,7 @@ class HTTPBaseClient:
                     headers=self._headers,
                     params=params,
                     json=data,
+                    **extra,
                 )
                 response.raise_for_status()
                 return response.json()
