@@ -19,6 +19,8 @@ def mock_ocean_context() -> None:
     try:
         app = MagicMock()
         app.config.integration.config = TEST_INTEGRATION_CONFIG
+        # A MagicMock here would read as "installed through OAuth".
+        app.config.oauth_access_token_file_path = None
         app.integration_router = MagicMock()
         app.port_client = MagicMock()
         app.base_url = "https://baseurl.test"

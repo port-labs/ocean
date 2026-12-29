@@ -18,6 +18,9 @@ from notion.core.exporters.data_source import (
 )
 from notion.core.exporters.database import DatabaseExporter, ListDatabaseOptions
 from notion.core.exporters.page import ListPageOptions, PageExporter
+from notion.webhook.webhook_processors.verification_webhook_processor import (
+    is_oauth_installation,
+)
 from notion.core.exporters.user import ListUserOptions, UserExporter
 from notion.kinds import ObjectKind
 from notion.webhook.registry import register_live_events
@@ -78,7 +81,12 @@ async def resync_comments(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
 @ocean.on_start()
 async def on_start() -> None:
     logger.info("Starting the Notion integration")
-    if ocean.app.base_url:
+    if is_oauth_installation():
+        logger.info(
+            "Installed with OAuth: Port's Notion app delivers live events, "
+            "so there is no webhook subscription to create"
+        )
+    elif ocean.app.base_url:
         logger.info(
             "Notion webhook subscriptions should point at "
             f"{ocean.app.base_url.rstrip('/')}/integration/webhook"

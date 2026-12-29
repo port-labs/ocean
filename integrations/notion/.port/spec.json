@@ -44,6 +44,12 @@
       "description": "The verification token of the connection's webhook subscription. Every live event must carry a valid <code>X-Notion-Signature</code> made with it. Notion sends it to the integration once, when you create the subscription, and the integration logs it so you can paste it into Notion's Verify dialog. On Port's hosted runtime the integration stores it as an organization secret and fills this setting itself; self-hosted, set it to the logged token. <a href=\"https://developers.notion.com/reference/webhooks\" target=\"_blank\">Notion webhooks</a>"
     },
     {
+      "name": "notionWorkspaceId",
+      "required": false,
+      "type": "string",
+      "description": "The Notion workspace this installation reads. Set automatically when you connect Notion through OAuth; live events from any other workspace are ignored."
+    },
+    {
       "name": "notionBaseUrl",
       "required": false,
       "type": "url",
@@ -58,6 +64,25 @@
     },
     "incrementalSync": {
       "enabled": true
+    },
+    "oauthConfiguration": {
+      "requiredSecrets": [
+        {
+          "name": "notionToken",
+          "value": ".oauthData.accessToken",
+          "description": "\"Access token for the Notion OAuth integration\""
+        },
+        {
+          "name": "notionWebhookVerificationToken",
+          "value": ".oauthData.webhookSecret",
+          "description": "\"Signs live events Port forwards from its Notion app to this installation\""
+        }
+      ],
+      "valuesOverride": {
+        "integrationSpec": {
+          "notionWorkspaceId": ".oauthData.profile.workspaceId"
+        }
+      }
     }
   }
 }

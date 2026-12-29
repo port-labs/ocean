@@ -3,6 +3,7 @@ import hmac
 from abc import abstractmethod
 
 from loguru import logger
+from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
     AbstractWebhookProcessor,
@@ -54,6 +55,24 @@ async def is_signature_valid(event: WebhookEvent) -> bool:
     return True
 
 
+def is_from_this_workspace(event: WebhookEvent) -> bool:
+    """Whether a signed event belongs to the installed workspace.
+
+    Port's Notion OAuth app sends every workspace's events to one receiver,
+    which forwards each to the matching installations. This check is the
+    installation's own guard against a misrouted event.
+    """
+    workspace_id = ocean.integration_config.get("notion_workspace_id")
+    if not workspace_id:
+        return True
+    if normalize_id(str(event.payload.get("workspace_id", ""))) == normalize_id(
+        workspace_id
+    ):
+        return True
+    logger.warning("Ignored a Notion webhook event from another workspace")
+    return False
+
+
 def deleted(entity_id: str) -> WebhookEventRawResults:
     return WebhookEventRawResults(
         updated_raw_results=[], deleted_raw_results=[{"id": entity_id}]
@@ -82,7 +101,7 @@ class NotionAbstractWebhookProcessor(AbstractWebhookProcessor):
     async def should_process_event(self, event: WebhookEvent) -> bool:
         if not self._handles(event.payload):
             return False
-        return await is_signature_valid(event)
+        return await is_signature_valid(event) and is_from_this_workspace(event)
 
     def _handles(self, payload: EventPayload) -> bool:
         return payload.get("type") in self.events
