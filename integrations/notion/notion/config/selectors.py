@@ -33,7 +33,8 @@ class NotionCommentSelector(DataSourceScopedSelector):
         title="Data source IDs",
         description=(
             "Sync only comments on the pages of these data sources. Comments cost "
-            "one API call per page, so narrowing this speeds up the resync."
+            "one API call per page, which counts against Notion's rate limit, so "
+            "narrowing this speeds up the resync."
         ),
     )
     include_inline_comments: bool = Field(
@@ -43,7 +44,8 @@ class NotionCommentSelector(DataSourceScopedSelector):
         description=(
             "Also sync comments on a page's text and blocks, not only its "
             "page-level discussion. Notion lists these per block, so the resync "
-            "reads every block of every selected page: narrow it with "
-            "dataSourceIds."
+            "reads every block of every selected page, one API call per block. "
+            "That uses much more of Notion's rate limit (3 requests a second) and "
+            "makes the resync take longer: narrow it with dataSourceIds."
         ),
     )

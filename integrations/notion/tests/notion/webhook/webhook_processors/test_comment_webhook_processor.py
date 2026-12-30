@@ -86,6 +86,9 @@ async def test_inline_comment_syncs_only_when_the_selector_opts_in() -> None:
         f"comments/{COMMENT_ID}": inline,
         "blocks/a-paragraph-block": {
             "object": "block",
+            "id": "a-paragraph-block",
+            "type": "paragraph",
+            "has_children": False,
             "parent": {"type": "page_id", "page_id": CHILD_PAGE_ID},
         },
     }
