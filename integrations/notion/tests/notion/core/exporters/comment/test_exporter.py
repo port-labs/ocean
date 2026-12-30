@@ -49,7 +49,7 @@ def _inline(comment_id: str = "inline-1") -> dict:  # type: ignore[type-arg]
 async def test_inline_comments_are_not_synced_by_default() -> None:
     fake = FakeNotion(
         single={"comments/inline-1": _inline()},
-        paginated={"search": [[page()]], "comments": [[comment(), _inline()]]},
+        paginated={"search": [[page()]], "comments": [[comment()]]},
     )
     exporter = CommentExporter(as_client(fake))
     assert (
@@ -57,6 +57,8 @@ async def test_inline_comments_are_not_synced_by_default() -> None:
     )
     batches = await collect(exporter.get_resources(ListCommentOptions()))
     assert [c["id"] for batch in batches for c in batch] == [COMMENT_ID]
+    # Without inline comments, no page's blocks are read.
+    assert not any(endpoint.startswith("blocks/") for endpoint, _ in fake.calls)
 
 
 async def test_get_one_missing_comment_is_empty() -> None:
@@ -121,11 +123,11 @@ async def test_get_one_inline_comment_follows_its_blocks_up_to_the_page() -> Non
         single={
             "comments/inline-1": _inline(),
             "blocks/a-paragraph-block": {
-                "object": "block",
+                **_block("a-paragraph-block"),
                 "parent": {"type": "block_id", "block_id": "a-toggle"},
             },
             "blocks/a-toggle": {
-                "object": "block",
+                **_block("a-toggle", has_children=True),
                 "parent": {"type": "page_id", "page_id": PAGE_ID},
             },
         }
