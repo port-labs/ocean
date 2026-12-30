@@ -30,6 +30,9 @@ AUDIT_RECORDS_ENDPOINT = "audit/records"
 DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
 # The audit trail's `root_resource_types[]` value for the kinds read through it.
+# Schedules made in the new scheduling experience are recorded as `schedules_v3`
+# and left out on purpose: the classic `/schedules` API, which this integration
+# uses, neither lists them nor fetches them by id, so a full resync skips them too.
 AUDIT_TRAIL_RESOURCE_TYPES = {
     "schedules": "schedules",
     "services": "services",
