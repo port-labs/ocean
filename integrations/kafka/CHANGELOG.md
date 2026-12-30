@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.1.504 (2026-12-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.2.0
+
+
+## 0.1.503 (2026-12-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.1
+
+
 ## 0.1.502 (2026-12-28)
 
 
