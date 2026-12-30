@@ -390,6 +390,9 @@ class IntegrationConfiguration(BaseOceanSettings):
     )
     client_timeout: int = 60
     create_port_resources_origin: CreatePortResourcesOrigin | None = None
+    # TEMPORARY - SaaS only: with the Port origin, ingest with the integration's defaults
+    # and leave the resources for Port to provision after the first resync.
+    defer_port_provisioning: bool = False
     send_raw_data_examples: bool = True
     oauth_access_token_file_path: str | None = None
     base_url: str | None = None
