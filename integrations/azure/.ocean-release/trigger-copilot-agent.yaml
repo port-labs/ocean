@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added a trigger_copilot_agent action that sends a message to a Copilot Studio agent as the user who triggered the workflow (identity propagation)
