@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,6 +18,7 @@ from clients.exceptions import (
     ResourceUnavailableError,
 )
 from clients.github_client import GitHubClient
+from clients.models import AgentTask
 from clients.retry_transport import GitHubRetryTransport
 
 BASE_URL = "https://api.github.com"
@@ -245,15 +247,6 @@ async def test_fetch_sessions_flattens_and_skips_tasks_without_sessions(
     assert first["__duration_seconds"] == pytest.approx(105.459, abs=0.001)
     assert sessions[2]["__duration_seconds"] is None
     assert fake.paths.count("user/1002") == 1
-
-
-def test_duration_seconds_handles_bad_timestamps() -> None:
-    assert (
-        GitHubClient._duration_seconds(
-            {"created_at": "not-a-date", "completed_at": "2026-12-02T19:34:43Z"}
-        )
-        is None
-    )
 
 
 @pytest.mark.asyncio
@@ -491,7 +484,7 @@ def _use_transport(
 
 
 @pytest.mark.asyncio
-async def test_create_agent_task_posts_once_and_returns_the_raw_body(
+async def test_create_agent_task_posts_once_and_returns_the_task(
     github_client: GitHubClient,
 ) -> None:
     created = {"id": "t1", "state": "queued", "creator": {"id": 1001}}
@@ -499,7 +492,7 @@ async def test_create_agent_task_posts_once_and_returns_the_raw_body(
 
     task = await github_client.create_agent_task("my-org", "my-repo", TASK_BODY)
 
-    assert task == created
+    assert task.to_raw() == created
     [request] = sent
     assert request.method == "POST"
     assert str(request.url) == f"{BASE_URL}/agents/repos/my-org/my-repo/tasks"
@@ -569,15 +562,15 @@ async def test_get_agent_task_retries_unless_told_not_to(
     [
         (
             httpx.Response(200, json={"id": "t1", "creator": {"id": 1001}}),
-            {"id": "t1", "creator": {"id": 1001}},
+            AgentTask(id="t1", creator={"id": 1001}),
         ),
         (httpx.Response(404), None),
     ],
 )
-async def test_get_agent_task_returns_the_raw_body_in_one_request(
+async def test_get_agent_task_makes_one_request(
     github_client: GitHubClient,
     response: httpx.Response,
-    expected: dict[str, Any] | None,
+    expected: AgentTask | None,
 ) -> None:
     sent = _use_transport(github_client, [response])
 
@@ -634,21 +627,72 @@ async def test_find_pull_request_url_gives_none_on_errors_without_retrying(
     assert len(sent) == 1
 
 
+@pytest.mark.parametrize(
+    "api_url, web_url",
+    [
+        ("https://api.github.com", "https://github.com"),
+        ("https://api.acme.ghe.com/", "https://acme.ghe.com"),
+        ("https://github.acme.com/api/v3", "https://github.acme.com"),
+    ],
+)
+def test_web_url(api_url: str, web_url: str) -> None:
+    assert GitHubClient(base_url=api_url, token=TOKEN).web_url == web_url
+
+
 @pytest.mark.asyncio
-async def test_enriched_task_sessions_match_the_resync_shape(
+async def test_enriched_sessions_match_the_resync_shape(
     github_client: GitHubClient,
 ) -> None:
     sessions = [_session("s1", "t1"), _session("s2", "t1", completed=False)]
     fake = FakeGitHub([_task("t1", 2)], {"t1": sessions})
+    task = AgentTask.model_validate({**_task("t1", 2), "sessions": sessions})
     with patch.object(github_client, "_send_api_request", new=fake):
         synced = [
             session
             async for batch in github_client.fetch_copilot_agent_sessions()
             for session in batch
         ]
-        task = await github_client.enrich_agent_task(
-            {**_task("t1", 2), "sessions": sessions}, "my-org", "my-repo"
+        enriched = await github_client.enrich_agent_sessions(
+            task.sessions or [],
+            await github_client.enrich_agent_task(task, "my-org", "my-repo"),
         )
-        enriched = await github_client.enrich_task_sessions(task)
 
     assert enriched == synced
+
+
+EXAMPLES = Path(__file__).parent.parent / ".port" / "examples"
+
+
+@pytest.mark.asyncio
+async def test_resync_yields_the_documented_examples(
+    github_client: GitHubClient,
+) -> None:
+    """GitHub's fields come through unchanged, whether or not a model declares them."""
+    task = json.loads((EXAMPLES / "copilot-agent-task" / "a.json").read_text())
+    session = json.loads((EXAMPLES / "copilot-agent-session" / "a.json").read_text())
+
+    def as_sent(item: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in item.items() if not key.startswith("__")}
+
+    async def send(method: str, path: str, *_: Any, **__: Any) -> MagicMock:
+        return _json_response(
+            {
+                "orgs/my-org": ORG,
+                "orgs/my-org/repos": [ACTIVE_REPO],
+                "agents/repos/my-org/my-repo/tasks": {"tasks": [as_sent(task)]},
+                f"agents/repos/my-org/my-repo/tasks/{task['id']}": {
+                    **as_sent(task),
+                    "sessions": [as_sent(session)],
+                },
+                "user/1001": task["__creator"],
+            }[path]
+        )
+
+    with patch.object(github_client, "_send_api_request", new=send):
+        tasks = [batch async for batch in github_client.fetch_copilot_agent_tasks()]
+        sessions = [
+            batch async for batch in github_client.fetch_copilot_agent_sessions()
+        ]
+
+    assert tasks == [[task]]
+    assert sessions == [[session]]

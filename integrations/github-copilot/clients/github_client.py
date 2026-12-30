@@ -1,6 +1,5 @@
 from typing import Any
 from collections.abc import AsyncGenerator
-from datetime import datetime
 from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.helpers.retry import RetryConfig
@@ -21,8 +20,10 @@ from .exceptions import (
     ResourceUnavailableError,
 )
 from .github_endpoints import GithubEndpoints
+from .models import AgentSession, AgentTask
 from .retry_transport import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
+    AgentTasksBudget,
     GitHubRetryTransport,
 )
 
@@ -36,8 +37,10 @@ class GitHubClient:
         organization: str | None = None,
     ):
         self._token = token
+        self.agent_tasks_budget = AgentTasksBudget()
         self._client = OceanAsyncClient(
             GitHubRetryTransport,
+            transport_kwargs={"agent_tasks_budget": self.agent_tasks_budget},
             retry_config=RetryConfig(
                 max_backoff_wait=MAX_RATE_LIMIT_WAIT_SECONDS,
                 # The waits come from GitHub's headers; stretching them by the
@@ -56,6 +59,12 @@ class GitHubClient:
         self.pagination_header_name = "Link"
         self.copilot_disabled_status_code = 422
         self.forbidden_status_code = 403
+
+    @property
+    def web_url(self) -> str:
+        """GitHub's website, from the API's address: https://api.github.com -> https://github.com."""
+        url = urlparse(self.base_url)
+        return f"{url.scheme}://{url.netloc.removeprefix('api.')}"
 
     def _get_required_enterprise_slug(self) -> str:
         if not self.enterprise_name:
@@ -641,25 +650,33 @@ class GitHubClient:
             response_key="tasks",
             raise_if_unavailable=True,
         ):
-            for task in tasks:
+            yield [
                 await self.enrich_agent_task(
-                    task, organization["login"], repository["name"]
+                    AgentTask.model_validate(task),
+                    organization["login"],
+                    repository["name"],
                 )
-            yield tasks
+                for task in tasks
+            ]
 
     async def enrich_agent_task(
-        self, task: dict[str, Any], owner: str, repo: str
+        self, task: AgentTask, owner: str, repo: str
     ) -> dict[str, Any]:
-        """Adds the ``__`` keys that the ``copilot-agent-task`` kind has. May look up the creator."""
-        task["__organization"] = {"login": owner}
-        task["__repository"] = repo
-        task["__creator"] = await self._resolve_user(task.get("creator"))
-        return task
+        """
+        The task in the ``copilot-agent-task`` kind's shape: without its sessions,
+        and with the ``__`` keys. May look up the creator.
+        """
+        return {
+            **task.to_raw(exclude={"sessions"}),
+            "__organization": {"login": owner},
+            "__repository": repo,
+            "__creator": await self._resolve_user(task.creator),
+        }
 
     async def get_agent_task(
         self, owner: str, repo: str, task_id: str, skip_retry: bool = False
-    ) -> dict[str, Any] | None:
-        """Returns a task's detail with its ``sessions``, not enriched, or None on a 404."""
+    ) -> AgentTask | None:
+        """Returns a task's detail with its ``sessions``, or None on a 404."""
         url = self._resolve_route_params(
             GithubEndpoints.GET_REPOSITORY_AGENT_TASK.value,
             {"owner": owner, "repo": repo, "task_id": task_id},
@@ -667,22 +684,15 @@ class GitHubClient:
         response = await self._send_api_request(
             "get", url, extensions={SKIP_RETRY_EXTENSION_KEY: skip_retry}
         )
-        return response.json() if response else None
-
-    async def enrich_task_sessions(self, task: dict[str, Any]) -> list[dict[str, Any]]:
-        """The sessions of an enriched task, in the ``copilot-agent-session`` kind's shape."""
-        return [
-            await self._enrich_session(session, task)
-            for session in task.get("sessions") or []
-        ]
+        return AgentTask.model_validate(response.json()) if response else None
 
     async def create_agent_task(
         self, owner: str, repo: str, body: dict[str, Any]
-    ) -> dict[str, Any]:
+    ) -> AgentTask:
         """
-        Starts a Copilot cloud agent task and returns GitHub's response body,
-        not enriched. Makes exactly one attempt, and raises
-        ``httpx.HTTPStatusError`` for every error status, including 404.
+        Starts a Copilot cloud agent task. Makes exactly one attempt, and raises
+        ``httpx.HTTPStatusError`` for every error status, including 404. After a
+        ``ValueError`` (a missing or unreadable answer) the task may have started.
         """
         url = self._resolve_route_params(
             GithubEndpoints.LIST_REPOSITORY_AGENT_TASKS.value,
@@ -697,7 +707,7 @@ class GitHubClient:
         # Not expected: with raise_not_found and no ignored codes, errors raise.
         if response is None:
             raise ValueError(f"GitHub gave no answer for a new task in {owner}/{repo}")
-        return response.json()
+        return AgentTask.model_validate(response.json())
 
     async def find_pull_request_url(
         self, owner: str, repo: str, head_ref: str, pull_id: int
@@ -795,45 +805,30 @@ class GitHubClient:
                     )
                     continue
                 batch.extend(
-                    [
-                        await self._enrich_session(session, task)
-                        for session in detail.get("sessions") or []
-                    ]
+                    await self.enrich_agent_sessions(detail.sessions or [], task)
                 )
             if batch:
                 yield batch
 
-    async def _enrich_session(
-        self, session: dict[str, Any], task: dict[str, Any]
-    ) -> dict[str, Any]:
-        return {
-            **session,
-            "__task": {
-                key: value
-                for key, value in task.items()
-                if not key.startswith("__") and key != "sessions"
-            },
-            "__organization": task["__organization"],
-            "__repository": task["__repository"],
-            "__user": await self._resolve_user(session.get("user")),
-            "__duration_seconds": self._duration_seconds(session),
-        }
-
-    @staticmethod
-    def _duration_seconds(session: dict[str, Any]) -> float | None:
-        """``completed_at - created_at`` in seconds, or None while the session is open."""
-        created_at = session.get("created_at")
-        completed_at = session.get("completed_at")
-        if not created_at or not completed_at:
-            return None
-        try:
-            # fromisoformat drops digits past microseconds, which the API sends.
-            duration = datetime.fromisoformat(completed_at) - datetime.fromisoformat(
-                created_at
-            )
-        except ValueError:
-            logger.warning(
-                f"Could not parse timestamps of Copilot agent session {session.get('id')}"
-            )
-            return None
-        return round(duration.total_seconds(), 3)
+    async def enrich_agent_sessions(
+        self, sessions: list[AgentSession], task: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """
+        A task's sessions in the ``copilot-agent-session`` kind's shape. ``task`` is
+        what ``enrich_agent_task`` returned for it.
+        """
+        return [
+            {
+                **session.to_raw(),
+                "__task": {
+                    key: value
+                    for key, value in task.items()
+                    if not key.startswith("__")
+                },
+                "__organization": task["__organization"],
+                "__repository": task["__repository"],
+                "__user": await self._resolve_user(session.user),
+                "__duration_seconds": session.duration_seconds,
+            }
+            for session in sessions
+        ]
