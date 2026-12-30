@@ -12,6 +12,7 @@ from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     PagerDutyChangeFeedTooLargeError,
+    PagerDutyChangeFeedUnavailableError,
     build_single_incident_params,
     get_incident_ids_changed_between,
     incident_matches_query_params,
@@ -158,7 +159,11 @@ class PagerDutyClient(OAuthClient):
                     PAGE_SIZE,
                     MAX_PAGERDUTY_RESOURCES,
                 )
-            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+            except (
+                PagerDutyChangeFeedTooLargeError,
+                PagerDutyChangeFeedUnavailableError,
+                httpx.HTTPError,
+            ) as err:
                 logger.warning(
                     f"Could not read the change feed since {changed_since}, "
                     f"listing every incident instead: {err}"

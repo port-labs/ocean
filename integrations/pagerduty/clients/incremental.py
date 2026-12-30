@@ -34,6 +34,10 @@ class PagerDutyChangeFeedTooLargeError(Exception):
     """The window holds more log entries than offset pagination can reach."""
 
 
+class PagerDutyChangeFeedUnavailableError(Exception):
+    """The change feed answered with something other than a page of entries."""
+
+
 def build_single_incident_params(
     query_params: PagerdutyIncidentAPIQueryParams,
 ) -> dict[str, Any]:
@@ -54,7 +58,8 @@ async def get_incident_ids_changed_between(
 
     Log entries cover the whole account, so this also finds edits to incidents
     that were resolved long ago. Raises `PagerDutyChangeFeedTooLargeError` when
-    the window holds more entries than offset pagination can reach (`max_results`).
+    the window holds more entries than offset pagination can reach (`max_results`),
+    and `PagerDutyChangeFeedUnavailableError` when a page of it cannot be read.
     """
     incident_ids: dict[str, None] = {}
     for offset in range(0, max_results, page_size):
@@ -70,7 +75,12 @@ async def get_incident_ids_changed_between(
                 "offset": offset,
             },
         )
-        for entry in data.get(LOG_ENTRIES_ENDPOINT, []):
+        # `send_api_request` turns a 404 into `{}`, which must not read as "no changes".
+        if LOG_ENTRIES_ENDPOINT not in data:
+            raise PagerDutyChangeFeedUnavailableError(
+                f"Unexpected log entries response: {data}"
+            )
+        for entry in data[LOG_ENTRIES_ENDPOINT]:
             if incident_id := (entry.get("incident") or {}).get("id"):
                 incident_ids[incident_id] = None
         if not data.get("more"):
