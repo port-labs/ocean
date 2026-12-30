@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.5.0 (2026-12-30)
+
+
+### Features
+
+- Add the trigger_agent action, which starts a Copilot cloud agent task and can wait for it to finish
+
+
 ## 0.4.0 (2026-12-30)
 
 
