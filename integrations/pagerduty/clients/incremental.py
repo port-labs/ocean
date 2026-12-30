@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 from port_ocean.utils.relative_time import months_ago, to_rfc3339
 from port_ocean.utils.time import convert_str_to_utc_datetime
-from pydantic.v1 import BaseModel, ValidationError
 
 from integration import PagerdutyIncidentAPIQueryParams
 
@@ -37,21 +36,6 @@ class PagerDutyChangeFeedTooLargeError(Exception):
 
 class PagerDutyChangeFeedUnavailableError(Exception):
     """The change feed answered with something other than a page of entries."""
-
-
-class LogEntryIncident(BaseModel):
-    id: str | None = None
-
-
-class LogEntry(BaseModel):
-    incident: LogEntryIncident | None = None
-
-
-class LogEntriesPage(BaseModel):
-    # Required, so an empty body (which is what a 404 comes back as) is rejected
-    # instead of being read as "nothing changed".
-    log_entries: list[LogEntry]
-    more: bool = False
 
 
 def build_single_incident_params(
@@ -91,16 +75,15 @@ async def get_incident_ids_changed_between(
                 "offset": offset,
             },
         )
-        try:
-            page = LogEntriesPage.parse_obj(data)
-        except ValidationError as err:
+        # `send_api_request` turns a 404 into `{}`, which must not read as "no changes".
+        if LOG_ENTRIES_ENDPOINT not in data:
             raise PagerDutyChangeFeedUnavailableError(
-                f"Unexpected log entries response: {err}"
-            ) from err
-        for entry in page.log_entries:
-            if entry.incident and entry.incident.id:
-                incident_ids[entry.incident.id] = None
-        if not page.more:
+                f"Unexpected log entries response: {data}"
+            )
+        for entry in data[LOG_ENTRIES_ENDPOINT]:
+            if incident_id := (entry.get("incident") or {}).get("id"):
+                incident_ids[incident_id] = None
+        if not data.get("more"):
             return list(incident_ids)
 
     raise PagerDutyChangeFeedTooLargeError(
