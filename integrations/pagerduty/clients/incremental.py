@@ -29,11 +29,12 @@ AUDIT_RECORDS_ENDPOINT = "audit/records"
 # the last month, so an older incident must not be sent by an incremental run.
 DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
-# The audit trail's `root_resource_types[]` value for the kinds read through it.
+# The audit trail's `root_resource_types[]` values for the kinds read through it.
+# Schedules made in the new scheduling experience are recorded as `schedules_v3`.
 AUDIT_TRAIL_RESOURCE_TYPES = {
-    "schedules": "schedules",
-    "services": "services",
-    "escalation_policies": "escalation_policies",
+    "schedules": ["schedules", "schedules_v3"],
+    "services": ["services"],
+    "escalation_policies": ["escalation_policies"],
 }
 
 # List-only filters: the single-resource endpoints ignore them, so they are
@@ -162,12 +163,12 @@ def _created_in_query_window(
 
 async def get_resource_ids_changed_between(
     client: "PagerDutyClient",
-    resource_type: str,
+    resource_types: list[str],
     since: datetime,
     until: datetime,
     page_size: int,
 ) -> list[str]:
-    """Ids of the `resource_type` resources the audit trail shows created or updated in the window.
+    """Ids of the `resource_types` resources the audit trail shows created or updated in the window.
 
     Raises `PagerDutyChangeFeedTooLargeError` when the window is longer than the audit
     trail can be read in one request, and `PagerDutyChangeFeedUnavailableError` when a
@@ -185,7 +186,7 @@ async def get_resource_ids_changed_between(
         params: dict[str, Any] = {
             "since": to_rfc3339(since),
             "until": to_rfc3339(until),
-            "root_resource_types[]": [resource_type],
+            "root_resource_types[]": resource_types,
             "actions[]": ["create", "update"],
             "limit": page_size,
         }
