@@ -12,6 +12,7 @@ from clients.pagerduty import MAX_PAGERDUTY_RESOURCES, PAGE_SIZE, PagerDutyClien
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     PagerDutyChangeFeedTooLargeError,
+    PagerDutyChangeFeedUnavailableError,
     build_single_incident_params,
     get_incident_ids_changed_between,
     incident_matches_query_params,
@@ -219,29 +220,29 @@ async def test_an_error_while_fetching_an_incident_is_raised(
     "feed_error",
     [
         PagerDutyChangeFeedTooLargeError("too large"),
+        PagerDutyChangeFeedUnavailableError("unexpected response"),
         httpx.HTTPStatusError(
             "boom", request=MagicMock(), response=MagicMock(status_code=500)
         ),
     ],
 )
-async def test_an_unreadable_change_feed_falls_back_to_listing_incidents(
+async def test_an_unreadable_change_feed_fails_the_run(
     client: PagerDutyClient, feed_error: Exception
 ) -> None:
-    listed = [{"id": "P1"}, {"id": "P2"}]
-
-    async def fake_list(*args: Any, **kwargs: Any) -> Any:
-        yield listed
+    # The run must fail so the cursor does not advance past changes it never saw.
+    list_incidents = MagicMock()
 
     with (
         patch(
             "clients.pagerduty.get_incident_ids_changed_between",
             AsyncMock(side_effect=feed_error),
         ),
-        patch.object(client, "paginate_request_to_pager_duty", fake_list),
+        patch.object(client, "paginate_request_to_pager_duty", list_incidents),
     ):
-        result = await collect(client, None, changed_since=CURSOR)
+        with pytest.raises(type(feed_error)):
+            await collect(client, None, changed_since=CURSOR)
 
-    assert result == listed
+    list_incidents.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -324,3 +325,18 @@ class TestIncidentMatches:
             "include[]": ["assignees", "teams"]
         }
         assert build_single_incident_params(PagerdutyIncidentAPIQueryParams()) == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pages", [[{}], [feed_page(["P1"], more=True), {}]])
+async def test_an_empty_log_entries_response_is_not_read_as_no_changes(
+    client: PagerDutyClient, pages: list[dict[str, Any]]
+) -> None:
+    # `send_api_request` turns a 404 into `{}`, on any page.
+    send = router(pages, {"P1": incident("P1")})
+
+    with patch.object(client, "send_api_request", send):
+        with pytest.raises(PagerDutyChangeFeedUnavailableError):
+            await get_incident_ids_changed_between(
+                client, CURSOR, NOW, PAGE_SIZE, MAX_PAGERDUTY_RESOURCES
+            )

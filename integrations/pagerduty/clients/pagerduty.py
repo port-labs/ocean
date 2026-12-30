@@ -11,7 +11,6 @@ from consts import ALL_EVENTS
 from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
-    PagerDutyChangeFeedTooLargeError,
     build_single_incident_params,
     get_incident_ids_changed_between,
     incident_matches_query_params,
@@ -148,22 +147,17 @@ class PagerDutyClient(OAuthClient):
         query_params: PagerdutyIncidentAPIQueryParams | None,
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        changed_ids = None
-        if changed_since is not None:
-            try:
-                changed_ids = await get_incident_ids_changed_between(
-                    self,
-                    changed_since - CHANGE_FEED_OVERLAP,
-                    datetime.now(UTC),
-                    PAGE_SIZE,
-                    MAX_PAGERDUTY_RESOURCES,
-                )
-            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
-                logger.warning(
-                    f"Could not read the change feed since {changed_since}, "
-                    f"listing every incident instead: {err}"
-                )
-
+        changed_ids = (
+            await get_incident_ids_changed_between(
+                self,
+                changed_since - CHANGE_FEED_OVERLAP,
+                datetime.now(UTC),
+                PAGE_SIZE,
+                MAX_PAGERDUTY_RESOURCES,
+            )
+            if changed_since is not None
+            else None
+        )
         if changed_ids is None:
             async for incidents in self.paginate_request_to_pager_duty(
                 resource=Kinds.INCIDENTS,

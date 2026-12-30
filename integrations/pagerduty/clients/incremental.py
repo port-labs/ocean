@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from port_ocean.utils.relative_time import months_ago, to_rfc3339
 from port_ocean.utils.time import convert_str_to_utc_datetime
+from pydantic.v1 import BaseModel, ValidationError
 
 from integration import PagerdutyIncidentAPIQueryParams
 
@@ -34,6 +35,25 @@ class PagerDutyChangeFeedTooLargeError(Exception):
     """The window holds more log entries than offset pagination can reach."""
 
 
+class PagerDutyChangeFeedUnavailableError(Exception):
+    """The change feed answered with something other than a page of entries."""
+
+
+class LogEntryIncident(BaseModel):
+    id: str | None = None
+
+
+class LogEntry(BaseModel):
+    incident: LogEntryIncident | None = None
+
+
+class LogEntriesPage(BaseModel):
+    # Required, so an empty body (which is what a 404 comes back as) is rejected
+    # instead of being read as "nothing changed".
+    log_entries: list[LogEntry]
+    more: bool = False
+
+
 def build_single_incident_params(
     query_params: PagerdutyIncidentAPIQueryParams,
 ) -> dict[str, Any]:
@@ -54,7 +74,8 @@ async def get_incident_ids_changed_between(
 
     Log entries cover the whole account, so this also finds edits to incidents
     that were resolved long ago. Raises `PagerDutyChangeFeedTooLargeError` when
-    the window holds more entries than offset pagination can reach (`max_results`).
+    the window holds more entries than offset pagination can reach (`max_results`),
+    and `PagerDutyChangeFeedUnavailableError` when a page of it cannot be read.
     """
     incident_ids: dict[str, None] = {}
     for offset in range(0, max_results, page_size):
@@ -70,10 +91,16 @@ async def get_incident_ids_changed_between(
                 "offset": offset,
             },
         )
-        for entry in data.get(LOG_ENTRIES_ENDPOINT, []):
-            if incident_id := (entry.get("incident") or {}).get("id"):
-                incident_ids[incident_id] = None
-        if not data.get("more"):
+        try:
+            page = LogEntriesPage.parse_obj(data)
+        except ValidationError as err:
+            raise PagerDutyChangeFeedUnavailableError(
+                f"Unexpected log entries response: {err}"
+            ) from err
+        for entry in page.log_entries:
+            if entry.incident and entry.incident.id:
+                incident_ids[entry.incident.id] = None
+        if not page.more:
             return list(incident_ids)
 
     raise PagerDutyChangeFeedTooLargeError(
