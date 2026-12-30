@@ -84,6 +84,6 @@ Mapping, next to the default `page` resource:
           lastEditedBy: .last_edited_by.id
 ```
 
-Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, so keep `dataSourceIds` set.
+Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, one API call per block. That uses much more of Notion's rate limit and makes the resync take longer, so keep `dataSourceIds` set.
 
 The API stops listing a comment once it is **resolved**, so it leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).
