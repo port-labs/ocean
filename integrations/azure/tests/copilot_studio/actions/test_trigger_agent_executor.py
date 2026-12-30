@@ -276,7 +276,8 @@ async def test_rejected_token_asks_for_sign_in(
 
 
 @pytest.mark.parametrize(
-    "status,expected", [(403, "shared with you"), (404, "published"), (500, "500")]
+    "status,expected",
+    [(403, "shared with you"), (404, "published"), (500, "500"), (520, "520")],
 )
 async def test_vendor_error(
     vendor: _Vendor,

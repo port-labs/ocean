@@ -25,7 +25,7 @@ SIGN_IN_CARD_TYPES = frozenset(
 READ_TIMEOUT_SECONDS = 180
 # The SDK reads the reply line by line, and one line holds a whole activity.
 READ_BUFFER_BYTES = 4 * 1024 * 1024
-STATUS_HINTS = {
+STATUS_HINTS: dict[int, str] = {
     HTTPStatus.FORBIDDEN: "Check that the agent is shared with you",
     HTTPStatus.NOT_FOUND: "Check the environment ID and schema name, and that the agent is published",
 }
@@ -76,7 +76,7 @@ async def ask_agent(
             raise UserAuthRequiredError(
                 "Copilot Studio rejected the user's token"
             ) from error
-        hint = STATUS_HINTS.get(HTTPStatus(error.status))
+        hint = STATUS_HINTS.get(error.status)
         raise CopilotStudioActionError(
             f"Copilot Studio returned {error.status}" + (f". {hint}" if hint else "")
         ) from error
