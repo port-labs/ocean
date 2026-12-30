@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.11.1 (2026-12-30)
+
+
+### Bug Fixes
+
+- Fixed the incidents incremental resync treating an empty answer from the log entries endpoint as "no incidents changed", which advanced the cursor and skipped those changes. The run now lists every incident instead, as it does when the endpoint cannot be read
+
+
+## 0.11.0 (2026-12-30)
+
+
+### Features
+
+- Added incremental resync for the incidents kind. Each run reads the account's log entries since the last run and re-fetches only the incidents that changed, falling back to listing every incident when the change feed cannot be read
+
+
+## 0.10.23 (2026-12-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.2.0
+
+
 ## 0.10.22 (2026-12-29)
 
 
