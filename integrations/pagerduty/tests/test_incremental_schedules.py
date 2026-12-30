@@ -220,24 +220,23 @@ async def test_an_error_while_fetching_a_schedule_is_raised(
         ),
     ],
 )
-async def test_an_unreadable_audit_trail_falls_back_to_listing_schedules(
+async def test_an_unreadable_audit_trail_fails_the_run(
     client: PagerDutyClient, feed_error: Exception
 ) -> None:
-    listed = [{"id": "PS1"}, {"id": "PS2"}]
-
-    async def fake_list(*args: Any, **kwargs: Any) -> Any:
-        yield listed
+    # The run must fail so the cursor does not advance past changes it never saw.
+    list_schedules = MagicMock()
 
     with (
         patch(
             "clients.pagerduty.get_resource_ids_changed_between",
             AsyncMock(side_effect=feed_error),
         ),
-        patch.object(client, "paginate_request_to_pager_duty", fake_list),
+        patch.object(client, "paginate_request_to_pager_duty", list_schedules),
     ):
-        result = await collect(client, None, changed_since=CURSOR)
+        with pytest.raises(type(feed_error)):
+            await collect(client, None, changed_since=CURSOR)
 
-    assert result == listed
+    list_schedules.assert_not_called()
 
 
 @pytest.mark.asyncio

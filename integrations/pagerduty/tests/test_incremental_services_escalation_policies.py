@@ -150,26 +150,25 @@ async def test_escalation_policies_with_a_cursor_fetch_changed_policies(
 
 
 @pytest.mark.asyncio
-async def test_unreadable_audit_trail_falls_back_to_listing_policies(
+async def test_unreadable_audit_trail_fails_the_policies_run(
     client: PagerDutyClient,
 ) -> None:
-    async def pages(**kwargs: Any) -> Any:
-        yield [{"id": "PE1"}, {"id": "PE2"}]
-
     failing = AsyncMock(
         side_effect=httpx.HTTPStatusError(
             "forbidden", request=MagicMock(), response=MagicMock()
         )
     )
+    list_policies = MagicMock()
     with (
         patch.object(client, "send_api_request", failing),
-        patch.object(client, "paginate_request_to_pager_duty", side_effect=pages),
+        patch.object(client, "paginate_request_to_pager_duty", list_policies),
     ):
-        result = await collect(
-            client.paginate_escalation_policies(None, changed_since=CURSOR)
-        )
+        with pytest.raises(httpx.HTTPStatusError):
+            await collect(
+                client.paginate_escalation_policies(None, changed_since=CURSOR)
+            )
 
-    assert [p["id"] for p in result] == ["PE1", "PE2"]
+    list_policies.assert_not_called()
 
 
 def test_user_ids_filter_matches_policy_targets() -> None:
@@ -180,21 +179,20 @@ def test_user_ids_filter_matches_policy_targets() -> None:
 
 
 @pytest.mark.asyncio
-async def test_unreadable_audit_trail_falls_back_to_listing_services(
+async def test_unreadable_audit_trail_fails_the_services_run(
     client: PagerDutyClient,
 ) -> None:
-    async def pages(**kwargs: Any) -> Any:
-        yield [{"id": "PS1"}]
-
     failing = AsyncMock(
         side_effect=httpx.HTTPStatusError(
             "forbidden", request=MagicMock(), response=MagicMock()
         )
     )
+    list_services = MagicMock()
     with (
         patch.object(client, "send_api_request", failing),
-        patch.object(client, "paginate_request_to_pager_duty", side_effect=pages),
+        patch.object(client, "paginate_request_to_pager_duty", list_services),
     ):
-        result = await collect(client.paginate_services(None, changed_since=CURSOR))
+        with pytest.raises(httpx.HTTPStatusError):
+            await collect(client.paginate_services(None, changed_since=CURSOR))
 
-    assert result == [{"id": "PS1"}]
+    list_services.assert_not_called()
