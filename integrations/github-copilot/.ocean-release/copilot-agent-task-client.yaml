@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: improvement
+changelog: Add client methods to start and follow Copilot agent tasks, in preparation for the trigger_agent action
