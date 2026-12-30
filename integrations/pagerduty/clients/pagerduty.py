@@ -13,6 +13,8 @@ from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     AUDIT_TRAIL_RESOURCE_TYPES,
     LIST_ONLY_FILTERS,
+    PagerDutyChangeFeedTooLargeError,
+    PagerDutyChangeFeedUnavailableError,
     build_single_incident_params,
     get_incident_ids_changed_between,
     get_resource_ids_changed_between,
@@ -156,17 +158,26 @@ class PagerDutyClient(OAuthClient):
         query_params: PagerdutyIncidentAPIQueryParams | None,
         changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        changed_ids = (
-            await get_incident_ids_changed_between(
-                self,
-                changed_since - CHANGE_FEED_OVERLAP,
-                datetime.now(UTC),
-                PAGE_SIZE,
-                MAX_PAGERDUTY_RESOURCES,
-            )
-            if changed_since is not None
-            else None
-        )
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_incident_ids_changed_between(
+                    self,
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                    MAX_PAGERDUTY_RESOURCES,
+                )
+            except (
+                PagerDutyChangeFeedTooLargeError,
+                PagerDutyChangeFeedUnavailableError,
+                httpx.HTTPError,
+            ) as err:
+                logger.warning(
+                    f"Could not read the change feed since {changed_since}, "
+                    f"listing every incident instead: {err}"
+                )
+
         if changed_ids is None:
             async for incidents in self.paginate_request_to_pager_duty(
                 resource=Kinds.INCIDENTS,
@@ -257,17 +268,25 @@ class PagerDutyClient(OAuthClient):
         request_params = (
             query_params.generate_request_params() if query_params else None
         )
-        changed_ids = (
-            await get_resource_ids_changed_between(
-                self,
-                AUDIT_TRAIL_RESOURCE_TYPES[resource],
-                changed_since - CHANGE_FEED_OVERLAP,
-                datetime.now(UTC),
-                PAGE_SIZE,
-            )
-            if changed_since is not None
-            else None
-        )
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_resource_ids_changed_between(
+                    self,
+                    AUDIT_TRAIL_RESOURCE_TYPES[resource],
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                )
+            except PagerDutyChangeFeedTooLargeError as err:
+                # Any other failure ends the run, so the cursor stays put and the
+                # next run retries the window. A window that is too large only
+                # grows, so listing everything is the one way out of it.
+                logger.warning(
+                    f"Could not read the audit trail since {changed_since}, "
+                    f"listing every {resource} instead: {err}"
+                )
+
         if changed_ids is None:
             async for resources in self.paginate_request_to_pager_duty(
                 resource=resource, params=request_params

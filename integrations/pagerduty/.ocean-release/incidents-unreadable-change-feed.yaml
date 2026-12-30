@@ -1,3 +1,3 @@
 bump: patch
 changelog-type: bugfix
-changelog: Fixed the incidents incremental resync listing every incident whenever the log entries endpoint could not be read, and treating an empty answer from it as "no incidents changed". The run now fails instead, so the cursor does not advance past changes it never saw and the next run retries the same window
+changelog: Fixed the incidents incremental resync treating an empty answer from the log entries endpoint as "no incidents changed", which advanced the cursor and skipped those changes. The run now lists every incident instead, as it does when the endpoint cannot be read

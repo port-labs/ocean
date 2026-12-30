@@ -210,10 +210,30 @@ async def test_an_error_while_fetching_a_schedule_is_raised(
 
 
 @pytest.mark.asyncio
+async def test_a_too_large_audit_window_falls_back_to_listing_schedules(
+    client: PagerDutyClient,
+) -> None:
+    listed = [{"id": "PS1"}, {"id": "PS2"}]
+
+    async def fake_list(*args: Any, **kwargs: Any) -> Any:
+        yield listed
+
+    with (
+        patch(
+            "clients.pagerduty.get_resource_ids_changed_between",
+            AsyncMock(side_effect=PagerDutyChangeFeedTooLargeError("too large")),
+        ),
+        patch.object(client, "paginate_request_to_pager_duty", fake_list),
+    ):
+        result = await collect(client, None, changed_since=CURSOR)
+
+    assert result == listed
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "feed_error",
     [
-        PagerDutyChangeFeedTooLargeError("too large"),
         PagerDutyChangeFeedUnavailableError("unexpected response"),
         httpx.HTTPStatusError(
             "forbidden", request=MagicMock(), response=MagicMock(status_code=403)

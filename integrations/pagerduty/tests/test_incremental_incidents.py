@@ -226,23 +226,24 @@ async def test_an_error_while_fetching_an_incident_is_raised(
         ),
     ],
 )
-async def test_an_unreadable_change_feed_fails_the_run(
+async def test_an_unreadable_change_feed_falls_back_to_listing_incidents(
     client: PagerDutyClient, feed_error: Exception
 ) -> None:
-    # The run must fail so the cursor does not advance past changes it never saw.
-    list_incidents = MagicMock()
+    listed = [{"id": "P1"}, {"id": "P2"}]
+
+    async def fake_list(*args: Any, **kwargs: Any) -> Any:
+        yield listed
 
     with (
         patch(
             "clients.pagerduty.get_incident_ids_changed_between",
             AsyncMock(side_effect=feed_error),
         ),
-        patch.object(client, "paginate_request_to_pager_duty", list_incidents),
+        patch.object(client, "paginate_request_to_pager_duty", fake_list),
     ):
-        with pytest.raises(type(feed_error)):
-            await collect(client, None, changed_since=CURSOR)
+        result = await collect(client, None, changed_since=CURSOR)
 
-    list_incidents.assert_not_called()
+    assert result == listed
 
 
 @pytest.mark.asyncio
