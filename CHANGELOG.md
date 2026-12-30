@@ -7,6 +7,22 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.2.0 (2026-12-30)
+
+
+### Features
+
+- Added the defer_port_provisioning setting. When it is enabled for a SaaS integration with the Port resources origin, the integration creates its default mapping and blueprints at startup and leaves the resources uninitialized for Port to provision after the first resync, instead of waiting for Port's provisioning before ingesting
+
+
+## 1.1.1 (2026-12-29)
+
+
+### Bug Fixes
+
+- Report the integration resync state as failed when any kind fails during a full resync, instead of completed
+
+
 ## 1.1.0 (2026-12-28)
 
 

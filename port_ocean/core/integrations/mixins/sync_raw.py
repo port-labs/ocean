@@ -1083,7 +1083,7 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
                     )
                 else:
                     await self._run_resync_complete_hooks()
-                return True
+                return not kind_errors
             finally:
                 if lifecycle_poll_task is not None:
                     lifecycle_poll_task.cancel()

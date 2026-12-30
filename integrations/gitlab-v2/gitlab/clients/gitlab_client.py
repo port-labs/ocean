@@ -2158,6 +2158,20 @@ class GitLabClient:
             data=data,
         )
 
+    async def merge_merge_request(
+        self,
+        project_id: str | int,
+        merge_request_iid: int,
+        data: dict[str, Any],
+    ) -> dict[str, Any]:
+        encoded_id = quote(str(project_id), safe="")
+        return await self.rest.send_api_request(
+            "PUT",
+            f"projects/{encoded_id}/merge_requests/{merge_request_iid}/merge",
+            data=data,
+            retry=False,
+        )
+
     async def create_merge_request_note(
         self,
         project_id: str,

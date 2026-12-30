@@ -56,7 +56,10 @@ async def test_runs_as_the_user(httpx_mock: HTTPXMock) -> None:
 
 ## Failure tests
 
-- **401 with a user token:** the run fails, and no request carries the integration's token.
+- **401 with a user token:** `UserAuthRequiredError` reaches the caller of `execute`, and no request
+  carries the integration's token. Cover each supported action that has its own `except`. Patching
+  `resolve_user_token` skips the step that turns on core's 401 check, so call
+  `set_user_token("user-token")` in the test before the client is created.
 - **No identity propagation** (`resolve_user_token` returns `None`): the action still works with the
   integration's client.
 - **Sign-in needed:** when `resolve_user_token` raises `UserAuthRequiredError`, it reaches the caller
@@ -86,7 +89,8 @@ For LocalStack, set `OCEAN__IDENTITY_PROPAGATION__VAULT__ENDPOINT_URL`.
 2. The vendor's audit log, or the resource that was created, shows the user and not the integration.
 3. A second run doesn't ask again.
 4. A run after the access token expires doesn't ask again. This proves that refresh works.
-5. A user without permission gets the vendor's error, not a success through the integration.
+5. After the user revokes the app's access in the vendor, the next run asks them to sign in again.
+6. A user without permission gets the vendor's error, not a success through the integration.
 
 If it can't be run, report the live test as **not run**. Unit tests can't prove that the vendor
 accepts the scopes or returns a refresh token.
