@@ -57,10 +57,7 @@ def frozen_now() -> Any:
 def audit_page(ids: list[str | None], next_cursor: str | None = None) -> dict[str, Any]:
     return {
         "records": [
-            {
-                "id": f"R-{i}",
-                "root_resource": {"id": i, "type": "schedule_v3_reference"},
-            }
+            {"id": f"R-{i}", "root_resource": {"id": i, "type": "schedule_reference"}}
             for i in ids
         ],
         "next_cursor": next_cursor,
@@ -140,7 +137,7 @@ async def test_audit_request_asks_for_schedules_in_the_overlapped_window(
         await collect(client, None, changed_since=CURSOR)
 
     params = send.call_args.kwargs["query_params"]
-    assert params["root_resource_types[]"] == ["schedules", "schedules_v3"]
+    assert params["root_resource_types[]"] == ["schedules"]
     assert params["actions[]"] == ["create", "update"]
     assert params["since"].startswith("2026-12-17T07:58:00")
     assert params["until"].startswith("2026-12-17T09:00:00")
@@ -269,7 +266,7 @@ async def test_a_window_longer_than_the_audit_trail_allows_raises(
     with pytest.raises(PagerDutyChangeFeedTooLargeError):
         await get_resource_ids_changed_between(
             client,
-            ["schedules"],
+            "schedules",
             NOW - MAX_AUDIT_RECORDS_WINDOW - timedelta(seconds=1),
             NOW,
             PAGE_SIZE,
@@ -287,5 +284,5 @@ async def test_an_empty_audit_response_is_not_read_as_no_changes(
     with patch.object(client, "send_api_request", send):
         with pytest.raises(PagerDutyChangeFeedUnavailableError):
             await get_resource_ids_changed_between(
-                client, ["schedules"], CURSOR, NOW, PAGE_SIZE
+                client, "schedules", CURSOR, NOW, PAGE_SIZE
             )
