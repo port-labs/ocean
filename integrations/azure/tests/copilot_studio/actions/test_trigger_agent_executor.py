@@ -320,7 +320,7 @@ async def test_token_is_not_sent_to_an_unexpected_endpoint(
 async def test_bad_environment_id_sends_nothing(
     vendor: _Vendor, port_client: MagicMock, as_user: AsyncMock
 ) -> None:
-    with pytest.raises(CopilotStudioActionError, match="environment ID"):
+    with pytest.raises(InvalidActionParametersError, match="environment ID"):
         await TriggerCopilotAgentExecutor().execute(
             _run({**_PROPERTIES, "environmentId": "evil.example.com/"})
         )

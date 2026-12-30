@@ -1,3 +1,5 @@
+import re
+
 from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.handlers.actions.abstract_executor import AbstractExecutor
@@ -7,7 +9,7 @@ from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
 )
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.identity_propagation.token_exchanger import resolve_user_token
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from azure_integration.copilot_studio.actions.exceptions import (
     CopilotStudioActionError,
@@ -16,12 +18,24 @@ from azure_integration.copilot_studio.clients.agent_client import (
     ask_agent,
 )
 
+ENVIRONMENT_ID_PATTERN = re.compile(
+    r"(default-)?[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}", re.IGNORECASE
+)
+
 
 class TriggerCopilotAgentInputs(AbstractActionInput):
     environmentId: str = Field(min_length=1)
     agentSchemaName: str = Field(min_length=1)
     message: str = Field(min_length=1)
     conversationId: str | None = None
+
+    # The SDK builds the hostname it sends the user's token to from this value.
+    @field_validator("environmentId")
+    @classmethod
+    def _check_environment_id(cls, value: str) -> str:
+        if not ENVIRONMENT_ID_PATTERN.fullmatch(value):
+            raise ValueError(f"'{value}' is not a Power Platform environment ID")
+        return value
 
 
 class TriggerCopilotAgentExecutor(AbstractExecutor):

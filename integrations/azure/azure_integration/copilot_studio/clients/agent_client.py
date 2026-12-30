@@ -1,6 +1,5 @@
 """One message to a published Copilot Studio agent, as one user, through Microsoft's SDK."""
 
-import re
 from collections.abc import AsyncIterable
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -16,9 +15,6 @@ from azure_integration.copilot_studio.actions.exceptions import (
     CopilotStudioActionError,
 )
 
-ENVIRONMENT_ID_PATTERN = re.compile(
-    r"(default-)?[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}", re.IGNORECASE
-)
 SIGN_IN_CARD_TYPES = frozenset(
     {
         "application/vnd.microsoft.card.oauth",
@@ -54,12 +50,6 @@ async def ask_agent(
     Starts a new conversation when `conversation_id` is not given. A rejected token raises
     `UserAuthRequiredError`, which pauses the run for sign-in.
     """
-    # The SDK builds the hostname it sends the token to from this value.
-    if not ENVIRONMENT_ID_PATTERN.fullmatch(environment_id):
-        raise CopilotStudioActionError(
-            f"'{environment_id}' is not a Power Platform environment ID"
-        )
-
     connector = aiohttp.TCPConnector(
         ssl=resolve_verify_param(ocean.config.ssl.third_party)
     )
