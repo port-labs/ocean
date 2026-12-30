@@ -57,21 +57,6 @@ class PagerDutyChangeFeedUnavailableError(Exception):
     """The change feed answered with something other than a page of records or entries."""
 
 
-class AuditRootResource(BaseModel):
-    id: str | None = None
-
-
-class AuditRecord(BaseModel):
-    root_resource: AuditRootResource | None = None
-
-
-class AuditRecordsPage(BaseModel):
-    # Required, so an empty body (which is what a 404 comes back as) is rejected
-    # instead of being read as "nothing changed".
-    records: list[AuditRecord]
-    next_cursor: str | None = None
-
-
 def build_single_incident_params(
     query_params: PagerdutyIncidentAPIQueryParams,
 ) -> dict[str, Any]:
@@ -209,16 +194,15 @@ async def get_resource_ids_changed_between(
         data = await client.send_api_request(
             endpoint=AUDIT_RECORDS_ENDPOINT, query_params=params
         )
-        try:
-            page = AuditRecordsPage.parse_obj(data)
-        except ValidationError as err:
+        # `send_api_request` turns a 404 into `{}`, which must not read as "no changes".
+        if "records" not in data:
             raise PagerDutyChangeFeedUnavailableError(
-                f"Unexpected audit records response: {err}"
-            ) from err
-        for record in page.records:
-            if record.root_resource and record.root_resource.id:
-                resource_ids[record.root_resource.id] = None
-        if not (cursor := page.next_cursor):
+                f"Unexpected audit records response: {data}"
+            )
+        for record in data["records"]:
+            if resource_id := (record.get("root_resource") or {}).get("id"):
+                resource_ids[resource_id] = None
+        if not (cursor := data.get("next_cursor")):
             return list(resource_ids)
 
 
