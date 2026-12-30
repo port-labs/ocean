@@ -57,10 +57,6 @@ class PagerDutyChangeFeedUnavailableError(Exception):
     """The change feed answered with something other than a page of records or entries."""
 
 
-class PagerDutyChangeFeedUnavailableError(Exception):
-    """The change feed answered with something other than a page of entries."""
-
-
 def build_single_incident_params(
     query_params: PagerdutyIncidentAPIQueryParams,
 ) -> dict[str, Any]:
