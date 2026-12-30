@@ -156,6 +156,57 @@ def _port_mcp_toolset(port_mcp_server_name: str) -> BetaManagedAgentsMCPToolsetP
     }
 
 
+def _declared_port_toolsets(
+    agent: BetaManagedAgentsAgent,
+) -> dict[str, dict[str, Any]]:
+    """The agent's own toolsets for Port-family servers, by canonical URL.
+
+    An agent can declare Port MCP under any name, and on either of its hosts.
+    """
+    url_by_name = {
+        server.name: _canonical_url(server.url)
+        for server in agent.mcp_servers or []
+        if is_port_mcp_url(server.url)
+    }
+    return {
+        url_by_name[name]: cast(dict[str, Any], _dump_tool(tool))
+        for tool in agent.tools or []
+        if (name := _tool_mcp_server_name(tool)) in url_by_name and name is not None
+    }
+
+
+def _session_mcp_toolset(
+    server_name: str, declared: dict[str, Any] | None
+) -> BetaManagedAgentsMCPToolsetParams:
+    """Every tool, or only the ones the agent's own toolset enables.
+
+    Enabled tools are always allowed, since nobody is there to confirm a call.
+    """
+    toolset = _port_mcp_toolset(server_name)
+    if declared is None:
+        return toolset
+    enabled_by_default = (declared.get("default_config") or {}).get("enabled")
+    if enabled_by_default is None:
+        enabled_by_default = True
+    toolset["default_config"] = {
+        "enabled": enabled_by_default,
+        "permission_policy": {"type": "always_allow"},
+    }
+    toolset["configs"] = [
+        {
+            "name": config["name"],
+            "enabled": (
+                enabled_by_default
+                if config.get("enabled") is None
+                else config["enabled"]
+            ),
+            "permission_policy": {"type": "always_allow"},
+        }
+        for config in declared.get("configs") or []
+    ]
+    return toolset
+
+
 def _tool_mcp_server_name(tool: Tool | dict[str, Any]) -> str | None:
     if isinstance(tool, dict):
         if tool.get("type") != "mcp_toolset":
@@ -197,12 +248,17 @@ def build_session_agent_overrides(
     agent: BetaManagedAgentsAgent,
     mcp_urls: list[str],
 ) -> BetaManagedAgentsAgentWithOverridesParams:
-    """Per-session MCP list: drop Port-family bindings, keep customer MCP, add ``mcp_urls``."""
+    """Per-session MCP list: drop Port-family bindings, keep customer MCP, add ``mcp_urls``.
+
+    A Port-family server that the agent declares too keeps the agent's tool allowlist.
+    """
+    declared_toolsets = _declared_port_toolsets(agent)
     target_urls = {_normalize_port_mcp_url(url) for url in mcp_urls}
     mcp_servers: list[BetaManagedAgentsURLMCPServerParams] = [
         _dump_mcp_server(server)
         for server in agent.mcp_servers or []
         if not _is_port_family_mcp_name(server.name)
+        and not is_port_mcp_url(server.url)
         and _normalize_port_mcp_url(server.url) not in target_urls
     ]
     kept_names = {server["name"] for server in mcp_servers}
@@ -218,7 +274,11 @@ def build_session_agent_overrides(
     for url in mcp_urls:
         normalized = _normalize_port_mcp_url(url)
         server_name = mcp_server_name_for_url(normalized)
-        tools.append(_port_mcp_toolset(server_name))
+        tools.append(
+            _session_mcp_toolset(
+                server_name, declared_toolsets.get(_canonical_url(url))
+            )
+        )
     return {
         "type": "agent_with_overrides",
         "id": agent.id,
