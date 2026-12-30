@@ -1,5 +1,104 @@
 [
   {
+    "identifier": "sonarQubeIssue",
+    "title": "SonarQube Issue",
+    "icon": "sonarqube",
+    "schema": {
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string",
+          "enum": [
+            "CODE_SMELL",
+            "BUG",
+            "VULNERABILITY"
+          ],
+          "enumColors": {
+            "CODE_SMELL": "purple",
+            "BUG": "red",
+            "VULNERABILITY": "orange"
+          }
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "string",
+          "enum": [
+            "MAJOR",
+            "INFO",
+            "MINOR",
+            "CRITICAL",
+            "BLOCKER"
+          ],
+          "enumColors": {
+            "MAJOR": "orange",
+            "INFO": "green",
+            "MINOR": "yellow",
+            "CRITICAL": "red",
+            "BLOCKER": "red"
+          }
+        },
+        "link": {
+          "type": "string",
+          "format": "url",
+          "icon": "Link",
+          "title": "Link"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "enum": [
+            "OPEN",
+            "CLOSED",
+            "RESOLVED",
+            "REOPENED",
+            "CONFIRMED"
+          ]
+        },
+        "assignees": {
+          "title": "Assignees",
+          "type": "string",
+          "icon": "TwoUsers"
+        },
+        "tags": {
+          "type": "array",
+          "title": "Tags"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "effort": {
+          "type": "string",
+          "title": "Effort",
+          "description": "Effort/time required to remediate"
+        },
+        "message": {
+          "type": "string",
+          "title": "Message",
+          "description": "A description of what's required to resolve the issue"
+        },
+        "qualities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Qualities",
+          "description": "The non-functional qualities impacted by this issue"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "sonarQubeProject": {
+        "title": "SonarQube Project",
+        "target": "sonarQubeProject",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
     "identifier": "sonarQubeProject",
     "title": "SonarQube Project",
     "icon": "sonarqube",
@@ -21,20 +120,6 @@
           "format": "date-time",
           "icon": "Clock",
           "title": "Last Analysis Date"
-        },
-        "qualityGateStatus": {
-          "title": "Quality Gate Status",
-          "type": "string",
-          "enum": [
-            "OK",
-            "WARN",
-            "ERROR"
-          ],
-          "enumColors": {
-            "OK": "green",
-            "WARN": "yellow",
-            "ERROR": "red"
-          }
         },
         "numberOfBugs": {
           "type": "number",
@@ -65,11 +150,9 @@
           "icon": "Git",
           "title": "Main Branch"
         },
-        "mainBranchLastAnalysisDate": {
-          "type": "string",
-          "format": "date-time",
-          "icon": "Clock",
-          "title": "Main Branch Last Analysis Date"
+        "tags": {
+          "type": "array",
+          "title": "Tags"
         },
         "revision": {
           "type": "string",
@@ -79,247 +162,122 @@
           "type": "boolean",
           "title": "Managed"
         },
-        "tags": {
-          "type": "array",
-          "title": "Tags",
-          "items": {
-            "type": "string"
+        "qualityGateStatus": {
+          "title": "Quality Gate Status",
+          "type": "string",
+          "enum": [
+            "OK",
+            "WARN",
+            "ERROR"
+          ],
+          "enumColors": {
+            "OK": "green",
+            "WARN": "yellow",
+            "ERROR": "red"
           }
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
     "aggregationProperties": {
-      "criticalOpenIssues": {
-        "title": "Number Of Open Critical Issues",
+      "open_critical_vulnerabilities": {
+        "title": "Open Critical vulnerabilities",
         "type": "number",
         "target": "sonarQubeIssue",
+        "icon": "DefaultProperty",
         "query": {
           "combinator": "and",
           "rules": [
             {
+              "property": "type",
+              "value": "VULNERABILITY",
+              "operator": "="
+            },
+            {
               "property": "status",
-              "operator": "in",
-              "value": ["OPEN", "REOPENED"]
+              "value": "OPEN",
+              "operator": "="
             },
             {
               "property": "severity",
-              "operator": "=",
-              "value": "CRITICAL"
+              "value": [
+                "CRITICAL",
+                "BLOCKER"
+              ],
+              "operator": "in"
             }
           ]
         },
         "calculationSpec": {
-          "calculationBy": "entities",
-          "func": "count"
+          "func": "count",
+          "calculationBy": "entities"
         }
       },
-      "numberOfOpenIssues": {
-        "title": "Number Of Open Issues",
+      "open_critical_bugs": {
+        "title": "Open Critical bugs",
         "type": "number",
         "target": "sonarQubeIssue",
         "query": {
           "combinator": "and",
           "rules": [
             {
+              "property": "type",
+              "value": "BUG",
+              "operator": "="
+            },
+            {
               "property": "status",
-              "operator": "in",
+              "value": "OPEN",
+              "operator": "="
+            },
+            {
+              "property": "severity",
               "value": [
-                "OPEN",
-                "REOPENED"
-              ]
+                "CRITICAL",
+                "BLOCKER"
+              ],
+              "operator": "in"
             }
           ]
         },
         "calculationSpec": {
-          "calculationBy": "entities",
-          "func": "count"
+          "func": "count",
+          "calculationBy": "entities"
+        }
+      },
+      "open_critical_codesmell": {
+        "title": "Open Critical Code Smell",
+        "type": "number",
+        "target": "sonarQubeIssue",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "property": "type",
+              "value": "CODE_SMELL",
+              "operator": "="
+            },
+            {
+              "property": "status",
+              "value": "OPEN",
+              "operator": "="
+            },
+            {
+              "property": "severity",
+              "value": [
+                "CRITICAL",
+                "BLOCKER"
+              ],
+              "operator": "in"
+            }
+          ]
+        },
+        "calculationSpec": {
+          "func": "count",
+          "calculationBy": "entities"
         }
       }
     },
     "relations": {}
-  },
-  {
-    "identifier": "sonarQubeAnalysis",
-    "title": "SonarQube Analysis",
-    "icon": "sonarqube",
-    "schema": {
-      "properties": {
-        "branch": {
-          "type": "string",
-          "title": "Branch",
-          "icon": "GitVersion"
-        },
-        "fixedIssues": {
-          "type": "number",
-          "title": "Fixed Issues"
-        },
-        "newIssues": {
-          "type": "number",
-          "title": "New Issues"
-        },
-        "coverage": {
-          "title": "Coverage",
-          "type": "number"
-        },
-        "duplications": {
-          "type": "number",
-          "title": "Duplications"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Created At"
-        }
-      }
-    },
-    "relations": {
-      "sonarQubeProject": {
-        "target": "sonarQubeProject",
-        "required": false,
-        "title": "SonarQube Project",
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "sonarQubeIssue",
-    "title": "SonarQube Issue",
-    "icon": "sonarqube",
-    "schema": {
-      "properties": {
-        "type": {
-          "type": "string",
-          "title": "Type",
-          "enum": [
-            "CODE_SMELL",
-            "BUG",
-            "VULNERABILITY"
-          ]
-        },
-        "severity": {
-          "type": "string",
-          "title": "Severity",
-          "enum": [
-            "MAJOR",
-            "INFO",
-            "MINOR",
-            "CRITICAL",
-            "BLOCKER"
-          ],
-          "enumColors": {
-            "MAJOR": "orange",
-            "INFO": "green",
-            "CRITICAL": "red",
-            "BLOCKER": "red",
-            "MINOR": "yellow"
-          }
-        },
-        "link": {
-          "type": "string",
-          "format": "url",
-          "icon": "Link",
-          "title": "Link"
-        },
-        "status": {
-          "type": "string",
-          "title": "Status",
-          "enum": [
-            "OPEN",
-            "CLOSED",
-            "RESOLVED",
-            "REOPENED",
-            "CONFIRMED"
-          ]
-        },
-        "assignees": {
-          "title": "Assignees",
-          "type": "string",
-          "icon": "TwoUsers"
-        },
-        "tags": {
-          "type": "array",
-          "title": "Tags",
-          "items": {
-            "type": "string"
-          }
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Created At"
-        }
-      }
-    },
-    "relations": {
-      "sonarQubeProject": {
-        "target": "sonarQubeProject",
-        "required": false,
-        "title": "SonarQube Project",
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "sonarQubePortfolio",
-    "title": "SonarQube Portfolio",
-    "icon": "sonarqube",
-    "schema": {
-      "properties": {
-        "description": {
-          "type": "string",
-          "title": "Description"
-        },
-        "visibility": {
-          "type": "string",
-          "title": "Visibility",
-          "enum": [
-            "PUBLIC",
-            "PRIVATE"
-          ],
-          "enumColors": {
-            "PUBLIC": "green",
-            "PRIVATE": "lightGray"
-          }
-        },
-        "selectionMode": {
-          "type": "string",
-          "title": "Selection Mode",
-          "enum": [
-            "AUTO",
-            "MANUAL",
-            "NONE"
-          ],
-          "enumColors": {
-            "AUTO": "blue",
-            "MANUAL": "green",
-            "NONE": "lightGray"
-          }
-        },
-        "disabled": {
-          "type": "boolean",
-          "title": "Disabled"
-        }
-      }
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "subPortfolios": {
-        "target": "sonarQubePortfolio",
-        "required": false,
-        "title": "Sub Portfolios",
-        "many": true
-      },
-      "referencedBy": {
-        "target": "sonarQubePortfolio",
-        "required": false,
-        "title": "Referenced By",
-        "many": true
-      }
-    }
   }
 ]
