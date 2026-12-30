@@ -12,6 +12,7 @@ from clients.incremental import (
     AUDIT_RECORDS_ENDPOINT,
     MAX_AUDIT_RECORDS_WINDOW,
     PagerDutyChangeFeedTooLargeError,
+    PagerDutyChangeFeedUnavailableError,
     get_resource_ids_changed_between,
 )
 from clients.pagerduty import PAGE_SIZE, PagerDutyClient
@@ -213,6 +214,7 @@ async def test_an_error_while_fetching_a_schedule_is_raised(
     "feed_error",
     [
         PagerDutyChangeFeedTooLargeError("too large"),
+        PagerDutyChangeFeedUnavailableError("unexpected response"),
         httpx.HTTPStatusError(
             "forbidden", request=MagicMock(), response=MagicMock(status_code=403)
         ),
@@ -250,3 +252,18 @@ async def test_a_window_longer_than_the_audit_trail_allows_raises(
             NOW,
             PAGE_SIZE,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pages", [[{}], [audit_page(["P1"], next_cursor="c2"), {}]])
+async def test_an_empty_audit_response_is_not_read_as_no_changes(
+    client: PagerDutyClient, pages: list[dict[str, Any]]
+) -> None:
+    # `send_api_request` turns a 404 into `{}`, on any page.
+    send = router(pages, {"P1": {"id": "P1"}})
+
+    with patch.object(client, "send_api_request", send):
+        with pytest.raises(PagerDutyChangeFeedUnavailableError):
+            await get_resource_ids_changed_between(
+                client, "schedules", CURSOR, NOW, PAGE_SIZE
+            )

@@ -13,7 +13,7 @@ from clients.incremental import (
     CHANGE_FEED_OVERLAP,
     AUDIT_TRAIL_RESOURCE_TYPES,
     LIST_ONLY_FILTERS,
-    PagerDutyChangeFeedTooLargeError,
+    PagerDutyChangeFeedError,
     get_resource_ids_changed_between,
     resource_matches_list_filters,
 )
@@ -206,7 +206,7 @@ class PagerDutyClient(OAuthClient):
                     datetime.now(UTC),
                     PAGE_SIZE,
                 )
-            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+            except (PagerDutyChangeFeedError, httpx.HTTPError) as err:
                 logger.warning(
                     f"Could not read the audit trail since {changed_since}, "
                     f"listing every {resource} instead: {err}"
