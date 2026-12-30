@@ -48,6 +48,26 @@ class EnterpriseUserUsageMetricsResourceConfig(ResourceConfig):
     )
 
 
+class CopilotAgentTaskResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.COPILOT_AGENT_TASK] = Field(
+        title="GitHub Copilot Agent Task",
+        description=(
+            "Copilot cloud agent tasks, listed per repository. "
+            "Requires a fine-grained PAT with the 'Agent tasks: Read' permission."
+        ),
+    )
+
+
+class CopilotAgentSessionResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.COPILOT_AGENT_SESSION] = Field(
+        title="GitHub Copilot Agent Session",
+        description=(
+            "Sessions (runs) of Copilot cloud agent tasks. "
+            "Requires a fine-grained PAT with the 'Agent tasks: Read' permission."
+        ),
+    )
+
+
 class GithubCopilotPortAppConfig(PortAppConfig):
     resources: list[
         OrganizationUsageMetricsResourceConfig
@@ -55,6 +75,8 @@ class GithubCopilotPortAppConfig(PortAppConfig):
         | OrganizationUserUsageMetricsResourceConfig
         | EnterpriseUsageMetricsResourceConfig
         | EnterpriseUserUsageMetricsResourceConfig
+        | CopilotAgentTaskResourceConfig
+        | CopilotAgentSessionResourceConfig
     ] = Field(
         default_factory=list,
     )  # type: ignore[assignment]

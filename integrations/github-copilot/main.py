@@ -68,6 +68,28 @@ async def on_resync_enterprise_users_usage_metrics(
         yield batch
 
 
+@ocean.on_resync(ObjectKind.COPILOT_AGENT_TASK)
+async def on_resync_copilot_agent_tasks(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    github_client = create_github_client()
+    async for tasks in github_client.fetch_copilot_agent_tasks():
+        logger.info(f"Received batch of {len(tasks)} Copilot agent tasks")
+        yield tasks
+
+
+@ocean.on_resync(ObjectKind.COPILOT_AGENT_SESSION)
+async def on_resync_copilot_agent_sessions(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    github_client = create_github_client()
+    async for sessions in github_client.fetch_copilot_agent_sessions():
+        logger.info(f"Received batch of {len(sessions)} Copilot agent sessions")
+        yield sessions
+
+
+@ocean.on_resync_start()
+async def on_resync_start() -> None:
+    # Logins can change between resyncs, so look users up again each time.
+    create_github_client().clear_user_cache()
+
+
 @ocean.on_start()
 async def on_start() -> None:
     github_client = create_github_client()
