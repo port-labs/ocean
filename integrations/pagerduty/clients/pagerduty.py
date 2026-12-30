@@ -193,20 +193,25 @@ class PagerDutyClient(OAuthClient):
         ),
         changed_since: datetime | None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        """`resource`, narrowed to what the audit trail says changed since `changed_since`.
-
-        `None` means no narrowing: every resource the list endpoint returns. The list
-        is also the fallback when the audit trail cannot be read for the window.
-        `response_key` is the key the single-resource endpoint wraps its body in.
-        """
         request_params = (
             query_params.generate_request_params() if query_params else None
         )
-        changed_ids = (
-            await self._get_changed_resource_ids(resource, changed_since)
-            if changed_since
-            else None
-        )
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_resource_ids_changed_between(
+                    self,
+                    AUDIT_TRAIL_RESOURCE_TYPES[resource],
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                )
+            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+                logger.warning(
+                    f"Could not read the audit trail since {changed_since}, "
+                    f"listing every {resource} instead: {err}"
+                )
+
         if changed_ids is None:
             async for resources in self.paginate_request_to_pager_duty(
                 resource=resource, params=request_params
@@ -231,7 +236,8 @@ class PagerDutyClient(OAuthClient):
             )
             resources = []
             for resource_id, response in zip(batch, responses):
-                # A deleted resource answers 404, which comes back as an empty body.
+                # The body is wrapped under `response_key`. A deleted resource answers 404,
+                # which comes back as an empty body.
                 if found := response.get(response_key):
                     if resource_matches_list_filters(found, request_params):
                         resources.append(found)
@@ -241,25 +247,6 @@ class PagerDutyClient(OAuthClient):
                     )
             if resources:
                 yield resources
-
-    async def _get_changed_resource_ids(
-        self, resource: str, since: datetime
-    ) -> list[str] | None:
-        """Ids of `resource` changed since `since`, or `None` if the audit trail can't be read."""
-        try:
-            return await get_resource_ids_changed_between(
-                self,
-                AUDIT_TRAIL_RESOURCE_TYPES[resource],
-                since - CHANGE_FEED_OVERLAP,
-                datetime.now(UTC),
-                PAGE_SIZE,
-            )
-        except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
-            logger.warning(
-                f"Could not read the audit trail since {since}, "
-                f"listing every {resource} instead: {err}"
-            )
-            return None
 
     async def get_single_resource(
         self,

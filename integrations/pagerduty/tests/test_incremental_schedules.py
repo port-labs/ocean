@@ -138,11 +138,11 @@ async def test_audit_request_asks_for_schedules_in_the_overlapped_window(
     params = send.call_args.kwargs["query_params"]
     assert params["root_resource_types[]"] == ["schedules"]
     assert params["actions[]"] == ["create", "update"]
-    assert params["since"].startswith("2026-12-17T07:59:58")
+    assert params["since"].startswith("2026-12-17T07:58:00")
     assert params["until"].startswith("2026-12-17T09:00:00")
     assert params["limit"] == PAGE_SIZE
     assert "cursor" not in params
-    assert CHANGE_FEED_OVERLAP == timedelta(seconds=2)
+    assert CHANGE_FEED_OVERLAP == timedelta(minutes=2)
 
 
 @pytest.mark.asyncio

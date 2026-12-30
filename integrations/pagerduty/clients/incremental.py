@@ -34,27 +34,11 @@ MAX_AUDIT_RECORDS_WINDOW = timedelta(days=31)
 # The window starts slightly before the cursor, so a record stamped right at
 # the boundary is not missed. Re-reading a resource is harmless because the
 # upsert is idempotent.
-CHANGE_FEED_OVERLAP = timedelta(seconds=2)
+CHANGE_FEED_OVERLAP = timedelta(minutes=2)
 
 
 class PagerDutyChangeFeedTooLargeError(Exception):
     """The window is more than the change feed can cover in one read."""
-
-
-def build_audit_records_params(
-    resource_type: str, since: datetime, until: datetime, cursor: str | None, limit: int
-) -> dict[str, Any]:
-    """One page of the audit records that created or updated a `resource_type` resource."""
-    params: dict[str, Any] = {
-        "since": to_rfc3339(since),
-        "until": to_rfc3339(until),
-        "root_resource_types[]": [resource_type],
-        "actions[]": ["create", "update"],
-        "limit": limit,
-    }
-    if cursor:
-        params["cursor"] = cursor
-    return params
 
 
 async def get_resource_ids_changed_between(
@@ -78,11 +62,17 @@ async def get_resource_ids_changed_between(
     resource_ids: dict[str, None] = {}
     cursor: str | None = None
     while True:
+        params: dict[str, Any] = {
+            "since": to_rfc3339(since),
+            "until": to_rfc3339(until),
+            "root_resource_types[]": [resource_type],
+            "actions[]": ["create", "update"],
+            "limit": page_size,
+        }
+        if cursor:
+            params["cursor"] = cursor
         data = await client.send_api_request(
-            endpoint=AUDIT_RECORDS_ENDPOINT,
-            query_params=build_audit_records_params(
-                resource_type, since, until, cursor, page_size
-            ),
+            endpoint=AUDIT_RECORDS_ENDPOINT, query_params=params
         )
         for record in data.get("records", []):
             if resource_id := (record.get("root_resource") or {}).get("id"):
