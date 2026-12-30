@@ -56,6 +56,7 @@ class ObjectKind(StrEnum):
     SKILL = "skill"
     PLUGIN = "plugin"
     MCP = "mcp"
+    CI_AGENT = "ci-agent"
     PACKAGE = "package"
 
 

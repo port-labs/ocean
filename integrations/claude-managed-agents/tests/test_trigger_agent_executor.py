@@ -8,9 +8,10 @@ from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 import httpx
 import pytest
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
+from port_ocean.utils.ttl_cache import TTLCache
 from claude_managed_agents.actions.trigger_agent_executor import (
     PORT_IDENTITY_ID_KEY,
     PortMcpWorkflowContext,
@@ -26,6 +27,7 @@ from claude_managed_agents.actions.port_mcp_utils import (
     PORT_MCP_SERVER_NAME,
     PortMcpBinding,
     port_family_mcp_urls_on_agent,
+    port_mcp_binding_cache_key,
 )
 from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
     BetaManagedAgentsMCPServerURLDefinition,
@@ -333,6 +335,45 @@ async def test_ensure_port_mcp_vault_ready_remints_each_cached_url_once() -> Non
 
 
 @pytest.mark.asyncio
+async def test_ensure_port_mcp_vault_ready_resolves_a_cached_credential_deleted_since() -> (
+    None
+):
+    url = "https://mcp.getport.io/v1/virtual-server/_factory_executer?skills=a"
+    run = workflow_run_with_port_mcp()
+    cache_key = port_mcp_binding_cache_key(run.execution_identity.identifier, url)
+    cached = PortMcpBinding(mcp_server_url=url, vault_id="vault_1", credential_id="old")
+    created = PortMcpBinding(
+        mcp_server_url=url, vault_id="vault_1", credential_id="new"
+    )
+    executor = build_executor(TriggerAgentExecutor, MagicMock())
+    executor._port_mcp_cache = TTLCache[PortMcpBinding](ttl_seconds=120, max_items=100)
+    executor._port_mcp_cache.set(cache_key, cached)
+    not_found = NotFoundError(
+        "not found",
+        response=httpx.Response(404, request=httpx.Request("POST", "https://x")),
+        body=None,
+    )
+
+    with (
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.remint_port_mcp_credential",
+            AsyncMock(side_effect=not_found),
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.ensure_port_mcp_credential",
+            AsyncMock(return_value=created),
+        ) as ensure,
+    ):
+        vault_id = await executor._ensure_port_mcp_vault_ready(
+            PortMcpWorkflowContext(run, run.execution_identity, None), [url]
+        )
+
+    assert vault_id == "vault_1"
+    ensure.assert_awaited_once_with(executor.client, run, "vault_1", url)
+    assert executor._port_mcp_cache.get(cache_key) == created
+
+
+@pytest.mark.asyncio
 async def test_trigger_agent_managed_port_mcp_attaches_vault_on_create() -> None:
     client_mock = MagicMock()
     client_mock.get_agent = AsyncMock(return_value=port_mcp_agent())
@@ -568,6 +609,52 @@ async def test_trigger_agent_managed_port_mcp_skips_vault_without_execution_iden
     assert client_mock.create_session.await_args.args[0] == "agent_1"
     extra = client_mock.create_session.await_args.kwargs.get("extra") or {}
     assert "vault_ids" not in extra
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("live", [True, False])
+async def test_trigger_agent_writes_the_session_metadata_once(live: bool) -> None:
+    client_mock = MagicMock()
+    client_mock.create_session = AsyncMock(return_value=sdk_session())
+    client_mock.send_user_message = AsyncMock(return_value=user_message_event())
+    client_mock.update_session = AsyncMock()
+    executor = build_executor(TriggerAgentExecutor, client_mock)
+
+    run = MagicMock(spec=WorkflowNodeRun)
+    run.id = "run_1"
+    run.port_access_token = None
+    run.execution_identity = None
+    run.execution_properties = {
+        "agentId": "agent_1",
+        "environmentId": "env_1",
+        "prompt": "go",
+        "reportSessionStatus": True,
+    }
+    run.output = {}
+    manager = MagicMock()
+    manager.can_track.return_value = live
+    manager.track = AsyncMock(return_value=live)
+    mock_ocean = build_mock_ocean()
+    mock_ocean.port_client.update_run_started = AsyncMock()
+
+    with (
+        patch("claude_managed_agents.actions.trigger_agent_executor.ocean", mock_ocean),
+        patch("claude_managed_agents.actions.abstract_executor.ocean", mock_ocean),
+        patch(
+            "claude_managed_agents.actions.abstract_executor.event_context",
+            mock_event_context,
+        ),
+        patch(
+            "claude_managed_agents.actions.trigger_agent_executor.get_stream_manager",
+            return_value=manager,
+        ),
+    ):
+        await executor.execute(run)
+
+    client_mock.update_session.assert_awaited_once()
+    metadata = client_mock.update_session.await_args.kwargs["metadata"]
+    assert metadata.get("portLiveLogs") == ("streaming:run_1" if live else None)
+    assert manager.track.await_args.kwargs["marked"] is live
 
 
 @pytest.mark.asyncio

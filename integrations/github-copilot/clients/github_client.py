@@ -1,17 +1,31 @@
-from typing import Any, cast
+from typing import Any
 from collections.abc import AsyncGenerator
+from port_ocean.context.ocean import ocean
 from port_ocean.helpers.async_client import OceanAsyncClient
+from port_ocean.helpers.retry import RetryConfig
 from port_ocean.utils.async_iterators import stream_async_iterators_tasks
 
 import httpx
 import json
 import re
 from loguru import logger
-from port_ocean.utils import http_async_client
+from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY
+from port_ocean.utils.cache import cache_iterator_result
 from urllib.parse import parse_qs, urlparse
 from itertools import batched
 
+from .exceptions import (
+    AgentTasksAccessError,
+    OrganizationNotFoundError,
+    ResourceUnavailableError,
+)
 from .github_endpoints import GithubEndpoints
+from .models import AgentSession, AgentTask
+from .retry_transport import (
+    MAX_RATE_LIMIT_WAIT_SECONDS,
+    AgentTasksBudget,
+    GitHubRetryTransport,
+)
 
 
 class GitHubClient:
@@ -20,28 +34,74 @@ class GitHubClient:
         base_url: str,
         token: str,
         enterprise_name: str | None = None,
+        organization: str | None = None,
     ):
         self._token = token
-        self._client = http_async_client
+        self.agent_tasks_budget = AgentTasksBudget()
+        self._client = OceanAsyncClient(
+            GitHubRetryTransport,
+            transport_kwargs={"agent_tasks_budget": self.agent_tasks_budget},
+            retry_config=RetryConfig(
+                max_backoff_wait=MAX_RATE_LIMIT_WAIT_SECONDS,
+                # The waits come from GitHub's headers; stretching them by the
+                # sync tier only delays the retry past the reset.
+                apply_sync_tier_jitter=False,
+            ),
+            timeout=ocean.config.client_timeout,
+        )
         self._headers = self._get_headers()
         self.base_url = base_url
         self.enterprise_name = enterprise_name
+        self.organization = organization
+        self._user_cache: dict[int, dict[str, Any]] = {}
         self.NEXT_PATTERN = re.compile(r'<([^>]+)>; rel="next"')
         self.pagination_page_size_limit = 100
         self.pagination_header_name = "Link"
         self.copilot_disabled_status_code = 422
         self.forbidden_status_code = 403
 
+    @property
+    def web_url(self) -> str:
+        """GitHub's website, from the API's address: https://api.github.com -> https://github.com."""
+        url = urlparse(self.base_url)
+        return f"{url.scheme}://{url.netloc.removeprefix('api.')}"
+
     def _get_required_enterprise_slug(self) -> str:
         if not self.enterprise_name:
             raise ValueError("Enterprise slug must be set to use this method")
         return self.enterprise_name
 
+    def _get_required_organization(self) -> str:
+        if not self.organization:
+            raise ValueError(
+                "githubOrganization must be set to use Copilot agent tasks and sessions"
+            )
+        return self.organization
+
     async def get_organizations(self) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """Yields every organization the token can see. Used by the metrics kinds."""
         async for organizations in self._get_paginated_data(
             GithubEndpoints.LIST_ACCESSIBLE_ORGS.value
         ):
             yield organizations
+
+    async def get_organization(self) -> dict[str, Any]:
+        """
+        Returns the configured organization. Used by the agent kinds: they need a
+        fine-grained PAT, which gets an empty list from /user/orgs.
+        """
+        organization = self._get_required_organization()
+        url = self._resolve_route_params(
+            GithubEndpoints.GET_ORGANIZATION.value, {"org": organization}
+        )
+        response = await self._send_api_request("get", url)
+        if not response:
+            # Fail the resync: an empty one would delete what was synced.
+            raise OrganizationNotFoundError(
+                f"Configured githubOrganization '{organization}' was not found, "
+                "or the token can't access it"
+            )
+        return response.json()
 
     async def get_organization_usage_metrics(
         self, organization: dict[str, Any]
@@ -124,8 +184,7 @@ class GitHubClient:
             f"Streaming NDJSON report in batches from signed URL: {signed_url}"
         )
         current_batch: list[dict[str, Any]] = []
-        ocean_client = cast(OceanAsyncClient, self._client)
-        async with ocean_client.stream("GET", signed_url) as response:
+        async with self._client.stream("GET", signed_url) as response:
             response.raise_for_status()
 
             async for raw_line in response.aiter_lines():
@@ -376,18 +435,33 @@ class GitHubClient:
         self,
         url: str,
         ignore_status_code: list[int] | None = None,
+        params: dict[str, Any] | None = None,
+        response_key: str | None = None,
+        raise_if_unavailable: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """
+        Follows ``Link: rel="next"`` pages. With ``response_key``, the body is an
+        object and the items are read from that key; an empty list ends paging.
+        With ``raise_if_unavailable``, a 404 or an ignored status code raises
+        ``ResourceUnavailableError`` instead of ending paging quietly.
+        """
         while True:
-            params = self._build_params(url)
+            request_params = {**(params or {}), **self._build_params(url)}
             response = await self._send_api_request(
                 method="get",
                 path=url,
-                params=params,
+                params=request_params,
                 ignore_status_code=ignore_status_code,
             )
             if not response:
+                if raise_if_unavailable:
+                    raise ResourceUnavailableError(url)
                 break
             json_data = response.json()
+            if response_key:
+                json_data = json_data.get(response_key) or []
+                if not json_data:
+                    break
             yield json_data
 
             link_header = (
@@ -420,23 +494,35 @@ class GitHubClient:
         params: dict[str, Any] | None = None,
         data: dict[str, Any] | None = None,
         ignore_status_code: list[int] | None = None,
+        raise_not_found: bool = False,
+        extensions: dict[str, Any] | None = None,
     ) -> httpx.Response | None:
         url = self._build_url(path)
         logger.debug(f"Sending {method} request to {url}")
 
         try:
+            # The transport retries rate-limited responses (GitHubRetryTransport).
             response = await self._client.request(
                 method=method,
                 url=url,
                 headers=self._headers,
                 params=params,
                 json=data,
+                extensions=extensions,
             )
             response.raise_for_status()
             return response
 
         except httpx.HTTPStatusError as e:
-            if e.response.status_code == 404:
+            if GitHubRetryTransport.is_rate_limit_response(e.response):
+                # Never ignore it as "no access": that would drop the data.
+                logger.error(
+                    f"GitHub rate limit still exceeded after retries for {method} "
+                    f"request to {path}: {e}"
+                )
+                raise
+
+            if e.response.status_code == 404 and not raise_not_found:
                 logger.info(
                     f"Resource not found at {url} for the following params {params}"
                 )
@@ -444,7 +530,8 @@ class GitHubClient:
 
             if ignore_status_code and e.response.status_code in ignore_status_code:
                 logger.warning(
-                    f"Ignoring status code {e.response.status_code} for {method} request to {path}"
+                    f"Ignoring status code {e.response.status_code} for {method} request "
+                    f"to {path}: {e.response.text[:200]}"
                 )
                 return None
 
@@ -500,3 +587,248 @@ class GitHubClient:
             )
             metric["__organization"] = organization
         return metrics
+
+    async def get_repositories(
+        self, organization: dict[str, Any]
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """Yields the organization's non-archived repositories, page by page."""
+        url = self._resolve_route_params(
+            GithubEndpoints.LIST_ORGANIZATION_REPOSITORIES.value,
+            {"org": organization["login"]},
+        )
+        async for repositories in self._get_paginated_data(url, params={"type": "all"}):
+            active = [repo for repo in repositories if not repo.get("archived")]
+            if active:
+                yield active
+
+    async def get_user_by_id(self, user_id: int) -> dict[str, Any]:
+        """
+        Looks up a user by numeric ID. The Agent Tasks API only returns IDs, so
+        this turns them into logins. Found users are cached until the next resync
+        starts (``clear_user_cache``). A user that can't be found is returned as
+        ``{"id": user_id}`` and not cached, so the next call tries again.
+        """
+        if user_id in self._user_cache:
+            return self._user_cache[user_id]
+        url = self._resolve_route_params(
+            GithubEndpoints.GET_USER_BY_ID.value, {"user_id": str(user_id)}
+        )
+        response = await self._send_api_request(
+            "get", url, ignore_status_code=[self.forbidden_status_code]
+        )
+        if not response:
+            return {"id": user_id}
+        user = response.json()
+        self._user_cache[user_id] = user
+        return user
+
+    def clear_user_cache(self) -> None:
+        self._user_cache.clear()
+
+    async def _resolve_user(self, user: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not user or user.get("id") is None:
+            return None
+        return await self.get_user_by_id(user["id"])
+
+    async def get_repository_agent_tasks(
+        self, organization: dict[str, Any], repository: dict[str, Any]
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """
+        Yields a repository's Copilot cloud agent tasks (non-archived), enriched
+        with ``__organization`` (its login), ``__repository`` (the repo name) and
+        ``__creator``. Raises ``ResourceUnavailableError`` when the API answers 403
+        or 404 for the repo.
+        """
+        url = self._resolve_route_params(
+            GithubEndpoints.LIST_REPOSITORY_AGENT_TASKS.value,
+            {"owner": organization["login"], "repo": repository["name"]},
+        )
+        async for tasks in self._get_paginated_data(
+            url,
+            ignore_status_code=[self.forbidden_status_code],
+            params={"sort": "updated_at", "direction": "desc"},
+            response_key="tasks",
+            raise_if_unavailable=True,
+        ):
+            yield [
+                await self.enrich_agent_task(
+                    AgentTask.model_validate(task),
+                    organization["login"],
+                    repository["name"],
+                )
+                for task in tasks
+            ]
+
+    async def enrich_agent_task(
+        self, task: AgentTask, owner: str, repo: str
+    ) -> dict[str, Any]:
+        """
+        The task in the ``copilot-agent-task`` kind's shape: without its sessions,
+        and with the ``__`` keys. May look up the creator.
+        """
+        return {
+            **task.to_raw(exclude={"sessions"}),
+            "__organization": {"login": owner},
+            "__repository": repo,
+            "__creator": await self._resolve_user(task.creator),
+        }
+
+    async def get_agent_task(
+        self, owner: str, repo: str, task_id: str, skip_retry: bool = False
+    ) -> AgentTask | None:
+        """Returns a task's detail with its ``sessions``, or None on a 404."""
+        url = self._resolve_route_params(
+            GithubEndpoints.GET_REPOSITORY_AGENT_TASK.value,
+            {"owner": owner, "repo": repo, "task_id": task_id},
+        )
+        response = await self._send_api_request(
+            "get", url, extensions={SKIP_RETRY_EXTENSION_KEY: skip_retry}
+        )
+        return AgentTask.model_validate(response.json()) if response else None
+
+    async def create_agent_task(
+        self, owner: str, repo: str, body: dict[str, Any]
+    ) -> AgentTask:
+        """
+        Starts a Copilot cloud agent task. Makes exactly one attempt, and raises
+        ``httpx.HTTPStatusError`` for every error status, including 404. After a
+        ``ValueError`` (a missing or unreadable answer) the task may have started.
+        """
+        url = self._resolve_route_params(
+            GithubEndpoints.LIST_REPOSITORY_AGENT_TASKS.value,
+            {"owner": owner, "repo": repo},
+        )
+        # Ocean doesn't retry a POST, which could start a second paid task. The
+        # 404 body can say that the custom agent doesn't exist, so it must reach
+        # the caller.
+        response = await self._send_api_request(
+            "post", url, data=body, raise_not_found=True
+        )
+        # Not expected: with raise_not_found and no ignored codes, errors raise.
+        if response is None:
+            raise ValueError(f"GitHub gave no answer for a new task in {owner}/{repo}")
+        return AgentTask.model_validate(response.json())
+
+    async def find_pull_request_url(
+        self, owner: str, repo: str, head_ref: str, pull_id: int
+    ) -> str | None:
+        """Best effort: the ``html_url`` of the PR from ``head_ref`` whose ``id`` is ``pull_id``."""
+        url = self._resolve_route_params(
+            GithubEndpoints.LIST_PULL_REQUESTS.value, {"owner": owner, "repo": repo}
+        )
+        try:
+            # skip_retry: a PR link isn't worth an hour's wait for the rate limit.
+            response = await self._send_api_request(
+                "get",
+                url,
+                params={"head": f"{owner}:{head_ref}", "state": "all"},
+                extensions={SKIP_RETRY_EXTENSION_KEY: True},
+            )
+        except httpx.HTTPError as e:
+            logger.warning(
+                f"Could not look up the pull request of branch {head_ref} in "
+                f"{owner}/{repo}: {e}"
+            )
+            return None
+        if not response:
+            return None
+        return next(
+            (pull["html_url"] for pull in response.json() if pull["id"] == pull_id),
+            None,
+        )
+
+    async def _iterate_repositories(
+        self,
+    ) -> AsyncGenerator[tuple[dict[str, Any], dict[str, Any]], None]:
+        organization = await self.get_organization()
+        async for repositories in self.get_repositories(organization):
+            for repository in repositories:
+                yield organization, repository
+
+    @cache_iterator_result()
+    async def fetch_copilot_agent_tasks(
+        self,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """
+        Yields every repository's Copilot agent tasks, from the list call only.
+        Cached for the rest of the resync, so the task and session kinds list the
+        repositories once between them.
+
+        A repo the API answers with 403 or 404 is skipped, unless every repo is:
+        then the token can't read the Agent Tasks API at all, and this raises
+        instead of returning nothing.
+        """
+        read_repositories = 0
+        skipped_repositories = 0
+        async for organization, repository in self._iterate_repositories():
+            try:
+                async for tasks in self.get_repository_agent_tasks(
+                    organization, repository
+                ):
+                    yield tasks
+            except ResourceUnavailableError:
+                skipped_repositories += 1
+                logger.warning(
+                    f"Skipping Copilot agent tasks of {organization['login']}/"
+                    f"{repository['name']}: the API answered 403 or 404"
+                )
+                continue
+            read_repositories += 1
+
+        if skipped_repositories and not read_repositories:
+            raise AgentTasksAccessError(
+                f"The Agent Tasks API answered 403 or 404 for all "
+                f"{skipped_repositories} repositories. Check that the token has "
+                "the repository permission 'Agent tasks: Read'."
+            )
+
+    async def fetch_copilot_agent_sessions(
+        self,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """
+        Yields the sessions of every repository's Copilot agent tasks. Sessions only
+        come with the task detail call, so this makes one call per task that has
+        sessions.
+        """
+        async for tasks in self.fetch_copilot_agent_tasks():
+            batch: list[dict[str, Any]] = []
+            for task in tasks:
+                if not task.get("session_count"):
+                    continue
+                owner = task["__organization"]["login"]
+                repo = task["__repository"]
+                detail = await self.get_agent_task(owner, repo, task["id"])
+                if detail is None:
+                    logger.warning(
+                        f"Copilot agent task {task['id']} in {owner}/{repo} was not "
+                        "found; skipping its sessions"
+                    )
+                    continue
+                batch.extend(
+                    await self.enrich_agent_sessions(detail.sessions or [], task)
+                )
+            if batch:
+                yield batch
+
+    async def enrich_agent_sessions(
+        self, sessions: list[AgentSession], task: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """
+        A task's sessions in the ``copilot-agent-session`` kind's shape. ``task`` is
+        what ``enrich_agent_task`` returned for it.
+        """
+        return [
+            {
+                **session.to_raw(),
+                "__task": {
+                    key: value
+                    for key, value in task.items()
+                    if not key.startswith("__")
+                },
+                "__organization": task["__organization"],
+                "__repository": task["__repository"],
+                "__user": await self._resolve_user(session.user),
+                "__duration_seconds": session.duration_seconds,
+            }
+            for session in sessions
+        ]

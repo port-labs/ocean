@@ -3,6 +3,8 @@
   "title": "GitLab",
   "icon": "GitLab",
   "formMappingEnabled": true,
+  "testConnectionAvailable": true,
+  "testConnectionScopes": [{"key": "group", "title": "Group"}],
   "features": [
     {
       "type": "exporter",
@@ -60,6 +62,14 @@
       "description": "The host of the Gitlab instance. If not specified, the default will be https://gitlab.com."
     },
     {
+      "name": "identityOauthUsePortApp",
+      "title": "Use Port's GitLab OAuth app",
+      "description": "Use Port's shared GitLab OAuth app for workflow identity propagation. Only applies to Hosted by Port installations; self-hosted deployments must set identityOauthClientId and identityOauthClientSecret instead.",
+      "type": "boolean",
+      "required": false,
+      "default": false
+    },
+    {
       "name": "identityOauthClientId",
       "title": "Identity propagation OAuth client ID",
       "description": "Client ID of the GitLab OAuth app used so workflow actions run as the triggering user. Authorize and token URLs are derived from gitlabHost. Set the callback to {OCEAN__BASE_URL}/v1/oauth-broker/callback.",
@@ -88,7 +98,8 @@
       ],
       "valuesOverride": {
         "integrationSpec": {
-          "gitlabHost": "\"https://gitlab.com\""
+          "gitlabHost": "\"https://gitlab.com\"",
+          "identityOauthUsePortApp": "true"
         }
       }
     },
@@ -253,6 +264,57 @@
           "title": "Reviewer IDs",
           "type": "array",
           "description": "GitLab user IDs to set as reviewers. An empty array unassigns all reviewers. Example: [3, 4]"
+        }
+      ]
+    },
+    {
+      "name": "merge_merge_request",
+      "icon": "GitLab",
+      "description": "Merge a GitLab merge request",
+      "inputs": [
+        {
+          "name": "projectId",
+          "title": "Project",
+          "type": "string",
+          "description": "GitLab project path (e.g., \"my-group/my-project\") or numeric ID",
+          "required": true
+        },
+        {
+          "name": "mergeRequestIid",
+          "title": "Merge request IID",
+          "type": "number",
+          "description": "The internal ID shown in the merge request URL (for example, !42 → enter 42). This is the project-scoped IID, not the global ID.",
+          "required": true
+        },
+        {
+          "name": "mergeCommitMessage",
+          "title": "Merge commit message",
+          "type": "string",
+          "description": "Custom merge commit message. Defaults to the project's merge commit template."
+        },
+        {
+          "name": "squash",
+          "title": "Squash",
+          "type": "boolean",
+          "description": "Squash the merge request's commits into a single commit on merge. Defaults to the merge request's own setting."
+        },
+        {
+          "name": "squashCommitMessage",
+          "title": "Squash commit message",
+          "type": "string",
+          "description": "Custom squash commit message, used when the commits are squashed"
+        },
+        {
+          "name": "shouldRemoveSourceBranch",
+          "title": "Remove source branch",
+          "type": "boolean",
+          "description": "Delete the source branch after merging. Defaults to the merge request's own setting."
+        },
+        {
+          "name": "sha",
+          "title": "Expected head SHA",
+          "type": "string",
+          "description": "If set, the merge only happens when the source branch HEAD matches this SHA, so new commits pushed after review are not merged by accident"
         }
       ]
     },

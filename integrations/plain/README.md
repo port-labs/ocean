@@ -14,7 +14,7 @@ Ocean integration that syncs [Plain](https://www.plain.com/) support data into P
 | `user` | `users` | `user:read`, `roles:read` |
 | `machine-user` | `machineUsers` | `machineUser:read` |
 | `customer` | `customers` | `customer:read`, `customerAccountMembership:read`, `account:read` |
-| `thread` | `threads` | `thread:read`, `tier:read`, `account:read` |
+| `thread` | `threads` | `thread:read`, `tier:read`, `account:read` (plus `threadLink:read` when `includeLinks` is true) |
 | `thread-message` | `thread.timelineEntries` | `thread:read`, `timeline:read` |
 | `discussion` | `discussions` filtered by thread | `thread:read`, `threadDiscussion:read` |
 | `discussion-message` | `discussion.messages` | `thread:read`, `threadDiscussion:read`, `threadDiscussionMessage:read` |
@@ -40,6 +40,32 @@ The account selector supports, besides `pageSize`:
 
 
 Create the API key on a Plain machine user (Settings → Machine Users → Add API key). The token looks like `plainApiKey_…`.
+
+### Thread URL
+
+Every thread carries `url`, the link to the thread in Plain. The default mapping stores it as the `url` property of `plainThread`.
+
+The URL contains the Plain workspace ID (`https://app.plain.com/workspace/<workspaceId>/thread/<threadId>`). When several installations sync different Plain workspaces into one Port organization, add a property such as `workspaceId` to your blueprint and map it with `.url | capture("workspace/(?<id>[^/]+)").id`. This is not in the default mapping.
+
+### Thread links (optional)
+
+Set `includeLinks: true` on the `thread` selector to fetch the issues and threads linked to each thread, such as Jira or Linear issues. Each thread then has a `links` list with up to 25 entries. Each entry has `id`, `sourceType` (for example `jira_issue`, `linear_issue`, `plain_thread`), `sourceId`, `title`, `url`, `status` and `linkType` (for example `RELATED_TO`, or `MERGED_INTO` for a merged thread). It is off by default, the default mapping and the `plainThread` blueprint do not use it, and it needs the `threadLink:read` permission in addition to `thread:read`. Without the flag the thread query is unchanged and no link permission is needed.
+
+To use it, add a property such as `links` (array) to the `plainThread` blueprint and map it, for example:
+
+```yaml
+- kind: thread
+  selector:
+    query: "true"
+    includeLinks: true
+  port:
+    entity:
+      mappings:
+        properties:
+          links: '[.links[]? | select(.sourceType == "jira_issue") | .url]'
+```
+
+For Jira, `sourceId` is Jira's internal numeric id; the readable issue key is the last part of the `url` (`.url | split("/") | last`). Links are fetched only for the first 25 per thread; a warning is logged when a thread has more. Live thread events refetch the thread with its links, but Plain may not emit an event when only a link changes, in which case the change appears on the next resync or the next thread event.
 
 ## Thread status
 
@@ -69,6 +95,7 @@ For a `TODO` thread with a missing, deprecated or unrecognised `statusDetail`, `
 | Spec name | Required | Default | Purpose |
 |-----------|----------|---------|---------|
 | `apiToken` | yes | | Bearer token for the GraphQL API |
+| `actionsApiToken` | no | unset | Optional second API key used only for integration actions. When unset, `apiToken` is used for actions too, and nothing changes. Stored as a secret in SaaS |
 | `apiUrl` | no | `https://core-api.uk.plain.com/graphql/v1` | GraphQL endpoint |
 | `webhookSecret` | no | unset | Optional. Not required for webhook registration. When set, verifies `Plain-Request-Signature` on inbound events |
 
@@ -109,16 +136,32 @@ The integration can run these actions from Port self-service actions and workflo
 | `change_thread_priority` | `changeThreadPriority` | `threadId`, `priority` (0 urgent, 1 high, 2 normal, 3 low) | `thread:setPriority` |
 | `add_thread_labels` | `addLabels` | `threadId`, `labelTypeIds` | `label:create` |
 | `set_thread_fields` | `bulkUpsertThreadFields` | `threadId`, `fields` (`{ key: value }`, up to 25) | `threadField:create`, `threadField:update`, `threadFieldSchema:read` |
-| `send_discussion_message` | `sendDiscussionMessage` | `discussionId`, `markdownContent` | `threadDiscussionMessage:create` |
+| `send_discussion_message` | `sendDiscussionMessage` | `markdownContent`, and one of `discussionId`, `threadId` | `threadDiscussionMessage:create` (plus `thread:read`, `threadDiscussion:read` with `threadId`) |
+| `link_thread` | `createThreadLink` | `threadId`, plus exactly one target: `jiraIssueId`, `linearIssueId` with `linearIssueUrl`, `plainThreadId` (optional `linkType`), `plainTaskId`, or `sourceId` with `sourceType` | `threadLink:create` |
+| `mark_customer_as_spam` | `markCustomerAsSpam` | one of `customerId`, `threadId` | `customer:markSpam` (plus `thread:read` with `threadId`) |
+
+These write permissions go on the API key that runs actions: `actionsApiToken` when it is set, otherwise `apiToken`. With a separate `actionsApiToken`, `apiToken` can stay read-only and the actions key needs only the permissions above. Syncs, live events and webhook setup always use `apiToken`. Both keys draw from the same per-workspace Plain rate limit.
 
 These write permissions are optional. Read-only installations keep syncing, and the connection probe does not check them. When a run lacks a permission, Plain reports which one and the run fails with that message. Plain reports one missing permission at a time, so a further one may appear after the first is granted.
 
 `set_thread_fields` and `create_thread` (`threadFields`) read the workspace's thread field schemas (`threadFieldSchema:read`) to find each field's type, so values are sent as the right type: `STRING`, `ENUM` (must match an allowed option), `BOOL`, `NUMBER`, `CURRENCY` and `DATE` (ISO 8601). Unknown keys fail the run before anything is written, and clearing a field is not supported.
 
 Field keys are the schema `key` (for example `escalated`), not the display label (`Escalated`). Setting a field needs both `threadField:create` and `threadField:update` on the API key, plus `threadFieldSchema:read` for the schema lookup. Without them the run fails with `Insufficient permissions, missing "threadField:create"` (or the next missing permission).
+`send_discussion_message` with `threadId` sends the message to every **open Slack** discussion on the thread, oldest first, one request each. Email, Cursor and agent-session discussions and resolved discussions are skipped. A thread with none succeeds with "nothing was sent". A sent message can't be recalled, so when something goes wrong the run fails and lists every discussion in one group:
+- **Sent:** the message was delivered.
+- **Not delivered:** Plain rejected the request, so it is safe to retry those with `discussionId`.
+- **Unsure:** the request may have been applied (a timeout or a 5xx), so check Slack before retrying those, to avoid posting twice.
+- **Not attempted:** the run stopped early, because Plain kept rate limiting after the retries, the API key lacks a permission, or an unexpected error occurred.
+
+Other discussions are still messaged after an individual rejection or a 5xx. Re-running the whole action sends to every open discussion again, so retry by `discussionId`.
+
+`link_thread` links a thread to an external entity. Plain has no update for links, so the action creates the link, and linking again to the same entity with the same type returns the existing link, which makes it safe to repeat. If the thread is already linked to that entity with a different link type, the run fails with a clear message, because Plain cannot change a link's type. For Jira, pass Jira's internal numeric issue ID (for example `105477`), not the readable key (`PORT-19000`). `linkType` (`RELATED_TO`, the default, or `MERGED_INTO`) applies only to `plainThreadId`; `MERGED_INTO` merges the thread into the other one and marks it done. The generic `sourceId` and `sourceType` form needs that issue tracker (for example GitHub) connected to the Plain workspace.
+
+`mark_customer_as_spam` hides the customer's threads from the inbox and metrics. Plain rejects marking a customer that is already marked (`customer_already_marked_as_spam`); the action treats that as success, reports `alreadyMarkedAsSpam: true` in its output, and is safe to repeat. With `threadId` the customer is looked up from the thread.
+
 `reply_to_thread` and `send_discussion_message` send messages to customers or external channels (email, Slack, Cursor, agent sessions). Use them deliberately.
 
-Syncs, live events and actions share one Plain API rate limit per API key. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
+Syncs, live events and actions share one Plain API rate limit per workspace, also when actions use their own `actionsApiToken`. Plain sends `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset` on every response, and the integration uses Ocean's rate limiter with them:
 
 - **Shared rate limiter (Redis).** When Ocean's centralized rate limiter is available, every pod (resync, live events, actions) publishes Plain's headers to one shared pool and waits on it before each request, including action mutations, with Ocean's default thresholds. A 429 on any request makes every pod wait for Ocean's default block period.
 - **Without the shared limiter** nothing paces requests in the integration; the HTTP transport's own retries still apply.

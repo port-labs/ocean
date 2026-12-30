@@ -286,10 +286,6 @@ class TestSyncIncrementalDspLifecycle:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
         ):
             _configure_ocean_for_incremental(
                 mock_ocean, mock_port_client, lifecycle_client
@@ -320,10 +316,6 @@ class TestSyncIncrementalDspLifecycle:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
         ):
             _configure_ocean_for_incremental(
                 mock_ocean, mock_port_client, lifecycle_client
@@ -350,10 +342,6 @@ class TestSyncIncrementalDspLifecycle:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
         ):
             _configure_ocean_for_incremental(
                 mock_ocean, mock_port_client, lifecycle_client
@@ -366,43 +354,16 @@ class TestSyncIncrementalDspLifecycle:
         lifecycle_client.notify_resync_finished.assert_not_awaited()
         mock_ocean.metrics.clear_sync_context.assert_called()
 
-    async def test_skips_lifecycle_when_dsp_disabled(
-        self, mock_mixin: SyncRawMixin, mock_port_client: MagicMock
-    ) -> None:
-        configure_app_config(mock_mixin, ["issue"])
-        register_incremental_handler(mock_mixin, kind="issue")
-        lifecycle_client = _make_lifecycle_client()
-
-        with (
-            patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=False),
-            ),
-        ):
-            _configure_ocean_for_incremental(
-                mock_ocean, mock_port_client, lifecycle_client
-            )
-            await mock_mixin.sync_incremental(interval_seconds=900)
-
-        mock_ocean.metrics.clear_sync_context.assert_called()
-        lifecycle_client.notify_resync_started.assert_not_awaited()
-        lifecycle_client.notify_resync_finished.assert_not_awaited()
-
     async def test_clears_sync_context_after_successful_run(
         self, mock_mixin: SyncRawMixin, mock_port_client: MagicMock
     ) -> None:
         configure_app_config(mock_mixin, ["issue"])
         register_incremental_handler(mock_mixin, kind="issue")
 
-        with (
-            patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=False),
-            ),
-        ):
-            _configure_ocean_for_incremental(mock_ocean, mock_port_client)
+        with patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean:
+            _configure_ocean_for_incremental(
+                mock_ocean, mock_port_client, _make_lifecycle_client()
+            )
             await mock_mixin.sync_incremental(interval_seconds=900)
 
             mock_ocean.metrics.clear_sync_context.assert_called()
@@ -436,10 +397,6 @@ class TestSyncIncrementalMetrics:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
             pytest.raises(asyncio.CancelledError),
         ):
             metrics = _configure_ocean_with_real_metrics(
@@ -506,10 +463,6 @@ class TestSyncIncrementalResourceGrouping:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
         ):
             _configure_ocean_for_incremental(
                 mock_ocean, mock_port_client, lifecycle_client
@@ -535,10 +488,6 @@ class TestSyncIncrementalResourceGrouping:
 
         with (
             patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=True),
-            ),
         ):
             _configure_ocean_for_incremental(
                 mock_ocean, mock_port_client, lifecycle_client
@@ -571,36 +520,6 @@ class TestSyncIncrementalResourceGrouping:
             call.args[:2]
             for call in mock_port_client.upsert_integration_cursor.await_args_list
         ] == [("issue", 0), ("pull-request", 1)]
-
-    async def test_ids_are_ignored_outside_dsp_mode(
-        self, mock_mixin: SyncRawMixin, mock_port_client: MagicMock
-    ) -> None:
-        config = PortAppConfig(
-            resources=[
-                _with_resource_id(make_resource_config("issue"), "res_issue"),
-                _with_resource_id(make_resource_config("issue"), "res_issue"),
-            ]
-        )
-        cast(
-            MagicMock, mock_mixin._port_app_config_handler
-        ).get_port_app_config.return_value = config
-        register_incremental_handler(mock_mixin, kind="issue")
-
-        with (
-            patch("port_ocean.core.integrations.mixins.sync_raw.ocean") as mock_ocean,
-            patch(
-                "port_ocean.core.integrations.mixins.sync_raw.is_dsp_mode_enabled",
-                AsyncMock(return_value=False),
-            ),
-        ):
-            _configure_ocean_for_incremental(mock_ocean, mock_port_client)
-            await mock_mixin.sync_incremental(interval_seconds=900)
-
-        process_calls = mock_mixin.process_resource.await_args_list  # type: ignore[attr-defined]
-        assert [(call.args[1], call.kwargs) for call in process_calls] == [
-            (0, {"grouped": False}),
-            (1, {"grouped": False}),
-        ]
 
 
 class TestSyncIncrementalCatchAllHandler:

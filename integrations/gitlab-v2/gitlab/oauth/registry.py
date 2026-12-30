@@ -27,9 +27,15 @@ def register_oauth_provider() -> None:
 
     if not client_id or not client_secret:
         if ocean.config.identity_propagation.enabled:
+            ignored_flag = (
+                " identityOauthUsePortApp is ignored on self-hosted installations."
+                if ocean.integration_config.get("identity_oauth_use_port_app")
+                else ""
+            )
             logger.warning(
                 "Identity propagation is enabled but identityOauthClientId/"
-                "identityOauthClientSecret are missing from the integration config"
+                "identityOauthClientSecret are missing from the integration config."
+                + ignored_flag
             )
         return
 

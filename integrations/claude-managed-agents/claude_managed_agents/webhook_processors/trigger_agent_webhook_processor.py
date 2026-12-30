@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from typing import Any, Literal
 
@@ -11,6 +12,7 @@ from anthropic.types.beta import (
 from anthropic.types.beta.beta_managed_agents_session_usage import (
     BetaManagedAgentsSessionUsage,
 )
+from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
 from anthropic.types.beta.sessions.beta_managed_agents_agent_message_event import (
     BetaManagedAgentsAgentMessageEvent,
 )
@@ -44,9 +46,14 @@ from port_ocean.core.models import WorkflowNodeRun
 
 from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.utils import (
+    LIVE_LOGS_METADATA_KEY,
+    LOG_EVENT_TYPES,
+    LiveLogsStatus,
     build_external_id,
     build_session_link,
+    live_logs_marker,
     post_interaction_logs,
+    unposted_events,
 )
 from claude_managed_agents.clients.client_factory import create_anthropic_client
 from claude_managed_agents.stream_manager import get_stream_manager
@@ -75,7 +82,10 @@ SESSION_SUCCESS_WEBHOOK_DATA = (
     BetaWebhookSessionStatusIdledEventData,
 )
 
-_INTERACTION_EVENT_TYPES = ["session.error", "session.status_idle", "agent.message"]
+_INTERACTION_EVENT_TYPES = [*LOG_EVENT_TYPES, "session.status_idle"]
+
+# How long to wait for a live stream, one second at a time, before posting the logs here.
+_LIVE_LOGS_WAIT_ATTEMPTS = 10
 
 _TERMINAL_SESSION_WEBHOOK_TYPES = {
     "session.idled",
@@ -94,8 +104,8 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
 
     Session webhooks are thin status pings. When a session reaches a terminal
     state, the matching Port run (correlated by external id) is completed with
-    success or failure. Session errors for the interaction are written to the
-    run logs; live conversation streaming is out of scope for v1.
+    success or failure. The interaction's log lines are written to the run,
+    unless the live stream already posted them.
     """
 
     @staticmethod
@@ -205,10 +215,14 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
         interaction_failed, log_entries = self._detect_failure_and_log_entries(events)
         last_error = self._last_error_log_message(log_entries)
 
-        was_streamed = await get_stream_manager().untrack(session_id)
+        # Port accepts no logs after the run is completed, so let the live stream finish first.
+        await self._wait_for_live_logs(session_id, run.id)
+        # A stream in this process posts what it holds, and updates its mark.
+        await get_stream_manager().untrack(session_id, run.id)
 
-        if not was_streamed:
-            await post_interaction_logs(run, events)
+        session = await self._fetch_session(session_id)
+        marker = session.metadata.get(LIVE_LOGS_METADATA_KEY) if session else None
+        await post_interaction_logs(run, unposted_events(events, marker, run.id))
 
         webhook_succeeded = isinstance(data, SESSION_SUCCESS_WEBHOOK_DATA)
         success = webhook_succeeded and not interaction_failed
@@ -228,7 +242,7 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
         extra_output.update(
             (
                 await self._build_standard_completion_output(
-                    session_id, data, baseline_before=anchor.processed_at
+                    session, session_id, data, baseline_before=anchor.processed_at
                 )
             ).model_dump()
         )
@@ -253,8 +267,28 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
 
         return WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
 
+    async def _fetch_session(self, session_id: str) -> BetaManagedAgentsSession | None:
+        try:
+            return await create_anthropic_client().get_session(session_id)
+        except Exception as error:
+            logger.warning(f"Failed to fetch session {session_id}: {error}")
+            return None
+
+    async def _wait_for_live_logs(self, session_id: str, run_id: str) -> None:
+        streaming = live_logs_marker(LiveLogsStatus.STREAMING, run_id)
+        session = await self._fetch_session(session_id)
+        for _ in range(_LIVE_LOGS_WAIT_ATTEMPTS):
+            if (
+                session is None
+                or session.metadata.get(LIVE_LOGS_METADATA_KEY) != streaming
+            ):
+                break
+            await asyncio.sleep(1)
+            session = await self._fetch_session(session_id)
+
     async def _build_standard_completion_output(
         self,
+        session: BetaManagedAgentsSession | None,
         session_id: str,
         webhook_data: TerminalSessionWebhookData,
         *,
@@ -266,13 +300,7 @@ class TriggerAgentWebhookProcessor(AbstractAnthropicWebhookProcessor):
             client.get_console_host(), webhook_data.workspace_id, session_id
         )
 
-        try:
-            session = await client.get_session(session_id)
-        except Exception as error:
-            logger.warning(
-                f"Failed to fetch session {session_id} for completion usage "
-                f"(returning url only): {error}"
-            )
+        if session is None:
             return TriggerAgentSessionOutput(url=session_url)
 
         baseline = (

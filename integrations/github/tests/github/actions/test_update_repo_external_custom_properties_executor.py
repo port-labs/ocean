@@ -13,6 +13,7 @@ from github.actions.external_custom_properties.update_repo_external_custom_prope
 from github.actions.external_custom_properties.utils import ExternalPropertyGithubValue
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
@@ -234,6 +235,25 @@ class TestUpdateRepoExternalCustomPropertiesExecutor:
 
         mock_rest_client.make_request.assert_not_awaited()
         mock_port_client.report_run_completed.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_user_auth_required_is_not_reported_as_a_failure(
+        self,
+        executor: UpdateRepoExternalCustomPropertiesExecutor,
+        mock_rest_client: MagicMock,
+    ) -> None:
+        mock_rest_client.make_request.side_effect = UserAuthRequiredError()
+
+        with pytest.raises(UserAuthRequiredError):
+            await executor.execute(
+                make_run(
+                    {
+                        "org": "port-labs",
+                        "repo": "ocean",
+                        "externalPropertiesMapping": {"tier": "1"},
+                    }
+                )
+            )
 
     @pytest.mark.asyncio
     async def test_github_http_error_raises(

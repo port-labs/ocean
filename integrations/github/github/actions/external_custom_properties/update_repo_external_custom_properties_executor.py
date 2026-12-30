@@ -12,6 +12,7 @@ from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun
 from port_ocean.exceptions.execution_manager import ActionExecutionError
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 
 
 class UpdateRepoExternalCustomPropertiesExecutor(
@@ -76,6 +77,8 @@ class UpdateRepoExternalCustomPropertiesExecutor(
                     },
                     ignore_default_errors=False,
                 )
+            except UserAuthRequiredError:
+                raise
             except Exception as error:
                 raise ActionExecutionError(
                     "Error updating external custom properties: "

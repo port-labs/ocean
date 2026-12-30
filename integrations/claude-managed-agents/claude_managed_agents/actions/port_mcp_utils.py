@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 from anthropic.types.beta import (
     BetaManagedAgentsAgent,
 )
@@ -36,6 +37,15 @@ from port_ocean.core.models import WorkflowNodeRun
 
 PORT_MCP_SERVER_NAME = "port"
 PORT_MCP_CREDENTIAL_NAME = "port-mcp"
+VIRTUAL_MCP_SERVER_NAME_PREFIX = "port-virtual-mcp-"
+# The longest credential display name Claude accepts.
+CREDENTIAL_DISPLAY_NAME_MAX_LENGTH = 255
+# The most credentials Claude keeps in one vault.
+VAULT_CREDENTIALS_LIMIT = 20
+# Pruned to below the limit, so replicas that add at the same time don't overflow the vault.
+VAULT_CREDENTIALS_CAP = 18
+# The longest factory stage timeout, so no factory session still uses a credential unused for longer.
+VIRTUAL_MCP_CREDENTIAL_MAX_IDLE = timedelta(days=7)
 _REMINT_ATTEMPTS = 3
 _vault_locks: dict[str, asyncio.Lock] = {}
 _vault_locks_guard = asyncio.Lock()
@@ -99,14 +109,16 @@ def mcp_server_name_for_url(url: str) -> str:
         return PORT_MCP_SERVER_NAME
     if rel is not None and rel.startswith("/virtual-server/"):
         identifier = rel.removeprefix("/virtual-server/").split("/")[0].split("?")[0]
-        return f"port-virtual-mcp-{identifier}"
+        return f"{VIRTUAL_MCP_SERVER_NAME_PREFIX}{identifier}"
     normalized = _normalize_port_mcp_url(url)
     digest = hashlib.sha256(normalized.encode()).hexdigest()[:8]
     return f"mcp-{digest}"
 
 
 def _is_port_family_mcp_name(name: str) -> bool:
-    return name == PORT_MCP_SERVER_NAME or name.startswith("port-virtual-mcp-")
+    return name == PORT_MCP_SERVER_NAME or name.startswith(
+        VIRTUAL_MCP_SERVER_NAME_PREFIX
+    )
 
 
 def _is_vault_name_matching(vault: BetaManagedAgentsVault, name: str) -> bool:
@@ -156,10 +168,15 @@ def _tool_mcp_server_name(tool: Tool | dict[str, Any]) -> str | None:
 
 
 def _credential_display_name(url: str) -> str:
+    """The query, which can hold a line and many skills, is replaced by a hash of the URL."""
     normalized = _normalize_port_mcp_url(url)
     if normalized == port_mcp_base_url():
         return PORT_MCP_CREDENTIAL_NAME
-    return f"port-virtual-{normalized.rsplit('/', maxsplit=1)[-1]}"
+    path, has_query, _ = normalized.partition("?")
+    name = f"port-virtual-{path.rsplit('/', maxsplit=1)[-1]}"
+    if has_query:
+        name = f"{name}-{hashlib.sha256(normalized.encode()).hexdigest()[:8]}"
+    return name[:CREDENTIAL_DISPLAY_NAME_MAX_LENGTH]
 
 
 def _dump_mcp_server(
@@ -242,13 +259,20 @@ async def ensure_port_mcp_credential(
         )
 
     url = _normalize_port_mcp_url(mcp_server_url)
-    credential_match = await find_first_match_in_generator(
-        client.paginate(client.beta.vaults.credentials.list(vault_id=vault_id)),
-        functools.partial(_is_vault_credential_url_matching, url=url),
+    credentials = [
+        cast(BetaManagedAgentsCredential, credential)
+        async for page in client.paginate(
+            client.beta.vaults.credentials.list(vault_id=vault_id)
+        )
+        for credential in page
+    ]
+    credential_match = next(
+        (c for c in credentials if _is_vault_credential_url_matching(c, url)), None
     )
     display_name = _credential_display_name(url)
     if credential_match is None:
-        logger.info(f"Creating Port MCP credential '{display_name}'")
+        await prune_virtual_mcp_credentials(client, vault_id, credentials)
+        logger.info(f"Creating Port MCP credential '{display_name}' for {url}")
         raw_credential: Any = await client.beta.vaults.credentials.create(
             vault_id,
             auth={
@@ -260,7 +284,7 @@ async def ensure_port_mcp_credential(
         )
         credential = cast(BetaManagedAgentsCredential, raw_credential)
     else:
-        credential = cast(BetaManagedAgentsCredential, credential_match)
+        credential = credential_match
         binding = PortMcpBinding(
             mcp_server_url=url,
             vault_id=vault_id,
@@ -272,6 +296,54 @@ async def ensure_port_mcp_credential(
         vault_id=vault_id,
         credential_id=credential.id,
     )
+
+
+def _is_virtual_mcp_credential(credential: BetaManagedAgentsCredential) -> bool:
+    auth = credential.auth
+    return auth.type == "static_bearer" and mcp_server_name_for_url(
+        auth.mcp_server_url
+    ).startswith(VIRTUAL_MCP_SERVER_NAME_PREFIX)
+
+
+async def prune_virtual_mcp_credentials(
+    client: AnthropicClient,
+    vault_id: str,
+    credentials: list[BetaManagedAgentsCredential],
+) -> None:
+    """Before the vault gains a credential: delete virtual MCP credentials unused for
+    VIRTUAL_MCP_CREDENTIAL_MAX_IDLE, then the least recently used while the vault is full.
+    Every run remints its credentials, so ``updated_at`` is when one was last used.
+    """
+    now = datetime.now(UTC)
+    active = [c for c in credentials if c.archived_at is None]
+    virtual = sorted(
+        (c for c in active if _is_virtual_mcp_credential(c)),
+        key=lambda c: c.updated_at,
+    )
+    stale = [c for c in virtual if now - c.updated_at > VIRTUAL_MCP_CREDENTIAL_MAX_IDLE]
+    over_cap = max(0, len(active) - len(stale) + 1 - VAULT_CREDENTIALS_CAP)
+    evicted = virtual[len(stale) :][:over_cap]
+    if len(active) - len(stale) - len(evicted) >= VAULT_CREDENTIALS_LIMIT:
+        raise RuntimeError(
+            f"Vault {vault_id} holds {VAULT_CREDENTIALS_LIMIT} credentials, the most it "
+            "can, and has no Port virtual MCP credential left to delete"
+        )
+    for credential in evicted:
+        logger.warning(
+            f"Vault {vault_id} is nearly full; deleting {credential.id}, last used "
+            f"{now - credential.updated_at} ago. A session still using it loses that "
+            "MCP server"
+        )
+    for credential in stale + evicted:
+        try:
+            await client.beta.vaults.credentials.delete(
+                credential.id, vault_id=vault_id
+            )
+        except NotFoundError:
+            continue
+        logger.info(
+            f"Deleted virtual MCP credential {credential.id} from vault {vault_id}"
+        )
 
 
 def port_mcp_binding_cache_key(vault_name: str, mcp_server_url: str) -> str:

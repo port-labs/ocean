@@ -34,6 +34,7 @@ async def probe(context: ProbeContext) -> ProbeContext:
     return context
 
 
+@ocean.on_incremental_resync(Kinds.INCIDENTS)
 @ocean.on_resync(Kinds.INCIDENTS)
 async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
     logger.info(f"Listing Pagerduty resource: {kind}")
@@ -43,11 +44,8 @@ async def on_incidents_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyIncidentResourceConfig, event.resource_config
     ).selector
 
-    query_params = selector.api_query_params
-
-    async for incidents in pager_duty_client.paginate_request_to_pager_duty(
-        resource=Kinds.INCIDENTS,
-        params=query_params.generate_request_params() if query_params else None,
+    async for incidents in pager_duty_client.paginate_incidents(
+        selector.api_query_params, changed_since=active_incremental_cursor()
     ):
         logger.info(f"Received batch with {len(incidents)} incidents")
 

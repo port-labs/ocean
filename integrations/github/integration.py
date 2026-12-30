@@ -43,6 +43,7 @@ from github.core.exporters.plugin_exporter.utils import (
     PluginProvider,
 )
 from github.core.exporters.mcp_exporter.utils import DEFAULT_MCP_PATHS
+from github.core.exporters.ci_agent_exporter.constants import DEFAULT_CI_AGENT_PATHS
 from github.webhook.live_event_group_selector import get_primary_id
 from github.helpers.pull_request_comments import (
     DEFAULT_PULL_REQUEST_COMMENT_TYPES,
@@ -505,6 +506,65 @@ class GithubMcpResourceConfig(ResourceConfig):
     selector: GithubMcpSelector = Field(
         title="MCP selector",
         description="Selector for discovering and ingesting MCP servers.",
+    )
+
+
+class GithubCiAgentPattern(RepositorySourceModel):
+    path: str = Field(
+        title="Path",
+        description=(
+            "Glob path of files that can define a CI agent: workflow files "
+            "(e.g. '.github/workflows/*.yml') or Copilot agent profiles "
+            "(e.g. '.github/agents/*.md')."
+        ),
+    )
+
+    class Config:
+        extra = "forbid"
+
+
+class GithubCiAgentSelector(Selector):
+    paths: list[GithubCiAgentPattern] = Field(
+        title="Paths",
+        default=[GithubCiAgentPattern(path=path) for path in DEFAULT_CI_AGENT_PATHS],
+        description=(
+            "Glob patterns for CI agent discovery. Each entry can set organization "
+            "and repos (same shape as the file kind). Multiple entries enable "
+            "multi-org filtration. Only files that run a known AI agent become "
+            "entities: agent actions, agent CLIs run headless, scripts importing "
+            "an agent SDK, local actions wrapping an agent, compiled GitHub "
+            "Agentic Workflows (*.lock.yml) and Copilot agent profiles. Scripts, "
+            "local action.yml files and gh-aw Markdown sources are read on "
+            "demand and do not need their own pattern. A gh-aw Markdown source "
+            "without its committed lock file is not an agent, since only the "
+            "lock file runs. A reusable workflow in the same repository is "
+            "detected from its own file, not from the workflows that call it."
+        ),
+    )
+
+    class Config:
+        @staticmethod
+        def schema_extra(schema: dict[str, Any], model: type[BaseModel]) -> None:
+            default_paths = model.__fields__["paths"].default
+            schema["properties"]["paths"]["default"] = [
+                path.dict(by_alias=True, exclude_none=True, exclude_defaults=True)
+                for path in default_paths
+            ]
+
+
+class GithubCiAgentResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[dict[str, tuple[str, ...]]] = {
+        "pat": ("repo",),
+        "app": ("contents",),
+    }
+
+    kind: Literal[ObjectKind.CI_AGENT] = Field(
+        title="Github CI Agent",
+        description="CI agent (AI agent running in GitHub Actions or defined as a Copilot agent profile) resource kind.",
+    )
+    selector: GithubCiAgentSelector = Field(
+        title="CI agent selector",
+        description="Selector for discovering and ingesting CI agents.",
     )
 
 
@@ -1290,6 +1350,15 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
             + _INCREMENTAL_SYNC_SELECTOR_NOTE
         ),
     )
+    include_jobs: bool = Field(
+        title="Include Jobs",
+        alias="includeJobs",
+        default=False,
+        description=(
+            "Attach each workflow run's jobs under `__jobs`. "
+            "Costs one extra REST call per workflow run."
+        ),
+    )
 
     @property
     def created_after(self) -> str | None:
@@ -1434,6 +1503,7 @@ class GithubPortAppConfig(PortAppConfig):
         | GithubSkillResourceConfig
         | GithubPluginResourceConfig
         | GithubMcpResourceConfig
+        | GithubCiAgentResourceConfig
         | GithubBranchConfig
         | GithubSecretScanningAlertConfig
         | GithubUserConfig
@@ -1462,8 +1532,8 @@ class GitManipulationHandler(JQEntityProcessor):
                 f"DEPRECATION: Using 'file://' prefix in mappings is deprecated and will be removed in a future version. "
                 f"Pattern: '{pattern}'. "
                 f"Use the 'includedFiles' selector instead. Example: "
-                f"selector.includedFiles: ['{pattern[len(FILE_PROPERTY_PREFIX):]}'] "
-                f'and mapping: .__includedFiles["{pattern[len(FILE_PROPERTY_PREFIX):]}"]'
+                f"selector.includedFiles: ['{pattern[len(FILE_PROPERTY_PREFIX) :]}'] "
+                f'and mapping: .__includedFiles["{pattern[len(FILE_PROPERTY_PREFIX) :]}"]'
             )
             entity_processor = FileEntityProcessor
         else:
