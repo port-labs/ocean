@@ -1,11 +1,22 @@
 import asyncio
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any, Literal
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
+from itertools import batched
 
 import httpx
 from loguru import logger
 from consts import ALL_EVENTS
+from kinds import Kinds
+from clients.incremental import (
+    CHANGE_FEED_OVERLAP,
+    PagerDutyChangeFeedTooLargeError,
+    build_single_incident_params,
+    get_incident_ids_changed_between,
+    incident_matches_query_params,
+)
+from integration import PagerdutyIncidentAPIQueryParams
 from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
@@ -29,6 +40,10 @@ PAGE_SIZE = 100
 OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
+
+# Changed incidents are fetched this many at a time, and each batch is yielded as one,
+# so it also sets how many incidents share one analytics call.
+CHANGED_INCIDENTS_FETCH_BATCH_SIZE = 100
 
 
 class PagerDutyEndpointNotFoundError(Exception):
@@ -128,12 +143,80 @@ class PagerDutyClient(OAuthClient):
                 )
                 raise
 
+    async def paginate_incidents(
+        self,
+        query_params: PagerdutyIncidentAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_incident_ids_changed_between(
+                    self,
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                    MAX_PAGERDUTY_RESOURCES,
+                )
+            except (PagerDutyChangeFeedTooLargeError, httpx.HTTPError) as err:
+                logger.warning(
+                    f"Could not read the change feed since {changed_since}, "
+                    f"listing every incident instead: {err}"
+                )
+
+        if changed_ids is None:
+            async for incidents in self.paginate_request_to_pager_duty(
+                resource=Kinds.INCIDENTS,
+                params=(
+                    query_params.generate_request_params() if query_params else None
+                ),
+            ):
+                yield incidents
+            return
+
+        logger.info(
+            f"{len(changed_ids)} incidents created or updated since {changed_since}"
+        )
+        for batch in batched(changed_ids, CHANGED_INCIDENTS_FETCH_BATCH_SIZE):
+            incidents = await self._get_incidents_by_id(
+                batch, query_params or PagerdutyIncidentAPIQueryParams()
+            )
+            if incidents:
+                yield incidents
+
+    async def _get_incidents_by_id(
+        self, incident_ids: Sequence[str], query_params: PagerdutyIncidentAPIQueryParams
+    ) -> list[dict[str, Any]]:
+        """The incidents behind `incident_ids` that still exist and match `query_params`."""
+        single_params = build_single_incident_params(query_params)
+        responses = await asyncio.gather(
+            *(
+                self.get_single_resource(Kinds.INCIDENTS, incident_id, single_params)
+                for incident_id in incident_ids
+            )
+        )
+        incidents = []
+        for incident_id, response in zip(incident_ids, responses):
+            # A deleted incident answers 404, which comes back as an empty body.
+            if not (incident := response.get("incident")):
+                logger.warning(
+                    f"Skipping incident {incident_id}, it no longer exists in PagerDuty"
+                )
+            elif incident_matches_query_params(incident, query_params):
+                incidents.append(incident)
+        return incidents
+
     async def get_single_resource(
-        self, object_type: str, identifier: str
+        self,
+        object_type: str,
+        identifier: str,
+        query_params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
             data = await self.send_api_request(
-                endpoint=f"{object_type}/{identifier}", method="GET"
+                endpoint=f"{object_type}/{identifier}",
+                method="GET",
+                query_params=query_params,
             )
             return data
         except (httpx.HTTPStatusError, httpx.HTTPError) as e:
