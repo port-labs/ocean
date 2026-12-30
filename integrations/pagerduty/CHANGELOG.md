@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.11.0 (2026-12-30)
+
+
+### Features
+
+- Added incremental resync for the incidents kind. Each run reads the account's log entries since the last run and re-fetches only the incidents that changed, falling back to listing every incident when the change feed cannot be read
+
+
 ## 0.10.23 (2026-12-30)
 
 
