@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-12-30)
+
+
+### Features
+
+- Add the copilot-agent-task and copilot-agent-session kinds from the GitHub Agent Tasks API, a githubOrganization setting that the agent kinds read from, and retries for GitHub rate-limited 403 responses
+
+
 ## 0.3.205 (2026-12-29)
 
 
