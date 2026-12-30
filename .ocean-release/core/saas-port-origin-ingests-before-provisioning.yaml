@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Added the defer_port_provisioning setting. When it is enabled for a SaaS integration with the Port resources origin, the integration creates its default mapping and blueprints at startup and leaves the resources uninitialized for Port to provision after the first resync, instead of waiting for Port's provisioning before ingesting
