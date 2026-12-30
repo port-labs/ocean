@@ -199,6 +199,12 @@
                     "type": "string",
                     "title": "Reference"
                 },
+                "url": {
+                    "type": "string",
+                    "title": "URL",
+                    "format": "url",
+                    "description": "Link to the thread in Plain"
+                },
                 "externalId": {
                     "type": "string",
                     "title": "External ID"

@@ -1,6 +1,6 @@
 """Plain rate limit wrapper for Ocean's centralized (Redis) rate limiter.
 
-Syncs, live events and actions share one Plain quota per API key. Every pod
+Syncs, live events and actions share one Plain quota per workspace. Every pod
 publishes Plain's ``x-ratelimit-*`` headers to one Redis pool and waits on it
 before each request, with Ocean's default thresholds. A 429 blocks the pool for
 Ocean's default period. Without the centralized limiter nothing paces requests

@@ -9,7 +9,10 @@ from port_ocean.clients.port.types import UserAgentType
 from port_ocean.config.settings import IntegrationConfiguration
 from port_ocean.context.ocean import PortOceanContext
 from port_ocean.core.defaults.common import Defaults
-from port_ocean.core.defaults.initialization.initialize import _initialize_defaults
+from port_ocean.core.defaults.initialization.initialize import (
+    _initialize_defaults,
+    _verify_integration_configuration,
+)
 from port_ocean.core.handlers.port_app_config.models import PortAppConfig
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.core.models import (
@@ -80,6 +83,8 @@ def mock_integration_config() -> IntegrationConfiguration:
     config.actions_processor.enabled = False
     config.integration.incremental_sync_enabled = False
     config.processing_mode = ProcessingMode.ocean_core
+    config.runtime = Runtime.OnPrem
+    config.defer_port_provisioning = False
     return config
 
 
@@ -670,6 +675,88 @@ async def test_port_setup_integration_exists_config_not_empty(
 
 
 @pytest.mark.asyncio
+async def test_port_setup_saas_creates_defaults_without_marking_initialized(
+    mock_port_client: PortClient,
+    mock_defaults: Defaults,
+    mock_integration_config: IntegrationConfiguration,
+    mock_port_app_config_class: type[PortAppConfig],
+) -> None:
+    """Test PortOriginSetup on SaaS with deferred provisioning - should ingest with the defaults and leave Port's provisioning pending."""
+    mock_integration_config.runtime = Runtime.Saas
+    mock_integration_config.defer_port_provisioning = True
+    mock_port_client.patch_integration_config = AsyncMock()  # type: ignore[method-assign]
+    mock_port_client.get_current_integration.return_value = {  # type: ignore[attr-defined]
+        "identifier": "test-integration",
+        "config": {},
+        "createPortResourcesOrigin": CreatePortResourcesOrigin.Port.value,
+        "installationAppType": "test-integration",
+        "version": "1.0.0",
+        "actionsProcessingEnabled": False,
+        "incrementalSyncEnabled": False,
+    }
+
+    async def get_blueprint_side_effect(
+        identifier: str, should_log: bool = True
+    ) -> Blueprint:
+        raise Exception(f"Blueprint {identifier} not found")
+
+    mock_port_client.get_blueprint.side_effect = get_blueprint_side_effect  # type: ignore[attr-defined]
+
+    async def create_blueprint_side_effect(
+        blueprint: dict[str, Any], user_agent_type: UserAgentType | None = None
+    ) -> dict[str, Any]:
+        return {"identifier": blueprint["identifier"], **blueprint}
+
+    mock_port_client.create_blueprint.side_effect = create_blueprint_side_effect  # type: ignore[attr-defined]
+
+    with patch(
+        "port_ocean.core.defaults.initialization.default_origin_setup.get_port_integration_defaults",
+        return_value=mock_defaults,
+    ):
+        await _initialize_defaults(mock_port_app_config_class, mock_integration_config)
+
+    mock_port_client.poll_integration_until_default_provisioning_is_complete.assert_not_called()  # type: ignore[attr-defined]
+    mock_port_client.patch_integration_config.assert_called_once()
+    mock_port_client.create_blueprint.assert_called()  # type: ignore[attr-defined]
+    for call in mock_port_client.patch_integration.call_args_list:  # type: ignore[attr-defined]
+        assert "are_port_resources_initialized" not in call.kwargs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("runtime", "defer_port_provisioning"),
+    [
+        (Runtime.Saas, False),
+        (Runtime.OnPrem, True),
+    ],
+)
+async def test_port_setup_waits_for_provisioning_unless_deferred_on_saas(
+    mock_port_client: PortClient,
+    mock_integration_config: IntegrationConfiguration,
+    mock_port_app_config_class: type[PortAppConfig],
+    runtime: Runtime,
+    defer_port_provisioning: bool,
+) -> None:
+    """Test PortOriginSetup without deferred provisioning, or on a self-hosted runtime - should keep waiting for Port's provisioning."""
+    mock_integration_config.runtime = runtime
+    mock_integration_config.defer_port_provisioning = defer_port_provisioning
+    mock_port_client.get_current_integration.return_value = {  # type: ignore[attr-defined]
+        "identifier": "test-integration",
+        "config": {},
+        "createPortResourcesOrigin": CreatePortResourcesOrigin.Port.value,
+        "installationAppType": "test-integration",
+        "version": "1.0.0",
+        "actionsProcessingEnabled": False,
+        "incrementalSyncEnabled": False,
+    }
+
+    await _initialize_defaults(mock_port_app_config_class, mock_integration_config)
+
+    mock_port_client.poll_integration_until_default_provisioning_is_complete.assert_called_once()  # type: ignore[attr-defined]
+    mock_port_client.create_blueprint.assert_not_called()  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
 async def test_none_origin_provision_enabled_integration_not_exists(
     mock_port_client: PortClient,
     mock_integration_config: IntegrationConfiguration,
@@ -911,3 +998,27 @@ async def test_verify_patches_incremental_sync_enabled_when_diverged(
     ]
     assert len(verify_calls) == 1
     assert verify_calls[0].kwargs["incremental_sync_enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_processing_mode_is_always_patched_as_dsp(
+    mock_port_client: PortClient,
+    mock_integration_config: IntegrationConfiguration,
+) -> None:
+    mock_integration_config.processing_mode = ProcessingMode.ocean_core
+    integration = {
+        "installationAppType": "test-integration",
+        "version": "1.0.0",
+        "actionsProcessingEnabled": False,
+        "incrementalSyncEnabled": False,
+        "changelogDestination": {},
+        "processingMode": ProcessingMode.ocean_core,
+    }
+
+    await _verify_integration_configuration(mock_integration_config, integration)
+
+    mock_port_client.patch_integration.assert_awaited_once()  # type: ignore[attr-defined]
+    assert (
+        mock_port_client.patch_integration.call_args.kwargs["processing_mode"]  # type: ignore[attr-defined]
+        == ProcessingMode.dsp
+    )

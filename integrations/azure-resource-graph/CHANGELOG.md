@@ -7,6 +7,134 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.299-beta (2026-12-30)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.2.0
+
+
+## 0.2.298-beta (2026-12-29)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.1
+
+
+## 0.2.297-beta (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.1.0
+
+
+## 0.2.296-beta (2026-12-28)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.1
+
+
+## 0.2.295-beta (2026-12-27)
+
+
+### Improvements
+
+- Bumped ocean version to ^1.0.0
+
+
+## 0.2.294-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.74.0
+
+
+## 0.2.293-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.73.0
+
+
+## 0.2.292-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.72.0
+
+
+## 0.2.291-beta (2026-12-24)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.71.0
+
+
+## 0.2.290-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.70.0
+
+
+## 0.2.289-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.69.0
+
+
+## 0.2.288-beta (2026-12-23)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.68.0
+
+
+## 0.2.287-beta (2026-12-21)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.5
+
+
+## 0.2.286-beta (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.4
+
+
+## 0.2.285-beta (2026-12-17)
+
+
+### Improvements
+
+- Security fix - bumped the transitive dependency oauthlib from 3.3.1 to 4.0.1 to fix CVE-2026-118669 and CVE-2026-49272
+
+
+## 0.2.284-beta (2026-12-17)
+
+
+### Improvements
+
+- Bumped ocean version to ^0.67.3
+
+
 ## 0.2.283-beta (2026-12-15)
 
 

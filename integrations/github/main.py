@@ -121,6 +121,7 @@ from integration import (
     GithubSkillResourceConfig,
     GithubPluginResourceConfig,
     GithubMcpResourceConfig,
+    GithubCiAgentResourceConfig,
     GithubBranchConfig,
     GithubSecretScanningAlertConfig,
     GithubDeploymentConfig,
@@ -138,6 +139,9 @@ from github.core.exporters.plugin_exporter import (
 )
 from github.core.exporters.mcp_exporter import (
     McpExporter,
+)
+from github.core.exporters.ci_agent_exporter import (
+    CiAgentExporter,
 )
 from github.helpers.repo_selectors import (
     CompositeRepositorySelector,
@@ -540,7 +544,6 @@ async def resync_workflow_runs(
             async for repositories in repo_exporter.get_paginated_resources(
                 options=repo_options
             ):
-                tasks = []
                 for repo in repositories:
                     repo_name = repo["name"]
                     workflow_options = ListWorkflowOptions(
@@ -560,6 +563,7 @@ async def resync_workflow_runs(
                                         status=status,
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
+                                        include_jobs=config.selector.include_jobs,
                                     )
                                 )
                                 for workflow in workflows
@@ -575,13 +579,14 @@ async def resync_workflow_runs(
                                         max_runs=None if sync_cursor else 100,
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
+                                        include_jobs=config.selector.include_jobs,
                                     )
                                 )
                                 for workflow in workflows
                             ]
 
-                    async for runs in stream_async_iterators_tasks(*tasks):
-                        yield runs
+                        async for runs in stream_async_iterators_tasks(*tasks):
+                            yield runs
 
 
 @ocean.on_incremental_resync(ObjectKind.PULL_REQUEST)
@@ -1520,6 +1525,53 @@ async def resync_mcp(
 
     async for servers in mcp_exporter.get_paginated_resources(repo_path_map):
         yield servers
+
+
+@ocean.on_incremental_resync(ObjectKind.CI_AGENT)
+@ocean.on_resync(ObjectKind.CI_AGENT)
+@_resync_per_authenticator
+async def resync_ci_agents(
+    kind: str, authenticator: AbstractGitHubAuthenticator
+) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    """Resync CI agents (workflow files and Copilot agent profiles that run an AI agent); incremental runs only cover files changed since the cursor."""
+    config = cast(GithubCiAgentResourceConfig, event.resource_config)
+    paths = [
+        pattern
+        for pattern in config.selector.paths
+        if can_access_organization(authenticator, pattern.organization)
+    ]
+    if not paths:
+        return
+
+    rest_client = create_github_client(authenticator)
+    org_exporter = RestOrganizationExporter(rest_client)
+    repo_exporter = RestRepositoryExporter(rest_client)
+    ci_agent_exporter = CiAgentExporter(rest_client)
+    app_config = cast(GithubPortAppConfig, event.port_app_config)
+
+    file_patterns = [
+        GithubFilePattern(
+            path=pattern.path,
+            organization=pattern.organization,
+            repos=pattern.repos,
+            # Markdown agent profiles are read as raw text, not parsed.
+            skipParsing=pattern.path.endswith(".md"),
+            validationCheck=False,
+            excludeArchived=pattern.exclude_archived,
+        )
+        for pattern in paths
+    ]
+    pattern_builder = FilePatternMappingBuilder(
+        org_exporter=org_exporter,
+        repo_exporter=repo_exporter,
+        repo_type=app_config.repository_type,
+    )
+    repo_path_map = await pattern_builder.build(
+        file_patterns, changed_since=active_incremental_cursor()
+    )
+
+    async for agents in ci_agent_exporter.get_paginated_resources(repo_path_map):
+        yield agents
 
 
 @ocean.on_resync(ObjectKind.COLLABORATOR)

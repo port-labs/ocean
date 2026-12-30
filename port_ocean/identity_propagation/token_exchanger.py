@@ -14,6 +14,7 @@ from port_ocean.exceptions.identity_propagation import (
     VaultError,
 )
 from port_ocean.identity_propagation.oauth_broker.providers import require_provider
+from port_ocean.identity_propagation.user_token import set_user_token
 from port_ocean.identity_propagation.vault.base import TokenRecord, VaultClient
 from port_ocean.identity_propagation.vault.port_exchange import PortExchangeVaultClient
 from port_ocean.identity_propagation.verifier import IdentityClaims
@@ -57,6 +58,8 @@ def _resolve_target() -> str:
 
 async def resolve_user_token(run: IntegrationRun) -> str | None:
     """Return the user's downstream access token, or None for non-identity runs."""
+    # Workers are reused, so drop the token of the previous run
+    set_user_token(None)
     if not isinstance(run, WorkflowNodeRun) or not run.identity_token:
         return None
 
@@ -106,6 +109,7 @@ async def resolve_user_token(run: IntegrationRun) -> str | None:
         )
         record = await _refresh(vault, claims, target, record)
 
+    set_user_token(record.access_token)
     return record.access_token
 
 

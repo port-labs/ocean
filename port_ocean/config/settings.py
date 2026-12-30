@@ -390,6 +390,9 @@ class IntegrationConfiguration(BaseOceanSettings):
     )
     client_timeout: int = 60
     create_port_resources_origin: CreatePortResourcesOrigin | None = None
+    # TEMPORARY - SaaS only: with the Port origin, ingest with the integration's defaults
+    # and leave the resources for Port to provision after the first resync.
+    defer_port_provisioning: bool = False
     send_raw_data_examples: bool = True
     oauth_access_token_file_path: str | None = None
     base_url: str | None = None
@@ -419,12 +422,18 @@ class IntegrationConfiguration(BaseOceanSettings):
 
     upsert_entities_batch_max_length: int = 20
     upsert_entities_batch_max_size_in_bytes: int = 1024 * 1024
-    lakehouse_enabled: bool = True
+    lakehouse_enabled: bool = Field(
+        default=True,
+        deprecated="Ignored: Ocean always processes through the DSP path.",
+    )
     disable_ip_outbound_blocker: bool | None = None
     trusted_outbound_hosts: list[str] = Field(default_factory=list)
     lakehouse_buffer_interval_seconds: float = 10.0
     lakehouse_buffer_max_count: int = 50
-    processing_mode: ProcessingMode = ProcessingMode.dsp
+    processing_mode: ProcessingMode = Field(
+        default=ProcessingMode.dsp,
+        deprecated="Ignored: Ocean always processes through the DSP path.",
+    )
     yield_items_to_parse_batch_size: int = 200
     process_in_queue_timeout: int = 120
     process_in_queue_max_workers: int = Field(

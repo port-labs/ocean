@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Self
 
-from anthropic import APIStatusError
+from anthropic import APIStatusError, NotFoundError
 from anthropic.types.beta.beta_managed_agents_session import BetaManagedAgentsSession
 from anthropic.types.beta.session_create_params import Agent as SessionAgentParam
 from anthropic.types.beta.sessions.beta_managed_agents_user_message_event import (
@@ -44,8 +44,11 @@ from claude_managed_agents.actions.prompt_images import (
 )
 from claude_managed_agents.actions.types import TriggerAgentSessionOutput
 from claude_managed_agents.actions.utils import (
+    LIVE_LOGS_METADATA_KEY,
+    LiveLogsStatus,
     build_external_id,
     build_session_link,
+    live_logs_marker,
     normalize_session_config,
 )
 from claude_managed_agents.integration import ObjectKind
@@ -208,9 +211,13 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
                 if cached is None:
                     continue
                 vault_id = vault_id or cached.vault_id
-                await remint_port_mcp_credential(
-                    self.client, port_mcp.workflow_run, cached
-                )
+                try:
+                    await remint_port_mcp_credential(
+                        self.client, port_mcp.workflow_run, cached
+                    )
+                except NotFoundError:
+                    # Pruned by another replica since it was cached: resolve it again.
+                    continue
                 urls_to_resolve.discard(url)
 
             if vault_id is None:
@@ -419,11 +426,18 @@ class TriggerAgentExecutor(AbstractAnthropicExecutor):
 
         if inputs.reportSessionStatus:
             try:
-                await self.client.update_session(
-                    session.id,
-                    metadata={"portExternalRunId": external_id},
+                manager = get_stream_manager()
+                metadata: dict[str, str | None] = {"portExternalRunId": external_id}
+                # Marked before the stream connects, so a short turn's webhook waits for it.
+                live = manager.can_track(run)
+                if live:
+                    metadata[LIVE_LOGS_METADATA_KEY] = live_logs_marker(
+                        LiveLogsStatus.STREAMING, run.id
+                    )
+                await self.client.update_session(session.id, metadata=metadata)
+                await manager.track(
+                    session.id, run, after_event_id=user_message.id, marked=live
                 )
-                await get_stream_manager().track(session.id, run)
             except Exception as exc:
                 logger.warning(
                     f"Failed to store portExternalRunId on session "

@@ -10,6 +10,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from port_ocean.core.integrations.base import BaseIntegration
 
+from actions.trigger_agent_executor import TriggerAgentExecutor
 from kinds import ObjectKind
 
 
@@ -48,6 +49,26 @@ class EnterpriseUserUsageMetricsResourceConfig(ResourceConfig):
     )
 
 
+class CopilotAgentTaskResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.COPILOT_AGENT_TASK] = Field(
+        title="GitHub Copilot Agent Task",
+        description=(
+            "Copilot cloud agent tasks, listed per repository. "
+            "Requires a fine-grained PAT with the 'Agent tasks: Read' permission."
+        ),
+    )
+
+
+class CopilotAgentSessionResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.COPILOT_AGENT_SESSION] = Field(
+        title="GitHub Copilot Agent Session",
+        description=(
+            "Sessions (runs) of Copilot cloud agent tasks. "
+            "Requires a fine-grained PAT with the 'Agent tasks: Read' permission."
+        ),
+    )
+
+
 class GithubCopilotPortAppConfig(PortAppConfig):
     resources: list[
         OrganizationUsageMetricsResourceConfig
@@ -55,11 +76,15 @@ class GithubCopilotPortAppConfig(PortAppConfig):
         | OrganizationUserUsageMetricsResourceConfig
         | EnterpriseUsageMetricsResourceConfig
         | EnterpriseUserUsageMetricsResourceConfig
+        | CopilotAgentTaskResourceConfig
+        | CopilotAgentSessionResourceConfig
     ] = Field(
         default_factory=list,
     )  # type: ignore[assignment]
 
 
 class GithubCopilotIntegration(BaseIntegration):
+    action_executors = [TriggerAgentExecutor]
+
     class AppConfigHandlerClass(APIPortAppConfig):
         CONFIG_CLASS = GithubCopilotPortAppConfig

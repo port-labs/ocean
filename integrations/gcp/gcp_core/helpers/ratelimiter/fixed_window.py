@@ -206,6 +206,25 @@ class FixedWindowLimiter(AbstractAsyncContextManager[None]):
 
             return self._request_count < self._max_rate
 
+    async def record(self) -> None:
+        """Count an operation that goes ahead whether or not a slot is free."""
+        async with self._lock:
+            current_time = self._get_current_time()
+            if self._is_window_expired(current_time):
+                self._reset_window(current_time)
+            self._request_count += 1
+
+    async def seconds_until_available(self) -> float:
+        """How long until a slot is free."""
+        async with self._lock:
+            current_time = self._get_current_time()
+            if (
+                self._is_window_expired(current_time)
+                or self._request_count < self._max_rate
+            ):
+                return 0.0
+            return self._time_until_reset(current_time)
+
     async def acquire(self, timeout: float | None = None) -> bool:
         """
         Acquire a slot for an operation, waiting if necessary.

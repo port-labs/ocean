@@ -128,6 +128,11 @@ async def query_api_for_parameters(
 
     Yields:
         Batches of parameter values extracted from API response
+
+    Raises:
+        Exception: Any error fetching the parameter values. Returning no values
+            instead would resolve zero endpoints and let reconciliation delete
+            the kind's entities.
     """
     from initialize_client import init_client
 
@@ -179,6 +184,7 @@ async def query_api_for_parameters(
         logger.error(
             f"Error querying API for parameter values from {param_config.endpoint}: {e}"
         )
+        raise
 
 
 async def resolve_dynamic_endpoints(

@@ -51,9 +51,9 @@ def get_function_location(func: Callable[..., Any]) -> str:
     return f"{file_path}:{line_number}"
 
 
-def get_pyproject_data() -> dict[str, Any] | None:
+def get_pyproject_data(path: Path = Path(".")) -> dict[str, Any] | None:
     try:
-        with open("./pyproject.toml", "rb") as toml_file:
+        with open(path / "pyproject.toml", "rb") as toml_file:
             pyproject_data = tomli.load(toml_file)
             return pyproject_data.get("project") or pyproject_data.get("tool", {}).get(
                 "poetry"
@@ -62,8 +62,8 @@ def get_pyproject_data() -> dict[str, Any] | None:
         return None
 
 
-def get_integration_version() -> str:
-    if data := get_pyproject_data():
+def get_integration_version(path: Path = Path(".")) -> str:
+    if data := get_pyproject_data(path):
         return data["version"]
     return ""
 

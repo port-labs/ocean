@@ -23,8 +23,10 @@ class DefaultOriginSetup(BaseSetup):
         port_client: PortClient,
         integration_config: IntegrationConfiguration,
         config_class: type[PortAppConfig],
+        mark_port_resources_initialized: bool = True,
     ):
         super().__init__(port_client, integration_config, config_class)
+        self._mark_port_resources_initialized = mark_port_resources_initialized
         defaults: Defaults | None = get_port_integration_defaults(
             config_class, integration_config.resources_path
         )
@@ -72,7 +74,7 @@ class DefaultOriginSetup(BaseSetup):
             has_initialized = True
             raise ExceptionGroup[Exception](str(e), e.errors)
         finally:
-            if has_initialized:
+            if has_initialized and self._mark_port_resources_initialized:
                 await self.port_client.patch_integration(
                     are_port_resources_initialized=True,
                 )

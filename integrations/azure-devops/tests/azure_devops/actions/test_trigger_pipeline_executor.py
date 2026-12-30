@@ -1,5 +1,5 @@
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
@@ -9,13 +9,19 @@ from azure_devops.actions.exceptions import (
 )
 from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from azure_devops.actions.trigger_pipeline_executor import TriggerPipelineExecutor
-from azure_devops.client.azure_devops_client import RunPipelineOptions
+from azure_devops.client.auth import BearerAuthProvider
+from azure_devops.client.azure_devops_client import (
+    AzureDevopsClient,
+    RunPipelineOptions,
+)
 from port_ocean.core.models import (
     ActionRun,
     IntegrationActionInvocationPayload,
     RunStatus,
 )
 from port_ocean.context.ocean import PortOceanContext
+from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
+from port_ocean.identity_propagation.user_token import set_user_token
 
 
 def _make_run(props: dict[str, Any]) -> ActionRun:
@@ -276,9 +282,6 @@ async def test_client_for_token_builds_azure_devops_client_with_bearer_auth(
     client: MagicMock,
     mock_context: PortOceanContext,
 ) -> None:
-    from azure_devops.client.auth import BearerAuthProvider
-    from azure_devops.client.azure_devops_client import AzureDevopsClient
-
     client._organization_base_url = "https://dev.azure.com/org"
     client.webhook_auth_username = "hook-user"
     client.excluded_tags = ["tag1"]
@@ -291,3 +294,26 @@ async def test_client_for_token_builds_azure_devops_client_with_bearer_auth(
     assert token_client.excluded_tags == ["tag1"]
     assert isinstance(token_client._auth_provider, BearerAuthProvider)
     await token_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_rejected_user_token_requires_user_auth(
+    mock_context: PortOceanContext,
+) -> None:
+    set_user_token("user-token")
+    api_client = AzureDevopsClient(
+        "https://dev.azure.com/org",
+        BearerAuthProvider("user-token"),
+        "hook-user",
+        centralized_rate_limit=False,
+    )
+
+    with (
+        patch.object(
+            httpx.AsyncHTTPTransport,
+            "handle_async_request",
+            AsyncMock(return_value=httpx.Response(401)),
+        ),
+        pytest.raises(UserAuthRequiredError),
+    ):
+        await api_client.get_repository_pull_request("proj", "repo", "1")

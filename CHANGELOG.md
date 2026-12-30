@@ -7,6 +7,126 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.2.0 (2026-12-30)
+
+
+### Features
+
+- Added the defer_port_provisioning setting. When it is enabled for a SaaS integration with the Port resources origin, the integration creates its default mapping and blueprints at startup and leaves the resources uninitialized for Port to provision after the first resync, instead of waiting for Port's provisioning before ingesting
+
+
+## 1.1.1 (2026-12-29)
+
+
+### Bug Fixes
+
+- Report the integration resync state as failed when any kind fails during a full resync, instead of completed
+
+
+## 1.1.0 (2026-12-28)
+
+
+### Improvements
+
+- Integration definitions sync at startup no longer depends on the FACTORY_CUSTOM_EXECUTORS organization feature flag
+
+
+## 1.0.1 (2026-12-28)
+
+
+### Bug Fixes
+
+- Pause identity-propagated runs and ask the user to sign in again when the provider rejects their token before it expires, instead of failing the run
+
+
+## 1.0.0 (2026-12-27)
+
+
+### Breaking Changes
+
+- The FactoryExecutor contract now expects `prompt`, `sessionId` and each setting as separate action inputs instead of `task` and `settings`, and a setting declared with `sensitive_field()` must be a sensitive input too. `task` is optional
+
+
+## 0.74.0 (2026-12-24)
+
+
+### Features
+
+- Added the FactoryExecutor contract (start, resume and cancel actions, settings and instructions) that an integration sets as `factory_executor` to run as a factory executor, published as the `factory-executor` definition, and the `FactoryTaskEnvelope` model of the task that its start and resume actions receive. Added `ACTION_EXECUTION_IDENTITIES` to action executors, published in the `actions` definition as the execution identities Port lets the action run with
+
+
+## 0.73.0 (2026-12-24)
+
+
+### Features
+
+- At startup, integrations compare the sha256 of each of their definitions (spec, port-app-config, port-app-config-ui and actions) with the ones Port has, and send the definitions only when they differ, so Port shows the schemas of the code that is actually running. The sync is gated by the organization feature flag FACTORY_CUSTOM_EXECUTORS. It runs in the background and a failure does not affect the integration
+
+
+## 0.72.0 (2026-12-24)
+
+
+### Deprecations
+
+- Deprecated the `ocean port-app-config schema` command in favor of `ocean definitions export`, which the release workflow now uses to upload every definition and their manifest
+
+
+## 0.71.0 (2026-12-24)
+
+
+### Features
+
+- Added the integration definitions registry (spec, port-app-config, port-app-config-ui and actions) and the `ocean definitions export` command, which writes each definition as JSON together with a manifest of their sha256 values, so Port can tell whether a running integration matches its release
+
+
+## 0.70.0 (2026-12-23)
+
+
+### Improvements
+
+- Remove the in-Ocean transform, load, and reconcile path; resync and live events only extract raw data and deliver it via lakehouse ingest and DSP lifecycle.
+
+
+## 0.69.0 (2026-12-23)
+
+
+### Improvements
+
+- Ocean now always processes through the DSP path. The processing_mode and lakehouse_enabled settings are accepted but ignored, and outbound access to the Port ingest endpoint is required. Live-event webhook processing fails when lakehouse ingest fails instead of dropping the batch silently.
+
+
+## 0.68.0 (2026-12-23)
+
+
+### Features
+
+- Action executors can declare ACTION_INPUTS, ACTION_ICON and ACTION_DESCRIPTION and integrations list them in `action_executors`, so their actions can be published with the JSON schema of their inputs. A new `JqObject` input type renders as format jqObject. The port_app_config schema generation moved into shared builders with no change in output
+
+
+## 0.67.5 (2026-12-21)
+
+
+### Bug Fixes
+
+- Functions registered with on_resync_complete now run after a resync that was handed off to the DSP, as they do after a resync that was reconciled by Ocean. A resync_complete hook that raises is now logged and no longer fails the resync or stops the remaining hooks.
+
+
+## 0.67.4 (2026-12-17)
+
+
+### Improvements
+
+- The integration testing harness now mocks the lifecycle and lakehouse ingest endpoints, derives entities from the raw data posted to the lakehouse, and approximates reconciliation deletes with the threshold, enableDelete and related-entity rules of Ocean's own reconciliation
+
+
+## 0.67.3 (2026-12-17)
+
+
+### Improvements
+
+- Integration scaffolding now writes a Makefile that includes shared infra instead of symlinking it.
+
+
 ## 0.67.2 (2026-12-15)
 
 
