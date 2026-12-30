@@ -9,7 +9,7 @@ from port_ocean.core.defaults.initialization.default_origin_setup import (
 )
 from port_ocean.core.defaults.initialization.port_origin_setup import PortOriginSetup
 from port_ocean.core.handlers.port_app_config.models import PortAppConfig
-from port_ocean.core.models import CreatePortResourcesOrigin
+from port_ocean.core.models import CreatePortResourcesOrigin, Runtime
 
 
 class InitializationFactory:
@@ -38,6 +38,21 @@ class InitializationFactory:
         Returns:
             Appropriate BaseSetup instance
         """
+        if (
+            origin == CreatePortResourcesOrigin.Port
+            and integration_config.runtime == Runtime.Saas
+            and integration_config.defer_port_provisioning
+        ):
+            # Port provisions its resources after the first resync, so SaaS
+            # ingests with the integration's defaults until then and leaves
+            # the resources uninitialized for Port to complete.
+            return DefaultOriginSetup(
+                port_client=ocean.port_client,
+                integration_config=integration_config,
+                config_class=config_class,
+                mark_port_resources_initialized=False,
+            )
+
         return InitializationFactory._SETUP_CLASSES[origin](
             port_client=ocean.port_client,
             integration_config=integration_config,
