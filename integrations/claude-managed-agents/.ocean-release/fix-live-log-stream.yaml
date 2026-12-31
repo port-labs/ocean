@@ -1,3 +1,0 @@
-bump: patch
-changelog-type: bugfix
-changelog: Fix Claude session logs not showing while the session runs, and free the live stream slot when Claude rejects a request
