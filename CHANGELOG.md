@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.2.1 (2026-12-31)
+
+
+### Bug Fixes
+
+- Fixed the HTTP client holding back all server-sent events until the server closed the connection, when streaming is disabled
+
+
 ## 1.2.0 (2026-12-30)
 
 
