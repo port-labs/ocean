@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.22 (2026-12-31)
+
+
+### Bug Fixes
+
+- Fix Claude session logs not showing while the session runs, and free the live stream slot when Claude rejects a request
+
+
 ## 0.19.21 (2026-12-30)
 
 

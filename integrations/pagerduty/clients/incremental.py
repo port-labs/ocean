@@ -1,10 +1,9 @@
-"""Which PagerDuty incidents changed since a point in time.
+"""Which PagerDuty resources changed since a point in time.
 
-The incident list endpoint can only be filtered by creation time, so changes
-are read from the account's log entries instead: every state change of an
-incident (triggered, acknowledged, resolved, reassigned, edited) is one entry.
-The ids found there are then fetched one by one and checked against the
-selector, because an incident fetched by id ignores the list filters.
+The list endpoints cannot be filtered by update time, so changes are read from
+the account's log entries (incidents) or audit trail (schedules, services and
+escalation policies). The ids found there are fetched one by one and checked
+against the selector, because a resource fetched by id ignores the list filters.
 """
 
 from datetime import datetime, timedelta
@@ -19,23 +18,38 @@ if TYPE_CHECKING:
     from clients.pagerduty import PagerDutyClient
 
 LOG_ENTRIES_ENDPOINT = "log_entries"
+AUDIT_RECORDS_ENDPOINT = "audit/records"
 
 # With no `since`, `until` or `date_range=all`, the incident list only covers
 # the last month, so an older incident must not be sent by an incremental run.
 DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
-# Log entries land a little after the change they record, so the window starts
-# slightly before the point it was asked to start from. Re-reading an incident
-# is harmless because the upsert is idempotent.
+# The kinds read through the audit trail, with the key their single-resource
+# endpoint wraps its body in. Shift-based schedules (`schedules_v3`) are left out:
+# the classic API can neither list nor fetch them.
+SINGLE_RESOURCE_KEYS = {
+    "schedules": "schedule",
+    "services": "service",
+    "escalation_policies": "escalation_policy",
+}
+
+# Ignored by the single-resource endpoints, so checked on each fetched resource.
+LIST_ONLY_FILTERS = ("team_ids[]", "user_ids[]", "sort_by")
+
+# `until` may not be more than 31 days after `since`.
+MAX_AUDIT_RECORDS_WINDOW = timedelta(days=31)
+
+# The feeds lag a little behind a change, so the window starts early. Re-reading a
+# resource is an idempotent upsert.
 CHANGE_FEED_OVERLAP = timedelta(minutes=2)
 
 
 class PagerDutyChangeFeedTooLargeError(Exception):
-    """The window holds more log entries than offset pagination can reach."""
+    """The window is more than the change feed can cover in one read."""
 
 
 class PagerDutyChangeFeedUnavailableError(Exception):
-    """The change feed answered with something other than a page of entries."""
+    """The change feed answered with something other than a page."""
 
 
 def build_single_incident_params(
@@ -138,4 +152,65 @@ def _created_in_query_window(
         query_params.until
     ):
         return False
+    return True
+
+
+async def get_resource_ids_changed_between(
+    client: "PagerDutyClient",
+    resource_type: str,
+    since: datetime,
+    until: datetime,
+    page_size: int,
+) -> list[str]:
+    """Ids of the `resource_type` resources the audit trail shows created or updated in the window."""
+    if until - since > MAX_AUDIT_RECORDS_WINDOW:
+        raise PagerDutyChangeFeedTooLargeError(
+            f"The audit trail can be read {MAX_AUDIT_RECORDS_WINDOW.days} days at a time, "
+            f"asked for {since} to {until}"
+        )
+
+    resource_ids: dict[str, None] = {}
+    cursor: str | None = None
+    while True:
+        params: dict[str, Any] = {
+            "since": to_rfc3339(since),
+            "until": to_rfc3339(until),
+            "root_resource_types[]": [resource_type],
+            "actions[]": ["create", "update"],
+            "limit": page_size,
+        }
+        if cursor:
+            params["cursor"] = cursor
+        data = await client.send_api_request(
+            endpoint=AUDIT_RECORDS_ENDPOINT, query_params=params
+        )
+        # `send_api_request` turns a 404 into `{}`, which must not read as "no changes".
+        if "records" not in data:
+            raise PagerDutyChangeFeedUnavailableError(
+                f"Unexpected audit records response: {data}"
+            )
+        for record in data["records"]:
+            if resource_id := (record.get("root_resource") or {}).get("id"):
+                resource_ids[resource_id] = None
+        if not (cursor := data.get("next_cursor")):
+            return list(resource_ids)
+
+
+def resource_matches_list_filters(
+    resource: dict[str, Any], request_params: dict[str, Any] | None
+) -> bool:
+    """Whether a resource fetched by id passes the selector's `team_ids` / `user_ids`."""
+    if not request_params:
+        return True
+    if team_ids := request_params.get("team_ids[]"):
+        if not {team.get("id") for team in resource.get("teams") or []} & set(team_ids):
+            return False
+    if user_ids := request_params.get("user_ids[]"):
+        targets = {
+            target.get("id")
+            for rule in resource.get("escalation_rules") or []
+            for target in rule.get("targets") or []
+        }
+        if not targets & set(user_ids):
+            return False
     return True

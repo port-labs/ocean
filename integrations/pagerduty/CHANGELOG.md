@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.13.0 (2026-12-31)
+
+
+### Features
+
+- Added incremental resync for the schedules, services and escalation_policies kinds. Each run reads the audit trail since the last run and re-fetches only the resources that were created or updated, with the on-call users and analytics recomputed for the edited services and policies, failing the run when the audit trail cannot be read (for example when the token lacks the audit_records.read scope or the plan has no Audit Trail), so the cursor does not advance past changes it never saw, and listing everything only when the window is too large for the audit trail. The on-call users and analytics of unchanged services and policies refresh on the next full resync
+
+
+## 0.12.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Added the incident assignee and on-call user relations, along with incident resolution fields
+
+
 ## 0.11.1 (2026-12-30)
 
 

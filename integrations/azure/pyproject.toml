@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "azure"
-version = "0.10.20"
+version = "0.11.0"
 description = "Azure integration"
 authors = ["Tom Tankilevitch <tom@getport.io>"]
 
@@ -14,6 +14,7 @@ aiohttp = "^3.14.3"
 azure-core = "^1.39.0"
 cloudevents = "^1.9.0"
 azure-mgmt-subscription = "^3.1.1"
+microsoft-agents-copilotstudio-client = "~1.11.0"
 
 [tool.poetry.group.dev.dependencies]
 # Uncomment this if you want to debug the ocean core together with your integration
