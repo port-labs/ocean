@@ -1,0 +1,20 @@
+{
+  "key": "payments-docker-prod-local",
+  "description": "Payments images released to production",
+  "type": "LOCAL",
+  "url": "https://acme.jfrog.io/artifactory/payments-docker-prod-local",
+  "packageType": "Docker",
+  "__storage": {
+    "repoKey": "payments-docker-prod-local",
+    "repoType": "LOCAL",
+    "foldersCount": 35,
+    "filesCount": 178,
+    "usedSpace": "1.23 GB",
+    "usedSpaceInBytes": 1319079730,
+    "itemsCount": 213,
+    "packageType": "Docker",
+    "projectKey": "payments",
+    "percentage": "8.75%"
+  },
+  "__projectKey": "payments"
+}

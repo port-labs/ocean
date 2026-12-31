@@ -1,0 +1,65 @@
+deleteDependentEntities: true
+createMissingRelatedEntities: true
+resources:
+  - kind: project
+    selector:
+      query: "true"
+      # Add "members" for each project's users and groups (2 API calls per project).
+      enrichments: []
+    port:
+      entity:
+        mappings:
+          identifier: .project_key
+          title: .display_name
+          blueprint: '"jfrogProject"'
+          properties:
+            key: .project_key
+            description: .description
+            storageQuotaBytes: .storage_quota_bytes
+            createdAt: if .created then (.created / 1000 | todate) else null end
+            adminPrivileges: .admin_privileges
+            members: .__members
+
+  - kind: repository
+    selector:
+      query: "true"
+    port:
+      entity:
+        mappings:
+          identifier: .key
+          title: .key
+          blueprint: '"jfrogRepository"'
+          properties:
+            key: .key
+            type: .type
+            packageType: .packageType
+            url: .url
+            description: .description
+            filesCount: .__storage.filesCount
+            usedSpaceBytes: .__storage.usedSpaceInBytes
+          relations:
+            project: .__projectKey
+
+  - kind: artifact
+    selector:
+      query: "true"
+      modifiedSinceDays: 30
+    port:
+      entity:
+        mappings:
+          identifier: .repo + "/" + (if .path == "." then "" else .path + "/" end) + .name
+          title: .name
+          blueprint: '"jfrogArtifact"'
+          properties:
+            name: .name
+            path: .repo + "/" + (if .path == "." then "" else .path + "/" end) + .name
+            size: .size
+            sha256: .sha256
+            sha1: .actual_sha1
+            md5: .actual_md5
+            createdAt: .created
+            modifiedAt: .modified
+            createdBy: .created_by
+            modifiedBy: .modified_by
+          relations:
+            repository: .repo

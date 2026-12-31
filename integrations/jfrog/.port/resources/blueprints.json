@@ -1,0 +1,152 @@
+[
+  {
+    "identifier": "jfrogProject",
+    "title": "JFrog Project",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "storageQuotaBytes": {
+          "type": "number",
+          "title": "Storage quota (bytes)"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created at",
+          "format": "date-time"
+        },
+        "adminPrivileges": {
+          "type": "object",
+          "title": "Admin privileges"
+        },
+        "members": {
+          "type": "array",
+          "title": "Members"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "jfrogRepository",
+    "title": "JFrog Repository",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "title": "Key"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type",
+          "enum": [
+            "LOCAL",
+            "REMOTE",
+            "VIRTUAL",
+            "FEDERATED",
+            "DISTRIBUTION"
+          ]
+        },
+        "packageType": {
+          "type": "string",
+          "title": "Package type"
+        },
+        "url": {
+          "type": "string",
+          "title": "URL",
+          "format": "url"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "filesCount": {
+          "type": "number",
+          "title": "Files"
+        },
+        "usedSpaceBytes": {
+          "type": "number",
+          "title": "Used space (bytes)"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "project": {
+        "title": "Project",
+        "target": "jfrogProject",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "jfrogArtifact",
+    "title": "JFrog Artifact",
+    "icon": "JfrogXray",
+    "schema": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "path": {
+          "type": "string",
+          "title": "Path"
+        },
+        "size": {
+          "type": "number",
+          "title": "Size (bytes)"
+        },
+        "sha256": {
+          "type": "string",
+          "title": "SHA-256"
+        },
+        "sha1": {
+          "type": "string",
+          "title": "SHA-1"
+        },
+        "md5": {
+          "type": "string",
+          "title": "MD5"
+        },
+        "createdAt": {
+          "type": "string",
+          "title": "Created at",
+          "format": "date-time"
+        },
+        "modifiedAt": {
+          "type": "string",
+          "title": "Modified at",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "title": "Created by"
+        },
+        "modifiedBy": {
+          "type": "string",
+          "title": "Modified by"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "repository": {
+        "title": "Repository",
+        "target": "jfrogRepository",
+        "required": false,
+        "many": false
+      }
+    }
+  }
+]
