@@ -118,6 +118,29 @@
       "type": "array",
       "required": false,
       "description": "List of Dataverse environment URLs (e.g. https://contoso.crm.dynamics.com) to sync Copilot Studio agents from. Copilot Studio is synced only for the environments listed here. The integration's app registration must be added as an application user in each environment."
+    },
+    {
+      "name": "identityOauthTenantId",
+      "title": "Identity propagation OAuth tenant ID",
+      "description": "Microsoft Entra ID tenant ID of the app registration used so Copilot Studio actions run as the triggering user. Self-hosted callback URL: {OCEAN__BASE_URL}/v1/oauth-broker/callback.",
+      "type": "string",
+      "required": false
+    },
+    {
+      "name": "identityOauthClientId",
+      "title": "Identity propagation OAuth client ID",
+      "description": "Application (client) ID of that app registration. It needs the delegated Power Platform API permission CopilotStudio.Copilots.Invoke.",
+      "type": "string",
+      "required": false,
+      "sensitive": true
+    },
+    {
+      "name": "identityOauthClientSecret",
+      "title": "Identity propagation OAuth client secret",
+      "description": "Client secret of that app registration.",
+      "type": "string",
+      "required": false,
+      "sensitive": true
     }
   ],
   "deploymentMethodRequirements": [
@@ -516,6 +539,40 @@
           "type": "string",
           "required": false,
           "description": "Foundry conversation id; cancels every non-terminal response in that session (responseId wins when set)."
+        }
+      ]
+    },
+    {
+      "name": "trigger_copilot_agent",
+      "icon": "Azure",
+      "description": "Send a message to a published Copilot Studio agent as the user who started the workflow. Requires identity propagation.",
+      "inputs": [
+        {
+          "name": "environmentId",
+          "title": "Environment ID",
+          "type": "string",
+          "required": true,
+          "description": "Power Platform environment ID, the identifier of the Copilot Studio environment entity."
+        },
+        {
+          "name": "agentSchemaName",
+          "title": "Agent schema name",
+          "type": "string",
+          "required": true,
+          "description": "Schema name of the agent, the schemaName property of the Copilot Studio agent entity."
+        },
+        {
+          "name": "message",
+          "title": "Message",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "conversationId",
+          "title": "Conversation ID",
+          "type": "string",
+          "required": false,
+          "description": "Continue a previous conversation, using the conversationId output of an earlier run."
         }
       ]
     }
