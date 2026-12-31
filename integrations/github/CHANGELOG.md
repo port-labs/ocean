@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.40.0 (2026-12-31)
+
+
+### Improvements
+
+- Added the includeCiAgents selector to workflow-run, which attaches the AI agents of each run's workflow file under __ci_agent_external_ids
+
+
 ## 6.39.0 (2026-12-31)
 
 
