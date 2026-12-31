@@ -11,6 +11,8 @@ from clients.incremental import (
     AUDIT_RECORDS_ENDPOINT,
     PagerDutyChangeFeedUnavailableError,
 )
+from pydantic.v1 import ValidationError
+
 from clients.shift_schedules import normalize_shift_schedule
 from clients.pagerduty import PagerDutyClient
 from integration import PagerdutyShiftScheduleAPIQueryParams
@@ -129,6 +131,43 @@ def test_events_that_ended_do_not_count() -> None:
 def test_an_unwrapped_or_empty_response() -> None:
     assert normalize_shift_schedule(detail("P1"))["id"] == "P1"
     assert normalize_shift_schedule({}) == {}
+
+
+def test_null_collections_and_members_without_an_id_are_tolerated() -> None:
+    body = detail("P1", {"type": "user_member"}, {"type": "empty_member"})
+    body["rotations"].append({"events": None})
+    body["rotations"].append({})
+    body["rotations"].append(
+        {"events": [{"assignment_strategy": None}, {"assignment_strategy": {}}]}
+    )
+
+    assert normalize_shift_schedule(body)["users"] == []
+    assert normalize_shift_schedule({**body, "rotations": None})["users"] == []
+
+
+def test_the_other_fields_of_the_response_are_kept() -> None:
+    body = detail("P1", user("U1"))
+    body["teams"] = [{"id": "T1"}]
+
+    result = normalize_shift_schedule({"schedule": body})
+
+    assert result["teams"] == [{"id": "T1"}]
+    assert result["rotations"] == body["rotations"]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"rotations": {"events": []}},
+        {"rotations": [{"events": [{"assignment_strategy": {"members": ["U1"]}}]}]},
+        {"rotations": [{"events": [{"effective_until": "not a date"}]}]},
+    ],
+)
+def test_a_response_of_an_unexpected_shape_fails_to_parse(
+    broken: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError):
+        normalize_shift_schedule({"id": "P1", **broken})
 
 
 @pytest.mark.asyncio
