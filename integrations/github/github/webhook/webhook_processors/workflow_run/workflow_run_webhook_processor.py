@@ -63,6 +63,7 @@ class WorkflowRunWebhookProcessor(BaseWorkflowRunWebhookProcessor):
             repo_name=repo["name"],
             run_id=workflow_run["id"],
             include_jobs=selector.include_jobs,
+            include_ci_agents=selector.include_ci_agents,
         )
 
         data_to_upsert = await exporter.get_resource(options)

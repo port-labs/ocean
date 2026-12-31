@@ -8,6 +8,8 @@ from port_ocean.core.incremental.strategies import ServerSideTimestampStrategy
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE, RAW_ITEM
 from github.clients.http.rest_client import GithubRestClient
 from github.core.exporters.abstract_exporter import AbstractGithubExporter
+from github.core.exporters.ci_agent_exporter import CiAgentExporter
+from github.core.exporters.ci_agent_exporter.paths import is_workflow_path
 from github.core.options import ListWorkflowRunOptions, SingleWorkflowRunOptions
 from github.helpers.utils import (
     enrich_with_organization,
@@ -32,6 +34,68 @@ def build_workflow_run_params(options: ListWorkflowRunOptions) -> dict[str, Any]
 
 
 class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
+    def __init__(self, client: GithubRestClient) -> None:
+        super().__init__(client)
+        self._ci_agent_exporter = CiAgentExporter(client)
+        # Many runs share a workflow file and commit, and are enriched concurrently.
+        self._agent_ids: dict[
+            tuple[str, str, str, str], asyncio.Task[list[str] | None]
+        ] = {}
+        self._file_cache: dict[tuple[str, str, str, str], str | None] = {}
+
+    async def _attach_ci_agents(
+        self, workflow_run: dict[str, Any], organization: str, repo_name: str
+    ) -> dict[str, Any]:
+        """Add ``__ci_agent_external_ids``, or nothing when it cannot be told."""
+        path = workflow_run["path"].split("@")[0]
+        ref = workflow_run["head_sha"]
+        if not is_workflow_path(path):
+            return workflow_run
+
+        key = (organization, repo_name, ref, path)
+        if key not in self._agent_ids:
+            self._agent_ids[key] = asyncio.create_task(
+                self._ci_agent_exporter.get_workflow_agent_ids(
+                    organization=organization,
+                    repo_name=repo_name,
+                    repo_full_name=workflow_run["repository"]["full_name"],
+                    path=path,
+                    ref=ref,
+                    file_cache=self._file_cache,
+                )
+            )
+        try:
+            agent_ids = await self._agent_ids[key]
+        except (httpx.HTTPError, UnicodeDecodeError):
+            logger.warning(
+                f"Failed to read {path} at {ref} in {repo_name} from {organization}; "
+                f"syncing run {workflow_run['id']} without __ci_agent_external_ids",
+                exc_info=True,
+            )
+            return workflow_run
+
+        if agent_ids is None:
+            return workflow_run
+        return {**workflow_run, "__ci_agent_external_ids": agent_ids}
+
+    async def _enrich_run(
+        self,
+        workflow_run: dict[str, Any],
+        organization: str,
+        repo_name: str,
+        include_jobs: bool,
+        include_ci_agents: bool,
+    ) -> dict[str, Any]:
+        if include_jobs:
+            workflow_run = await self._attach_jobs(
+                workflow_run, organization, repo_name
+            )
+        if include_ci_agents:
+            workflow_run = await self._attach_ci_agents(
+                workflow_run, organization, repo_name
+            )
+        return workflow_run
+
     async def _attach_jobs(
         self, workflow_run: dict[str, Any], organization: str, repo_name: str
     ) -> dict[str, Any]:
@@ -77,9 +141,13 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         workflow_run = enrich_with_organization(
             enrich_with_repository(response, repo_name), organization
         )
-        if options.get("include_jobs"):
-            return await self._attach_jobs(workflow_run, organization, repo_name)
-        return workflow_run
+        return await self._enrich_run(
+            workflow_run,
+            organization,
+            repo_name,
+            bool(options.get("include_jobs")),
+            bool(options.get("include_ci_agents")),
+        )
 
     async def get_paginated_resources[ExporterOptionsT: ListWorkflowRunOptions](
         self, options: ExporterOptionsT
@@ -91,6 +159,7 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         max_runs = params.pop("max_runs")
         incremental_active = bool(params.pop("incremental_active", False))
         include_jobs = bool(params.pop("include_jobs", False))
+        include_ci_agents = bool(params.pop("include_ci_agents", False))
         request_params = build_workflow_run_params(cast(ListWorkflowRunOptions, params))
 
         url = f"{self.client.base_url}/repos/{organization}/{repo_name}/actions/workflows/{workflow_id}/runs"
@@ -111,10 +180,16 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
                 )
                 for workflow_run in workflow_runs
             ]
-            if include_jobs:
+            if include_jobs or include_ci_agents:
                 batch = await asyncio.gather(
                     *(
-                        self._attach_jobs(workflow_run, organization, repo_name)
+                        self._enrich_run(
+                            workflow_run,
+                            organization,
+                            repo_name,
+                            include_jobs,
+                            include_ci_agents,
+                        )
                         for workflow_run in batch
                     )
                 )

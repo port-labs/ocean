@@ -24,7 +24,11 @@ from github.core.exporters.ci_agent_exporter.workflow_agents import (
     related_file_requests,
 )
 from github.core.exporters.file_exporter.core import RestFileExporter
-from github.core.exporters.file_exporter.utils import FileObject, decode_content
+from github.core.exporters.file_exporter.utils import (
+    FileObject,
+    decode_content,
+    parse_content,
+)
 from github.core.options import FileContentOptions, ListFileSearchOptions
 from github.helpers.utils import IgnoredError
 from port_ocean.core.ocean_types import ASYNC_GENERATOR_RESYNC_TYPE
@@ -86,6 +90,49 @@ class CiAgentExporter(RestFileExporter):
                 total += len(agents)
                 yield agents
         logger.info(f"ci-agent discovery finished: {total} agent(s) found")
+
+    async def get_workflow_agent_ids(
+        self,
+        *,
+        organization: str,
+        repo_name: str,
+        repo_full_name: str,
+        path: str,
+        ref: str,
+        file_cache: dict[tuple[str, str, str, str], str | None],
+    ) -> list[str] | None:
+        """``external_id`` of each agent the workflow file defines at ``ref``.
+
+        Empty when the file runs no agent, None when there is no file to read.
+        """
+        content = await self._read_text(organization, repo_name, ref, path)
+        if content is None:
+            return None
+        file_obj = cast(
+            FileObject,
+            {
+                "organization": organization,
+                "repository": {"name": repo_name},
+                "branch": ref,
+                "path": path,
+            },
+        )
+        parsed = parse_content(content, path)
+        agents = detect_workflow_agents(
+            path=path,
+            content=parsed,
+            repo_full_name=repo_full_name,
+            related_files=await self._related_files(file_obj, parsed, file_cache),
+        )
+        base = f"{repo_full_name}/{path}"
+        return [
+            (
+                base
+                if agent.identifier == base
+                else f"{base}:{agent.job_display_name or agent.job}"
+            )
+            for agent in agents
+        ]
 
     def _changed(self, path: str, changed_paths: set[str]) -> bool:
         """A workflow is re-read when it changed, or when a file it may read
