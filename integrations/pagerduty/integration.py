@@ -8,7 +8,7 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.utils.relative_time import days_ago, to_rfc3339
-from pydantic.v1 import BaseModel, Field
+from pydantic.v1 import BaseModel, Field, root_validator
 
 
 class ObjectKind:
@@ -117,18 +117,27 @@ class PagerdutyShiftScheduleAPIQueryParams(BaseModel):
     until: int | None = Field(
         default=None,
         title="Until (Months Ahead)",
-        description="Number of months ahead to end the schedule window at.",
+        description="Number of months ahead to end the schedule window at. Must be set together with Since.",
     )
     since: int | None = Field(
         default=None,
         title="Since (Months Ago)",
-        description="Number of months in the past to start the schedule window from.",
+        description="Number of months in the past to start the schedule window from. Must be set together with Until.",
     )
     time_zone: str | None = Field(
         default=None,
         title="Time Zone",
         description="Time zone to use for the schedule. Defaults to the account's time zone. e.g. 'America/New_York', 'Europe/London', 'UTC'.",
     )
+
+    @root_validator(skip_on_failure=True)
+    def since_and_until_come_together(cls, values: dict[str, Any]) -> dict[str, Any]:
+        # `GET /v3/schedules/{id}` rejects a window that has only one bound.
+        if (values.get("since") is None) != (values.get("until") is None):
+            raise ValueError(
+                "since and until must be set together for shift-based schedules"
+            )
+        return values
 
     def generate_request_params(self) -> dict[str, Any]:
         value = self.dict(exclude_none=True)

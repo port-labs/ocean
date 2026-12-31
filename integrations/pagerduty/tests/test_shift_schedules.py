@@ -256,12 +256,26 @@ async def test_a_deleted_shift_schedule_is_skipped(client: PagerDutyClient) -> N
         assert await collect(client, None, changed_since=CURSOR) == []
 
 
+def test_since_and_until_are_accepted_together_or_not_at_all() -> None:
+    assert PagerdutyShiftScheduleAPIQueryParams().generate_request_params() == {}
+    both = PagerdutyShiftScheduleAPIQueryParams(since=1, until=1)
+    assert {"since", "until"} <= set(both.generate_request_params())
+
+
+@pytest.mark.parametrize("since, until", [(1, None), (None, 1)])
+def test_a_window_with_one_bound_is_rejected(
+    since: int | None, until: int | None
+) -> None:
+    with pytest.raises(ValidationError, match="since and until must be set together"):
+        PagerdutyShiftScheduleAPIQueryParams(since=since, until=until)
+
+
 @pytest.mark.asyncio
 async def test_the_selector_params_reach_the_detail_call(
     client: PagerDutyClient,
 ) -> None:
     params = PagerdutyShiftScheduleAPIQueryParams(
-        include=["final_schedule"], time_zone="UTC", since=1
+        include=["final_schedule"], time_zone="UTC", since=1, until=1
     )
     send = router({"S1": detail("S1")})
 
