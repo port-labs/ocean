@@ -1,6 +1,6 @@
 import pytest
 from typing import Any
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 from http import HTTPStatus
@@ -1458,3 +1458,63 @@ class TestSyncTierJitter:
             mock_ocean.config.integration.incremental_sync_enabled = False
             config = RetryConfig(max_backoff_wait=2070.0)
             assert config.sync_tier_multiplier == pytest.approx(1.00)
+
+
+class _RecordingStream(httpx.AsyncByteStream, httpx.SyncByteStream):
+    def __init__(self) -> None:
+        self.was_read = False
+
+    def __iter__(self) -> Iterator[bytes]:
+        self.was_read = True
+        yield b"data: {}\n\n"
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self:
+            yield chunk
+
+
+@pytest.mark.parametrize(
+    "content_type, read_ahead",
+    [
+        ("text/event-stream", False),
+        ("Text/Event-Stream; charset=utf-8", False),
+        ("application/json", True),
+    ],
+)
+class TestEventStreamIsNotReadAhead:
+    """The caller must get an event stream while it is still open."""
+
+    @staticmethod
+    def _transport(content_type: str, body: _RecordingStream) -> RetryTransport:
+        def respond(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200, headers={"content-type": content_type}, stream=body
+            )
+
+        # A logger turns on response size logging, which also reads the body.
+        return RetryTransport(
+            wrapped_transport=httpx.MockTransport(respond), logger=Mock()
+        )
+
+    @pytest.mark.asyncio
+    async def test_async(self, content_type: str, read_ahead: bool) -> None:
+        body = _RecordingStream()
+        transport = self._transport(content_type, body)
+
+        with patch.object(retry_module, "ocean") as mock_ocean:
+            mock_ocean.config.streaming.enabled = False
+            await transport.handle_async_request(
+                httpx.Request("GET", "https://example.com/stream")
+            )
+
+        assert body.was_read is read_ahead
+
+    def test_sync(self, content_type: str, read_ahead: bool) -> None:
+        body = _RecordingStream()
+        transport = self._transport(content_type, body)
+
+        with patch.object(retry_module, "ocean") as mock_ocean:
+            mock_ocean.config.streaming.enabled = False
+            transport.handle_request(httpx.Request("GET", "https://example.com/stream"))
+
+        assert body.was_read is read_ahead

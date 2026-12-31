@@ -564,6 +564,7 @@ async def resync_workflow_runs(
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
                                         include_jobs=config.selector.include_jobs,
+                                        include_ci_agents=config.selector.include_ci_agents,
                                     )
                                 )
                                 for workflow in workflows
@@ -580,6 +581,7 @@ async def resync_workflow_runs(
                                         created=created_filter,
                                         incremental_active=sync_cursor is not None,
                                         include_jobs=config.selector.include_jobs,
+                                        include_ci_agents=config.selector.include_ci_agents,
                                     )
                                 )
                                 for workflow in workflows

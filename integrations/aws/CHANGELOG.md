@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.84-post1 (2026-12-30)
+
+
+### Improvements
+
+- Marked the legacy AWS integration as deprecated in favor of the new AWS (aws-v3) integration
+
+
 ## 0.4.83 (2026-12-30)
 
 
