@@ -1677,14 +1677,14 @@ testing = ["coverage", "pytest", "pytest-benchmark"]
 
 [[package]]
 name = "port-ocean"
-version = "1.2.0"
+version = "1.2.2"
 description = "Port Ocean is a Python framework for building integrations that ingest data into Port, the platform for building your AI software factory."
 optional = false
 python-versions = "<4.0,>=3.12"
 groups = ["main"]
 files = [
-    {file = "port_ocean-1.2.0-py3-none-any.whl", hash = "sha256:341ad77d2cf17b524ee7ecaf9b1b83fd78f7bf14d3bbef02bfbb945588057de2"},
-    {file = "port_ocean-1.2.0.tar.gz", hash = "sha256:d77913c11e942005ca2fc3a959d138cfc09e001546ff34e8da10a0b499884432"},
+    {file = "port_ocean-1.2.2-py3-none-any.whl", hash = "sha256:98678ddab2c9c2c25fb8e7d4ed0f78de20822b7b9cb1052ec0bdfc15754f7ed9"},
+    {file = "port_ocean-1.2.2.tar.gz", hash = "sha256:14965808e7487897427daa329042bd962752e919be7ac2fcb2696f1307df9182"},
 ]
 
 [package.dependencies]
@@ -2716,4 +2716,4 @@ dev = ["black (>=19.3b0) ; python_version >= \"3.6\"", "pytest (>=4.6.2)"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "34439c9fa7af286b043288a8f2167fefc40ff3e4ad70f8f717c95f6f46af2b24"
+content-hash = "7a2778fefe0ec6ba88afa04ad1a497c4bc8149d7175723895ab2ba01551ed8b6"
