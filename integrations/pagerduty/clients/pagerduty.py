@@ -34,6 +34,13 @@ from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.helpers.retry import SKIP_RETRY_EXTENSION_KEY, RetryConfig
 
 from port_ocean.utils.relative_time import days_ago, to_rfc3339
+from clients.shift_schedules import (
+    SHIFT_SCHEDULES_AUDIT_TYPE,
+    SHIFT_SCHEDULES_ENDPOINT,
+    SHIFT_SCHEDULES_KEY,
+    build_shift_schedule_params,
+    normalize_shift_schedule,
+)
 from clients.rate_limiter import (
     PagerDutyDailyRateLimitExceededError,
     PagerDutyRateLimiter,
@@ -111,7 +118,10 @@ class PagerDutyClient(OAuthClient):
         return headers
 
     async def paginate_request_to_pager_duty(
-        self, resource: str, params: dict[str, Any] | None = None
+        self,
+        resource: str,
+        params: dict[str, Any] | None = None,
+        response_key: str | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         offset = 0
         has_more_data = True
@@ -129,7 +139,7 @@ class PagerDutyClient(OAuthClient):
                         **(params or {}),
                     },
                 )
-                yield data[resource]
+                yield data[response_key or resource]
 
                 has_more_data = data["more"]
                 if has_more_data:
@@ -233,23 +243,7 @@ class PagerDutyClient(OAuthClient):
         request_params = (
             query_params.generate_request_params() if query_params else None
         )
-        changed_ids = None
-        if changed_since is not None:
-            try:
-                changed_ids = await get_resource_ids_changed_between(
-                    self,
-                    resource,
-                    changed_since - CHANGE_FEED_OVERLAP,
-                    datetime.now(UTC),
-                    PAGE_SIZE,
-                )
-            except PagerDutyChangeFeedTooLargeError as err:
-                # Other failures end the run so the cursor stays put. An oversized
-                # window only grows, so listing everything is the way out.
-                logger.warning(
-                    f"Could not read the audit trail since {changed_since}, "
-                    f"listing every {resource} instead: {err}"
-                )
+        changed_ids = await self._get_changed_ids(resource, changed_since)
 
         if changed_ids is None:
             async for resources in self.paginate_request_to_pager_duty(
@@ -285,6 +279,81 @@ class PagerDutyClient(OAuthClient):
                     )
             if resources:
                 yield resources
+
+    async def _get_changed_ids(
+        self, audit_type: str, changed_since: datetime | None
+    ) -> list[str] | None:
+        """Ids changed since the cursor, or `None` when everything should be listed."""
+        if changed_since is None:
+            return None
+        try:
+            return await get_resource_ids_changed_between(
+                self,
+                audit_type,
+                changed_since - CHANGE_FEED_OVERLAP,
+                datetime.now(UTC),
+                PAGE_SIZE,
+            )
+        except PagerDutyChangeFeedTooLargeError as err:
+            # Other failures end the run so the cursor stays put. An oversized
+            # window only grows, so listing everything is the way out.
+            logger.warning(
+                f"Could not read the audit trail since {changed_since}, "
+                f"listing every {audit_type} instead: {err}"
+            )
+            return None
+
+    async def paginate_schedules(
+        self,
+        query_params: PagerdutyScheduleAPIQueryParams | None,
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        """Classic and shift-based schedules, which live behind separate APIs."""
+        async for schedules in self.paginate_audited_resource(
+            Kinds.SCHEDULES, query_params, changed_since
+        ):
+            yield schedules
+
+        request_params = (
+            query_params.generate_request_params() if query_params else None
+        )
+        shift_params = build_shift_schedule_params(request_params)
+        changed_ids = await self._get_changed_ids(
+            SHIFT_SCHEDULES_AUDIT_TYPE, changed_since
+        )
+        if changed_ids is None:
+            changed_ids = [
+                schedule["id"]
+                async for schedules in self.paginate_request_to_pager_duty(
+                    resource=SHIFT_SCHEDULES_ENDPOINT,
+                    response_key=SHIFT_SCHEDULES_KEY,
+                )
+                for schedule in schedules
+            ]
+        else:
+            logger.info(
+                f"{len(changed_ids)} shift-based schedules created or updated since {changed_since}"
+            )
+
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
+            responses = await asyncio.gather(
+                *(
+                    self.get_single_resource(
+                        SHIFT_SCHEDULES_ENDPOINT, schedule_id, shift_params
+                    )
+                    for schedule_id in batch
+                )
+            )
+            schedules = []
+            for schedule_id, response in zip(batch, responses):
+                if schedule := normalize_shift_schedule(response):
+                    schedules.append(schedule)
+                else:
+                    logger.warning(
+                        f"Skipping shift-based schedule {schedule_id}, it no longer exists in PagerDuty"
+                    )
+            if schedules:
+                yield schedules
 
     async def get_single_resource(
         self,
@@ -621,9 +690,16 @@ class PagerDutyClient(OAuthClient):
         async for users in self.paginate_request_to_pager_duty(resource=USER_KEY):
             for user in users:
                 event.attributes[user["id"]] = user["email"]
+                event.attributes[f"{user['id']}:profile"] = {
+                    "summary": user.get("name"),
+                    "html_url": user.get("html_url"),
+                }
 
     def get_cached_user(self, user_id: str) -> dict[str, Any] | None:
         return event.attributes.get(user_id)
+
+    def get_cached_user_profile(self, user_id: str) -> dict[str, Any] | None:
+        return event.attributes.get(f"{user_id}:profile")
 
     async def transform_user_ids_to_emails(
         self, schedules: list[dict[str, Any]]
@@ -637,6 +713,11 @@ class PagerDutyClient(OAuthClient):
                     user["__email"] = cached_user
                 else:
                     logger.debug(f"User ID {user['id']} not found in user cache")
+                # Shift-based schedules only carry the user id.
+                if "summary" not in user and (
+                    profile := self.get_cached_user_profile(user["id"])
+                ):
+                    user.update(profile)
         return schedules
 
     async def enrich_incidents_with_analytics_data(
