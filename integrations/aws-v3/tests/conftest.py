@@ -44,6 +44,7 @@ def mock_aiosession() -> AsyncMock:
     """Creates a mocked AioSession with client factory and credentials."""
     mock_session: AsyncMock = AsyncMock()
     mock_session.region_name = "us-west-2"
+    mock_session.register = MagicMock()
 
     @asynccontextmanager
     async def mock_client(
