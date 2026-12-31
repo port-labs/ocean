@@ -111,10 +111,8 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyScheduleResourceConfig, event.resource_config
     ).selector.api_query_params
 
-    async for schedules in pager_duty_client.paginate_audited_resource(
-        Kinds.SCHEDULES,
-        query_params,
-        changed_since=active_incremental_cursor(),
+    async for schedules in pager_duty_client.paginate_schedules(
+        query_params, changed_since=active_incremental_cursor()
     ):
         yield await pager_duty_client.transform_user_ids_to_emails(schedules)
 

@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: The schedules kind now also syncs shift-based (new editor) schedules, which PagerDuty's classic schedules API does not return. Their members are read from the rotations' events, so the default mapping works unchanged. In an incremental run the audit trail is read separately for classic and shift-based schedules
