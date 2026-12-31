@@ -11,13 +11,22 @@ from consts import ALL_EVENTS
 from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
+    SINGLE_RESOURCE_KEYS,
+    LIST_ONLY_FILTERS,
     PagerDutyChangeFeedTooLargeError,
     PagerDutyChangeFeedUnavailableError,
     build_single_incident_params,
     get_incident_ids_changed_between,
+    get_resource_ids_changed_between,
     incident_matches_query_params,
+    resource_matches_list_filters,
 )
-from integration import PagerdutyIncidentAPIQueryParams
+from integration import (
+    PagerdutyEscalationPolicyAPIQueryParams,
+    PagerdutyIncidentAPIQueryParams,
+    PagerdutyScheduleAPIQueryParams,
+    PagerdutyServiceAPIQueryParams,
+)
 from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.context.ocean import ocean
 from port_ocean.context.event import event
@@ -42,9 +51,8 @@ OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
 
-# Changed incidents are fetched this many at a time, and each batch is yielded as one,
-# so it also sets how many incidents share one analytics call.
-CHANGED_INCIDENTS_FETCH_BATCH_SIZE = 100
+# Changed resources are fetched, and yielded, this many at a time.
+CHANGED_RESOURCES_FETCH_BATCH_SIZE = 100
 
 
 class PagerDutyEndpointNotFoundError(Exception):
@@ -182,7 +190,7 @@ class PagerDutyClient(OAuthClient):
         logger.info(
             f"{len(changed_ids)} incidents created or updated since {changed_since}"
         )
-        for batch in batched(changed_ids, CHANGED_INCIDENTS_FETCH_BATCH_SIZE):
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
             incidents = await self._get_incidents_by_id(
                 batch, query_params or PagerdutyIncidentAPIQueryParams()
             )
@@ -210,6 +218,73 @@ class PagerDutyClient(OAuthClient):
             elif incident_matches_query_params(incident, query_params):
                 incidents.append(incident)
         return incidents
+
+    async def paginate_audited_resource(
+        self,
+        resource: str,
+        query_params: (
+            PagerdutyScheduleAPIQueryParams
+            | PagerdutyServiceAPIQueryParams
+            | PagerdutyEscalationPolicyAPIQueryParams
+            | None
+        ),
+        changed_since: datetime | None = None,
+    ) -> AsyncGenerator[list[dict[str, Any]], None]:
+        request_params = (
+            query_params.generate_request_params() if query_params else None
+        )
+        changed_ids = None
+        if changed_since is not None:
+            try:
+                changed_ids = await get_resource_ids_changed_between(
+                    self,
+                    resource,
+                    changed_since - CHANGE_FEED_OVERLAP,
+                    datetime.now(UTC),
+                    PAGE_SIZE,
+                )
+            except PagerDutyChangeFeedTooLargeError as err:
+                # Other failures end the run so the cursor stays put. An oversized
+                # window only grows, so listing everything is the way out.
+                logger.warning(
+                    f"Could not read the audit trail since {changed_since}, "
+                    f"listing every {resource} instead: {err}"
+                )
+
+        if changed_ids is None:
+            async for resources in self.paginate_request_to_pager_duty(
+                resource=resource, params=request_params
+            ):
+                yield resources
+            return
+
+        logger.info(
+            f"{len(changed_ids)} {resource} created or updated since {changed_since}"
+        )
+        single_params = {
+            key: value
+            for key, value in (request_params or {}).items()
+            if key not in LIST_ONLY_FILTERS
+        }
+        for batch in batched(changed_ids, CHANGED_RESOURCES_FETCH_BATCH_SIZE):
+            responses = await asyncio.gather(
+                *(
+                    self.get_single_resource(resource, resource_id, single_params)
+                    for resource_id in batch
+                )
+            )
+            resources = []
+            for resource_id, response in zip(batch, responses):
+                # A deleted resource answers 404, which comes back as an empty body.
+                if found := response.get(SINGLE_RESOURCE_KEYS[resource]):
+                    if resource_matches_list_filters(found, request_params):
+                        resources.append(found)
+                else:
+                    logger.warning(
+                        f"Skipping {resource} {resource_id}, it no longer exists in PagerDuty"
+                    )
+            if resources:
+                yield resources
 
     async def get_single_resource(
         self,

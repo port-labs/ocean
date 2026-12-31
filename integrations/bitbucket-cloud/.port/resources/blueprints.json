@@ -1,96 +1,10 @@
 [
   {
-    "identifier": "bitbucketProject",
-    "description": "A software catalog to represent Bitbucket project",
-    "title": "Bitbucket Project",
+    "identifier": "bitbucketPullRequest",
+    "title": "Pull Request",
     "icon": "BitBucket",
     "schema": {
       "properties": {
-        "private": {
-          "icon": "DefaultProperty",
-          "title": "Private",
-          "type": "boolean"
-        },
-        "description": {
-          "title": "Description",
-          "type": "string",
-          "icon": "DefaultProperty"
-        },
-        "type": {
-          "icon": "DefaultProperty",
-          "title": "Type",
-          "type": "string"
-        },
-        "url": {
-          "title": "Url",
-          "icon": "DefaultProperty",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "relations": {}
-  },
-  {
-    "identifier": "bitbucketRepository",
-    "title": "Repository",
-    "icon": "Microservice",
-    "schema": {
-      "properties": {
-        "readme": {
-          "title": "README",
-          "type": "string",
-          "format": "markdown"
-        },
-        "codeowners": {
-          "title": "CODEOWNERS",
-          "type": "string",
-          "format": "markdown"
-        },
-        "url": {
-          "title": "Repository URL",
-          "type": "string",
-          "format": "url"
-        },
-        "defaultBranch": {
-          "title": "Default branch",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "relations": {
-      "project": {
-        "title": "Project",
-        "target": "bitbucketProject",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "bitbucketPullRequest",
-    "title": "Pull Request",
-    "icon": "GitVersion",
-    "schema": {
-      "properties": {
-        "creator": {
-          "title": "Creator",
-          "type": "string",
-          "format": "user"
-        },
-        "assignees": {
-          "title": "Assignees",
-          "type": "array"
-        },
-        "reviewers": {
-          "title": "Reviewers",
-          "type": "array"
-        },
         "status": {
           "title": "Status",
           "type": "string",
@@ -123,22 +37,84 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
     "calculationProperties": {
       "lead_time_days": {
         "title": "Lead time (Days)",
         "calculation": "if .properties.status == \"MERGED\" then ((.properties.updatedAt | sub(\"\\\\.[0-9]+\\\\+00:00$\"; \"Z\") | strptime(\"%Y-%m-%dT%H:%M:%SZ\") | mktime) - (.properties.createdAt | sub(\"\\\\.[0-9]+\\\\+00:00$\"; \"Z\") | strptime(\"%Y-%m-%dT%H:%M:%SZ\") | mktime)) / 86400 | tonumber else null end",
         "type": "number"
+      },
+      "days_old": {
+        "title": "Days Old",
+        "icon": "DefaultProperty",
+        "calculation": "(now / 86400) - (.properties.createdAt | capture(\"(?<date>\\\\d{4}-\\\\d{2}-\\\\d{2})\") | .date | strptime(\"%Y-%m-%d\") | mktime / 86400) | floor",
+        "type": "number"
       }
     },
-    "aggregationProperties": {},
     "relations": {
       "repository": {
         "title": "Repository",
         "target": "bitbucketRepository",
         "required": false,
         "many": false
+      },
+      "bitbucket_creator": {
+        "title": "Creator",
+        "target": "bitbucketUser",
+        "required": false,
+        "many": false
+      },
+      "bitbucket_reviewers": {
+        "title": "Reviewers",
+        "target": "bitbucketUser",
+        "required": false,
+        "many": true
+      },
+      "bitbucket_assignees": {
+        "title": "Assignees",
+        "target": "bitbucketUser",
+        "required": false,
+        "many": true
       }
     }
+  },
+  {
+    "identifier": "bitbucketRepository",
+    "title": "Repository",
+    "icon": "BitBucket",
+    "schema": {
+      "properties": {
+        "readme": {
+          "title": "README",
+          "type": "string",
+          "format": "markdown"
+        },
+        "url": {
+          "title": "Service URL",
+          "type": "string",
+          "format": "url"
+        },
+        "defaultBranch": {
+          "title": "Default branch",
+          "type": "string"
+        },
+        "last_activity": {
+          "type": "string",
+          "title": "Last Activity",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "bitbucketUser",
+    "title": "BitBucket User",
+    "icon": "BitBucket",
+    "schema": {
+      "properties": {},
+      "required": []
+    },
+    "relations": {}
   }
 ]

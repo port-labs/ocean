@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "snyk"
-version = "0.5.193"
+version = "0.6.0"
 description = "Snyk integration powered by Ocean"
 authors = ["Isaac Coffie <isaac@getport.io>"]
 

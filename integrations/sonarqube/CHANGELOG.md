@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.2.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Removed the sonarQubeAnalysis and sonarQubePortfolio blueprints and their kinds from the defaults
+
+
 ## 0.1.543 (2026-12-30)
 
 

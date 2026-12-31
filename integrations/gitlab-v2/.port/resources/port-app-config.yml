@@ -1,14 +1,11 @@
 deleteDependentEntities: true
 createMissingRelatedEntities: true
+enableMergeEntity: true
 resources:
   - kind: project
     selector:
       query: 'true'
-      includeLanguages: 'true'
-      searchQueries:
-        - name: hasPortConfig
-          scope: blobs
-          query: "filename:port.yml"
+      includeLanguages: true
       includedFiles:
         - README.md
         - CODEOWNERS
@@ -17,13 +14,12 @@ resources:
         mappings:
           identifier: .path_with_namespace | gsub(" "; "")
           title: .name
-          blueprint: '"service"'
+          blueprint: '"gitlabRepository"'
           properties:
             url: .web_url
             readme: .__includedFiles["README.md"]
             codeowners: .__includedFiles["CODEOWNERS"]
             language: .__languages // {} | to_entries | max_by(.value) | .key
-            hasPortConfig: .__searchQueries["hasPortConfig"]
   - kind: member
     selector:
       query: 'true'
@@ -63,20 +59,16 @@ resources:
           title: .title
           blueprint: '"gitlabMergeRequest"'
           properties:
-            creator: .author.name
+            author: .author.name
             status: .state
             createdAt: .created_at
             updatedAt: .updated_at
             mergedAt: .merged_at
             link: .web_url
-            leadTimeHours: >-
-              (.created_at as $createdAt | .merged_at as $mergedAt | ($createdAt
-              | sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime)
-              as $createdTimestamp | ($mergedAt | if . == null then null else
-              sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime end)
-              as $mergedTimestamp | if $mergedTimestamp == null then null else
-              (((($mergedTimestamp - $createdTimestamp) / 3600) * 100 | floor) /
-              100) end)
-            reviewers: .reviewers | map(.name)
+            leadTimeHours: (.created_at as $createdAt | .merged_at as $mergedAt | ($createdAt | sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) as $createdTimestamp | ($mergedAt | if . == null then null else sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime end) as $mergedTimestamp | if $mergedTimestamp == null then null else (((($mergedTimestamp - $createdTimestamp) / 3600) * 100 | floor) / 100) end)
+            reviewerNames: .reviewers | map(.name)
           relations:
-            project: .references.full // "" | gsub("!.+"; "")
+            repository: .references.full // "" | gsub("!.+"; "")
+            assignees_git_lab: .assignees | map(.username)
+            reviewers_git_lab: .reviewers | map(.username)
+            creator_git_lab: .author.username
