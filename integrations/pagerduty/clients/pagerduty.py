@@ -690,9 +690,16 @@ class PagerDutyClient(OAuthClient):
         async for users in self.paginate_request_to_pager_duty(resource=USER_KEY):
             for user in users:
                 event.attributes[user["id"]] = user["email"]
+                event.attributes[f"{user['id']}:profile"] = {
+                    "summary": user.get("name"),
+                    "html_url": user.get("html_url"),
+                }
 
     def get_cached_user(self, user_id: str) -> dict[str, Any] | None:
         return event.attributes.get(user_id)
+
+    def get_cached_user_profile(self, user_id: str) -> dict[str, Any] | None:
+        return event.attributes.get(f"{user_id}:profile")
 
     async def transform_user_ids_to_emails(
         self, schedules: list[dict[str, Any]]
@@ -706,6 +713,11 @@ class PagerDutyClient(OAuthClient):
                     user["__email"] = cached_user
                 else:
                     logger.debug(f"User ID {user['id']} not found in user cache")
+                # Shift-based schedules only carry the user id.
+                if "summary" not in user and (
+                    profile := self.get_cached_user_profile(user["id"])
+                ):
+                    user.update(profile)
         return schedules
 
     async def enrich_incidents_with_analytics_data(
