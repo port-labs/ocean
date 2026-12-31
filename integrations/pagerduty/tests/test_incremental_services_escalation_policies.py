@@ -12,6 +12,7 @@ from clients.incremental import (
     resource_matches_list_filters,
 )
 from clients.pagerduty import PagerDutyClient
+from kinds import Kinds
 from integration import (
     PagerdutyEscalationPolicyAPIQueryParams,
     PagerdutyServiceAPIQueryParams,
@@ -82,7 +83,7 @@ async def test_services_without_a_cursor_list_with_the_selector_params(
     with patch.object(
         client, "paginate_request_to_pager_duty", side_effect=pages
     ) as paginate:
-        result = await collect(client.paginate_services(params))
+        result = await collect(client.paginate_audited_resource(Kinds.SERVICES, params))
 
     assert result == [{"id": "PS1"}]
     paginate.assert_called_once_with(
@@ -97,7 +98,9 @@ async def test_services_with_a_cursor_read_the_audit_trail_then_fetch_by_id(
     send = router(["PS1", "PS2"], "service", {"PS1": {"id": "PS1"}})
 
     with patch.object(client, "send_api_request", send):
-        result = await collect(client.paginate_services(None, changed_since=CURSOR))
+        result = await collect(
+            client.paginate_audited_resource(Kinds.SERVICES, None, changed_since=CURSOR)
+        )
 
     # PS2 was deleted (404 -> empty body) and is skipped.
     assert [s["id"] for s in result] == ["PS1"]
@@ -122,7 +125,11 @@ async def test_list_only_filters_are_not_sent_but_applied_to_the_fetched_service
     )
 
     with patch.object(client, "send_api_request", send):
-        result = await collect(client.paginate_services(params, changed_since=CURSOR))
+        result = await collect(
+            client.paginate_audited_resource(
+                Kinds.SERVICES, params, changed_since=CURSOR
+            )
+        )
 
     assert [s["id"] for s in result] == ["PS1"]
     fetch = send.call_args_list[1].kwargs["query_params"]
@@ -137,8 +144,10 @@ async def test_escalation_policies_with_a_cursor_fetch_changed_policies(
 
     with patch.object(client, "send_api_request", send):
         result = await collect(
-            client.paginate_escalation_policies(
-                PagerdutyEscalationPolicyAPIQueryParams(), changed_since=CURSOR
+            client.paginate_audited_resource(
+                Kinds.ESCALATION_POLICIES,
+                PagerdutyEscalationPolicyAPIQueryParams(),
+                changed_since=CURSOR,
             )
         )
 
@@ -165,7 +174,9 @@ async def test_unreadable_audit_trail_fails_the_policies_run(
     ):
         with pytest.raises(httpx.HTTPStatusError):
             await collect(
-                client.paginate_escalation_policies(None, changed_since=CURSOR)
+                client.paginate_audited_resource(
+                    Kinds.ESCALATION_POLICIES, None, changed_since=CURSOR
+                )
             )
 
     list_policies.assert_not_called()
@@ -193,6 +204,10 @@ async def test_unreadable_audit_trail_fails_the_services_run(
         patch.object(client, "paginate_request_to_pager_duty", list_services),
     ):
         with pytest.raises(httpx.HTTPStatusError):
-            await collect(client.paginate_services(None, changed_since=CURSOR))
+            await collect(
+                client.paginate_audited_resource(
+                    Kinds.SERVICES, None, changed_since=CURSOR
+                )
+            )
 
     list_services.assert_not_called()

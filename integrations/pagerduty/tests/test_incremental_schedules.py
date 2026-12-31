@@ -16,6 +16,7 @@ from clients.incremental import (
     get_resource_ids_changed_between,
 )
 from clients.pagerduty import PAGE_SIZE, PagerDutyClient
+from kinds import Kinds
 from integration import PagerdutyScheduleAPIQueryParams
 
 CURSOR = datetime(2026, 12, 17, 8, 0, tzinfo=UTC)
@@ -85,7 +86,9 @@ def router(
 async def collect(client: PagerDutyClient, *args: Any, **kwargs: Any) -> list[Any]:
     return [
         item
-        async for batch in client.paginate_schedules(*args, **kwargs)
+        async for batch in client.paginate_audited_resource(
+            Kinds.SCHEDULES, *args, **kwargs
+        )
         for item in batch
     ]
 

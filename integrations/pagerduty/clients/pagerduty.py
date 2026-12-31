@@ -11,7 +11,7 @@ from consts import ALL_EVENTS
 from kinds import Kinds
 from clients.incremental import (
     CHANGE_FEED_OVERLAP,
-    AUDIT_TRAIL_RESOURCE_TYPES,
+    SINGLE_RESOURCE_KEYS,
     LIST_ONLY_FILTERS,
     PagerDutyChangeFeedTooLargeError,
     PagerDutyChangeFeedUnavailableError,
@@ -220,50 +220,16 @@ class PagerDutyClient(OAuthClient):
                 incidents.append(incident)
         return incidents
 
-    async def paginate_schedules(
-        self,
-        query_params: PagerdutyScheduleAPIQueryParams | None,
-        changed_since: datetime | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for schedules in self._paginate_audited_resource(
-            Kinds.SCHEDULES, "schedule", query_params, changed_since
-        ):
-            yield schedules
-
-    async def paginate_services(
-        self,
-        query_params: PagerdutyServiceAPIQueryParams | None,
-        changed_since: datetime | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for services in self._paginate_audited_resource(
-            Kinds.SERVICES, "service", query_params, changed_since
-        ):
-            yield services
-
-    async def paginate_escalation_policies(
-        self,
-        query_params: PagerdutyEscalationPolicyAPIQueryParams | None,
-        changed_since: datetime | None = None,
-    ) -> AsyncGenerator[list[dict[str, Any]], None]:
-        async for policies in self._paginate_audited_resource(
-            Kinds.ESCALATION_POLICIES,
-            "escalation_policy",
-            query_params,
-            changed_since,
-        ):
-            yield policies
-
-    async def _paginate_audited_resource(
+    async def paginate_audited_resource(
         self,
         resource: str,
-        response_key: str,
         query_params: (
             PagerdutyScheduleAPIQueryParams
             | PagerdutyServiceAPIQueryParams
             | PagerdutyEscalationPolicyAPIQueryParams
             | None
         ),
-        changed_since: datetime | None,
+        changed_since: datetime | None = None,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         request_params = (
             query_params.generate_request_params() if query_params else None
@@ -273,7 +239,7 @@ class PagerDutyClient(OAuthClient):
             try:
                 changed_ids = await get_resource_ids_changed_between(
                     self,
-                    AUDIT_TRAIL_RESOURCE_TYPES[resource],
+                    resource,
                     changed_since - CHANGE_FEED_OVERLAP,
                     datetime.now(UTC),
                     PAGE_SIZE,
@@ -311,9 +277,9 @@ class PagerDutyClient(OAuthClient):
             )
             resources = []
             for resource_id, response in zip(batch, responses):
-                # The body is wrapped under `response_key`. A deleted resource answers 404,
+                # The body is wrapped under `SINGLE_RESOURCE_KEYS`. A deleted resource answers 404,
                 # which comes back as an empty body.
-                if found := response.get(response_key):
+                if found := response.get(SINGLE_RESOURCE_KEYS[resource]):
                     if resource_matches_list_filters(found, request_params):
                         resources.append(found)
                 else:

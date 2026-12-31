@@ -29,14 +29,15 @@ AUDIT_RECORDS_ENDPOINT = "audit/records"
 # the last month, so an older incident must not be sent by an incremental run.
 DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
-# The audit trail's `root_resource_types[]` value for the kinds read through it.
+# The kinds read through the audit trail, each with the key its single-resource
+# endpoint wraps its body in. A kind's name is also its `root_resource_types[]` value.
 # Schedules made in the new scheduling experience are recorded as `schedules_v3`
 # and left out on purpose: the classic `/schedules` API, which this integration
 # uses, neither lists them nor fetches them by id, so a full resync skips them too.
-AUDIT_TRAIL_RESOURCE_TYPES = {
-    "schedules": "schedules",
-    "services": "services",
-    "escalation_policies": "escalation_policies",
+SINGLE_RESOURCE_KEYS = {
+    "schedules": "schedule",
+    "services": "service",
+    "escalation_policies": "escalation_policy",
 }
 
 # List-only filters: the single-resource endpoints ignore them, so they are

@@ -82,8 +82,10 @@ async def on_services_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyServiceResourceConfig, event.resource_config
     ).selector
 
-    async for services in pager_duty_client.paginate_services(
-        selector.api_query_params, changed_since=active_incremental_cursor()
+    async for services in pager_duty_client.paginate_audited_resource(
+        Kinds.SERVICES,
+        selector.api_query_params,
+        changed_since=active_incremental_cursor(),
     ):
         logger.info(f"Received batch with {len(services)} services")
 
@@ -109,8 +111,10 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         PagerdutyScheduleResourceConfig, event.resource_config
     ).selector.api_query_params
 
-    async for schedules in pager_duty_client.paginate_schedules(
-        query_params, changed_since=active_incremental_cursor()
+    async for schedules in pager_duty_client.paginate_audited_resource(
+        Kinds.SCHEDULES,
+        query_params,
+        changed_since=active_incremental_cursor(),
     ):
         yield await pager_duty_client.transform_user_ids_to_emails(schedules)
 
@@ -140,8 +144,10 @@ async def on_escalation_policies_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYP
         PagerdutyEscalationPolicyResourceConfig, event.resource_config
     ).selector
 
-    async for escalation_policies in pager_duty_client.paginate_escalation_policies(
-        selector.api_query_params, changed_since=active_incremental_cursor()
+    async for escalation_policies in pager_duty_client.paginate_audited_resource(
+        Kinds.ESCALATION_POLICIES,
+        selector.api_query_params,
+        changed_since=active_incremental_cursor(),
     ):
         if selector.attach_oncall_users:
             logger.info("Fetching oncall users for escalation policies")
