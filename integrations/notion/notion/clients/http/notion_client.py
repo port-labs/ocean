@@ -6,6 +6,7 @@ import asyncio
 import httpx
 from aiolimiter import AsyncLimiter
 from loguru import logger
+from port_ocean.clients.auth.oauth_client import OAuthClient
 from port_ocean.helpers.async_client import OceanAsyncClient
 from port_ocean.utils import http_async_client
 from pydantic import BaseModel
@@ -27,13 +28,18 @@ from notion.helpers.exceptions import (
 Method = Literal["GET", "POST"]
 
 
-class NotionClient:
+class NotionClient(OAuthClient):
     """Transport for the Notion REST API: auth, versioning, pacing, paging, errors.
 
     It knows nothing about pages or databases; exporters pass the endpoints.
+
+    Installed through Port's Notion OAuth app, Port refreshes the access token
+    and writes it to Ocean's token file without restarting, so each request
+    reads the current token from there.
     """
 
     def __init__(self, base_url: str, token: str) -> None:
+        super().__init__()
         self.base_url = base_url.rstrip("/")
         self._token = token
         # Ocean's shared client retries 429s (honouring Retry-After) and 5xx.
@@ -43,9 +49,25 @@ class NotionClient:
         self._semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
     @property
+    def _current_token(self) -> str:
+        if self.is_oauth_enabled():
+            try:
+                return self.external_access_token
+            except ValueError:
+                logger.warning(
+                    "No OAuth access token file yet; using the configured notionToken"
+                )
+        return self._token
+
+    def refresh_request_auth_creds(self, request: httpx.Request) -> httpx.Request:
+        """Before Ocean retries a request, swap in the latest refreshed token."""
+        request.headers["Authorization"] = f"Bearer {self._current_token}"
+        return request
+
+    @property
     def _headers(self) -> dict[str, str]:
         return {
-            "Authorization": f"Bearer {self._token}",
+            "Authorization": f"Bearer {self._current_token}",
             NOTION_VERSION_HEADER: NOTION_VERSION,
             "Accept": "application/json",
         }

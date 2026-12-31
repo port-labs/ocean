@@ -2,11 +2,16 @@ import hashlib
 import hmac
 import json
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from port_ocean.core.handlers.webhook.webhook_event import WebhookEvent
+from port_ocean.context.ocean import ocean
+from port_ocean.core.handlers.webhook.webhook_event import (
+    WebhookEvent,
+    WebhookRequestAdapter,
+)
 
 from notion.webhook.webhook_processors.abstract_webhook_processor import (
+    is_from_this_workspace,
     is_signature_valid,
     outside_selection,
     upserted_or_deleted,
@@ -89,3 +94,37 @@ def test_selection_compares_ids_in_any_form() -> None:
     dashless_upper = parent_id.replace("-", "").upper()
     assert not outside_selection(page(PAGE_ID), [dashless_upper])
     assert outside_selection(page(PAGE_ID), ["another-ds"])
+
+
+async def test_signature_verifies_on_events_from_the_redis_stream(
+    webhook_token: str,
+) -> None:
+    """Port's hosted runtime can queue events: Ocean rebuilds the request then."""
+    body = json.dumps(PAYLOAD).encode()
+    digest = hmac.new(webhook_token.encode(), body, hashlib.sha256).hexdigest()
+    headers = {"x-notion-signature": f"sha256={digest}"}
+    queued = WebhookEvent(
+        trace_id="t",
+        payload=PAYLOAD,
+        headers=headers,
+        original_request=WebhookRequestAdapter(raw_body=body, headers=headers),
+    )
+    assert await is_signature_valid(queued)
+
+
+def _with_workspace(workspace_id: str | None) -> Any:
+    return patch.dict(
+        ocean.app.config.integration.config, {"notion_workspace_id": workspace_id}
+    )
+
+
+def test_events_from_another_workspace_are_ignored() -> None:
+    event_ = WebhookEvent(trace_id="t", payload=PAYLOAD, headers={})
+    with _with_workspace("another-workspace"):
+        assert not is_from_this_workspace(event_)
+    # Notion IDs match in any form.
+    with _with_workspace(PAYLOAD["workspace_id"].replace("-", "").upper()):
+        assert is_from_this_workspace(event_)
+    # An installation without OAuth isn't pinned to a workspace.
+    with _with_workspace(None):
+        assert is_from_this_workspace(event_)

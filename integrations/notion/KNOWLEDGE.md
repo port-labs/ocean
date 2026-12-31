@@ -112,6 +112,20 @@ The connection only sees pages and databases shared with it, and their children.
 - Users have no events, so they're synced on resync only.
 - **Resolving a comment sends no event** (verified live, December 2026: no delivery within 2 minutes). `GET /comments?block_id=` stops listing it at once, but `GET /comments/{id}` still returns it with no resolved flag. A resolved comment therefore stays in Port until the next resync. Anything that gates on "no open comments" should list the page's comments from Notion at decision time, or run resyncs often enough.
 
+## OAuth installations (hosted)
+
+- Port owns one public Notion connection (OAuth). Each Port installation is one authorization: `owner=user`, and the user picks pages in Notion's consent screen.
+- Token: `POST https://api.notion.com/v1/oauth/token` with HTTP Basic client credentials. The response has `access_token`, `refresh_token`, `bot_id`, `workspace_id`, `workspace_name`, and no `expires_in` (verified live, December 2026).
+- Refresh: `grant_type=refresh_token`. Notion **rotates the refresh token** on every refresh, and the old access token keeps working (verified live). Port's oauth-service stores the new refresh token each time and writes the new access token to the file at `oauth_access_token_file_path`. `NotionClient` reads that file on every request and on a 401 retry, so a refresh needs no restart.
+- Live events:
+  - A public connection has one webhook subscription for all of its workspaces, signed with one token. Events carry `workspace_id` and, on public connections, `accessible_by` (the bots and users that can see the object).
+  - Port's oauth-service receives them at one URL, checks the app signature, finds the installations of that workspace whose bot is in `accessible_by`, and forwards the unchanged body to each installation's live-events URL, re-signed with a per-installation secret (`HMAC-SHA256(signing key, "notion-webhook:<org>:<installation>")`).
+  - Port puts that secret in `notionWebhookVerificationToken` and the workspace in `notionWorkspaceId` through the spec's `oauthConfiguration`. The integration checks the signature as usual and also drops events from any other workspace.
+  - So an installation never sees the app-wide token, and a token leaked from one installation can't sign events for another.
+  - In OAuth mode the integration ignores verification requests: it neither logs nor stores their token.
+  - The app's one-time verification token goes to Port's oauth-service, which stores it for a Port admin instead of logging it.
+- Verified live (December 2026) through a local run of oauth-service's router and Ocean in OAuth mode: a comment reached Port in 5.8 s, a status change in 2.9 s, and an event signed with the app-wide token and posted straight to the integration was rejected.
+
 ## Incomplete results
 
 - Search, Query a data source and List comments can end a listing with `has_more: false` and `request_status: {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}`, for example at Query's 10,000-row cap.

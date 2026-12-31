@@ -6,6 +6,11 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 
 ## Setup
 
+There are two ways to install:
+
+- **Connect with OAuth (Port's hosted runtime).** Choose **Connect** in Port. Notion asks you to sign in and pick the pages and databases to share. That's the whole setup: Port's Notion app delivers live events, and Port refreshes the token. Nothing secret appears in the integration's logs, and there's no webhook to create or verify.
+- **Internal connection (self-hosted, or hosted without OAuth).** Follow the steps below.
+
 1. **Create a connection.**
    - Create an internal connection at https://www.notion.so/profile/integrations.
    - Turn on the **Read content** capability. Add **Read comments** for comments, and **Read user information including email addresses** for users.

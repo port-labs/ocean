@@ -31,6 +31,14 @@ class VerificationWebhookProcessor(AbstractWebhookProcessor):
         token = event.payload.get("verification_token")
         if not token:
             return False
+        if is_oauth_installation():
+            # Port's Notion app is verified once, at Port's shared receiver.
+            # A handshake here isn't from Notion's flow, so it's never trusted.
+            logger.warning(
+                "Ignored a Notion webhook verification request: this installation "
+                "uses Port's Notion OAuth app, whose events Port forwards signed"
+            )
+            return True
         if current_verification_token():
             logger.warning(
                 "Notion sent a new webhook verification token. It wasn't logged or "
@@ -70,3 +78,7 @@ class VerificationWebhookProcessor(AbstractWebhookProcessor):
         self, payload: EventPayload, resource_config: ResourceConfig
     ) -> WebhookEventRawResults:
         return WebhookEventRawResults(updated_raw_results=[], deleted_raw_results=[])
+
+
+def is_oauth_installation() -> bool:
+    return ocean.app.config.oauth_access_token_file_path is not None

@@ -185,6 +185,52 @@ async def test_complete_request_status_is_a_normal_last_page(
     assert batches == [[{"id": 1}]]
 
 
+async def test_oauth_installation_reads_the_refreshed_token_per_request(
+    tmp_path: Any,
+) -> None:
+    """Port rewrites the token file on refresh without restarting the pod."""
+    from port_ocean.context.ocean import ocean
+
+    token_file = tmp_path / "token"
+    token_file.write_text("oauth-token-1")
+
+    def load() -> str:
+        return token_file.read_text()
+
+    request = AsyncMock(return_value=_response(200, {"id": "u1"}))
+    with (
+        patch.object(ocean.app.config, "oauth_access_token_file_path", str(token_file)),
+        patch.object(ocean.app, "load_external_oauth_access_token", side_effect=load),
+    ):
+        client = NotionClient(BASE, "ntn_configured")
+        with patch.object(client._http_client, "request", request):
+            await client.send_api_request("users/u1")
+            token_file.write_text("oauth-token-2")
+            await client.send_api_request("users/u1")
+            retried = client.refresh_request_auth_creds(
+                httpx.Request("GET", BASE, headers={"Authorization": "Bearer old"})
+            )
+    sent = [c.kwargs["headers"]["Authorization"] for c in request.call_args_list]
+    assert sent == ["Bearer oauth-token-1", "Bearer oauth-token-2"]
+    assert retried.headers["Authorization"] == "Bearer oauth-token-2"
+
+
+async def test_oauth_installation_falls_back_to_the_configured_token() -> None:
+    from port_ocean.context.ocean import ocean
+
+    request = AsyncMock(return_value=_response(200, {}))
+    with (
+        patch.object(ocean.app.config, "oauth_access_token_file_path", "/missing"),
+        patch.object(ocean.app, "load_external_oauth_access_token", return_value=None),
+    ):
+        client = NotionClient(BASE, "ntn_configured")
+        with patch.object(client._http_client, "request", request):
+            await client.send_api_request("users/u1")
+    assert (
+        request.call_args.kwargs["headers"]["Authorization"] == "Bearer ntn_configured"
+    )
+
+
 async def test_a_listing_that_404s_fails_instead_of_reading_as_empty(
     client: NotionClient,
 ) -> None:
