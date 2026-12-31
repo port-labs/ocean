@@ -495,6 +495,99 @@ def test_build_session_agent_overrides_empty_list_drops_port_family_keeps_other_
     assert result["tools"] == [keep_tool]
 
 
+ALWAYS_ALLOW = {"type": "always_allow"}
+FACTORY_EXECUTER_URL = (
+    "https://mcp.getport.io/v1/virtual-server/_factory_executer?line=a&skills="
+)
+
+
+def _agent_with_port_allowlist(server_name: str, url: str) -> MagicMock:
+    from anthropic.types.beta.beta_managed_agents_mcp_server_url_definition import (
+        BetaManagedAgentsMCPServerURLDefinition,
+    )
+    from anthropic.types.beta.beta_managed_agents_mcp_toolset import (
+        BetaManagedAgentsMCPToolset,
+    )
+
+    agent = MagicMock()
+    agent.id = "agent_1"
+    agent.version = 1
+    agent.mcp_servers = [
+        BetaManagedAgentsMCPServerURLDefinition(type="url", name=server_name, url=url)
+    ]
+    agent.tools = [
+        BetaManagedAgentsMCPToolset.model_validate(
+            {
+                "type": "mcp_toolset",
+                "mcp_server_name": server_name,
+                "default_config": {
+                    "enabled": False,
+                    "permission_policy": ALWAYS_ALLOW,
+                },
+                "configs": [
+                    {
+                        "name": "list_entities",
+                        "enabled": True,
+                        "permission_policy": {"type": "always_ask"},
+                    }
+                ],
+            }
+        )
+    ]
+    return agent
+
+
+@pytest.mark.parametrize(
+    "server_name,url",
+    [
+        ("mcp.port.io", "https://mcp.port.io/v1"),
+        ("mcp.port.io", "https://mcp.getport.io/v1/"),
+        (PORT_MCP_SERVER_NAME, "https://mcp.getport.io/v1"),
+    ],
+)
+def test_build_session_agent_overrides_keeps_port_mcp_allowlist(
+    server_name: str, url: str
+) -> None:
+    agent = _agent_with_port_allowlist(server_name, url)
+
+    result = _overrides(agent, [port_mcp_base_url(), FACTORY_EXECUTER_URL])
+
+    assert [(s["name"], s["url"]) for s in result["mcp_servers"]] == [
+        (PORT_MCP_SERVER_NAME, "https://mcp.getport.io/v1"),
+        ("port-virtual-mcp-_factory_executer", FACTORY_EXECUTER_URL),
+    ]
+    assert result["tools"] == [
+        {
+            "type": "mcp_toolset",
+            "mcp_server_name": PORT_MCP_SERVER_NAME,
+            "default_config": {"enabled": False, "permission_policy": ALWAYS_ALLOW},
+            "configs": [
+                {
+                    "name": "list_entities",
+                    "enabled": True,
+                    "permission_policy": ALWAYS_ALLOW,
+                }
+            ],
+        },
+        {
+            "type": "mcp_toolset",
+            "mcp_server_name": "port-virtual-mcp-_factory_executer",
+            "default_config": {"enabled": True, "permission_policy": ALWAYS_ALLOW},
+        },
+    ]
+
+
+def test_build_session_agent_overrides_empty_list_drops_port_mcp_under_another_name() -> (
+    None
+):
+    agent = _agent_with_port_allowlist("mcp.port.io", "https://mcp.port.io/v1")
+
+    result = _overrides(agent, [])
+
+    assert result["mcp_servers"] == []
+    assert result["tools"] == []
+
+
 @pytest.mark.asyncio
 async def test_ensure_port_mcp_binding_creates_virtual_credentials() -> None:
     client = MagicMock()
