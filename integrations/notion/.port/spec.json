@@ -1,0 +1,50 @@
+{
+  "title": "Notion",
+  "description": "Notion integration for Port Ocean",
+  "icon": "Notion",
+  "docs": "https://docs.port.io/context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/tech-docs/notion/",
+  "formMappingEnabled": true,
+  "recommendedInstallationMethod": "Saas",
+  "features": [
+    {
+      "type": "exporter",
+      "section": "Documentation",
+      "resources": [
+        {
+          "kind": "user"
+        },
+        {
+          "kind": "database"
+        },
+        {
+          "kind": "data-source"
+        },
+        {
+          "kind": "page"
+        }
+      ]
+    }
+  ],
+  "configurations": [
+    {
+      "name": "notionToken",
+      "required": true,
+      "type": "string",
+      "sensitive": true,
+      "description": "Internal integration secret (starts with <code>ntn_</code>). Create a connection at <a target=\"_blank\" href=\"https://www.notion.so/profile/integrations\">Notion integrations</a> with the Read content capability, plus Read user information for users, then share the pages and databases to sync with it."
+    },
+    {
+      "name": "notionBaseUrl",
+      "required": false,
+      "type": "url",
+      "default": "https://api.notion.com/v1",
+      "description": "Base URL of the Notion API. Change it only to route through a proxy."
+    }
+  ],
+  "saas": {
+    "enabled": true,
+    "incrementalSync": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "object": "page",
+  "id": "44485cb5-3784-818b-9308-dc1ecd2b7144",
+  "created_time": "2026-12-28T19:35:00.000Z",
+  "last_edited_time": "2026-12-28T19:38:00.000Z",
+  "created_by": {
+    "object": "user",
+    "id": "44485cb5-3784-8135-aa3e-00276f26edb2"
+  },
+  "last_edited_by": {
+    "object": "user",
+    "id": "444d872b-594c-8107-a6e9-00028fc8194a"
+  },
+  "cover": null,
+  "icon": null,
+  "parent": {
+    "type": "data_source_id",
+    "data_source_id": "44485cb5-3784-81ae-8243-000bed3f5374",
+    "database_id": "44485cb5-3784-81a7-b947-f63aa8e11798"
+  },
+  "in_trash": false,
+  "is_archived": false,
+  "is_locked": false,
+  "properties": {
+    "Factory run": {
+      "id": "%3F%3B%40W",
+      "type": "url",
+      "url": null
+    },
+    "Owner": {
+      "id": "DYKh",
+      "type": "people",
+      "people": []
+    },
+    "Status": {
+      "id": "rSIM",
+      "type": "status",
+      "status": {
+        "id": "061f9ac2-b5ca-4e89-8a8b-3559cf544b39",
+        "name": "Approved",
+        "color": "green"
+      }
+    },
+    "Name": {
+      "id": "title",
+      "type": "title",
+      "title": [
+        {
+          "type": "text",
+          "text": {
+            "content": "PRD: Notion approval checkpoint",
+            "link": null
+          },
+          "annotations": {
+            "bold": false,
+            "italic": false,
+            "strikethrough": false,
+            "underline": false,
+            "code": false,
+            "color": "default"
+          },
+          "plain_text": "PRD: Notion approval checkpoint",
+          "href": null
+        }
+      ]
+    }
+  },
+  "url": "https://app.notion.com/p/PRD-Notion-approval-checkpoint-44485cb53784818b9308dc1ecd2b7144",
+  "public_url": null,
+  "archived": false
+}
