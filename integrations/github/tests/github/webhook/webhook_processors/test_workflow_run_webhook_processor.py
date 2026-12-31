@@ -124,6 +124,7 @@ class TestWorkflowRunWebhookProcessor:
                 "repo_name": "test-repo",
                 "run_id": 1,
                 "include_jobs": False,
+                "include_ci_agents": False,
             }
         )
 
@@ -170,6 +171,7 @@ class TestWorkflowRunWebhookProcessor:
                 "repo_name": "test-repo",
                 "run_id": 1,
                 "include_jobs": True,
+                "include_ci_agents": False,
             }
         )
         assert result.updated_raw_results == [run_with_jobs]
