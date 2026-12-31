@@ -3072,4 +3072,4 @@ cli = ["click", "cookiecutter", "jinja2-strcase", "jinja2-time", "jsonref", "ric
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "cd911bba13b981cc8d74504b645a300a5488c774da955a397f43660c7e37d460"
+content-hash = "dc4a69a10ac5ba0a2447e09b52e3d65473b20123281cf1d2d262ae5b5b1fb9d4"

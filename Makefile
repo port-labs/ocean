@@ -121,8 +121,15 @@ build:
 run: lint
 	$(ACTIVATE) && poetry run ocean sail ./integrations/example
 
+# Usage: make new (interactive)
+#    or: make new NAME=acme-cloud DESCRIPTION="..." FULL_NAME="..." EMAIL=... [US_REGION=true] (no prompts)
 new:
-	$(ACTIVATE) && poetry run ocean new ./integrations --public
+	$(ACTIVATE) && poetry run ocean new ./integrations --public \
+		$(if $(NAME),-n "$(NAME)") \
+		$(if $(DESCRIPTION),-d "$(DESCRIPTION)") \
+		$(if $(FULL_NAME),-f "$(FULL_NAME)") \
+		$(if $(EMAIL),-e "$(EMAIL)") \
+		$(if $(filter true,$(US_REGION)),--us-region)
 
 test:
 	$(ACTIVATE) && pytest -m 'not smoke'
