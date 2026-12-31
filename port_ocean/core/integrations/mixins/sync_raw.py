@@ -494,6 +494,12 @@ class SyncRawMixin(HandlerMixin, EventsMixin):
             start_kind_tracking(resource_kind_id)
 
             resync_id = ocean.metrics.event_id
+            if not resync_id and not is_incremental:
+                logger.error(
+                    "Skipping kind lifecycle notifications: missing resync event id",
+                    resource_kind=resource.kind,
+                    kind_identifier=resource_kind_id,
+                )
             if resync_id:
                 await ocean.app.lifecycle_client.notify_started(
                     event_id=resync_id,
