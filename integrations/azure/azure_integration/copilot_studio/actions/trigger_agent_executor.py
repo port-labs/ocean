@@ -14,7 +14,7 @@ from pydantic import Field, field_validator
 from azure_integration.copilot_studio.helpers.exceptions import (
     CopilotStudioActionError,
 )
-from azure_integration.copilot_studio.clients.agent_client import (
+from azure_integration.copilot_studio.clients.agent_conversation import (
     ask_agent,
 )
 

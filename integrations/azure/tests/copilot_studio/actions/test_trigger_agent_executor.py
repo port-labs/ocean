@@ -36,7 +36,7 @@ _ENDPOINTS = {
     "continueTurn": f"https://{_HOST}{_CREATE}/{{conversationId}}/continue",
 }
 _MODULE = "azure_integration.copilot_studio.actions.trigger_agent_executor"
-_CLIENT = "azure_integration.copilot_studio.clients.agent_client"
+_CLIENT = "azure_integration.copilot_studio.clients.agent_conversation"
 _PROPERTIES = {
     "environmentId": _ENV_ID,
     "agentSchemaName": "cr1_agent",
