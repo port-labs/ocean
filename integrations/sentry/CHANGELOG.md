@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-12-31)
+
+
+### Features
+
+- Wire Sentry into the centralized rate limiter. The integration token has one Redis pool per Sentry host and organization, admission runs before each retry, and the local limiter stays as the fallback.
+
+
 ## 0.3.255 (2026-12-30)
 
 

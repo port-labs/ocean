@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: feature
-changelog: Wire Sentry into the centralized rate limiter. The integration token has one Redis pool per Sentry host and organization, admission runs before each retry, and the local limiter stays as the fallback.
