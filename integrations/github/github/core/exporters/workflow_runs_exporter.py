@@ -49,7 +49,10 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         """Add ``__ci_agent_external_ids``, or nothing when it cannot be told."""
         path = workflow_run["path"].split("@")[0]
         ref = workflow_run["head_sha"]
-        if not is_workflow_path(path):
+        # pull_request_target runs the default branch's file, not the one at head_sha.
+        if workflow_run.get("event") == "pull_request_target" or not is_workflow_path(
+            path
+        ):
             return workflow_run
 
         key = (organization, repo_name, ref, path)
@@ -67,6 +70,8 @@ class RestWorkflowRunExporter(AbstractGithubExporter[GithubRestClient]):
         try:
             agent_ids = await self._agent_ids[key]
         except (httpx.HTTPError, UnicodeDecodeError):
+            # Let a later run of the same file and commit try again.
+            self._agent_ids.pop(key, None)
             logger.warning(
                 f"Failed to read {path} at {ref} in {repo_name} from {organization}; "
                 f"syncing run {workflow_run['id']} without __ci_agent_external_ids",

@@ -530,3 +530,51 @@ async def test_attach_ci_agents_leaves_run_untagged_when_unreadable(
         **outcome,
     ):
         assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_retries_after_a_failed_read(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = _run(1, ".github/workflows/ci.yml")
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        side_effect=[httpx.ConnectError("x"), PLAIN_WORKFLOW],
+    ):
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+        retried = await exporter._attach_ci_agents(run, "org", "repo")
+
+    assert retried["__ci_agent_external_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_leaves_reusable_workflow_caller_untagged(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = _run(1, ".github/workflows/ci.yml")
+    caller = "on: push\njobs:\n  call:\n    uses: org/shared/.github/workflows/agent.yml@main\n"
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        return_value=caller,
+    ):
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_skips_pull_request_target(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = {**_run(1, ".github/workflows/ci.yml"), "event": "pull_request_target"}
+    with patch.object(
+        exporter._ci_agent_exporter, "_read_text", new_callable=AsyncMock
+    ) as read_text:
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+    read_text.assert_not_awaited()

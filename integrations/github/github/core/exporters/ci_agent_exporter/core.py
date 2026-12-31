@@ -103,7 +103,9 @@ class CiAgentExporter(RestFileExporter):
     ) -> list[str] | None:
         """``external_id`` of each agent the workflow file defines at ``ref``.
 
-        Empty when the file runs no agent, None when there is no file to read.
+        Empty when the file runs no agent. None when it cannot be told: there is
+        no file to read, or no agent was found but a job calls a reusable
+        workflow, which detection does not follow.
         """
         content = await self._read_text(organization, repo_name, ref, path)
         if content is None:
@@ -124,6 +126,13 @@ class CiAgentExporter(RestFileExporter):
             repo_full_name=repo_full_name,
             related_files=await self._related_files(file_obj, parsed, file_cache),
         )
+        jobs = parsed.get("jobs") if isinstance(parsed, dict) else None
+        if (
+            not agents
+            and isinstance(jobs, dict)
+            and any(isinstance(job, dict) and "uses" in job for job in jobs.values())
+        ):
+            return None
         base = f"{repo_full_name}/{path}"
         return [
             (
