@@ -92,6 +92,20 @@ resources:
             timezone: .time_zone
             description: .description
             users: '[.users[] | select(has("__email")) | .__email]'
+  - kind: schedules_v3
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .id
+          title: .name
+          blueprint: '"pagerdutySchedule"'
+          properties:
+            url: .html_url
+            timezone: .time_zone
+            description: .description
+            users: '[.users[] | select(has("__email")) | .__email]'
   - kind: oncalls
     selector:
       query: 'true'

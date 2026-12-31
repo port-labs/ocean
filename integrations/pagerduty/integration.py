@@ -15,6 +15,7 @@ class ObjectKind:
     SERVICES = "services"
     INCIDENTS = "incidents"
     SCHEDULES = "schedules"
+    SCHEDULES_V3 = "schedules_v3"
     ONCALLS = "oncalls"
     ESCALATION_POLICIES = "escalation_policies"
 
@@ -23,6 +24,7 @@ OBJECTS_WITH_SPECIAL_HANDLING = [
     ObjectKind.SERVICES,
     ObjectKind.INCIDENTS,
     ObjectKind.SCHEDULES,
+    ObjectKind.SCHEDULES_V3,
     ObjectKind.ONCALLS,
     ObjectKind.ESCALATION_POLICIES,
 ]
@@ -78,6 +80,39 @@ class PagerdutyScheduleAPIQueryParams(BaseModel):
         default=None,
         title="Include",
         description="Additional details to include in the response. ",
+    )
+    until: int | None = Field(
+        default=None,
+        title="Until (Months Ahead)",
+        description="Number of months ahead to end the schedule window at.",
+    )
+    since: int | None = Field(
+        default=None,
+        title="Since (Months Ago)",
+        description="Number of months in the past to start the schedule window from.",
+    )
+    time_zone: str | None = Field(
+        default=None,
+        title="Time Zone",
+        description="Time zone to use for the schedule. Defaults to the account's time zone. e.g. 'America/New_York', 'Europe/London', 'UTC'.",
+    )
+
+    def generate_request_params(self) -> dict[str, Any]:
+        value = self.dict(exclude_none=True)
+        if include := value.pop("include", None):
+            value["include[]"] = include
+        if until := value.pop("until", None):
+            value["until"] = to_rfc3339(days_ago(-30 * until))
+        if since := value.pop("since", None):
+            value["since"] = to_rfc3339(days_ago(30 * since))
+        return value
+
+
+class PagerdutyShiftScheduleAPIQueryParams(BaseModel):
+    include: list[Literal["final_schedule"]] | None = Field(
+        default=None,
+        title="Include",
+        description="Additional details to include in the response.",
     )
     until: int | None = Field(
         default=None,
@@ -352,6 +387,26 @@ class PagerdutyScheduleResourceConfig(ResourceConfig):
     )
 
 
+class PagerdutyShiftScheduleResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("schedules.read",)
+
+    class PagerdutySelector(Selector):
+        api_query_params: PagerdutyShiftScheduleAPIQueryParams | None = Field(
+            alias="apiQueryParams",
+            title="API Query Parameters",
+            description="API query parameters to include when fetching shift-based schedules.",
+        )
+
+    kind: Literal["schedules_v3"] = Field(
+        title="PagerDuty Shift-Based Schedule",
+        description="A PagerDuty shift-based (new editor) on-call schedule. PagerDuty's classic schedules API does not return these, so they have their own kind.",
+    )
+    selector: PagerdutySelector = Field(
+        title="PagerDuty Shift-Based Schedule Selector",
+        description="Configuration for filtering and querying PagerDuty shift-based schedules synced into Port.",
+    )
+
+
 class PagerdutyOncallResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("oncalls.read",)
 
@@ -410,6 +465,7 @@ class PagerdutyPortAppConfig(PortAppConfig):
         PagerdutyIncidentResourceConfig
         | PagerdutyServiceResourceConfig
         | PagerdutyScheduleResourceConfig
+        | PagerdutyShiftScheduleResourceConfig
         | PagerdutyOncallResourceConfig
         | PagerdutyEscalationPolicyResourceConfig
         | CustomResourceConfig

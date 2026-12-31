@@ -19,6 +19,7 @@ from integration import (
     PagerdutyOncallResourceConfig,
     PagerdutyScheduleResourceConfig,
     PagerdutyServiceResourceConfig,
+    PagerdutyShiftScheduleResourceConfig,
 )
 from kinds import Kinds
 from probe import PagerDutyPermissionProbe
@@ -115,6 +116,21 @@ async def on_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
         Kinds.SCHEDULES,
         query_params,
         changed_since=active_incremental_cursor(),
+    ):
+        yield await pager_duty_client.transform_user_ids_to_emails(schedules)
+
+
+@ocean.on_incremental_resync(Kinds.SCHEDULES_V3)
+@ocean.on_resync(Kinds.SCHEDULES_V3)
+async def on_shift_schedules_resync(kind: str) -> ASYNC_GENERATOR_RESYNC_TYPE:
+    logger.info(f"Listing Pagerduty resource: {kind}")
+    pager_duty_client = PagerDutyClient.from_ocean_configuration()
+    query_params = typing.cast(
+        PagerdutyShiftScheduleResourceConfig, event.resource_config
+    ).selector.api_query_params
+
+    async for schedules in pager_duty_client.paginate_shift_schedules(
+        query_params, changed_since=active_incremental_cursor()
     ):
         yield await pager_duty_client.transform_user_ids_to_emails(schedules)
 

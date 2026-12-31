@@ -368,8 +368,11 @@ class TestPagerDutyClient:
         with patch.object(
             client, "fetch_and_cache_users", side_effect=mock_fetch_and_cache_users
         ):
-            with patch.object(
-                client, "get_cached_user", side_effect=mock_get_cached_user
+            with (
+                patch.object(
+                    client, "get_cached_user", side_effect=mock_get_cached_user
+                ),
+                patch.object(client, "get_cached_user_profile", return_value=None),
             ):
                 schedules: list[dict[str, Any]] = TEST_DATA["schedules"].copy()
                 transformed = await client.transform_user_ids_to_emails(schedules)
@@ -377,6 +380,31 @@ class TestPagerDutyClient:
                 assert len(transformed[0]["users"]) == 2
                 assert transformed[0]["users"][0]["__email"] == "user1@example.com"
                 assert transformed[0]["users"][1]["__email"] == "user2@example.com"
+
+    @pytest.mark.asyncio
+    async def test_users_without_a_summary_get_their_name_and_url(
+        self, client: PagerDutyClient
+    ) -> None:
+        profile = {"summary": "Ada", "html_url": "https://x.pagerduty.com/users/U1"}
+        schedules: list[dict[str, Any]] = [
+            {
+                "users": [
+                    {"id": "U1", "type": "user_reference"},
+                    {"id": "U2", "type": "user_reference", "summary": "Kept"},
+                ]
+            }
+        ]
+
+        with (
+            patch.object(client, "fetch_and_cache_users", AsyncMock()),
+            patch.object(client, "get_cached_user", return_value="a@example.com"),
+            patch.object(client, "get_cached_user_profile", return_value=profile),
+        ):
+            result = await client.transform_user_ids_to_emails(schedules)
+
+        assert result[0]["users"][0]["summary"] == "Ada"
+        assert result[0]["users"][0]["html_url"] == profile["html_url"]
+        assert result[0]["users"][1]["summary"] == "Kept"
 
     def test_from_ocean_configuration(self) -> None:
         client = PagerDutyClient.from_ocean_configuration()

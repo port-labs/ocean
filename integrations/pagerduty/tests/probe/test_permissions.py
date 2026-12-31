@@ -26,6 +26,9 @@ def test_spec_kinds_and_declared_permissions_match() -> None:
     assert spec_kinds == set(PagerDutyKindPermissionVerdict().kind_permissions)
 
 
+KIND_ENDPOINTS = {"schedules_v3": "schedules"}
+
+
 def test_every_kind_declares_a_checkable_permission() -> None:
     kind_permissions = PagerDutyKindPermissionVerdict().kind_permissions
 
@@ -33,14 +36,17 @@ def test_every_kind_declares_a_checkable_permission() -> None:
         "services",
         "incidents",
         "schedules",
+        "schedules_v3",
         "oncalls",
         "escalation_policies",
     }
     for kind, permissions in kind_permissions.items():
         for permission in permissions:
             assert permission.endswith(PERMISSION_SUFFIX)
-            # the exporter reads the endpoint named after the kind
-            assert endpoint_for(permission) == kind
+            # the exporter reads the endpoint named after the kind. Shift-based
+            # schedules live at /v3/schedules, which the classic schedules.read
+            # check stands in for.
+            assert endpoint_for(permission) == KIND_ENDPOINTS.get(kind, kind)
 
 
 def test_endpoint_is_the_permission_without_its_read_suffix() -> None:
