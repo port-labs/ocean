@@ -15,111 +15,9 @@
           "type": "string",
           "title": "Slug"
         }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
-  },
-  {
-    "identifier": "snykVulnerability",
-    "title": "Snyk Vulnerability",
-    "icon": "Snyk",
-    "schema": {
-      "properties": {
-        "score": {
-          "icon": "Star",
-          "type": "number",
-          "title": "Score"
-        },
-        "packageNames": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "title": "Package Names",
-          "icon": "DefaultProperty"
-        },
-        "packageVersions": {
-          "icon": "Package",
-          "title": "Package Versions",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "type": {
-          "icon": "DefaultProperty",
-          "title": "Type",
-          "type": "string",
-          "enum": [
-            "vuln",
-            "license",
-            "configuration",
-            "config",
-            "custom",
-            "code",
-            "cloud",
-            "package_vulnerability"
-          ]
-        },
-        "severity": {
-          "icon": "Alert",
-          "title": "Issue Severity",
-          "type": "string",
-          "enum": [
-            "low",
-            "medium",
-            "high",
-            "critical"
-          ],
-          "enumColors": {
-            "low": "green",
-            "medium": "yellow",
-            "high": "red",
-            "critical": "red"
-          }
-        },
-        "url": {
-          "icon": "Link",
-          "type": "string",
-          "title": "Issue URL",
-          "format": "url"
-        },
-        "publicationTime": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Publication Time",
-          "icon": "DefaultProperty"
-        },
-        "status": {
-          "title": "Status",
-          "icon": "",
-          "type": "string",
-          "enum": [
-            "open",
-            "resolved"
-          ],
-          "enumColors": {
-            "open": "red",
-            "resolved": "green"
-          }
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "relations": {
-      "project": {
-        "title": "Project",
-        "target": "snykProject",
-        "required": false,
-        "many": false
       }
-    }
+    },
+    "relations": {}
   },
   {
     "identifier": "snykProject",
@@ -207,13 +105,33 @@
         "targetOrigin": {
           "type": "string",
           "title": "Target Origin"
+        },
+        "snyk_product_type": {
+          "icon": "DefaultProperty",
+          "title": "Snyk product type",
+          "type": "string",
+          "enum": [
+            "Snyk Open Source",
+            "Snyk Code",
+            "Snyk Container",
+            "Snyk IaC"
+          ],
+          "enumColors": {
+            "Snyk Open Source": "lightGray",
+            "Snyk Code": "purple",
+            "Snyk Container": "turquoise",
+            "Snyk IaC": "red"
+          }
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
+    "mirrorProperties": {
+      "snyk_target_id": {
+        "title": "snyk_target_id",
+        "path": "snyk_target.$identifier"
+      }
+    },
     "relations": {
       "snyk_target": {
         "title": "Snyk Target",
@@ -229,6 +147,20 @@
     "icon": "Snyk",
     "schema": {
       "properties": {
+        "snyk_project_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Snyk project types"
+        },
+        "snyk_product_types": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Snyk product types"
+        },
         "origin": {
           "title": "Target Origin",
           "type": "string",
@@ -268,48 +200,45 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
     "aggregationProperties": {
-      "open_critical_vulnerabilities": {
+      "criticalOpenVulnerabilities": {
         "title": "Open Critical Vulnerabilities",
+        "icon": "Vulnerability",
         "type": "number",
-        "target": "snykProject",
+        "target": "snykVulnerability",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "property": "severity",
+              "operator": "=",
+              "value": "critical"
+            }
+          ]
+        },
         "calculationSpec": {
-          "func": "sum",
-          "property": "criticalOpenVulnerabilities",
-          "calculationBy": "property"
+          "func": "count",
+          "calculationBy": "entities"
         }
       },
-      "open_high_vulnerabilities": {
+      "highOpenVulnerabilities": {
         "title": "Open High Vulnerabilities",
+        "icon": "Vulnerability",
         "type": "number",
-        "target": "snykProject",
+        "target": "snykVulnerability",
+        "query": {
+          "combinator": "and",
+          "rules": [
+            {
+              "property": "severity",
+              "operator": "=",
+              "value": "high"
+            }
+          ]
+        },
         "calculationSpec": {
-          "func": "sum",
-          "property": "highOpenVulnerabilities",
-          "calculationBy": "property"
-        }
-      },
-      "open_medium_vulnerabilities": {
-        "title": "Open Medium Vulnerabilities",
-        "type": "number",
-        "target": "snykProject",
-        "calculationSpec": {
-          "func": "sum",
-          "property": "mediumOpenVulnerabilities",
-          "calculationBy": "property"
-        }
-      },
-      "open_low_vulnerabilities": {
-        "title": "Open Low Vulnerabilities",
-        "icon": "DefaultProperty",
-        "type": "number",
-        "target": "snykProject",
-        "calculationSpec": {
-          "func": "sum",
-          "property": "lowOpenVulnerabilities",
-          "calculationBy": "property"
+          "func": "count",
+          "calculationBy": "entities"
         }
       }
     },
@@ -317,6 +246,152 @@
       "snyk_organization": {
         "title": "Snyk Organization",
         "target": "snykOrganization",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "snykVulnerability",
+    "title": "Snyk Vulnerability",
+    "icon": "Snyk",
+    "schema": {
+      "properties": {
+        "score": {
+          "icon": "Star",
+          "type": "number",
+          "title": "Score"
+        },
+        "packageNames": {
+          "icon": "DefaultProperty",
+          "type": "array",
+          "title": "Package Names"
+        },
+        "packageVersions": {
+          "icon": "Package",
+          "title": "Package Versions",
+          "type": "array"
+        },
+        "type": {
+          "icon": "DefaultProperty",
+          "title": "Type",
+          "type": "string",
+          "enum": [
+            "vulnerability",
+            "license",
+            "configuration",
+            "config",
+            "custom",
+            "code",
+            "cloud",
+            "package_vulnerability"
+          ],
+          "enumColors": {
+            "vulnerability": "blue",
+            "license": "orange",
+            "configuration": "purple",
+            "config": "pink",
+            "custom": "turquoise",
+            "code": "red",
+            "cloud": "bronze",
+            "package_vulnerability": "yellow"
+          }
+        },
+        "severity": {
+          "icon": "Alert",
+          "title": "Severity",
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "enumColors": {
+            "low": "green",
+            "medium": "yellow",
+            "high": "red",
+            "critical": "red"
+          }
+        },
+        "url": {
+          "icon": "Link",
+          "type": "string",
+          "title": "Issue URL",
+          "format": "url"
+        },
+        "language": {
+          "type": "string",
+          "title": "Language",
+          "icon": "DefaultProperty"
+        },
+        "publicationTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Publication Time",
+          "icon": "DefaultProperty"
+        },
+        "status": {
+          "title": "Status",
+          "icon": "DefaultProperty",
+          "type": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ],
+          "enumColors": {
+            "open": "red",
+            "resolved": "green"
+          }
+        },
+        "nvd_url": {
+          "type": "string",
+          "title": "NVD Url",
+          "description": "URL for the issue in the National Vulnerability Database",
+          "format": "url"
+        },
+        "is_ignored": {
+          "type": "boolean",
+          "title": "Is Ignored",
+          "description": "Is the issue ignored in Snyk"
+        },
+        "resolved_at": {
+          "type": "string",
+          "title": "Resolved At",
+          "format": "date-time"
+        },
+        "resolution_type": {
+          "type": "string",
+          "title": "Resolution Type",
+          "enum": [
+            "disappeared",
+            "fixed"
+          ],
+          "enumColors": {
+            "disappeared": "turquoise",
+            "fixed": "green"
+          }
+        },
+        "snyk_problem_id": {
+          "type": "string",
+          "title": "Snyk Problem ID"
+        }
+      }
+    },
+    "mirrorProperties": {
+      "snyk_target": {
+        "title": "Snyk Target",
+        "path": "project.snyk_target.$identifier"
+      },
+      "snyk_organization": {
+        "title": "Snyk Organization",
+        "path": "project.snyk_target.snyk_organization.$identifier"
+      }
+    },
+    "relations": {
+      "project": {
+        "title": "Project",
+        "target": "snykProject",
         "required": false,
         "many": false
       }

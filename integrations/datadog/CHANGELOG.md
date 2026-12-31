@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.13.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Removed the serviceDependency kind from the defaults, and linked monitors, SLOs, services and users to Datadog teams and services
+
+
 ## 0.12.33 (2026-12-30)
 
 
