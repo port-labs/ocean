@@ -7,14 +7,12 @@ from loguru import logger
 from github.clients.client_factory import create_github_client_for_org
 from github.core.exporters.file_exporter.utils import (
     filter_github_tree_entries_by_pattern,
+    glob_base_dir,
     get_matching_files,
     group_files_by_status,
 )
 from github.core.exporters.skill_exporter import SkillExporter
-from github.core.exporters.skill_exporter.skill_folder import (
-    glob_base_dir,
-    skill_dir_prefix,
-)
+from github.core.exporters.skill_exporter.skill_folder import skill_dir_prefix
 from github.core.exporters.skill_exporter.utils import (
     SKILL_MD_FILENAME,
     build_skill_raw_item,
@@ -194,7 +192,7 @@ class SkillWebhookProcessor(FileWebhookProcessor):
                     for root in set(skill_roots)
                 )
             )
-            tree = [entry for folder_tree in folder_trees for entry in folder_tree]
+            tree = [entry for folder_tree, _ in folder_trees for entry in folder_tree]
         skill_md_paths = {
             entry["path"]
             for pattern in patterns

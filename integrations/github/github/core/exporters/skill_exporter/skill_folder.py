@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -55,12 +54,6 @@ def skill_dir_prefix(skill_md_path: str) -> str:
     """Path prefix shared by every file inside the skill folder ("" at repo root)."""
     skill_dir = str(PurePosixPath(skill_md_path).parent)
     return "" if skill_dir == "." else f"{skill_dir}/"
-
-
-def glob_base_dir(pattern: str) -> str:
-    """Folder prefix before the first wildcard ("skills/" for "skills/**/SKILL.md")."""
-    literal = re.split(r"[*?\[{]", pattern, maxsplit=1)[0]
-    return literal[: literal.rfind("/") + 1]
 
 
 def select_skill_folder_files(

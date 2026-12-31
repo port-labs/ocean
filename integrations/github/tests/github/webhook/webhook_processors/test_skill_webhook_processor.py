@@ -300,10 +300,13 @@ class TestSkillWebhookProcessor:
         }
         exporter.get_tree_recursive.return_value = ([], True)  # type: ignore[attr-defined]
         exporter.get_folder_tree = AsyncMock(  # type: ignore[method-assign]
-            return_value=[
-                _blob("skills/hello/SKILL.md"),
-                _blob("skills/hello/references/api.md"),
-            ]
+            return_value=(
+                [
+                    _blob("skills/hello/SKILL.md"),
+                    _blob("skills/hello/references/api.md"),
+                ],
+                False,
+            )
         )
         exporter.get_resource.return_value = {"content": "# Hi"}  # type: ignore[attr-defined]
 

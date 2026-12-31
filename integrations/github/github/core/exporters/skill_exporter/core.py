@@ -1,7 +1,6 @@
 import asyncio
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote
 
 from loguru import logger
 
@@ -166,7 +165,7 @@ class SkillExporter(RestFileExporter):
         prefix = skill_dir_prefix(skill_md_path)
         tree, truncated = await self.get_tree_recursive(organization, repo_name, ref)
         if truncated and prefix:
-            tree = await self.get_folder_tree(organization, repo_name, ref, prefix)
+            tree, _ = await self.get_folder_tree(organization, repo_name, ref, prefix)
         entries = select_skill_folder_files(tree, skill_md_path)
 
         bundle_size = skill_md_size + sum(entry.get("size", 0) for entry in entries)
@@ -185,26 +184,6 @@ class SkillExporter(RestFileExporter):
             SkillFile(path=path.removeprefix(prefix), content=content)
             for path, content in sorted(contents.items())
         ]
-
-    async def get_folder_tree(
-        self, organization: str, repo_name: str, ref: str, prefix: str
-    ) -> list[dict[str, Any]]:
-        """A folder's own recursive tree, with repo-relative paths.
-
-        Used when GitHub truncates the whole-repo tree: a single folder is
-        usually well below the limit, so its listing is complete. The trees API
-        resolves `<ref>:<folder>` to the folder's tree.
-        """
-        folder = quote(prefix.rstrip("/"), safe="/")
-        folder_tree, truncated = await self.get_tree_recursive(
-            organization, repo_name, f"{ref}:{folder}"
-        )
-        if truncated:
-            logger.warning(
-                f"GitHub truncated the tree of {organization}/{repo_name}@{ref}:"
-                f"{prefix}; some files in it are missing"
-            )
-        return [{**entry, "path": f"{prefix}{entry['path']}"} for entry in folder_tree]
 
     async def _fetch_file_contents(
         self,
