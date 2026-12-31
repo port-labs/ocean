@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.19.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Removed the jiraTeam blueprint and team kind from the defaults, and renamed the issue relations to jira_user_assignee and jira_user_reporter
+
+
 ## 0.18.32 (2026-12-30)
 
 
