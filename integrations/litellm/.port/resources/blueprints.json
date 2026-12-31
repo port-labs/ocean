@@ -326,5 +326,78 @@
         "many": false
       }
     }
+  },
+  {
+    "identifier": "litellmSession",
+    "title": "LiteLLM Session",
+    "icon": "LiteLLM",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Last Request Status",
+          "description": "What LiteLLM logged for the last request. A task the agent failed or has not finished is also logged as success.",
+          "enum": [
+            "success",
+            "failure"
+          ],
+          "enumColors": {
+            "success": "green",
+            "failure": "red"
+          }
+        },
+        "startedAt": {
+          "type": "string",
+          "title": "Started At",
+          "format": "date-time",
+          "description": "The session's first request in the lookback window."
+        },
+        "updatedAt": {
+          "type": "string",
+          "title": "Updated At",
+          "format": "date-time"
+        },
+        "requests": {
+          "type": "number",
+          "title": "Requests",
+          "description": "Requests in the lookback window."
+        },
+        "failedRequests": {
+          "type": "number",
+          "title": "Failed Requests",
+          "description": "Requests LiteLLM logged as failed in the lookback window."
+        },
+        "promptTokens": {
+          "type": "number",
+          "title": "Prompt Tokens"
+        },
+        "completionTokens": {
+          "type": "number",
+          "title": "Completion Tokens"
+        },
+        "spend": {
+          "type": "number",
+          "title": "Spend (USD)",
+          "description": "Spend LiteLLM recorded for the session's A2A calls in the lookback window. It is 0 unless the agent has pricing in its litellm_params."
+        },
+        "messages": {
+          "type": "array",
+          "title": "Messages",
+          "description": "The stored prompt, reply, and agent state of each request, oldest first. Synced only when the selector's includeContent is on. A reply is empty when LiteLLM did not store its text, for example for streamed calls.",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "agents": {
+        "title": "Agents",
+        "target": "litellmAgent",
+        "required": false,
+        "many": true
+      }
+    }
   }
 ]

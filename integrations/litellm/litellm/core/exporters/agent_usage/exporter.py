@@ -6,13 +6,17 @@ from loguru import logger
 
 from port_ocean.core.ocean_types import RAW_ITEM
 
+from litellm.clients.http.litellm_client import LiteLLMClient
 from litellm.core.exporters.abstract_exporter import AbstractExporter
 from litellm.core.exporters.agent.exporter import AGENTS_ENDPOINT, public_agent
 from litellm.core.exporters.agent_usage.models import (
     AgentActivityResponse,
     AgentLink,
 )
-from litellm.core.exporters.agent_usage.options import ListAgentUsageOptions
+from litellm.core.exporters.agent_usage.options import (
+    AgentFilter,
+    ListAgentUsageOptions,
+)
 from litellm.core.exporters.daily_activity import parse_daily_activity
 from litellm.core.exporters.model_cost.exporter import date_range
 from litellm.core.exporters.model_cost.models import DailyActivityParams
@@ -35,21 +39,10 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
         only to those and Port creates no empty agent entity. The per-API-key
         breakdown is left out.
         """
-        start, end = date_range(options.lookback_days)
-        payload = await self.client.send_api_request(
-            AGENT_ACTIVITY_ENDPOINT,
-            # Same query as model cost, but the per-agent breakdown is what is
-            # read here, so the proxy must build it.
-            params=DailyActivityParams(
-                start_date=start, end_date=end, include_entity_breakdown=True
-            ).model_dump(mode="json"),
-        )
-        activity = parse_daily_activity(
-            payload, AgentActivityResponse, AGENT_ACTIVITY_ENDPOINT, "per-agent"
-        )
+        activity = await read_agent_activity(self.client, options.lookback_days)
         if not any(day.entries for day in activity.results):
             return
-        agents = await self._agents(options)
+        agents = await list_agent_links(self.client, options.agent_filters)
         for day in activity.results:
             records = []
             for agent_id, entry in day.entries.items():
@@ -71,32 +64,50 @@ class AgentUsageExporter(AbstractExporter[ListAgentUsageOptions]):
             if records:
                 yield records
 
-    async def _agents(self, options: ListAgentUsageOptions) -> dict[str, AgentLink]:
-        """The proxy's agents by id, or none when the key cannot list them.
 
-        Whether the agent kind syncs each agent is worked out here, once per
-        agent, rather than for every day it has usage.
-        """
-        try:
-            items = await self.client.send_list_request(AGENTS_ENDPOINT)
-        except MissingScopeError:
-            logger.warning(
-                "Skipping LiteLLM agent usage relations: the key cannot list agents"
-            )
-            return {}
-        filters = _compile_filters(options)
-        agents: dict[str, AgentLink] = {}
-        for item in items:
-            # The fields the agent kind syncs, which its queries run on.
-            record = public_agent(item)
-            if record is None:
-                continue
-            name = record.get("agent_name")
-            agents[record["agent_id"]] = AgentLink(
-                name=name if isinstance(name, str) and name else None,
-                in_catalog=_in_catalog(record, filters),
-            )
-        return agents
+async def read_agent_activity(
+    client: LiteLLMClient, lookback_days: int
+) -> AgentActivityResponse:
+    start, end = date_range(lookback_days)
+    payload = await client.send_api_request(
+        AGENT_ACTIVITY_ENDPOINT,
+        # Same query as model cost, but the per-agent breakdown is what is
+        # read here, so the proxy must build it.
+        params=DailyActivityParams(
+            start_date=start, end_date=end, include_entity_breakdown=True
+        ).model_dump(mode="json"),
+    )
+    return parse_daily_activity(
+        payload, AgentActivityResponse, AGENT_ACTIVITY_ENDPOINT, "per-agent"
+    )
+
+
+async def list_agent_links(
+    client: LiteLLMClient, agent_filters: list[AgentFilter] | None
+) -> dict[str, AgentLink]:
+    """The proxy's agents by id, or none when the key cannot list them.
+
+    Whether the agent kind syncs each agent is worked out here, once per
+    agent, rather than for every day or session it has usage in.
+    """
+    try:
+        items = await client.send_list_request(AGENTS_ENDPOINT)
+    except MissingScopeError:
+        logger.warning("Skipping LiteLLM agent relations: the key cannot list agents")
+        return {}
+    filters = _compile_filters(agent_filters)
+    agents: dict[str, AgentLink] = {}
+    for item in items:
+        # The fields the agent kind syncs, which its queries run on.
+        record = public_agent(item)
+        if record is None:
+            continue
+        name = record.get("agent_name")
+        agents[record["agent_id"]] = AgentLink(
+            name=name if isinstance(name, str) and name else None,
+            in_catalog=_in_catalog(record, filters),
+        )
+    return agents
 
 
 class CompiledFilter(NamedTuple):
@@ -107,15 +118,16 @@ class CompiledFilter(NamedTuple):
     include_disabled: bool
 
 
-def _compile_filters(options: ListAgentUsageOptions) -> list[CompiledFilter] | None:
+def _compile_filters(
+    agent_filters: list[AgentFilter] | None,
+) -> list[CompiledFilter] | None:
     """Compile each agent resource's query once per resync, not per agent."""
-    if options.agent_filters is None:
+    if agent_filters is None:
         # Only outside a resync (tests, direct calls): there is no mapping to
         # check, so every listed agent relates. Resyncs always pass filters.
         return None
     return [
-        CompiledFilter(_compile(f.query), f.include_disabled)
-        for f in options.agent_filters
+        CompiledFilter(_compile(f.query), f.include_disabled) for f in agent_filters
     ]
 
 
