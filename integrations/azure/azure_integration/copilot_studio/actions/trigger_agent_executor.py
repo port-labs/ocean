@@ -65,8 +65,12 @@ class TriggerCopilotAgentExecutor(AbstractExecutor):
         inputs = TriggerCopilotAgentInputs.from_execution_properties(
             run.execution_properties
         )
+        if not isinstance(run, WorkflowNodeRun):
+            raise CopilotStudioActionError(
+                "Triggering a Copilot Studio agent is only supported from a workflow node."
+            )
         user_token = await resolve_user_token(run)
-        if not user_token or not isinstance(run, WorkflowNodeRun):
+        if not user_token:
             raise CopilotStudioActionError(
                 "Triggering a Copilot Studio agent runs as the user who started the "
                 "workflow. Enable identity propagation on this workflow node."
@@ -98,11 +102,7 @@ class TriggerCopilotAgentExecutor(AbstractExecutor):
 
         answer = "\n\n".join(reply.texts)
         # Lets the next workflow nodes use the answer and continue the conversation.
-        run.output = {
-            **(run.output or {}),
-            "reply": answer,
-            "conversationId": reply.conversation_id,
-        }
+        run.output.update(reply=answer, conversationId=reply.conversation_id)
         await ocean.port_client.report_run_completed(run, success=True, message=answer)
         logger.info(
             "Copilot Studio agent replied",

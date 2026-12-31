@@ -243,7 +243,7 @@ async def test_action_run_is_refused(vendor: _Vendor, port_client: MagicMock) ->
     run.execution_properties = _PROPERTIES
 
     with patch(f"{_MODULE}.resolve_user_token", AsyncMock(return_value=None)):
-        with pytest.raises(CopilotStudioActionError):
+        with pytest.raises(CopilotStudioActionError, match="workflow node"):
             await TriggerCopilotAgentExecutor().execute(run)
 
     assert not vendor.requests

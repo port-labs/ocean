@@ -102,7 +102,15 @@ async def _converse(
 
     reply = AgentReply(conversation_id=conversation_id)
     async for activity in client.ask_question(message, conversation_id):
-        _collect(activity, reply)
+        if activity.type != "message":
+            continue
+        if activity.text:
+            reply.texts.append(activity.text)
+        if any(
+            attachment.content_type in SIGN_IN_CARD_TYPES
+            for attachment in activity.attachments or []
+        ):
+            reply.needs_sign_in = True
     return reply
 
 
@@ -120,15 +128,3 @@ async def _start_conversation(client: CopilotClient) -> str:
             "Copilot Studio did not return a conversation ID"
         )
     return conversation_id
-
-
-def _collect(activity: Activity, reply: AgentReply) -> None:
-    if activity.type != "message":
-        return
-    if activity.text:
-        reply.texts.append(activity.text)
-    if any(
-        attachment.content_type in SIGN_IN_CARD_TYPES
-        for attachment in activity.attachments or []
-    ):
-        reply.needs_sign_in = True
