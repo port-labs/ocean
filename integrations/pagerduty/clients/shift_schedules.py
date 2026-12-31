@@ -33,9 +33,14 @@ class ShiftScheduleRotation(_ShiftScheduleModel):
     events: list[ShiftScheduleEvent] | None = None
 
 
+class ShiftScheduleUser(_ShiftScheduleModel):
+    id: str | None = None
+
+
 class ShiftSchedule(_ShiftScheduleModel):
     id: str
     rotations: list[ShiftScheduleRotation] | None = None
+    users: list[ShiftScheduleUser] | None = None
 
 
 def _has_ended(event: ShiftScheduleEvent, now: datetime) -> bool:
@@ -49,9 +54,10 @@ def normalize_shift_schedule(response: dict[str, Any]) -> dict[str, Any]:
     """A shift-based schedule in the shape of a classic one, or `{}` when there is none.
 
     The response is parsed into models here, so a shape we do not expect fails
-    with a validation error. The members live in the rotations' events, so they
-    are flattened into `users`, which is what the default mapping and the email
-    lookup read. The result stays a plain dict, with every field of the response.
+    with a validation error. `users` (asked for with `include[]=users`) lists every
+    user the schedule references, so it is the source. The members of the rotations'
+    events are added to it, in case a user is missing there. The result stays a
+    plain dict, with every field of the response.
     """
     body = response.get("schedule") or response
     # A schedule that was deleted answers 404, which comes back as an empty body.
@@ -59,8 +65,13 @@ def normalize_shift_schedule(response: dict[str, Any]) -> dict[str, Any]:
         return {}
 
     schedule = ShiftSchedule.parse_obj(body)
+    users = {
+        user["id"]: user
+        for user in body.get("users") or []
+        if isinstance(user, dict) and user.get("id")
+    }
+
     now = datetime.now(UTC)
-    user_ids: dict[str, None] = {}
     for rotation in schedule.rotations or []:
         for event in rotation.events or []:
             if _has_ended(event, now):
@@ -68,9 +79,8 @@ def normalize_shift_schedule(response: dict[str, Any]) -> dict[str, Any]:
             strategy = event.assignment_strategy
             for member in (strategy.members if strategy else None) or []:
                 if member.type == "user_member" and member.user_id:
-                    user_ids[member.user_id] = None
+                    users.setdefault(
+                        member.user_id, {"id": member.user_id, "type": "user_reference"}
+                    )
 
-    return {
-        **body,
-        "users": [{"id": user_id, "type": "user_reference"} for user_id in user_ids],
-    }
+    return {**body, "users": list(users.values())}

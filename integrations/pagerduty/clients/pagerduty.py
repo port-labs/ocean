@@ -315,6 +315,9 @@ class PagerDutyClient(OAuthClient):
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         """Shift-based schedules, which the classic `/schedules` API cannot list or fetch."""
         shift_params = query_params.generate_request_params() if query_params else {}
+        shift_params["include[]"] = sorted(
+            {*shift_params.get("include[]", []), "users"}
+        )
         changed_ids = await self._get_changed_ids(
             SHIFT_SCHEDULES_AUDIT_TYPE, changed_since
         )

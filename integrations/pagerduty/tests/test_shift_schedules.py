@@ -170,6 +170,52 @@ def test_a_response_of_an_unexpected_shape_fails_to_parse(
         normalize_shift_schedule({"id": "P1", **broken})
 
 
+def test_the_users_of_the_response_are_kept_and_merged_with_the_members() -> None:
+    body = detail("P1", user("U1"), user("U2"))
+    body["users"] = [
+        {"id": "U2", "type": "user_reference", "summary": "Ada"},
+        {"id": "U3", "type": "user_reference"},
+        {"type": "user_reference"},
+    ]
+
+    assert normalize_shift_schedule(body)["users"] == [
+        {"id": "U2", "type": "user_reference", "summary": "Ada"},
+        {"id": "U3", "type": "user_reference"},
+        {"id": "U1", "type": "user_reference"},
+    ]
+
+
+def test_a_schedule_without_rotations_keeps_the_users_of_the_response() -> None:
+    body = {
+        "id": "P1",
+        "rotations": [],
+        "users": [{"id": "U9", "type": "user_reference"}],
+    }
+
+    assert normalize_shift_schedule(body)["users"] == [
+        {"id": "U9", "type": "user_reference"}
+    ]
+
+
+def test_a_schedule_with_only_empty_members_has_no_users() -> None:
+    body = detail("P1", {"type": "empty_member"})
+    body["users"] = []
+
+    assert normalize_shift_schedule(body)["users"] == []
+
+
+@pytest.mark.asyncio
+async def test_the_users_are_always_requested_on_the_detail_call(
+    client: PagerDutyClient,
+) -> None:
+    send = router({"S1": detail("S1")})
+
+    with patch.object(client, "send_api_request", send):
+        await collect(client, None)
+
+    assert send.call_args_list[-1].kwargs["query_params"]["include[]"] == ["users"]
+
+
 @pytest.mark.asyncio
 async def test_full_resync_lists_then_fetches_each_schedule(
     client: PagerDutyClient,
@@ -224,7 +270,7 @@ async def test_the_selector_params_reach_the_detail_call(
 
     sent = send.call_args_list[-1].kwargs["query_params"]
     assert sent["time_zone"] == "UTC"
-    assert sent["include[]"] == ["final_schedule"]
+    assert sent["include[]"] == ["final_schedule", "users"]
     assert "since" in sent
 
 
