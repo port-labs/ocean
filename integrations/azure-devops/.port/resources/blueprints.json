@@ -1,5 +1,323 @@
 [
   {
+    "identifier": "azureDevopsBuild",
+    "title": "Azure Devops Build",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Status"
+        },
+        "result": {
+          "type": "string",
+          "title": "Result",
+          "enum": [
+            "succeeded",
+            "partiallySucceeded",
+            "failed",
+            "canceled",
+            "none"
+          ],
+          "enumColors": {
+            "succeeded": "green",
+            "partiallySucceeded": "yellow",
+            "failed": "red",
+            "canceled": "lightGray",
+            "none": "darkGray"
+          }
+        },
+        "queueTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Queue Time"
+        },
+        "startTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Start Time"
+        },
+        "finishTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Finish Time"
+        },
+        "definitionName": {
+          "type": "string",
+          "title": "Definition Name"
+        },
+        "requestedFor": {
+          "type": "string",
+          "title": "Requested For"
+        },
+        "link": {
+          "type": "string",
+          "format": "url",
+          "title": "Link"
+        },
+        "sourceBranch": {
+          "type": "string",
+          "title": "Source Branch"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "pipeline": {
+        "title": "Pipeline",
+        "target": "azureDevopsPipeline",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "azureDevopsEnvironment",
+    "title": "AzureDevops Environment",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Description of the environment"
+        },
+        "createdOn": {
+          "title": "Created On",
+          "type": "string",
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the environment was created"
+        },
+        "lastModifiedOn": {
+          "title": "Last Modified On",
+          "type": "string",
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the environment was last modified"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "azureDevopsUser",
+    "title": "Azure Devops User",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "title": "URL",
+          "format": "url"
+        },
+        "email": {
+          "type": "string",
+          "title": "Email"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "azureDevopsPipeline",
+    "title": "Azure Devops Pipeline",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "url",
+          "title": "URL"
+        },
+        "revision": {
+          "type": "number",
+          "title": "Revision"
+        },
+        "folder": {
+          "title": "Folder",
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "repository": {
+        "title": "Repository",
+        "target": "azureDevopsRepository",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "azureDevopsPipelineDeployment",
+    "title": "Azure Devops PipelineDeployment",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "planType": {
+          "title": "Plan Type",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Type of deployment plan"
+        },
+        "stageName": {
+          "title": "Stage Name",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Name of the deployment stage"
+        },
+        "jobName": {
+          "title": "Job Name",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Name of the deployment job"
+        },
+        "result": {
+          "title": "Result",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Result of the deployment"
+        },
+        "startTime": {
+          "title": "Start Time",
+          "type": "string",
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the deployment started"
+        },
+        "finishTime": {
+          "title": "Finish Time",
+          "type": "string",
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the deployment finished"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "environment": {
+        "title": "Environment",
+        "target": "azureDevopsEnvironment",
+        "required": false,
+        "many": false
+      },
+      "build": {
+        "title": "Build",
+        "target": "azureDevopsBuild",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "azureDevopsPipelineRun",
+    "title": "Azure Devops Pipeline Run",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "title": "State"
+        },
+        "result": {
+          "type": "string",
+          "title": "Result"
+        },
+        "createdDate": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created Date"
+        },
+        "finishedDate": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Finished Date"
+        },
+        "pipelineName": {
+          "type": "string",
+          "title": "Pipeline Name"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "pipeline": {
+        "title": "Pipeline",
+        "target": "azureDevopsPipeline",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "azureDevopsPipelineStage",
+    "title": "Azure Devops Pipeline Stage",
+    "icon": "AzureDevops",
+    "schema": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "title": "State"
+        },
+        "result": {
+          "type": "string",
+          "title": "Result",
+          "enum": [
+            "succeeded",
+            "succeededWithIssues",
+            "failed",
+            "canceled",
+            "skipped",
+            "abandoned"
+          ],
+          "enumColors": {
+            "succeeded": "green",
+            "succeededWithIssues": "yellow",
+            "failed": "red",
+            "canceled": "lightGray",
+            "skipped": "darkGray",
+            "abandoned": "orange"
+          }
+        },
+        "startTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Start Time"
+        },
+        "finishTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Finish Time"
+        },
+        "stageType": {
+          "type": "string",
+          "title": "Stage Type"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "build": {
+        "title": "Build",
+        "target": "azureDevopsBuild",
+        "required": false,
+        "many": false
+      },
+      "pipelineRun": {
+        "title": "Pipeline Run",
+        "target": "azureDevopsPipelineRun",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
     "identifier": "azureDevopsProject",
     "title": "Project",
     "icon": "AzureDevops",
@@ -39,83 +357,100 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {}
   },
   {
-    "identifier": "azureDevopsRepository",
-    "title": "Service",
+    "identifier": "azureDevopsPullRequest",
+    "title": "Pull Request",
     "icon": "AzureDevops",
     "schema": {
       "properties": {
-        "url": {
-          "title": "URL",
-          "format": "url",
+        "status": {
+          "title": "Status",
           "type": "string",
-          "icon": "Link"
-        },
-        "readme": {
-          "title": "README",
-          "type": "string",
-          "format": "markdown",
-          "icon": "Book"
-        },
-        "codeowners": {
-          "title": "CODEOWNERS",
-          "type": "string",
-          "format": "markdown"
-        },
-        "workItemLinking": {
-          "title": "Work Item Linking",
-          "default": false,
-          "type": "boolean"
-        },
-        "minimumApproverCount": {
-          "title": "Minimum Approver Count",
-          "default": 0,
-          "type": "number"
-        },
-        "slack": {
-          "icon": "Slack",
-          "type": "string",
-          "title": "Slack",
-          "format": "url"
-        },
-        "tier": {
-          "title": "Tier",
-          "type": "string",
-          "description": "How mission-critical the service is",
           "enum": [
-            "Mission Critical",
-            "Customer Facing",
-            "Internal Service",
-            "Other"
+            "completed",
+            "abandoned",
+            "active"
           ],
           "enumColors": {
-            "Mission Critical": "turquoise",
-            "Customer Facing": "green",
-            "Internal Service": "darkGray",
-            "Other": "yellow"
+            "completed": "yellow",
+            "abandoned": "red",
+            "active": "green"
+          }
+        },
+        "createdAt": {
+          "title": "Created At",
+          "type": "string",
+          "format": "date-time"
+        },
+        "link": {
+          "title": "Link",
+          "format": "url",
+          "type": "string"
+        },
+        "leadTimeHours": {
+          "title": "Lead Time in hours",
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "icon": "Book"
+        },
+        "closedAt": {
+          "title": "Closed At",
+          "type": "string",
+          "format": "date-time"
+        },
+        "creator": {
+          "title": "Creator",
+          "type": "string",
+          "icon": "User"
+        },
+        "reviewers": {
+          "title": "Reviewers",
+          "type": "array",
+          "items": {
+            "type": "string"
           },
-          "icon": "DefaultProperty"
+          "icon": "User"
+        },
+        "sourceBranch": {
+          "title": "Source Branch",
+          "type": "string"
+        },
+        "targetBranch": {
+          "title": "Target Branch",
+          "type": "string"
         }
       },
       "required": []
     },
-    "mirrorProperties": {
-      "defaultTeam": {
-        "title": "Default Team",
-        "path": "project.defaultTeam"
+    "calculationProperties": {
+      "days_old": {
+        "title": "Days Old",
+        "icon": "DefaultProperty",
+        "calculation": "(now / 86400) - (.properties.createdAt | capture(\"(?<date>\\\\d{4}-\\\\d{2}-\\\\d{2})\") | .date | strptime(\"%Y-%m-%d\") | mktime / 86400) | floor",
+        "type": "number"
       }
     },
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
-      "project": {
-        "title": "Project",
-        "target": "azureDevopsProject",
+      "repository": {
+        "title": "Repository",
+        "target": "azureDevopsRepository",
+        "required": false,
+        "many": false
+      },
+      "azure_devops_reviewers": {
+        "title": "Reviewers (ADO)",
+        "target": "azureDevopsUser",
+        "required": false,
+        "many": true
+      },
+      "azure_devops_creator": {
+        "title": "Creator (ADO)",
+        "target": "azureDevopsUser",
         "required": false,
         "many": false
       }
@@ -123,7 +458,7 @@
   },
   {
     "identifier": "azureDevopsRelease",
-    "title": "Release",
+    "title": "AzureDevops Release",
     "icon": "AzureDevops",
     "schema": {
       "properties": {
@@ -177,439 +512,67 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {}
-  },
-  {
-    "identifier": "azureDevopsPipeline",
-    "title": "Pipeline",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "url": {
-          "title": "URL",
-          "type": "string",
-          "format": "url"
-        },
-        "revision": {
-          "title": "Revision",
-          "type": "number"
-        },
-        "folder": {
-          "title": "Folder",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "repository": {
-        "title": "Repository",
-        "target": "azureDevopsRepository",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsPullRequest",
-    "title": "Pull Request",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "status": {
-          "title": "Status",
-          "type": "string",
-          "enum": [
-            "completed",
-            "abandoned",
-            "active"
-          ],
-          "enumColors": {
-            "completed": "yellow",
-            "abandoned": "red",
-            "active": "green"
-          }
-        },
-        "createdAt": {
-          "title": "Created At",
-          "type": "string",
-          "format": "date-time"
-        },
-        "closedAt": {
-          "title": "Closed At",
-          "type": "string",
-          "format": "date-time"
-        },
-        "link": {
-          "title": "Link",
-          "type": "string",
-          "format": "url",
-          "icon": "AzureDevops"
-        },
-        "description": {
-          "title": "Description",
-          "type": "string"
-        },
-        "creator": {
-          "title": "Creator",
-          "type": "string",
-          "icon": "User"
-        },
-        "reviewers": {
-          "title": "Reviewers",
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "icon": "User"
-        },
-        "sourceBranch": {
-          "title": "Source Branch",
-          "type": "string"
-        },
-        "targetBranch": {
-          "title": "Target Branch",
-          "type": "string"
-        },
-        "leadTimeHours": {
-          "title": "Lead Time in hours",
-          "type": "number"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "repository": {
-        "title": "Repository",
-        "target": "azureDevopsRepository",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsBuild",
-    "title": "Build",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "status": {
-          "title": "Status",
-          "type": "string"
-        },
-        "result": {
-          "title": "Result",
-          "type": "string",
-          "enum": [
-            "succeeded",
-            "partiallySucceeded",
-            "failed",
-            "canceled",
-            "none"
-          ],
-          "enumColors": {
-            "succeeded": "green",
-            "partiallySucceeded": "yellow",
-            "failed": "red",
-            "canceled": "lightGray",
-            "none": "darkGray"
-          }
-        },
-        "queueTime": {
-          "title": "Queue Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "startTime": {
-          "title": "Start Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "finishTime": {
-          "title": "Finish Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "definitionName": {
-          "title": "Definition Name",
-          "type": "string"
-        },
-        "requestedFor": {
-          "title": "Requested For",
-          "type": "string",
-          "icon": "User"
-        },
-        "sourceBranch": {
-          "title": "Source Branch",
-          "type": "string"
-        },
-        "link": {
-          "title": "Link",
-          "type": "string",
-          "format": "url",
-          "icon": "AzureDevops"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "pipeline": {
-        "title": "Pipeline",
-        "target": "azureDevopsPipeline",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsPipelineRun",
-    "title": "Pipeline Run",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "state": {
-          "title": "State",
-          "type": "string"
-        },
-        "result": {
-          "title": "Result",
-          "type": "string"
-        },
-        "createdDate": {
-          "title": "Created Date",
-          "type": "string",
-          "format": "date-time"
-        },
-        "finishedDate": {
-          "title": "Finished Date",
-          "type": "string",
-          "format": "date-time"
-        },
-        "pipelineName": {
-          "title": "Pipeline Name",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "pipeline": {
-        "title": "Pipeline",
-        "target": "azureDevopsPipeline",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsPipelineStage",
-    "title": "Pipeline Stage",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "state": {
-          "title": "State",
-          "type": "string"
-        },
-        "result": {
-          "title": "Result",
-          "type": "string",
-          "enum": [
-            "succeeded",
-            "succeededWithIssues",
-            "failed",
-            "canceled",
-            "skipped",
-            "abandoned"
-          ],
-          "enumColors": {
-            "succeeded": "green",
-            "succeededWithIssues": "yellow",
-            "failed": "red",
-            "canceled": "lightGray",
-            "skipped": "darkGray",
-            "abandoned": "orange"
-          }
-        },
-        "startTime": {
-          "title": "Start Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "finishTime": {
-          "title": "Finish Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "stageType": {
-          "title": "Stage Type",
-          "type": "string"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "build": {
-        "title": "Build",
-        "target": "azureDevopsBuild",
-        "required": false,
-        "many": false
-      },
-      "pipelineRun": {
-        "title": "Pipeline Run",
-        "target": "azureDevopsPipelineRun",
-        "required": false,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsEnvironment",
-    "title": "Environment",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "description": {
-          "title": "Description",
-          "type": "string"
-        },
-        "createdOn": {
-          "title": "Created On",
-          "type": "string",
-          "format": "date-time"
-        },
-        "lastModifiedOn": {
-          "title": "Last Modified On",
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
-  },
-  {
-    "identifier": "azureDevopsPipelineDeployment",
-    "title": "Pipeline Deployment",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "planType": {
-          "title": "Plan Type",
-          "type": "string"
-        },
-        "stageName": {
-          "title": "Stage Name",
-          "type": "string"
-        },
-        "jobName": {
-          "title": "Job Name",
-          "type": "string"
-        },
-        "result": {
-          "title": "Result",
-          "type": "string"
-        },
-        "startTime": {
-          "title": "Start Time",
-          "type": "string",
-          "format": "date-time"
-        },
-        "finishTime": {
-          "title": "Finish Time",
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "environment": {
-        "title": "Environment",
-        "target": "azureDevopsEnvironment",
-        "required": false,
-        "many": false
-      },
-      "build": {
-        "title": "Build",
-        "target": "azureDevopsBuild",
-        "required": false,
-        "many": false
-      }
-    }
   },
   {
     "identifier": "azureDevopsReleaseDeployment",
-    "title": "Release Deployment",
+    "title": "AzureDevops Release Deployment",
     "icon": "AzureDevops",
     "schema": {
       "properties": {
         "status": {
-          "title": "Status",
-          "type": "string"
+          "title": "Deployment Status",
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Current status of the deployment"
         },
         "url": {
           "title": "URL",
           "type": "string",
-          "format": "url"
+          "format": "url",
+          "icon": "AzureDevops",
+          "description": "Link to the deployment in Azure DevOps"
         },
         "reason": {
           "title": "Reason",
-          "type": "string"
+          "type": "string",
+          "description": "Reason for the deployment"
         },
         "startedOn": {
           "title": "Started On",
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the deployment started"
         },
         "completedOn": {
           "title": "Completed On",
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "icon": "Clock",
+          "description": "When the deployment completed"
         },
         "requestedBy": {
           "title": "Requested By",
           "type": "string",
-          "icon": "User"
+          "icon": "User",
+          "description": "User who requested the deployment"
         },
         "operationStatus": {
           "title": "Operation Status",
-          "type": "string"
+          "type": "string",
+          "icon": "DefaultProperty",
+          "description": "Status of the deployment operation"
         },
         "environment": {
           "title": "Environment",
-          "type": "string"
+          "type": "string",
+          "icon": "Environment",
+          "description": "Target environment for the deployment"
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
       "release": {
         "title": "Release",
@@ -626,152 +589,53 @@
     }
   },
   {
-    "identifier": "azureDevopsWorkItem",
-    "title": "Work Item",
+    "identifier": "azureDevopsRepository",
+    "title": "Repository",
     "icon": "AzureDevops",
     "schema": {
       "properties": {
-        "type": {
-          "title": "Type",
+        "url": {
+          "title": "URL",
+          "format": "url",
           "type": "string",
-          "icon": "AzureDevops",
-          "description": "The type of work item (e.g., Bug, Task, User Story)",
-          "enum": [
-            "Issue",
-            "Epic",
-            "Task",
-            "Bug",
-            "User Story"
-          ],
-          "enumColors": {
-            "Issue": "green",
-            "Epic": "orange",
-            "Task": "blue"
-          }
+          "icon": "Link"
         },
-        "state": {
-          "title": "State",
-          "type": "string",
-          "icon": "AzureDevops",
-          "description": "The current state of the work item (e.g., New, Active, Closed)"
-        },
-        "reason": {
-          "title": "Reason",
-          "type": "string",
-          "description": "The title of the work item"
-        },
-        "effort": {
-          "title": "Effort",
-          "type": "number",
-          "description": "The estimated effort for the work item"
-        },
-        "description": {
-          "title": "Description",
+        "readme": {
+          "title": "README",
           "type": "string",
           "format": "markdown",
-          "description": "A detailed description of the work item"
+          "icon": "Book"
         },
-        "link": {
-          "title": "Link",
+        "codeowners": {
+          "title": "CODEOWNERS",
           "type": "string",
-          "format": "url",
-          "icon": "AzureDevops",
-          "description": "Link to the work item in Azure DevOps"
+          "format": "markdown"
         },
-        "createdBy": {
-          "title": "Created By",
+        "id": {
           "type": "string",
-          "icon": "User",
-          "description": "The person who created the work item"
+          "title": "ID"
         },
-        "changedBy": {
-          "title": "Changed By",
+        "last_activity": {
           "type": "string",
-          "icon": "User",
-          "description": "The person who last changed the work item"
+          "title": "Last Activity",
+          "format": "date-time"
         },
-        "createdDate": {
-          "title": "Created Date",
-          "type": "string",
-          "format": "date-time",
-          "description": "The date and time when the work item was created"
+        "minimumApproverCount": {
+          "type": "number",
+          "title": "Minimum Approver Count"
         },
-        "changedDate": {
-          "title": "Changed Date",
-          "type": "string",
-          "format": "date-time",
-          "description": "The date and time when the work item was last changed"
+        "workItemLinking": {
+          "title": "Work Item Linking",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": []
     },
-    "mirrorProperties": {
-      "board": {
-        "title": "Board",
-        "path": "column.board.$title"
-      }
-    },
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
       "project": {
         "title": "Project",
         "target": "azureDevopsProject",
-        "required": true,
-        "many": false
-      },
-      "column": {
-        "title": "Column",
-        "description": "The column the entity belongs",
-        "target": "azureDevopsColumn",
-        "required": true,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsBoard",
-    "title": "Board",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {
-        "link": {
-          "title": "Link",
-          "type": "string",
-          "format": "url",
-          "icon": "AzureDevops",
-          "description": "Link to the board in Azure DevOps"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "project": {
-        "title": "Project",
-        "target": "azureDevopsProject",
-        "required": true,
-        "many": false
-      }
-    }
-  },
-  {
-    "identifier": "azureDevopsColumn",
-    "title": "Column",
-    "icon": "AzureDevops",
-    "schema": {
-      "properties": {},
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "board": {
-        "title": "board",
-        "target": "azureDevopsBoard",
         "required": true,
         "many": false
       }

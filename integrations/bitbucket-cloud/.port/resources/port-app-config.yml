@@ -1,53 +1,34 @@
+createMissingRelatedEntities: true
 resources:
-  - kind: project
-    selector:
-      query: "true"
-    port:
-      entity:
-        mappings:
-          identifier: '.uuid | gsub("[{-}]"; "")'
-          title: ".name"
-          blueprint: '"bitbucketProject"'
-          properties:
-            private: .is_private
-            description: ".description"
-            type: .type
-            url: ".links.html.href"
   - kind: repository
     selector:
-      query: "true"
-      includedFiles:
-        - README.md
-        - CODEOWNERS
+      query: 'true'
     port:
       entity:
         mappings:
-          identifier: ".name"
-          title: ".name"
+          identifier: .name
+          title: .name
           blueprint: '"bitbucketRepository"'
           properties:
-            url: ".links.html.href"
-            defaultBranch: .mainbranch.name
-            readme: .__includedFiles["README.md"]
-            codeowners: .__includedFiles["CODEOWNERS"]
-          relations:
-            project: '.project.uuid | gsub("[{-}]"; "")'
+            url: .links.html.href
+            defaultBranch: .main_branch
+            last_activity: .updated_on
   - kind: pull-request
     selector:
-      query: "true"
+      query: 'true'
     port:
       entity:
         mappings:
-          identifier: ".destination.repository.name + (.id|tostring)"
-          title: ".title"
+          identifier: .destination.repository.name + (.id|tostring)
+          title: .title
           blueprint: '"bitbucketPullRequest"'
           properties:
-            creator: ".author.display_name"
-            assignees: "[.participants[].user.display_name]"
-            reviewers: "[.reviewers[].user.display_name]"
-            status: ".state"
-            createdAt: ".created_on"
-            updatedAt: ".updated_on"
-            link: ".links.html.href"
+            status: .state
+            createdAt: .created_on
+            updatedAt: .updated_on
+            link: .links.html.href
           relations:
-            repository: ".destination.repository.name"
+            repository: .destination.repository.name
+            bitbucket_creator: .author.display_name | gsub(" ";"_")
+            bitbucket_assignees: .participants | map(.user.display_name) | map(gsub(" ";"_"))
+            bitbucket_reviewers: .reviewers | map(.display_name) | map(gsub(" ";"_"))

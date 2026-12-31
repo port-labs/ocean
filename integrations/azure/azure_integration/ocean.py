@@ -30,6 +30,10 @@ from azure_integration.webhook.webhook_processors.resource_event_processor impor
     AzureResourceEventProcessor,
 )
 from azure_integration.foundry.actions.registry import register_action_executors
+from azure_integration.copilot_studio.actions.registry import (
+    register_action_executors as register_copilot_studio_action_executors,
+)
+from azure_integration.oauth.registry import register_oauth_provider
 from azure_integration.foundry.clients.client_factory import (
     clear_client_cache,
     create_webhook_client_for_account,
@@ -250,6 +254,8 @@ async def on_start() -> None:
         )
 
     register_action_executors()
+    register_copilot_studio_action_executors()
+    register_oauth_provider()
     signal_handler.register(clear_client_cache)
     signal_handler.register(clear_copilot_studio_client_cache)
 
