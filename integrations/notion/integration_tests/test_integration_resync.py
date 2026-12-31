@@ -14,10 +14,12 @@ from port_ocean.integration_testing import (
 
 from tests.payloads import (
     CHILD_PAGE_ID,
+    COMMENT_ID,
     DATA_SOURCE_ID,
     DATABASE_ID,
     PAGE_ID,
     USER_ID,
+    comment,
     data_source,
     database,
     page,
@@ -55,6 +57,18 @@ class TestNotionResync(BaseIntegrationTest):
         t.add_route("GET", f"{API}/users", _list([user()]))
         t.add_route("POST", f"{API}/search", _search)
         t.add_route("GET", f"{API}/databases/{DATABASE_ID}", {"json": database()})
+        t.add_route(
+            "GET",
+            lambda r: r.url.path.endswith("/comments")
+            and r.url.params["block_id"] == CHILD_PAGE_ID,
+            _list([comment()]),
+        )
+        t.add_route(
+            "GET",
+            lambda r: r.url.path.endswith("/comments")
+            and r.url.params["block_id"] == PAGE_ID,
+            _list([]),
+        )
         return t
 
     def create_mapping_config(self) -> dict[str, Any]:
@@ -105,3 +119,8 @@ class TestNotionResync(BaseIntegrationTest):
         home = by_id[("notionPage", PAGE_ID)]
         assert home["title"] == "Home"
         assert home["properties"]["status"] is None
+
+        note = by_id[("notionComment", COMMENT_ID)]
+        assert note["title"] == "Looks good to me"
+        assert note["relations"]["page"] == CHILD_PAGE_ID
+        assert note["relations"]["author"] == USER_ID

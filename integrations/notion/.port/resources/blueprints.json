@@ -189,5 +189,53 @@
         "many": false
       }
     }
+  },
+  {
+    "identifier": "notionComment",
+    "title": "Notion Comment",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "format": "markdown",
+          "title": "Text"
+        },
+        "discussionId": {
+          "type": "string",
+          "title": "Discussion"
+        },
+        "blockId": {
+          "type": "string",
+          "title": "Block",
+          "description": "The block an inline comment is on. Empty for page-level comments."
+        },
+        "createdTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created"
+        },
+        "lastEditedTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Last edited"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "page": {
+        "title": "Page",
+        "target": "notionPage",
+        "required": false,
+        "many": false
+      },
+      "author": {
+        "title": "Author",
+        "target": "notionUser",
+        "required": false,
+        "many": false
+      }
+    }
   }
 ]

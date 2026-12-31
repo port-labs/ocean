@@ -60,7 +60,7 @@ class PageExporter(AbstractExporter[NotionClient]):
     async def _list_pages(
         self, data_source_ids: list[str]
     ) -> ASYNC_GENERATOR_RESYNC_TYPE:
-        """Cached for the resync, so each listing runs once per resync."""
+        """Cached for the resync: the comment kind walks the same pages."""
         if data_source_ids:
             for data_source_id in data_source_ids:
                 async for results in self.client.send_paginated_request(

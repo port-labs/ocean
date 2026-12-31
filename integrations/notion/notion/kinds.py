@@ -8,3 +8,4 @@ class ObjectKind(StrEnum):
     DATABASE = "database"
     DATA_SOURCE = "data-source"
     PAGE = "page"
+    COMMENT = "comment"

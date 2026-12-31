@@ -33,7 +33,10 @@ class FakeNotion:
         self, endpoint: str, **kwargs: Any
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         self.calls.append((endpoint, _as_dicts(kwargs)))
-        for batch in self.paginated.get(endpoint, []):
+        # "comments?block_id=<id>" answers for that block only.
+        block_id = (kwargs.get("params") or {}).get("block_id")
+        key = f"{endpoint}?block_id={block_id}"
+        for batch in self.paginated.get(key, self.paginated.get(endpoint, [])):
             yield batch
 
     async def send_api_request(self, endpoint: str, **kwargs: Any) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 # Notion
 
-An Ocean integration that brings Notion into Port: users, databases and their data sources (with the property schema), pages and database rows (with their status and every property).
+An Ocean integration that brings Notion into Port: users, databases and their data sources (with the property schema), pages and database rows (with their status and every property), and open comments.
 
 See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.md](CONTRIBUTING.md) for local development.
 
@@ -8,7 +8,7 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 
 1. **Create a connection.**
    - Create an internal connection at https://www.notion.so/profile/integrations.
-   - Turn on the **Read content** capability. Add **Read user information including email addresses** for users.
+   - Turn on the **Read content** capability. Add **Read comments** for comments, and **Read user information including email addresses** for users.
    - Copy its secret into `notionToken`.
 2. **Share content with the connection.** Notion only shows a connection what's shared with it. On each top-level page or database, choose **••• → Connections** and add it. Children are included.
 ## Kinds
@@ -19,6 +19,7 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 | `database` | `notionDatabase` | |
 | `data-source` | `notionDataSource` (property names, schema, status options) | |
 | `page` | `notionPage` (status, all properties, parent data source or page) | `dataSourceIds`: only pages of these data sources |
+| `comment` | `notionComment` | `dataSourceIds`: only comments on these data sources' pages. One API call per page. |
 
 Incremental resyncs (when turned on for the installation) refresh `page` and `data-source` entities edited since the last run, sorting Search by `last_edited_time` or filtering the selected data sources by it. They only upsert: deletions arrive with the next full resync. The other kinds sync on full resyncs.
 
@@ -83,3 +84,6 @@ Mapping, next to the default `page` resource:
           lastEditedBy: .last_edited_by.id
 ```
 
+Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, one API call per block. That uses much more of Notion's rate limit and makes the resync take longer, so keep `dataSourceIds` set.
+
+The API stops listing a comment once it is **resolved**, so it leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).

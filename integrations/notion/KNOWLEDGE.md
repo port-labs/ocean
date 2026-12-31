@@ -34,12 +34,14 @@
 | database | via data sources' `parent.database_id` | GET /databases/{id} | page or workspace | Search can't return databases on 2025-09-03 |
 | data-source | POST /search `{"filter":{"value":"data_source"}}` | GET /data_sources/{id} | database | Search returns the full property schema |
 | page | POST /search `{"filter":{"value":"page"}}`, or POST /data_sources/{id}/query per selected data source | GET /pages/{id} | data source, page, workspace or block | Properties include status |
+| comment | GET /comments?block_id={page id}, per page | GET /comments/{id} | page | Open comments only; resolved comments aren't in the API |
 
 ### Permissions / capabilities
 
 | Kind / feature | Capability | Required? |
 |---|---|---|
 | database, data-source, page | Read content | yes |
+| comment | Read comments | for the comment kind |
 | user | Read user information (with emails for `email`) | for the user kind |
 
 The connection only sees pages and databases shared with it, and their children. Source: https://developers.notion.com/reference/capabilities
@@ -65,8 +67,17 @@ The connection only sees pages and databases shared with it, and their children.
 - Databases are therefore discovered from the data sources' `parent.database_id`, each retrieved once.
 - A database object has no `created_by` or `last_edited_by` on this version (verified against the live API); authorship lives on the data source and its pages.
 
+### comment
+
+- One call per page, which is the costliest kind. `dataSourceIds` narrows it.
+- Each comment gets `__page_id`: the page it was listed for.
+
 ## Incomplete results
 
-- Search and Query a data source can end a listing with `has_more: false` and `request_status: {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}`, for example at Query's 10,000-row cap.
+- Search, Query a data source and List comments can end a listing with `has_more: false` and `request_status: {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}`, for example at Query's 10,000-row cap.
 - The client raises `IncompleteResultError` on such a page, so the kind fails instead of Ocean deleting what's missing from Port. Narrow the resource with `dataSourceIds`.
 - Source: https://developers.notion.com/reference/query-a-data-source
+
+## Open questions
+
+- `GET /comments?block_id=<page>` returns only the page's own discussion, not comments on its blocks (checked against the API). With `includeInlineComments`, the resync walks the page's blocks (`GET /blocks/{id}/children`, recursively, skipping child pages and databases) and lists comments per block: one call per block.

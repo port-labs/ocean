@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class NotionRequestStatus(BaseModel):
-    """Set by Search and Query a data source when a result was cut
+    """Set by Search, Query a data source and List comments when a result was cut
     short, for example at Query's 10,000-row cap, even though ``has_more`` is false."""
 
     type: Literal["complete", "incomplete"] = "complete"
@@ -76,8 +76,8 @@ class NotionParent(BaseModel):
 
 
 class NotionObject(BaseModel):
-    """The keys the integration reads from any page, data source or
-    database. The raw object itself is what's yielded to the mapping."""
+    """The keys the integration reads from any page, data source, database or
+    comment. The raw object itself is what's yielded to the mapping."""
 
     model_config = ConfigDict(extra="ignore")
 

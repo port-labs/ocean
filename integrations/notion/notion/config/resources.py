@@ -3,7 +3,7 @@ from typing import Literal
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from pydantic.v1 import Field
 
-from notion.config.selectors import NotionPageSelector
+from notion.config.selectors import NotionCommentSelector, NotionPageSelector
 from notion.kinds import ObjectKind
 
 
@@ -34,3 +34,11 @@ class NotionPageResourceConfig(ResourceConfig):
         description="Pages and database rows, with their properties such as status.",
     )
     selector: NotionPageSelector
+
+
+class NotionCommentResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.COMMENT] = Field(
+        title="Notion Comment",
+        description="Open comments on pages. Needs the Read comments capability.",
+    )
+    selector: NotionCommentSelector

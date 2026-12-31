@@ -11,8 +11,12 @@ from typing import Any
 from port_ocean.core.handlers.port_app_config.models import ResourceConfig
 from port_ocean.core.incremental.cursor_context import active_incremental_cursor
 
-from notion.config.resources import NotionPageResourceConfig
+from notion.config.resources import (
+    NotionCommentResourceConfig,
+    NotionPageResourceConfig,
+)
 from notion.core.exporters.abstract_exporter import AbstractExporter, BaseOptions
+from notion.core.exporters.comment import CommentExporter, ListCommentOptions
 from notion.core.exporters.data_source import (
     DataSourceExporter,
     ListDataSourceOptions,
@@ -41,6 +45,16 @@ def _page_options(config: ResourceConfig) -> ListPageOptions:
     )
 
 
+def _comment_options(config: ResourceConfig) -> ListCommentOptions:
+    selector = NotionCommentResourceConfig.parse_obj(
+        config.dict(by_alias=True)
+    ).selector
+    return ListCommentOptions(
+        data_source_ids=selector.data_source_ids,
+        include_inline=selector.include_inline_comments,
+    )
+
+
 KIND_REGISTRY: dict[ObjectKind, KindSpec] = {
     ObjectKind.USER: KindSpec(UserExporter, lambda _: ListUserOptions()),
     ObjectKind.DATABASE: KindSpec(DatabaseExporter, lambda _: ListDatabaseOptions()),
@@ -50,4 +64,5 @@ KIND_REGISTRY: dict[ObjectKind, KindSpec] = {
         incremental=True,
     ),
     ObjectKind.PAGE: KindSpec(PageExporter, _page_options, incremental=True),
+    ObjectKind.COMMENT: KindSpec(CommentExporter, _comment_options),
 }
