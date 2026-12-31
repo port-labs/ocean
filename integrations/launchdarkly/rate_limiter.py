@@ -5,6 +5,14 @@ from typing import Any
 import httpx
 from loguru import logger
 
+from rate_limiter_utils import (
+    LaunchDarklyRateLimitInfo,
+    LaunchDarklyRateLimiterRequiredHeaders,
+    quota_from_headers,
+    reset_at_from_headers,
+    retry_after_seconds,
+)
+
 
 class LaunchDarklyRateLimiter:
     """
@@ -45,6 +53,13 @@ class LaunchDarklyRateLimiter:
         logger.debug("Rate limit reset time is not set")
         return 0.0
 
+    @property
+    def is_limit_reached(self) -> bool:
+        return (
+            self._remaining is not None
+            and self._remaining <= self._minimum_limit_remaining
+        )
+
     async def __aenter__(self) -> "LaunchDarklyRateLimiter":
         """Acquires semaphore and proactively sleeps if the rate limit is low."""
         await self._semaphore.acquire()
@@ -72,6 +87,22 @@ class LaunchDarklyRateLimiter:
         """
         self._semaphore.release()
 
+    def _parse_rate_limit_headers(
+        self, headers: LaunchDarklyRateLimiterRequiredHeaders
+    ) -> LaunchDarklyRateLimitInfo | None:
+        limit, remaining = quota_from_headers(headers)
+        reset_at = reset_at_from_headers(headers)
+        if limit is None and remaining is None and reset_at is None:
+            return None
+        return LaunchDarklyRateLimitInfo(
+            limit=limit, remaining=remaining, reset_at=reset_at
+        )
+
+    def _parse_retry_after(
+        self, headers: LaunchDarklyRateLimiterRequiredHeaders
+    ) -> float | None:
+        return retry_after_seconds(headers)
+
     async def update_from_headers(self, headers: httpx.Headers) -> None:
         """
         Updates the internal rate limit status from response headers. This should
@@ -79,22 +110,24 @@ class LaunchDarklyRateLimiter:
         """
         async with self._lock:
             try:
-                limit = headers.get("X-Ratelimit-Route-Limit")
-                remaining = headers.get("X-Ratelimit-Route-Remaining") or headers.get(
-                    "X-Ratelimit-Global-Remaining"
+                parsed = LaunchDarklyRateLimiterRequiredHeaders(**headers)
+                info = self._parse_rate_limit_headers(parsed)
+                if (
+                    info is None
+                    or info.limit is None
+                    or info.remaining is None
+                    or info.reset_at is None
+                ):
+                    return
+                self._limit = info.limit
+                self._remaining = info.remaining
+                self._reset_time = info.reset_at
+                logger.debug(
+                    f"LaunchDarkly rate limit updated. "
+                    f"Remaining: {self._remaining}. "
+                    f"Limit: {self._limit}. "
+                    f"Resets in {self.seconds_until_reset:.2f}s."
                 )
-                reset_after_ms = headers.get("X-Ratelimit-Reset")
-
-                if limit and remaining and reset_after_ms:
-                    self._limit = int(limit)
-                    self._remaining = int(remaining)
-                    self._reset_time = float(reset_after_ms) / 1000.0
-                    logger.debug(
-                        f"LaunchDarkly rate limit updated. "
-                        f"Remaining: {self._remaining}. "
-                        f"Limit: {self._limit}. "
-                        f"Resets in {self.seconds_until_reset:.2f}s."
-                    )
 
             except (ValueError, TypeError) as e:
                 logger.warning(f"Could not parse LaunchDarkly rate limit headers: {e}")
