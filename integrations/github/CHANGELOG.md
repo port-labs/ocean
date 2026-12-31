@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 6.39.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Added the githubUser and githubTeam blueprints, along with pull request timing fields
+
+
 ## 6.38.5 (2026-12-30)
 
 

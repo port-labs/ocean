@@ -1,3 +1,0 @@
-bump: minor
-changelog-type: improvement
-changelog: Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Added the azureDevopsUser blueprint, and removed the board, column and work item blueprints from the defaults
