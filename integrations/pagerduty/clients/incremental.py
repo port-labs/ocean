@@ -1,14 +1,9 @@
 """Which PagerDuty resources changed since a point in time.
 
-Incidents: the list endpoint can only be filtered by creation time, so changes
-are read from the account's log entries instead (every state change of an
-incident is one entry). The ids found there are fetched one by one and checked
-against the selector, because an incident fetched by id ignores the list filters.
-
-Schedules, services and escalation policies: their list endpoints cannot be
-filtered by update time either, so changes are read from the account's audit
-trail (every create or update is one record). The ids found there are fetched
-one by one, because a resource fetched by id ignores the list filters.
+The list endpoints cannot be filtered by update time, so changes are read from
+the account's log entries (incidents) or audit trail (schedules, services and
+escalation policies). The ids found there are fetched one by one and checked
+against the selector, because a resource fetched by id ignores the list filters.
 """
 
 from datetime import datetime, timedelta
@@ -29,27 +24,23 @@ AUDIT_RECORDS_ENDPOINT = "audit/records"
 # the last month, so an older incident must not be sent by an incremental run.
 DEFAULT_INCIDENT_WINDOW_MONTHS = 1
 
-# The kinds read through the audit trail, each with the key its single-resource
-# endpoint wraps its body in. A kind's name is also its `root_resource_types[]` value.
-# Schedules made in the new scheduling experience are recorded as `schedules_v3`
-# and left out on purpose: the classic `/schedules` API, which this integration
-# uses, neither lists them nor fetches them by id, so a full resync skips them too.
+# The kinds read through the audit trail, with the key their single-resource
+# endpoint wraps its body in. Shift-based schedules (`schedules_v3`) are left out:
+# the classic API can neither list nor fetch them.
 SINGLE_RESOURCE_KEYS = {
     "schedules": "schedule",
     "services": "service",
     "escalation_policies": "escalation_policy",
 }
 
-# List-only filters: the single-resource endpoints ignore them, so they are
-# checked against each fetched resource instead.
+# Ignored by the single-resource endpoints, so checked on each fetched resource.
 LIST_ONLY_FILTERS = ("team_ids[]", "user_ids[]", "sort_by")
 
 # `until` may not be more than 31 days after `since`.
 MAX_AUDIT_RECORDS_WINDOW = timedelta(days=31)
 
-# Log entries and audit records land a little after the change they record, so
-# the window starts slightly before the point it was asked to start from.
-# Re-reading a resource is harmless because the upsert is idempotent.
+# The feeds lag a little behind a change, so the window starts early. Re-reading a
+# resource is an idempotent upsert.
 CHANGE_FEED_OVERLAP = timedelta(minutes=2)
 
 
@@ -58,7 +49,7 @@ class PagerDutyChangeFeedTooLargeError(Exception):
 
 
 class PagerDutyChangeFeedUnavailableError(Exception):
-    """The change feed answered with something other than a page of records or entries."""
+    """The change feed answered with something other than a page."""
 
 
 def build_single_incident_params(
@@ -171,12 +162,7 @@ async def get_resource_ids_changed_between(
     until: datetime,
     page_size: int,
 ) -> list[str]:
-    """Ids of the `resource_type` resources the audit trail shows created or updated in the window.
-
-    Raises `PagerDutyChangeFeedTooLargeError` when the window is longer than the audit
-    trail can be read in one request, and `PagerDutyChangeFeedUnavailableError` when a
-    page of it cannot be read.
-    """
+    """Ids of the `resource_type` resources the audit trail shows created or updated in the window."""
     if until - since > MAX_AUDIT_RECORDS_WINDOW:
         raise PagerDutyChangeFeedTooLargeError(
             f"The audit trail can be read {MAX_AUDIT_RECORDS_WINDOW.days} days at a time, "

@@ -51,8 +51,7 @@ OAUTH_TOKEN_PREFIX = "pd"
 # Pagerduty classic pagination can only retrieve 10k resources. learn more: https://developer.pagerduty.com/docs/pagination
 MAX_PAGERDUTY_RESOURCES = 10_000
 
-# Changed resources are fetched this many at a time, and each batch is yielded as one,
-# so it also sets how many incidents share one analytics call.
+# Changed resources are fetched, and yielded, this many at a time.
 CHANGED_RESOURCES_FETCH_BATCH_SIZE = 100
 
 
@@ -245,9 +244,8 @@ class PagerDutyClient(OAuthClient):
                     PAGE_SIZE,
                 )
             except PagerDutyChangeFeedTooLargeError as err:
-                # Any other failure ends the run, so the cursor stays put and the
-                # next run retries the window. A window that is too large only
-                # grows, so listing everything is the one way out of it.
+                # Other failures end the run so the cursor stays put. An oversized
+                # window only grows, so listing everything is the way out.
                 logger.warning(
                     f"Could not read the audit trail since {changed_since}, "
                     f"listing every {resource} instead: {err}"
@@ -277,8 +275,7 @@ class PagerDutyClient(OAuthClient):
             )
             resources = []
             for resource_id, response in zip(batch, responses):
-                # The body is wrapped under `SINGLE_RESOURCE_KEYS`. A deleted resource answers 404,
-                # which comes back as an empty body.
+                # A deleted resource answers 404, which comes back as an empty body.
                 if found := response.get(SINGLE_RESOURCE_KEYS[resource]):
                     if resource_matches_list_filters(found, request_params):
                         resources.append(found)
