@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- towncrier release notes start -->
 
+## 1.2.2 (2026-12-31)
+
+
+### Bug Fixes
+
+- Published the 1.2.1 fix, which did not reach PyPI: the HTTP client no longer holds back all server-sent events until the server closes the connection, when streaming is disabled
+
+
 ## 1.2.1 (2026-12-31)
 
 
