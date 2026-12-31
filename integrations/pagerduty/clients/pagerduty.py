@@ -122,7 +122,6 @@ class PagerDutyClient(OAuthClient):
         resource: str,
         params: dict[str, Any] | None = None,
         response_key: str | None = None,
-        not_found_is_empty: bool = False,
     ) -> AsyncGenerator[list[dict[str, Any]], None]:
         offset = 0
         has_more_data = True
@@ -140,10 +139,12 @@ class PagerDutyClient(OAuthClient):
                         **(params or {}),
                     },
                 )
-                # `send_api_request` turns a 404 into `{}`.
-                if not data and not_found_is_empty:
-                    logger.warning(f"PagerDuty returned no {resource}, none to sync")
-                    return
+                # `send_api_request` turns a 404 into `{}`. Ending the list there
+                # would pass an incomplete one off as the whole.
+                if not data:
+                    raise PagerDutyEndpointNotFoundError(
+                        f"{resource} answered 404 at offset {offset}"
+                    )
                 yield data[response_key or resource]
 
                 has_more_data = data["more"]
@@ -327,7 +328,6 @@ class PagerDutyClient(OAuthClient):
                 async for schedules in self.paginate_request_to_pager_duty(
                     resource=SHIFT_SCHEDULES_ENDPOINT,
                     response_key=SHIFT_SCHEDULES_KEY,
-                    not_found_is_empty=True,
                 )
                 for schedule in schedules
             ]

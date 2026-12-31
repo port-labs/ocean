@@ -14,7 +14,7 @@ from clients.incremental import (
 from pydantic.v1 import ValidationError
 
 from clients.shift_schedules import normalize_shift_schedule
-from clients.pagerduty import PagerDutyClient
+from clients.pagerduty import PagerDutyClient, PagerDutyEndpointNotFoundError
 from integration import PagerdutyShiftScheduleAPIQueryParams
 
 CURSOR = datetime(2026, 12, 17, 8, 0, tzinfo=UTC)
@@ -262,6 +262,17 @@ def test_since_and_until_are_accepted_together_or_not_at_all() -> None:
     assert {"since", "until"} <= set(both.generate_request_params())
 
 
+def test_until_may_reach_the_longest_window_pagerduty_accepts() -> None:
+    params = PagerdutyShiftScheduleAPIQueryParams(since=1, until=36)
+
+    assert "until" in params.generate_request_params()
+
+
+def test_an_until_beyond_what_pagerduty_accepts_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="less than or equal to 36"):
+        PagerdutyShiftScheduleAPIQueryParams(since=1, until=37)
+
+
 @pytest.mark.parametrize("since, until", [(1, None), (None, 1)])
 def test_a_window_with_one_bound_is_rejected(
     since: int | None, until: int | None
@@ -310,12 +321,27 @@ async def test_an_error_fetching_a_shift_schedule_is_raised(
 
 
 @pytest.mark.asyncio
-async def test_an_empty_list_response_means_no_shift_schedules(
+async def test_a_404_on_the_list_fails_instead_of_ending_it(
     client: PagerDutyClient,
 ) -> None:
     send = AsyncMock(return_value={})
 
     with patch.object(client, "send_api_request", send):
-        assert await collect(client, None) == []
+        with pytest.raises(PagerDutyEndpointNotFoundError):
+            await collect(client, None)
 
     assert [c.kwargs["endpoint"] for c in send.call_args_list] == ["v3/schedules"]
+
+
+@pytest.mark.asyncio
+async def test_a_404_on_a_later_page_does_not_leave_a_partial_list(
+    client: PagerDutyClient,
+) -> None:
+    pages = [{"schedules": [{"id": "S1"}], "more": True, "limit": 100}, {}]
+    send = AsyncMock(side_effect=pages)
+
+    with patch.object(client, "send_api_request", send):
+        with pytest.raises(PagerDutyEndpointNotFoundError):
+            await collect(client, None)
+
+    assert send.await_count == 2

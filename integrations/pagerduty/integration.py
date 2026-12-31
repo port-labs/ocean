@@ -108,6 +108,11 @@ class PagerdutyScheduleAPIQueryParams(BaseModel):
         return value
 
 
+# `GET /v3/schedules/{id}` takes an `until` up to 3 years and 2 weeks ahead, and a
+# month here is 30 days.
+MAX_SHIFT_SCHEDULE_MONTHS_AHEAD = 36
+
+
 class PagerdutyShiftScheduleAPIQueryParams(BaseModel):
     include: list[Literal["final_schedule"]] | None = Field(
         default=None,
@@ -116,8 +121,12 @@ class PagerdutyShiftScheduleAPIQueryParams(BaseModel):
     )
     until: int | None = Field(
         default=None,
+        le=MAX_SHIFT_SCHEDULE_MONTHS_AHEAD,
         title="Until (Months Ahead)",
-        description="Number of months ahead to end the schedule window at. Must be set together with Since.",
+        description=(
+            "Number of months ahead to end the schedule window at, up to "
+            f"{MAX_SHIFT_SCHEDULE_MONTHS_AHEAD}. Must be set together with Since."
+        ),
     )
     since: int | None = Field(
         default=None,
