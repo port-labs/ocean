@@ -208,3 +208,15 @@ async def test_an_error_fetching_a_shift_schedule_is_raised(
     with patch.object(client, "send_api_request", AsyncMock(side_effect=fake)):
         with pytest.raises(httpx.HTTPError):
             await collect(client, None)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_list_response_means_no_shift_schedules(
+    client: PagerDutyClient,
+) -> None:
+    send = AsyncMock(return_value={})
+
+    with patch.object(client, "send_api_request", send):
+        assert await collect(client, None) == []
+
+    assert [c.kwargs["endpoint"] for c in send.call_args_list] == ["v3/schedules"]
