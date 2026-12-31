@@ -43,10 +43,10 @@ MAX_REPLY_IN_LOG = 10_000
 MAX_REPLY_IN_OUTPUT = 50_000
 
 
-def _cap(text: str, limit: int) -> str:
+def cap_text(text: str, limit: int, label: str = "reply") -> str:
     if len(text) <= limit:
         return text
-    return f"{text[:limit]}\n[reply cut at {limit} of {len(text)} characters]"
+    return f"{text[:limit]}\n[{label} cut at {limit} of {len(text)} characters]"
 
 
 def a2a_endpoint(agent_id: str) -> str:
@@ -281,7 +281,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
         if text:
             await ocean.port_client.post_run_log(
                 run,
-                f"Agent reply:\n{_cap(text, MAX_REPLY_IN_LOG)}",
+                f"Agent reply:\n{cap_text(text, MAX_REPLY_IN_LOG)}",
                 should_raise=False,
             )
         if isinstance(run, WorkflowNodeRun):
@@ -291,7 +291,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
                     "contextId": reply.contextId,
                     "taskId": task_id,
                     "state": state,
-                    "reply": _cap(text, MAX_REPLY_IN_OUTPUT),
+                    "reply": cap_text(text, MAX_REPLY_IN_OUTPUT),
                 }
             )
 
@@ -299,11 +299,11 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
         if state in FAILED_STATES:
             raise LitellmActionError(
                 f"LiteLLM agent {agent_id} ended the task as {state}{ids}."
-                + (f" {_cap(text, MAX_REPLY_IN_MESSAGE)}" if text else ""),
+                + (f" {cap_text(text, MAX_REPLY_IN_MESSAGE)}" if text else ""),
                 status_label=AGENT_FAILED_STATUS_LABEL,
             )
         if state in SUCCEEDED_STATES:
-            shown = _cap(text, MAX_REPLY_IN_MESSAGE) or "(no text in the reply)"
+            shown = cap_text(text, MAX_REPLY_IN_MESSAGE) or "(no text in the reply)"
             await ocean.port_client.report_run_completed(
                 run,
                 True,
@@ -312,7 +312,7 @@ class AbstractA2AExecutor(AbstractLitellmExecutor):
             )
             return
         if state in WAITING_STATES:
-            shown = f" {_cap(text, MAX_REPLY_IN_MESSAGE)}" if text else ""
+            shown = f" {cap_text(text, MAX_REPLY_IN_MESSAGE)}" if text else ""
             answer = (
                 " Run trigger_agent again with this contextId and taskId to answer it."
                 if reply.contextId and task_id

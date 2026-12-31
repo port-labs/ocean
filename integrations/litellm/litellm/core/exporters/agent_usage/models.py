@@ -32,6 +32,7 @@ class AgentBreakdown(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     entities: dict[str, AgentEntry] = Field(default_factory=dict)
+    models: dict[str, object] = Field(default_factory=dict)
 
 
 class AgentDay(BaseModel):
