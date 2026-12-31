@@ -11,7 +11,7 @@ from port_ocean.context.ocean import ocean
 from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.helpers.ssl import resolve_verify_param
 
-from azure_integration.copilot_studio.actions.exceptions import (
+from azure_integration.copilot_studio.helpers.exceptions import (
     CopilotStudioActionError,
 )
 

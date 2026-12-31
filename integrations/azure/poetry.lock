@@ -476,46 +476,6 @@ jupyter = ["ipython (>=7.8.0)", "tokenize-rt (>=3.2.0)"]
 uvloop = ["uvloop (>=0.15.2) ; sys_platform != \"win32\"", "winloop (>=0.5.0) ; sys_platform == \"win32\""]
 
 [[package]]
-name = "boto3"
-version = "1.45.10"
-description = "The AWS SDK for Python (Boto3)"
-optional = false
-python-versions = ">=3.10"
-groups = ["main"]
-files = [
-    {file = "boto3-1.45.10-py3-none-any.whl", hash = "sha256:03ee394fcb7d3afe7b3c77b4f107275f0794ec87ed0c238c1551b3dfcca330de"},
-    {file = "boto3-1.45.10.tar.gz", hash = "sha256:0c9260b2338b9999ee5efcd6a5932198021f59e1981f6ea8b3c3fc62d6a5d5ce"},
-]
-
-[package.dependencies]
-botocore = ">=1.45.10,<1.46.0"
-jmespath = ">=0.7.1,<2.0.0"
-s3transfer = ">=0.19.0,<0.20.0"
-
-[package.extras]
-crt = ["botocore[crt] (>=1.21.0,<2.0a0)"]
-
-[[package]]
-name = "botocore"
-version = "1.45.10"
-description = "Low-level, data-driven core of boto 3."
-optional = false
-python-versions = ">=3.10"
-groups = ["main"]
-files = [
-    {file = "botocore-1.45.10-py3-none-any.whl", hash = "sha256:67dfd98caae4a7ded91be14dfb1c162e520b51e557e6e4a5d755d131bb758a39"},
-    {file = "botocore-1.45.10.tar.gz", hash = "sha256:1e7842e370a9a7fa865b633148d457942d06668a175fdf0d93bbaf52bf92ab1f"},
-]
-
-[package.dependencies]
-jmespath = ">=0.7.1,<2.0.0"
-python-dateutil = ">=2.1,<5"
-urllib3 = ">=1.25.4,<2.2.0 || >2.2.0,<3"
-
-[package.extras]
-crt = ["awscrt (==0.38.3)"]
-
-[[package]]
 name = "certifi"
 version = "2026.10.19"
 description = "Python package for providing Mozilla's CA Bundle."
@@ -2561,7 +2521,6 @@ files = [
 
 [package.dependencies]
 aiofiles = ">=25.1.0,<26.0.0"
-boto3 = {version = ">=1.43.106,<2.0.0", optional = true, markers = "extra == \"aws-vault\""}
 certifi = ">=2026.10.19"
 click = {version = ">=8.5.0,<9.0.0", optional = true, markers = "extra == \"cli\""}
 confluent-kafka = ">=2.15.1,<3.0.0"
@@ -3479,24 +3438,6 @@ files = [
 ]
 
 [[package]]
-name = "s3transfer"
-version = "0.19.5"
-description = "An Amazon S3 Transfer Manager"
-optional = false
-python-versions = ">=3.10"
-groups = ["main"]
-files = [
-    {file = "s3transfer-0.19.5-py3-none-any.whl", hash = "sha256:0b4f8516a5dda809eba31d0838da0222a267363f9d7666fb7f8e03aeed69790f"},
-    {file = "s3transfer-0.19.5.tar.gz", hash = "sha256:7678443a7355e24cf8ccd23626211aa95080518465c5a89e8b2e74e3989e40bb"},
-]
-
-[package.dependencies]
-botocore = ">=1.37.4,<2.0a.0"
-
-[package.extras]
-crt = ["botocore[crt] (>=1.37.4,<2.0a.0)"]
-
-[[package]]
 name = "six"
 version = "1.17.0"
 description = "Python 2 and 3 compatibility utilities"
@@ -3932,4 +3873,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "f9198d1880afd390a41a3eb3c67cfcc240ffe5fee5a9bdbbe066d01e4319151a"
+content-hash = "5d52b13e17b4a2287dd6c720d010ff2826c3fe8bb90a029199b560991f82f946"

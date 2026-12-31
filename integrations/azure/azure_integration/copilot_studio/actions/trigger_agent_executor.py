@@ -11,7 +11,7 @@ from port_ocean.core.models import IntegrationRun, WorkflowNodeRun
 from port_ocean.identity_propagation.token_exchanger import resolve_user_token
 from pydantic import Field, field_validator
 
-from azure_integration.copilot_studio.actions.exceptions import (
+from azure_integration.copilot_studio.helpers.exceptions import (
     CopilotStudioActionError,
 )
 from azure_integration.copilot_studio.clients.agent_client import (

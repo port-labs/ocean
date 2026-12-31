@@ -18,7 +18,7 @@ from port_ocean.exceptions.execution_manager import InvalidActionParametersError
 from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from yarl import URL
 
-from azure_integration.copilot_studio.actions.exceptions import (
+from azure_integration.copilot_studio.helpers.exceptions import (
     CopilotStudioActionError,
 )
 from azure_integration.copilot_studio.actions.trigger_agent_executor import (
