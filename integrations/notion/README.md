@@ -1,6 +1,6 @@
 # Notion
 
-An Ocean integration that brings Notion into Port: users, databases and their data sources (with the property schema), pages and database rows (with their status and every property), and open comments.
+An Ocean integration that brings Notion into Port: users, databases and their data sources (with the property schema), pages and database rows (with their status and every property), and open comments. Changes stream in live through Notion webhooks.
 
 See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.md](CONTRIBUTING.md) for local development.
 
@@ -11,6 +11,14 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
    - Turn on the **Read content** capability. Add **Read comments** for comments, and **Read user information including email addresses** for users.
    - Copy its secret into `notionToken`.
 2. **Share content with the connection.** Notion only shows a connection what's shared with it. On each top-level page or database, choose **••• → Connections** and add it. Children are included.
+3. **Turn on live events.**
+   - On the connection's **Webhooks** tab, create a subscription for `<integration base URL>/integration/webhook`, and select the page, data source, database and comment events.
+   - Notion sends a verification token once. While `notionWebhookVerificationToken` is empty, the integration logs it as `Received a Notion webhook verification token`.
+   - Paste it into **Verify** in Notion. Anyone can send that request, so if several tokens were logged, try the newest first: Notion accepts only its own.
+   - The integration starts using the token with the first event Notion signs with it, and checks every event's signature against it from then on.
+   - On Port's hosted runtime, the integration then stores the token as an organization secret and sets `notionWebhookVerificationToken` to it, so there's nothing else to configure. Port then restarts the integration to load the secret, which runs a resync.
+   - Self-hosted, the integration uses the token right away but keeps it only in memory, so also set `notionWebhookVerificationToken` to it (from your secret store) before the next restart.
+
 ## Kinds
 
 | Kind | Default blueprint | Selector |
@@ -21,7 +29,7 @@ See [KNOWLEDGE.md](KNOWLEDGE.md) for the API facts behind it and [CONTRIBUTING.m
 | `page` | `notionPage` (status, all properties, parent data source or page) | `dataSourceIds`: only pages of these data sources |
 | `comment` | `notionComment` | `dataSourceIds`: only comments on these data sources' pages. One API call per page. |
 
-Incremental resyncs (when turned on for the installation) refresh `page` and `data-source` entities edited since the last run, sorting Search by `last_edited_time` or filtering the selected data sources by it. They only upsert: deletions arrive with the next full resync. The other kinds sync on full resyncs.
+Incremental resyncs (when turned on for the installation) refresh `page` and `data-source` entities edited since the last run, sorting Search by `last_edited_time` or filtering the selected data sources by it. They only upsert: deletions arrive through live events or the next full resync. The other kinds sync on full resyncs and live events.
 
 To sync one database's rows with their status, put its data source ID in the `page` selector:
 
@@ -84,6 +92,6 @@ Mapping, next to the default `page` resource:
           lastEditedBy: .last_edited_by.id
 ```
 
-Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, one API call per block. That uses much more of Notion's rate limit and makes the resync take longer, so keep `dataSourceIds` set.
+`dataSourceIds` applies to live events too, so edits to pages in other databases never reach `notionPrd`. Reviewer comments sync as `notionComment` entities related to the page. To include inline comments on text and blocks, set `includeInlineComments: true` on the `comment` resource. The resync then reads every block of the selected pages, one API call per block. That uses much more of Notion's rate limit and makes the resync take longer, so keep `dataSourceIds` set.
 
-The API stops listing a comment once it is **resolved**, so it leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).
+Notion sends no event when a comment is **resolved**. A resolved comment leaves Port at the next resync. To gate on "no open comments", list the page's comments from Notion when you make the decision (`GET /v1/comments?block_id=<page id>` returns open comments only).

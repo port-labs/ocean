@@ -10,6 +10,7 @@ from port_ocean.exceptions.context import PortOceanContextAlreadyInitializedErro
 TEST_INTEGRATION_CONFIG: dict[str, Any] = {
     "notion_token": "ntn_test_token",
     "notion_base_url": "https://api.notion.test/v1",
+    "notion_webhook_verification_token": None,
 }
 
 
@@ -45,8 +46,25 @@ def reset_client_cache() -> Generator[None, None, None]:
 
 
 @pytest.fixture
+def webhook_token() -> Generator[str, None, None]:
+    """Turn on signature verification for one test."""
+    TEST_INTEGRATION_CONFIG["notion_webhook_verification_token"] = "test-verify-token"
+    yield "test-verify-token"
+    TEST_INTEGRATION_CONFIG["notion_webhook_verification_token"] = None
+
+
+@pytest.fixture
 def mock_client() -> MagicMock:
     client = MagicMock()
     client.send_api_request = MagicMock()
     client.send_paginated_request = MagicMock()
     return client
+
+
+@pytest.fixture(autouse=True)
+def forget_verification_token() -> Generator[None, None, None]:
+    from notion.webhook.verification_token import forget_captured_token
+
+    forget_captured_token()
+    yield
+    forget_captured_token()

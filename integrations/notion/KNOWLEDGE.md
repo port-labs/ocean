@@ -4,6 +4,8 @@
 
 - API reference: https://developers.notion.com/reference/intro
 - Changes by version: https://developers.notion.com/reference/changes-by-version
+- Webhooks: https://developers.notion.com/reference/webhooks
+- Webhook events: https://developers.notion.com/reference/webhooks-events-delivery
 
 ## Integration-wide
 
@@ -19,12 +21,13 @@
 - Rate limits:
   - 180 requests a minute per connection (an average of 3 a second); 600 a minute on Business and Enterprise.
   - 429 `rate_limited` comes with `Retry-After` in seconds. Ocean's HTTP client retries 429 and honours `Retry-After`.
-  - The client also paces itself to 3 requests a second, with at most 3 in flight (`NotionClient`).
+  - The client also paces itself to 3 requests a second, with at most 3 in flight (`clients/rate_limiter.py`).
   - Source: https://developers.notion.com/reference/request-limits
 - Errors: `{"object":"error","status":...,"code":...,"message":...}`.
   - 404 `object_not_found` means the object was deleted or isn't shared with the connection: the client returns `{}`.
   - 403 `restricted_resource` means a capability is missing: the client raises `MissingCapabilityError` naming the capability.
   - Source: https://developers.notion.com/reference/status-codes
+- Webhooks: supported; see [Live events](#live-events).
 
 ### Resources (sync kinds)
 
@@ -41,7 +44,7 @@
 | Kind / feature | Capability | Required? |
 |---|---|---|
 | database, data-source, page | Read content | yes |
-| comment | Read comments | for the comment kind |
+| comment, comment live events | Read comments | for the comment kind |
 | user | Read user information (with emails for `email`) | for the user kind |
 
 The connection only sees pages and databases shared with it, and their children. Source: https://developers.notion.com/reference/capabilities
@@ -70,7 +73,44 @@ The connection only sees pages and databases shared with it, and their children.
 ### comment
 
 - One call per page, which is the costliest kind. `dataSourceIds` narrows it.
-- Each comment gets `__page_id`: the page it was listed for.
+- Each comment gets `__page_id`: the page it was listed for, or on live events its own `parent.page_id`. The webhook payload's `page_id` is never trusted.
+
+## Live events
+
+- Path: `POST <base url>/integration/webhook`, for every event.
+- Subscription:
+  - It's created only in the Notion UI, on the connection's Webhooks tab. There's no API.
+  - The URL must be public HTTPS; Notion can't reach localhost.
+  - Notion then POSTs `{"verification_token": "..."}` once. The integration logs it, and you paste it into Notion's Verify dialog.
+  - Source: https://developers.notion.com/reference/webhooks
+- Signature:
+  - Header: `X-Notion-Signature: sha256=<hex HMAC-SHA256 of the raw body, keyed by the verification token>`.
+  - Anyone can send a verification request, so every token that arrives during setup is a candidate (the newest 10 are kept). Notion signs events only after the subscription is verified, with its own token, so the integration adopts the candidate that the first signed event verifies with. Live events are rejected until then; only verification requests are accepted without a signature.
+  - On the hosted runtime it then stores the adopted token as the org secret `_<IDENTIFIER>_<TYPE>_WEBHOOK_VERIFICATION_TOKEN` and patches `integrationSpec.notionWebhookVerificationToken` to point at it, as `claude-managed-agents` does for its signing secret. Port then rolls the pod: the secret mapping is part of the pod template, and the `fetch-secrets` init container reads org secrets only at start. The new pod runs a resync on start.
+  - Self-hosted, the adopted token lives in memory only, so `notionWebhookVerificationToken` must be set before a restart.
+  - The token is the signing secret, so tokens are logged only during setup, while none is in use. Once one is in use, a new token is neither logged nor adopted, so a forged verification request can't replace it.
+- Payloads carry ids only ("use the event as a signal"), so every event is re-fetched.
+
+| Event | Kind | Action |
+|---|---|---|
+| page.created, .content_updated, .properties_updated, .moved, .undeleted, .locked, .unlocked | page | re-fetch, upsert |
+| page.permissions_updated | page | re-fetch; delete if the connection lost access (404) |
+| page.deleted | page | re-fetch; delete if 404 or `in_trash` |
+| data_source.created, .schema_updated, .content_updated, .moved, .undeleted, .deleted | data-source | re-fetch, upsert or delete |
+| data_source.created, .moved, .deleted, .undeleted | database | re-fetch the parent database named in `data.parent` (its `data_sources` changed). `.moved` names only the new parent, so the old one is corrected at the next resync |
+| database.created, .moved, .undeleted, .deleted (and .content_updated, .schema_updated on older versions) | database | re-fetch, upsert or delete |
+| database.created, .undeleted | data-source | upsert the database's data sources: Notion sends no data_source.created for a new database (verified live) |
+| view.\*, file_upload.\*, any other type | none | acknowledged and ignored, so Notion doesn't retry |
+| comment.created, .updated, .deleted | comment | re-fetch; upsert, delete if gone. Inline (block) comments only with `includeInlineComments`; their page is found by following the block's parents |
+
+- Delivery:
+  - Aggregated events (content, moved, deleted) arrive about a minute late.
+  - Ordering isn't guaranteed.
+  - Failed deliveries are retried up to 8 times.
+  - Events only fire for objects the connection can access.
+  - Source: https://developers.notion.com/reference/webhooks-events-delivery
+- Users have no events, so they're synced on resync only.
+- **Resolving a comment sends no event** (verified live, December 2026: no delivery within 2 minutes). `GET /comments?block_id=` stops listing it at once, but `GET /comments/{id}` still returns it with no resolved flag. A resolved comment therefore stays in Port until the next resync. Anything that gates on "no open comments" should list the page's comments from Notion at decision time, or run resyncs often enough.
 
 ## Incomplete results
 
@@ -80,4 +120,4 @@ The connection only sees pages and databases shared with it, and their children.
 
 ## Open questions
 
-- `GET /comments?block_id=<page>` returns only the page's own discussion, not comments on its blocks (checked against the API). With `includeInlineComments`, the resync walks the page's blocks (`GET /blocks/{id}/children`, recursively, skipping child pages and databases) and lists comments per block: one call per block.
+- `GET /comments?block_id=<page>` returns only the page's own discussion, not comments on its blocks (checked against the API). With `includeInlineComments`, the resync walks the page's blocks (`GET /blocks/{id}/children`, recursively, skipping child pages and databases) and lists comments per block: one call per block. Live events follow the same switch, so a resync never deletes what a webhook added.

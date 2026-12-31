@@ -37,6 +37,13 @@
       "description": "Internal integration secret (starts with <code>ntn_</code>). Create a connection at <a target=\"_blank\" href=\"https://www.notion.so/profile/integrations\">Notion integrations</a> with the Read content capability, plus Read comments for comments and Read user information for users, then share the pages and databases to sync with it."
     },
     {
+      "name": "notionWebhookVerificationToken",
+      "required": false,
+      "type": "string",
+      "sensitive": true,
+      "description": "The verification token of the connection's webhook subscription. Every live event must carry a valid <code>X-Notion-Signature</code> made with it. Notion sends it to the integration once, when you create the subscription, and the integration logs it so you can paste it into Notion's Verify dialog. On Port's hosted runtime the integration stores it as an organization secret and fills this setting itself; self-hosted, set it to the logged token. <a href=\"https://developers.notion.com/reference/webhooks\" target=\"_blank\">Notion webhooks</a>"
+    },
+    {
       "name": "notionBaseUrl",
       "required": false,
       "type": "url",
@@ -46,6 +53,9 @@
   ],
   "saas": {
     "enabled": true,
+    "liveEvents": {
+      "enabled": true
+    },
     "incrementalSync": {
       "enabled": true
     }
