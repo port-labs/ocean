@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
-from anthropic import NotFoundError
+from anthropic import BadRequestError, NotFoundError
 from anthropic.types.beta.sessions import (
     BetaManagedAgentsAgentMCPToolUseEvent,
     BetaManagedAgentsAgentMessageEvent,
@@ -102,10 +102,20 @@ class _FakeStream:
             yield event
 
 
+def _bad_request(message: str) -> BadRequestError:
+    response = httpx.Response(400, request=httpx.Request("GET", "https://x"))
+    return BadRequestError(message, response=response, body=None)
+
+
 def _client(history: list[Any], live: list[Any]) -> MagicMock:
     """``history`` is oldest first; the events API is read newest first."""
 
-    async def _list(_session_id: str, **_: Any) -> AsyncIterator[list[Any]]:
+    async def _list(
+        _session_id: str, *, types: list[str], **_: Any
+    ) -> AsyncIterator[list[Any]]:
+        # The stream sends this event, but the events API rejects it as a filter.
+        if "session.deleted" in types:
+            raise _bad_request('unknown event type "session.deleted"')
         yield history[::-1]
 
     client = MagicMock()
@@ -283,6 +293,26 @@ async def test_releases_logs_when_the_stream_fails(post_run_logs: AsyncMock) -> 
         await _stream_to_end(client, after_event_id="p1")
 
     assert _marks(client)[:2] == ["streaming:run-1", "partial:run-1:p1"]
+
+
+@pytest.mark.asyncio
+async def test_frees_the_slot_when_claude_rejects_the_request(
+    post_run_logs: AsyncMock,
+) -> None:
+    client = _client(history=[], live=[])
+
+    async def _list(_session_id: str, **_: Any) -> AsyncIterator[list[Any]]:
+        raise _bad_request("rejected")
+        yield []
+
+    client.get_session_events = _list
+
+    manager = await _stream_to_end(client, after_event_id="p1")
+
+    assert manager._sessions == {}
+    assert manager.can_track(_run())
+    assert _marks(client) == ["streaming:run-1", "partial:run-1:p1"]
+    assert client.async_client.beta.sessions.events.stream.await_count == 1
 
 
 class _OpenStream(_FakeStream):

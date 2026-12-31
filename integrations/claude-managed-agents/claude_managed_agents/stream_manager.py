@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 import httpx
-from anthropic import NotFoundError
+from anthropic import BadRequestError, NotFoundError
 from anthropic.types.beta.sessions.beta_managed_agents_agent_message_event import (
     BetaManagedAgentsAgentMessageEvent,
 )
@@ -58,12 +58,12 @@ _FLUSH_NOW_TYPES = (
     BetaManagedAgentsSessionErrorEvent,
 )
 # Events read back after a (re)connect, including the prompt the reading starts from.
+# The events API rejects "session.deleted" as a filter, so it is not here.
 _CATCH_UP_EVENT_TYPES = [
     "user.message",
     *LOG_EVENT_TYPES,
     "session.status_idle",
     "session.status_terminated",
-    "session.deleted",
 ]
 
 _INITIAL_RECONNECT_BACKOFF = 1.0
@@ -283,6 +283,14 @@ class StreamManager:
                 await self._release_logs(state)
                 if isinstance(exc, NotFoundError):
                     logger.info(f"StreamManager: session {session_id} no longer exists")
+                    self._forget(state)
+                    return
+                if isinstance(exc, BadRequestError):
+                    # The same request fails each time, and a retrying stream keeps its slot.
+                    logger.error(
+                        f"StreamManager: Claude rejected the stream of session "
+                        f"{session_id}, so it is not streamed live: {exc!r}"
+                    )
                     self._forget(state)
                     return
                 logger.warning(
