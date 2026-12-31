@@ -19,10 +19,14 @@ from azure_integration.foundry.core.options import SingleAgentOptions
 from azure_integration.foundry.helpers.conversation_api import (
     resolve_conversation_for_invoke,
 )
+from azure_integration.foundry.helpers.foundry_client_for_run import (
+    create_ephemeral_foundry_client_for_run,
+)
 from azure_integration.foundry.helpers.port_mcp import (
     ensure_port_mcp,
     sanitize_git_provider,
 )
+from azure_integration.foundry.stream_manager import get_stream_manager
 from azure_integration.foundry.helpers.utils import tools_from_agent
 from azure_integration.foundry.models.agent import Agent
 
@@ -80,50 +84,59 @@ class InvokeAgentExecutor(AbstractFoundryExecutor, ResponsesInvokeMixin):
     async def execute(self, run: IntegrationRun) -> None:
         inputs = InvokeAgentInputs.from_execution_properties(run.execution_properties)
         project_endpoint = inputs.project_endpoint
-        port_token = get_run_access_token(run) if inputs.enablePortMcp else None
-        # Remint only when credentials exist; bare enablePortMcp without a token
-        # must not strip existing toolboxes or fail hosted invokes.
-        want_mcp = bool(inputs.gitAccessToken) or (
-            inputs.enablePortMcp and bool(port_token)
-        )
-        if inputs.enablePortMcp and not port_token:
-            logger.warning(
-                f"enablePortMcp set for invoke on agent {inputs.agentId} but "
-                "no execution identity token; Port connection will not be reminted"
-            )
-        if want_mcp:
-            await self._ensure_mcp_before_invoke(
-                inputs, port_token, project_endpoint, run
-            )
+        stream_key = f"{run.id}:{inputs.agentId}"
+        ephemeral_client = await create_ephemeral_foundry_client_for_run(run)
+        client = ephemeral_client or self.client
+        ResponsesInvokeMixin.__init__(self, client)
         try:
-            conversation_id = await resolve_conversation_for_invoke(
-                self.client,
-                project_endpoint=project_endpoint,
-                conversation_id=inputs.conversationId,
-                metadata=inputs.conversationMetadata,
-                agent_id=inputs.agentId,
+            port_token = get_run_access_token(run) if inputs.enablePortMcp else None
+            want_mcp = bool(inputs.gitAccessToken) or (
+                inputs.enablePortMcp and bool(port_token)
             )
-        except Exception as error:
-            raise ActionExecutionError(
-                f"Failed to resolve conversation: {error}"
-            ) from error
-        path, body = inputs.build_responses_invoke(conversation_id)
-        invoke_url = self.client.build_url(project_endpoint, path)
-        bind_output: dict[str, Any] = {
-            "conversationId": conversation_id,
-            "projectArmId": inputs.projectArmId,
-        }
-        await self.execute_responses_invoke(
-            run,
-            invoke_label=f"Invoking Foundry agent {inputs.agentId}",
-            stream_key=f"{run.id}:{inputs.agentId}",
-            invoke_url=invoke_url,
-            body=body,
-            bind_output=bind_output,
-            report_invocation_status=inputs.reportInvocationStatus,
-            early_complete_on_bind=not inputs.reportInvocationStatus,
-            running_status_label=INVOKE_RUNNING_STATUS_LABEL,
-        )
+            if inputs.enablePortMcp and not port_token:
+                logger.warning(
+                    f"enablePortMcp set for invoke on agent {inputs.agentId} but "
+                    "no execution identity token; Port connection will not be reminted"
+                )
+            if want_mcp:
+                await self._ensure_mcp_before_invoke(
+                    inputs, port_token, project_endpoint, run, client=client
+                )
+            try:
+                conversation_id = await resolve_conversation_for_invoke(
+                    client,
+                    project_endpoint=project_endpoint,
+                    conversation_id=inputs.conversationId,
+                    metadata=inputs.conversationMetadata,
+                    agent_id=inputs.agentId,
+                )
+            except Exception as error:
+                raise ActionExecutionError(
+                    f"Failed to resolve conversation: {error}"
+                ) from error
+            path, body = inputs.build_responses_invoke(conversation_id)
+            invoke_url = client.build_url(project_endpoint, path)
+            bind_output: dict[str, Any] = {
+                "conversationId": conversation_id,
+                "projectArmId": inputs.projectArmId,
+            }
+            await self.execute_responses_invoke(
+                run,
+                invoke_label=f"Invoking Foundry agent {inputs.agentId}",
+                stream_key=stream_key,
+                invoke_url=invoke_url,
+                body=body,
+                bind_output=bind_output,
+                report_invocation_status=inputs.reportInvocationStatus,
+                early_complete_on_bind=not inputs.reportInvocationStatus,
+                running_status_label=INVOKE_RUNNING_STATUS_LABEL,
+            )
+        finally:
+            if (
+                ephemeral_client is not None
+                and stream_key not in get_stream_manager()._tasks
+            ):
+                await ephemeral_client.close()
 
     async def _ensure_mcp_before_invoke(
         self,
@@ -131,9 +144,11 @@ class InvokeAgentExecutor(AbstractFoundryExecutor, ResponsesInvokeMixin):
         port_token: str | None,
         project_endpoint: str,
         run: IntegrationRun,
+        *,
+        client: Any,
     ) -> None:
         try:
-            agent_payload = await AgentsExporter(self.client).get_resource(
+            agent_payload = await AgentsExporter(client).get_resource(
                 SingleAgentOptions(
                     project_endpoint=project_endpoint,
                     project_id=inputs.projectArmId,
@@ -156,7 +171,7 @@ class InvokeAgentExecutor(AbstractFoundryExecutor, ResponsesInvokeMixin):
         # Prompt uses useExistingToolbox only; hosted uses toolboxName only.
         try:
             toolbox_result = await ensure_port_mcp(
-                self.client,
+                client,
                 project_endpoint=project_endpoint,
                 agent_id=inputs.agentId,
                 enable_port_mcp=inputs.enablePortMcp,

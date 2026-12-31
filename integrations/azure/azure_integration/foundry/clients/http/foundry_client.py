@@ -17,7 +17,7 @@ from azure_integration.foundry.clients.http.retry_transport import (
 )
 from azure_integration.foundry.helpers.utils import build_foundry_url
 
-_FOUNDRY_SCOPE = "https://ai.azure.com/.default"
+FOUNDRY_SCOPE = "https://ai.azure.com/.default"
 DEFAULT_FOUNDRY_API_VERSION = "v1"
 # Cap error bodies so logs stay readable when Azure returns a large HTML/JSON payload.
 _ERROR_BODY_LIMIT = 500
@@ -45,9 +45,11 @@ class FoundryHttpClient:
     def __init__(
         self,
         *,
+        access_token: str | None = None,
         api_version: str = DEFAULT_FOUNDRY_API_VERSION,
         page_size: int = PAGE_SIZE,
     ) -> None:
+        self._access_token = access_token
         self._api_version = api_version
         self._page_size = page_size
         self.rate_limiter = FoundryRateLimiter()
@@ -69,13 +71,20 @@ class FoundryHttpClient:
             event_hooks=hooks,
         )
 
+    @property
+    def is_ephemeral(self) -> bool:
+        """True for per-run clients backed by a fixed user access token."""
+        return self._access_token is not None
+
     async def _on_response(self, response: httpx.Response) -> None:
         self.rate_limiter.observe(response)
 
     async def _authorization_headers(self) -> dict[str, str]:
+        if self._access_token is not None:
+            return {"Authorization": f"Bearer {self._access_token}"}
         if self._credential is None:
             self._credential = DefaultAzureCredential()
-        token = await self._credential.get_token(_FOUNDRY_SCOPE)
+        token = await self._credential.get_token(FOUNDRY_SCOPE)
         return {"Authorization": f"Bearer {token.token}"}
 
     async def close(self) -> None:

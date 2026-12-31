@@ -17,7 +17,7 @@ repos:
       - id: fix-lint
         name: Fix linter
         description: Black and Ruff --fix on staged Python files (core and integrations)
-        entry: python scripts/lint_fix.py
+        entry: python3 scripts/lint_fix.py
         language: system
         types:
           - python

@@ -75,70 +75,71 @@ class UpdateAgentExecutor(AbstractFoundryExecutor):
             should_raise=False,
         )
 
-        agent_url = self.client.build_url(
-            inputs.projectEndpoint, f"agents/{inputs.agentId}"
-        )
-        try:
-            existing = await AgentsExporter(self.client).get_resource(
-                SingleAgentOptions(
-                    project_endpoint=inputs.projectEndpoint,
-                    project_id=project_name_from_endpoint(inputs.projectEndpoint),
-                    agent_id=inputs.agentId,
+        async with self._api_client_for_run(run) as client:
+            agent_url = client.build_url(
+                inputs.projectEndpoint, f"agents/{inputs.agentId}"
+            )
+            try:
+                existing = await AgentsExporter(client).get_resource(
+                    SingleAgentOptions(
+                        project_endpoint=inputs.projectEndpoint,
+                        project_id=project_name_from_endpoint(inputs.projectEndpoint),
+                        agent_id=inputs.agentId,
+                    )
                 )
+            except Exception as error:
+                raise ActionExecutionError(
+                    f"Failed to update agent: {error}",
+                    status_label=UPDATE_FAILED_STATUS_LABEL,
+                ) from error
+
+            if existing is None:
+                raise ActionExecutionError(
+                    f"Agent '{inputs.agentId}' not found",
+                    status_label=UPDATE_FAILED_STATUS_LABEL,
+                )
+
+            base = Agent.model_validate(existing).latest_version.definition.model_dump()
+            body = deep_merge(
+                {"definition": base or {"kind": "prompt"}},
+                patch,
             )
-        except Exception as error:
-            raise ActionExecutionError(
-                f"Failed to update agent: {error}",
-                status_label=UPDATE_FAILED_STATUS_LABEL,
-            ) from error
+            definition = body.get("definition")
+            if isinstance(definition, dict):
+                definition["kind"] = definition.get("kind") or "prompt"
 
-        if existing is None:
-            raise ActionExecutionError(
-                f"Agent '{inputs.agentId}' not found",
-                status_label=UPDATE_FAILED_STATUS_LABEL,
+            try:
+                agent = await client.send_api_request(
+                    agent_url,
+                    method="POST",
+                    json_body=body,
+                    extra_headers=parse_agent_definition(
+                        body["definition"]
+                    ).features_header,
+                )
+            except Exception as error:
+                raise ActionExecutionError(
+                    f"Failed to update agent: {error}",
+                    status_label=UPDATE_FAILED_STATUS_LABEL,
+                ) from error
+
+            if not isinstance(agent, dict):
+                raise ActionExecutionError(
+                    "Unexpected update agent response",
+                    status_label=UPDATE_FAILED_STATUS_LABEL,
+                )
+
+            logger.info(f"Updated Foundry agent {inputs.agentId} for run {run.id}")
+            await self.register_entity(
+                ObjectKind.FOUNDRY_AGENT,
+                await prepare_agent_for_catalog(
+                    agent, project_endpoint=inputs.projectEndpoint
+                ),
+                run,
             )
-
-        base = Agent.model_validate(existing).latest_version.definition.model_dump()
-        body = deep_merge(
-            {"definition": base or {"kind": "prompt"}},
-            patch,
-        )
-        definition = body.get("definition")
-        if isinstance(definition, dict):
-            definition["kind"] = definition.get("kind") or "prompt"
-
-        try:
-            agent = await self.client.send_api_request(
-                agent_url,
-                method="POST",
-                json_body=body,
-                extra_headers=parse_agent_definition(
-                    body["definition"]
-                ).features_header,
+            await ocean.port_client.report_run_completed(
+                run,
+                True,
+                f"Updated agent {inputs.agentId}",
+                status_label=AGENT_UPDATED_STATUS_LABEL,
             )
-        except Exception as error:
-            raise ActionExecutionError(
-                f"Failed to update agent: {error}",
-                status_label=UPDATE_FAILED_STATUS_LABEL,
-            ) from error
-
-        if not isinstance(agent, dict):
-            raise ActionExecutionError(
-                "Unexpected update agent response",
-                status_label=UPDATE_FAILED_STATUS_LABEL,
-            )
-
-        logger.info(f"Updated Foundry agent {inputs.agentId} for run {run.id}")
-        await self.register_entity(
-            ObjectKind.FOUNDRY_AGENT,
-            await prepare_agent_for_catalog(
-                agent, project_endpoint=inputs.projectEndpoint
-            ),
-            run,
-        )
-        await ocean.port_client.report_run_completed(
-            run,
-            True,
-            f"Updated agent {inputs.agentId}",
-            status_label=AGENT_UPDATED_STATUS_LABEL,
-        )

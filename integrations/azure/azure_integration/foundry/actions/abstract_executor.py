@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
 from typing import Any
 
 from loguru import logger
@@ -8,7 +10,13 @@ from port_ocean.core.handlers.webhook.abstract_webhook_processor import (
 )
 from port_ocean.core.models import IntegrationRun
 
-from azure_integration.foundry.clients.http.foundry_client import create_foundry_client
+from azure_integration.foundry.clients.http.foundry_client import (
+    FoundryHttpClient,
+    create_foundry_client,
+)
+from azure_integration.foundry.helpers.foundry_client_for_run import (
+    foundry_client_for_run,
+)
 
 
 class AbstractFoundryExecutor(AbstractExecutor):
@@ -56,3 +64,10 @@ class AbstractFoundryExecutor(AbstractExecutor):
         self, kind: str, raw: dict[str, Any], run: IntegrationRun
     ) -> None:
         await self._catalog(register=False, kind=kind, raw=raw, run=run)
+
+    @asynccontextmanager
+    async def _api_client_for_run(
+        self, run: IntegrationRun
+    ) -> AsyncIterator[FoundryHttpClient]:
+        async with foundry_client_for_run(run) as client:
+            yield client

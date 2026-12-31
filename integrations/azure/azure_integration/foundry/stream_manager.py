@@ -12,7 +12,10 @@ from loguru import logger
 from port_ocean.context.ocean import ocean
 from port_ocean.core.models import IntegrationRun, WorkflowNodeRunLog
 
-from azure_integration.foundry.clients.http.foundry_client import create_foundry_client
+from azure_integration.foundry.clients.http.foundry_client import (
+    FoundryHttpClient,
+    create_foundry_client,
+)
 from azure_integration.foundry.models.responses import ResponsesSseEvent
 
 OnResponseIdCallback = Callable[[str], Awaitable[None] | None]
@@ -39,6 +42,7 @@ class ResponsesStreamManager:
         invoke_url: str,
         response_body: dict[str, Any],
         run: IntegrationRun,
+        foundry_client: FoundryHttpClient | None = None,
         params: dict[str, Any] | None = None,
         on_response_id: OnResponseIdCallback | None = None,
         stop_on_terminal_sse: bool = False,
@@ -55,6 +59,7 @@ class ResponsesStreamManager:
                 invoke_url,
                 response_body,
                 run,
+                foundry_client=foundry_client,
                 params=params,
                 on_response_id=on_response_id,
                 stop_on_terminal_sse=stop_on_terminal_sse,
@@ -100,12 +105,14 @@ class ResponsesStreamManager:
         response_body: dict[str, Any],
         run: IntegrationRun,
         *,
+        foundry_client: FoundryHttpClient | None = None,
         params: dict[str, Any] | None = None,
         on_response_id: OnResponseIdCallback | None = None,
         stop_on_terminal_sse: bool = False,
         on_terminal_sse: OnTerminalSseCallback | None = None,
     ) -> None:
-        client = create_foundry_client()
+        client = foundry_client or create_foundry_client()
+        owns_client = foundry_client is not None and foundry_client.is_ephemeral
         buffer: list[WorkflowNodeRunLog] = []
         response: httpx.Response | None = None
         response_id_reported = False
@@ -200,6 +207,9 @@ class ResponsesStreamManager:
             if response is not None:
                 with contextlib.suppress(Exception):
                     await response.aclose()
+            if owns_client:
+                with contextlib.suppress(Exception):
+                    await client.close()
 
 
 async def _flush_logs(run: IntegrationRun, buffer: list[WorkflowNodeRunLog]) -> None:

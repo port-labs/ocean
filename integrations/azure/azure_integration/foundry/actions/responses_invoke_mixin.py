@@ -75,6 +75,7 @@ class ResponsesInvokeMixin:
                 run,
                 response_id=response_id,
                 response_body=None,
+                client=self.client,
             )
             if not early_complete_on_bind or submitted_after_bind:
                 return
@@ -100,6 +101,7 @@ class ResponsesInvokeMixin:
             params=params,
             response_body=invoke_body,
             run=run,
+            foundry_client=self.client,
             on_response_id=on_response_id,
             stop_on_terminal_sse=complete_on_sse_terminal,
             on_terminal_sse=on_terminal_sse if complete_on_sse_terminal else None,

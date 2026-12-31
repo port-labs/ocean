@@ -1,5 +1,6 @@
 from port_ocean.context.ocean import ocean
 
+from azure_integration.oauth.registry import register_oauth_provider
 from azure_integration.foundry.actions.cancel_response_executor import (
     CancelResponseExecutor,
 )
@@ -17,6 +18,7 @@ from azure_integration.foundry.actions.update_agent_executor import UpdateAgentE
 
 
 def register_action_executors() -> None:
+    register_oauth_provider()
     ocean.register_action_executor(CreateAgentExecutor())
     ocean.register_action_executor(UpdateAgentExecutor())
     ocean.register_action_executor(DeleteAgentExecutor())

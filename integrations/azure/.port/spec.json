@@ -118,6 +118,29 @@
       "type": "array",
       "required": false,
       "description": "List of Dataverse environment URLs (e.g. https://contoso.crm.dynamics.com) to sync Copilot Studio agents from. Copilot Studio is synced only for the environments listed here. The integration's app registration must be added as an application user in each environment."
+    },
+    {
+      "name": "identityOauthTenantId",
+      "title": "Identity propagation OAuth tenant ID",
+      "description": "Microsoft Entra ID tenant ID for the app registration used so workflow actions run as the triggering user on the Foundry data plane. Authorize and token URLs are derived from this value. Set the callback to {OCEAN__BASE_URL}/v1/oauth-broker/callback.",
+      "type": "string",
+      "required": false
+    },
+    {
+      "name": "identityOauthClientId",
+      "title": "Identity propagation OAuth client ID",
+      "description": "Microsoft Entra ID application (client) ID used so workflow actions run as the triggering user.",
+      "type": "string",
+      "required": false,
+      "sensitive": true
+    },
+    {
+      "name": "identityOauthClientSecret",
+      "title": "Identity propagation OAuth client secret",
+      "description": "Microsoft Entra ID application client secret used so workflow actions run as the triggering user.",
+      "type": "string",
+      "required": false,
+      "sensitive": true
     }
   ],
   "deploymentMethodRequirements": [
