@@ -1,8 +1,6 @@
-from collections.abc import AsyncIterable
 from http import HTTPStatus
 
 import aiohttp
-from microsoft_agents.activity import Activity
 from microsoft_agents.copilotstudio.client import ConnectionSettings, CopilotClient
 from port_ocean.context.ocean import ocean
 from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
@@ -107,8 +105,7 @@ async def _converse(
 
 async def _start_conversation(client: CopilotClient) -> str:
     conversation_id = None
-    greeting: AsyncIterable[Activity] = client.start_conversation()
-    async for activity in greeting:
+    async for activity in client.start_conversation():
         if activity.conversation:
             conversation_id = activity.conversation.id
     # An agent without a greeting only names the conversation in a response header,
