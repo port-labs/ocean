@@ -1,0 +1,28 @@
+{
+  "description": "Defines the on-call rotation for responders assigned to the Default Mobilization service.",
+  "escalation_policies": [
+    {
+      "html_url": "https://example.pagerduty.com/escalation_policies/PANB5X8",
+      "id": "PANB5X8",
+      "self": "https://api.pagerduty.com/escalation_policies/PANB5X8",
+      "summary": "Default Mobilization EP",
+      "type": "escalation_policy_reference"
+    }
+  ],
+  "html_url": "https://example.pagerduty.com/schedules/P5BYMGF",
+  "id": "P5BYMGF",
+  "name": "Default Mobilization Schedule",
+  "self": "https://api.pagerduty.com/v3/schedules/P5BYMGF",
+  "teams": [],
+  "time_zone": "America/Los_Angeles",
+  "type": "schedule_v3",
+  "users": [
+    {
+      "id": "PUSER01",
+      "type": "user_reference",
+      "summary": "Ada Lovelace",
+      "html_url": "https://example.pagerduty.com/users/PUSER01",
+      "__email": "ada@example.com"
+    }
+  ]
+}

@@ -8,13 +8,14 @@ from port_ocean.core.handlers.port_app_config.models import (
 )
 from port_ocean.core.integrations.base import BaseIntegration
 from port_ocean.utils.relative_time import days_ago, to_rfc3339
-from pydantic.v1 import BaseModel, Field
+from pydantic.v1 import BaseModel, Field, root_validator
 
 
 class ObjectKind:
     SERVICES = "services"
     INCIDENTS = "incidents"
     SCHEDULES = "schedules"
+    SCHEDULES_V3 = "schedules_v3"
     ONCALLS = "oncalls"
     ESCALATION_POLICIES = "escalation_policies"
 
@@ -23,6 +24,7 @@ OBJECTS_WITH_SPECIAL_HANDLING = [
     ObjectKind.SERVICES,
     ObjectKind.INCIDENTS,
     ObjectKind.SCHEDULES,
+    ObjectKind.SCHEDULES_V3,
     ObjectKind.ONCALLS,
     ObjectKind.ESCALATION_POLICIES,
 ]
@@ -94,6 +96,57 @@ class PagerdutyScheduleAPIQueryParams(BaseModel):
         title="Time Zone",
         description="Time zone to use for the schedule. Defaults to the account's time zone. e.g. 'America/New_York', 'Europe/London', 'UTC'.",
     )
+
+    def generate_request_params(self) -> dict[str, Any]:
+        value = self.dict(exclude_none=True)
+        if include := value.pop("include", None):
+            value["include[]"] = include
+        if until := value.pop("until", None):
+            value["until"] = to_rfc3339(days_ago(-30 * until))
+        if since := value.pop("since", None):
+            value["since"] = to_rfc3339(days_ago(30 * since))
+        return value
+
+
+# `GET /v3/schedules/{id}` takes an `until` up to 3 years and 2 weeks ahead, and a
+# month here is 30 days.
+MAX_SHIFT_SCHEDULE_MONTHS_AHEAD = 36
+
+
+class PagerdutyShiftScheduleAPIQueryParams(BaseModel):
+    include: list[Literal["final_schedule"]] | None = Field(
+        default=None,
+        title="Include",
+        description="Additional details to include in the response.",
+    )
+    until: int | None = Field(
+        default=None,
+        le=MAX_SHIFT_SCHEDULE_MONTHS_AHEAD,
+        title="Until (Months Ahead)",
+        description=(
+            "Number of months ahead to end the schedule window at, up to "
+            f"{MAX_SHIFT_SCHEDULE_MONTHS_AHEAD}. Must be set together with Since."
+        ),
+    )
+    since: int | None = Field(
+        default=None,
+        title="Since (Months Ago)",
+        description="Number of months in the past to start the schedule window from. Must be set together with Until.",
+    )
+    time_zone: str | None = Field(
+        default=None,
+        title="Time Zone",
+        description="Time zone to use for the schedule. Defaults to the account's time zone. e.g. 'America/New_York', 'Europe/London', 'UTC'.",
+    )
+
+    @root_validator(skip_on_failure=True)
+    def since_and_until_come_together(cls, values: dict[str, Any]) -> dict[str, Any]:
+        # `GET /v3/schedules/{id}` rejects a window that has only one bound.
+        if (values.get("since") is None) != (values.get("until") is None):
+            raise ValueError(
+                "since and until must be set together for shift-based schedules"
+            )
+        return values
 
     def generate_request_params(self) -> dict[str, Any]:
         value = self.dict(exclude_none=True)
@@ -352,6 +405,26 @@ class PagerdutyScheduleResourceConfig(ResourceConfig):
     )
 
 
+class PagerdutyShiftScheduleResourceConfig(ResourceConfig):
+    probe_permissions: ClassVar[tuple[str, ...]] = ("schedules.read",)
+
+    class PagerdutySelector(Selector):
+        api_query_params: PagerdutyShiftScheduleAPIQueryParams | None = Field(
+            alias="apiQueryParams",
+            title="API Query Parameters",
+            description="API query parameters to include when fetching shift-based schedules.",
+        )
+
+    kind: Literal["schedules_v3"] = Field(
+        title="PagerDuty Shift-Based Schedule",
+        description="A PagerDuty shift-based (new editor) on-call schedule. PagerDuty's classic schedules API does not return these, so they have their own kind.",
+    )
+    selector: PagerdutySelector = Field(
+        title="PagerDuty Shift-Based Schedule Selector",
+        description="Configuration for filtering and querying PagerDuty shift-based schedules synced into Port.",
+    )
+
+
 class PagerdutyOncallResourceConfig(ResourceConfig):
     probe_permissions: ClassVar[tuple[str, ...]] = ("oncalls.read",)
 
@@ -410,6 +483,7 @@ class PagerdutyPortAppConfig(PortAppConfig):
         PagerdutyIncidentResourceConfig
         | PagerdutyServiceResourceConfig
         | PagerdutyScheduleResourceConfig
+        | PagerdutyShiftScheduleResourceConfig
         | PagerdutyOncallResourceConfig
         | PagerdutyEscalationPolicyResourceConfig
         | CustomResourceConfig

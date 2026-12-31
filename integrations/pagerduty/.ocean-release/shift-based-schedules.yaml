@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Added the schedules_v3 kind for shift-based (new editor) schedules, which PagerDuty's classic schedules API does not return. It maps to the same pagerdutySchedule blueprint, reads the members from the rotations' events, and supports incremental resync through the audit trail
