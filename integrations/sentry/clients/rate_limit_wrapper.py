@@ -17,7 +17,6 @@ DEFAULT_429_COOLDOWN_SECONDS = 60.0
 
 
 def centralized_rate_limit_pool(sentry_base_url: str, organization: str) -> str:
-    """Redis pool for this Sentry host and organization."""
     parsed = urlparse(
         sentry_base_url if "://" in sentry_base_url else f"//{sentry_base_url}"
     )
@@ -35,11 +34,11 @@ def _parse_float(value: str | None) -> float | None:
 
 
 class SentryRateLimitWrapper(RateLimitWrapper):
-    """Publishes Sentry's per-response quota to the shared pool.
+    """Publishes Sentry 429 holds to the shared pool.
 
     Sentry limits each endpoint separately, but this client shares one pool
-    per organization. Windows are a few seconds, so a backoff caused by another
-    endpoint's count ends at the next reset.
+    per organization. A successful response is not published, so it cannot
+    clear a hold set by another endpoint.
     """
 
     def __init__(
@@ -96,7 +95,6 @@ class SentryRateLimitWrapper(RateLimitWrapper):
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        del exc_type, exc_val, exc_tb
         self._limiter.release_concurrency_slot()
 
     async def _local_ingest_response(
