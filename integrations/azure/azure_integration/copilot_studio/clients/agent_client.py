@@ -1,7 +1,4 @@
-"""One message to a published Copilot Studio agent, as one user, through Microsoft's SDK."""
-
 from collections.abc import AsyncIterable
-from dataclasses import dataclass, field
 from http import HTTPStatus
 
 import aiohttp
@@ -10,6 +7,7 @@ from microsoft_agents.copilotstudio.client import ConnectionSettings, CopilotCli
 from port_ocean.context.ocean import ocean
 from port_ocean.exceptions.identity_propagation import UserAuthRequiredError
 from port_ocean.helpers.ssl import resolve_verify_param
+from pydantic import BaseModel, Field
 
 from azure_integration.copilot_studio.helpers.exceptions import (
     CopilotStudioActionError,
@@ -21,7 +19,6 @@ SIGN_IN_CARD_TYPES = frozenset(
         "application/vnd.microsoft.card.signin",
     }
 )
-# Time allowed between two chunks of the agent's reply.
 READ_TIMEOUT_SECONDS = 180
 # The SDK reads the reply line by line, and one line holds a whole activity.
 READ_BUFFER_BYTES = 4 * 1024 * 1024
@@ -31,10 +28,9 @@ STATUS_HINTS: dict[int, str] = {
 }
 
 
-@dataclass
-class AgentReply:
+class AgentReply(BaseModel):
     conversation_id: str
-    texts: list[str] = field(default_factory=list)
+    texts: list[str] = Field(default_factory=list)
     needs_sign_in: bool = False
 
 
@@ -45,11 +41,6 @@ async def ask_agent(
     message: str,
     conversation_id: str | None = None,
 ) -> AgentReply:
-    """Send one message and return what the agent answered.
-
-    Starts a new conversation when `conversation_id` is not given. A rejected token raises
-    `UserAuthRequiredError`, which pauses the run for sign-in.
-    """
     connector = aiohttp.TCPConnector(
         ssl=resolve_verify_param(ocean.config.ssl.third_party)
     )
