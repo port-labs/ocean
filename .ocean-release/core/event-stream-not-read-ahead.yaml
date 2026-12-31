@@ -1,0 +1,3 @@
+bump: patch
+changelog-type: bugfix
+changelog: Fixed the HTTP client holding back all server-sent events until the server closed the connection, when streaming is disabled
