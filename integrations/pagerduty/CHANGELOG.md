@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.12.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Added the incident assignee and on-call user relations, along with incident resolution fields
+
+
+## 0.11.1 (2026-12-30)
+
+
+### Bug Fixes
+
+- Fixed the incidents incremental resync treating an empty answer from the log entries endpoint as "no incidents changed", which advanced the cursor and skipped those changes. The run now lists every incident instead, as it does when the endpoint cannot be read
+
+
 ## 0.11.0 (2026-12-30)
 
 

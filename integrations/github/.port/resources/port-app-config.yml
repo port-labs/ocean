@@ -1,6 +1,3 @@
-deleteDependentEntities: true
-createMissingRelatedEntities: true
-repositoryType: 'all'
 resources:
   - kind: organization
     selector:
@@ -24,9 +21,38 @@ resources:
             publicMembersUrl: .public_members_url
             avatarUrl: .avatar_url
             description: if .description then .description else "" end
+  - kind: user
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .login
+          title: .login
+          blueprint: '"githubUser"'
+  - kind: team
+    selector:
+      query: 'true'
+      members: true
+    port:
+      entity:
+        mappings:
+          identifier: .databaseId | tostring
+          title: .name
+          blueprint: '"githubTeam"'
+          properties:
+            slug: .slug
+            description: .description
+            link: .url
+            permission: if .permission then .permission else "" end
+            notification_setting: .notificationSetting
+          relations:
+            members: '[.members.nodes[].login]'
   - kind: repository
     selector:
       query: 'true'
+      include:
+        - teams
       includedFiles:
         - README.md
         - CODEOWNERS
@@ -46,36 +72,66 @@ resources:
             language: if .language then .language else "" end
           relations:
             organization: .owner.login
+            githubTeams: '[.__teams[].id | tostring]'
   - kind: pull-request
     selector:
       query: 'true'
       states:
-        - "open"
+        - open
+      api: graphql
+      enrichWithFirstCommit: true
+      excludeGraphqlFields:
+        - additions
+        - deletions
+        - changedFiles
     port:
       entity:
         mappings:
-          identifier: ".head.repo.name + (.id|tostring)"
-          title: ".title"
+          identifier: .fullDatabaseId|tostring
+          title: .title
           blueprint: '"githubPullRequest"'
           properties:
-            creator: (.user.login | gsub("\\["; "-") | gsub("\\](?=[^$])"; "-") | gsub("\\]$"; ""))
-            assignees: '[.assignees[].login | gsub("\\](?=[^$])"; "-") | gsub("\\]$"; "")]'
-            reviewers: '[.requested_reviewers[].login | gsub("\\](?=[^$])"; "-") | gsub("\\]$"; "")]'
-            status: ".state"
-            reviewDecision: ".review_decision"
-            checksStatus: ".checks_status"
-            closedAt: ".closed_at"
-            updatedAt: ".updated_at"
-            mergedAt: ".merged_at"
-            createdAt: ".created_at"
-            prNumber: ".id"
-            link: ".html_url"
-            leadTimeHours: >-
-                (.created_at as $createdAt | .merged_at as $mergedAt |
-                ($createdAt | sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) as $createdTimestamp |
-                ($mergedAt | if . == null then null else sub("\\..*Z$"; "Z") |
-                strptime("%Y-%m-%dT%H:%M:%SZ") | mktime end) as $mergedTimestamp |
-                if $mergedTimestamp == null then null else
-                (((($mergedTimestamp - $createdTimestamp) / 3600) * 100 | floor) / 100) end)
+            status: .state
+            closedAt: .closedAt
+            updatedAt: .updatedAt
+            mergedAt: .mergedAt
+            createdAt: .createdAt
+            prNumber: .number
+            link: .url
+            branch: .head.ref
+            leadTimeHours: (.createdAt as $createdAt | .mergedAt as $mergedAt | if $createdAt == null or $mergedAt == null then null else ((($mergedAt | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) - ($createdAt | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime)) / 3600 * 100 | floor) / 100 end)
+            isDraft: .isDraft
+            reviewDecision: .reviewDecision
+            firstCommitAt: .firstCommit.committedDate
+            firstReviewAt: (.reviews.nodes | map(select(.createdAt != null)) | sort_by(.createdAt) | first.createdAt) // null
+            approvedAt: (.reviews.nodes | map(select(.state == "APPROVED" and .createdAt != null)) | sort_by(.createdAt) | last.createdAt) // null
+            readyForReviewAt: (if .isDraft == true then null else .createdAt end)
+            codingTimeHours: (.firstCommit.committedDate as $first | (if .isDraft == true then null else .createdAt end) as $ready | if $first == null or $ready == null then null else ((($ready | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) - ($first | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime)) / 3600 * 100 | floor) / 100 end)
+            timeToFirstReview: (.createdAt as $created | (.reviews.nodes | map(select(.createdAt != null)) | sort_by(.createdAt) | first.createdAt) as $firstReview | if $created == null or $firstReview == null then null else ((($firstReview | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) - ($created | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime)) / 3600 * 100 | floor) / 100 end)
+            timeFromApprovalToMerge: ((.reviews.nodes | map(select(.state == "APPROVED" and .createdAt != null)) | sort_by(.createdAt) | last.createdAt) as $approved | .mergedAt as $merged | if $approved == null or $merged == null then null else ((($merged | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) - ($approved | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime)) / 3600 * 100 | floor) / 100 end)
           relations:
             repository: .__repository
+            organization: .__organization
+  - kind: pull-request
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .user.login
+          title: .user.login
+          blueprint: '"githubUser"'
+  - kind: pull-request
+    selector:
+      query: 'true'
+    port:
+      entity:
+        mappings:
+          identifier: .id|tostring
+          blueprint: '"githubPullRequest"'
+          properties: {}
+          relations:
+            repository: .__repository
+            git_hub_assignees: '[.assignees[].login]'
+            git_hub_reviewers: '[.requested_reviewers[].login]'
+            git_hub_creator: .user.login
