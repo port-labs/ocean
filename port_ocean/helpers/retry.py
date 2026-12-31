@@ -503,6 +503,18 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         except Exception:
             return True
 
+    def _can_read_body_ahead(self, response: httpx.Response) -> bool:
+        """Whether the transport may read the body before the caller asks for it.
+
+        An event stream stays open, so reading it here holds back every event
+        until the server closes the connection.
+        """
+        media_type = response.headers.get("content-type", "").split(";")[0]
+        return (
+            not self._is_streaming_enabled()
+            and media_type.strip().lower() != "text/event-stream"
+        )
+
     def _should_prefetch_body_for_retry(
         self, request: httpx.Request, response: httpx.Response
     ) -> bool:
@@ -510,7 +522,7 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         # (common for chunked transfer encoding). In that case, mid-stream disconnects can raise
         # during body reads (e.g. "incomplete chunked read"). Prefetching inside the retry loop
         # ensures such failures are retried for retryable methods.
-        if self._is_streaming_enabled():
+        if not self._can_read_body_ahead(response):
             return False
         return not (
             response.headers.get("Content-Length")
@@ -525,7 +537,7 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         if content_length:
             return int(content_length)
 
-        if not self._is_streaming_enabled():
+        if self._can_read_body_ahead(response):
             try:
                 return len(await response.aread())
             except httpx.HTTPError:
@@ -547,7 +559,7 @@ class RetryTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         if content_length:
             return int(content_length)
 
-        if not self._is_streaming_enabled():
+        if self._can_read_body_ahead(response):
             try:
                 return len(response.read())
             except httpx.HTTPError:
