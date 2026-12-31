@@ -22,6 +22,9 @@
           "kind": "schedules"
         },
         {
+          "kind": "schedules_v3"
+        },
+        {
           "kind": "oncalls"
         },
         {
