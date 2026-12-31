@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import re
 from datetime import datetime, UTC
@@ -452,3 +453,128 @@ async def test_resync_workflow_runs_fetches_runs_for_every_workflow_page(
                 ]
 
     assert sorted(run["workflow_id"] for batch in batches for run in batch) == [1, 2, 3]
+
+
+AGENT_WORKFLOW = """
+on: workflow_dispatch
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+"""
+
+PLAIN_WORKFLOW = """
+on: workflow_dispatch
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm publish
+"""
+
+
+def _run(run_id: int, path: str) -> dict[str, Any]:
+    return {
+        "id": run_id,
+        "path": path,
+        "head_sha": "abc",
+        "repository": {"full_name": "org/repo"},
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (AGENT_WORKFLOW, ["org/repo/.github/workflows/ci.yml"]),
+        (PLAIN_WORKFLOW, []),
+    ],
+)
+async def test_attach_ci_agents_reads_each_file_once(
+    rest_client: GithubRestClient, content: str, expected: list[str]
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        return_value=content,
+    ) as read_text:
+        runs = await asyncio.gather(
+            *(
+                exporter._attach_ci_agents(
+                    _run(run_id, ".github/workflows/ci.yml@main"), "org", "repo"
+                )
+                for run_id in (1, 2)
+            )
+        )
+
+    assert [run["__ci_agent_external_ids"] for run in runs] == [expected, expected]
+    read_text.assert_awaited_once_with("org", "repo", "abc", ".github/workflows/ci.yml")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "outcome", [{"return_value": None}, {"side_effect": httpx.ConnectError("x")}]
+)
+async def test_attach_ci_agents_leaves_run_untagged_when_unreadable(
+    rest_client: GithubRestClient, outcome: dict[str, Any]
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = _run(1, ".github/workflows/ci.yml")
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        **outcome,
+    ):
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_retries_after_a_failed_read(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = _run(1, ".github/workflows/ci.yml")
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        side_effect=[httpx.ConnectError("x"), PLAIN_WORKFLOW],
+    ):
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+        retried = await exporter._attach_ci_agents(run, "org", "repo")
+
+    assert retried["__ci_agent_external_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_leaves_reusable_workflow_caller_untagged(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = _run(1, ".github/workflows/ci.yml")
+    caller = "on: push\njobs:\n  call:\n    uses: org/shared/.github/workflows/agent.yml@main\n"
+    with patch.object(
+        exporter._ci_agent_exporter,
+        "_read_text",
+        new_callable=AsyncMock,
+        return_value=caller,
+    ):
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+
+@pytest.mark.asyncio
+async def test_attach_ci_agents_skips_pull_request_target(
+    rest_client: GithubRestClient,
+) -> None:
+    exporter = RestWorkflowRunExporter(rest_client)
+    run = {**_run(1, ".github/workflows/ci.yml"), "event": "pull_request_target"}
+    with patch.object(
+        exporter._ci_agent_exporter, "_read_text", new_callable=AsyncMock
+    ) as read_text:
+        assert await exporter._attach_ci_agents(run, "org", "repo") == run
+
+    read_text.assert_not_awaited()

@@ -1359,6 +1359,16 @@ class GithubWorkflowRunSelector(RepoSearchSelector):
             "Costs one extra REST call per workflow run."
         ),
     )
+    include_ci_agents: bool = Field(
+        title="Include CI Agents",
+        alias="includeCiAgents",
+        default=False,
+        description=(
+            "Attach the AI agents of each run's workflow file under "
+            "`__ci_agent_external_ids` (empty when it runs none). "
+            "Costs extra REST calls per workflow file and commit."
+        ),
+    )
 
     @property
     def created_after(self) -> str | None:
