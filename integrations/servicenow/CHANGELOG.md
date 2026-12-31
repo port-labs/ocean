@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.7.0 (2026-12-31)
+
+
+### Features
+
+- Wire ServiceNow into the centralized rate limiter. The integration credential has one Redis pool per ServiceNow instance, admission runs before each retry, and the local limiter stays as the fallback.
+
+
 ## 0.6.15 (2026-12-30)
 
 

@@ -1,4 +1,5 @@
 # AWS
+## This integration is deprecated. Use the [new AWS integration](https://docs.port.io/build-your-software-catalog/sync-data-to-catalog/cloud-providers/aws-v3/Overview) instead.
 
 An integration used to import AWS resources into Port.
 
