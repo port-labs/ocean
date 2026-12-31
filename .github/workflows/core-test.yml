@@ -309,30 +309,6 @@ jobs:
           stmts=$(jq '.totals.percent_covered | . * 100 | round | . / 100' coverage.json)
           echo "STMTS_COVERAGE=$stmts" >> $GITHUB_OUTPUT
 
-      - name: Report code coverage summary
-        if: ${{ steps.pr-number.outputs.PR_NUMBER != 0 }}
-        uses: actions/github-script@v9
-        env:
-          CODE_COVERAGE_ARTIFACT_URL: ${{ steps.upload-coverage.outputs.artifact-url }}
-          PR_NUMBER: ${{ steps.pr-number.outputs.PR_NUMBER }}
-          SAME_REPO: ${{ env.SAME_REPO }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const output = `#### Code Coverage Artifact 📈: ${{ env.CODE_COVERAGE_ARTIFACT_URL }}
-            #### Code Coverage Total Percentage: \`${{ steps.set-stmts-coverage.outputs.STMTS_COVERAGE }}%\``;
-
-            if (process.env.SAME_REPO === 'true') {
-              await github.rest.issues.createComment({
-                issue_number: ${{ env.PR_NUMBER }},
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: output
-              });
-            } else {
-              core.info(output);
-            }
-
       - name: Get current repo coverage percentage from Port
         if: ${{ env.SAME_REPO == 'true' }}
         continue-on-error: true
@@ -363,29 +339,51 @@ jobs:
           fi
           echo "CURRENT_COVERAGE=$COVERAGE" >> $GITHUB_OUTPUT
 
-      - name: Report on coverage regression
-        if: ${{ (fromJson(steps.set-stmts-coverage.outputs.STMTS_COVERAGE) < fromJson(steps.set-current-coverage.outputs.CURRENT_COVERAGE)) && (steps.pr-number.outputs.PR_NUMBER != 0) }}
-        uses: actions/github-script@v9
+      - name: Build Ocean core coverage PR comment
+        if: ${{ steps.pr-number.outputs.PR_NUMBER != 0 }}
         env:
-          PR_NUMBER: ${{ steps.pr-number.outputs.PR_NUMBER }}
-          CURRENT_COVERAGE: ${{ steps.set-current-coverage.outputs.CURRENT_COVERAGE }}
           NEW_COVERAGE: ${{ steps.set-stmts-coverage.outputs.STMTS_COVERAGE }}
-          SAME_REPO: ${{ env.SAME_REPO }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const output = `🚨 The new code coverage percentage is lower than the current one. Current coverage: \`${{ env.CURRENT_COVERAGE }}\`\n While the new one is: \`${{ env.NEW_COVERAGE }}\``;
+          CURRENT_COVERAGE: ${{ steps.set-current-coverage.outputs.CURRENT_COVERAGE }}
+          ARTIFACT_URL: ${{ steps.upload-coverage.outputs.artifact-url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          short_sha="${SHORT_SHA:0:7}"
+          delta=$(echo "$NEW_COVERAGE - $CURRENT_COVERAGE" | bc -l)
+          delta=$(echo "$delta" | awk '{printf "%.2f", $0}')
 
-            if (process.env.SAME_REPO === 'true') {
-              await github.rest.issues.createComment({
-                issue_number: ${{ env.PR_NUMBER }},
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: output
-              });
-            } else {
-              core.info(output);
-            }
+          {
+            echo "## Ocean Core Coverage"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **This PR** | \`${NEW_COVERAGE}%\` |"
+            echo "| **Repository baseline** | \`${CURRENT_COVERAGE}%\` |"
+            echo "| **Delta** | \`${delta}%\` |"
+            echo ""
+            echo "📈 [HTML coverage report](${ARTIFACT_URL})"
+            echo ""
+            echo "[Workflow run](${RUN_URL}) · Commit \`${short_sha}\`"
+            echo ""
+            echo "_Merged core unit tests and integration shard coverage._"
+
+            if [ "$(echo "$NEW_COVERAGE < $CURRENT_COVERAGE" | bc -l)" -eq 1 ]; then
+              echo ""
+              echo "### 🚨 Coverage regression"
+              echo ""
+              echo "This PR's coverage (\`${NEW_COVERAGE}%\`) is below the repository baseline (\`${CURRENT_COVERAGE}%\`)."
+              echo "The finalize job may fail when coverage enforcement is enabled."
+            fi
+          } > coverage-pr-comment.md
+
+          cat coverage-pr-comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post Ocean core coverage PR comment
+        if: ${{ steps.pr-number.outputs.PR_NUMBER != 0 && env.SAME_REPO == 'true' }}
+        uses: marocchino/sticky-pull-request-comment@v3
+        with:
+          header: ocean-core-coverage
+          path: coverage-pr-comment.md
 
       - name: Calculate minimum required coverage with tolerance
         env:
