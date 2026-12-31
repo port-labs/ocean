@@ -1,17 +1,14 @@
-deleteDependentEntities: true
-createMissingRelatedEntities: true
-useDefaultBranch: true
 resources:
   - kind: project
     selector:
       query: 'true'
-      defaultTeam: 'true'
+      defaultTeam: true
     port:
       entity:
         mappings:
           identifier: .id | gsub(" "; "")
-          title: .name
           blueprint: '"azureDevopsProject"'
+          title: .name
           properties:
             state: .state
             revision: .revision
@@ -34,11 +31,13 @@ resources:
             url: .remoteUrl
             readme: .__includedFiles["README.md"]
             codeowners: .__includedFiles["CODEOWNERS"]
+            id: .id
+            last_activity: .project.lastUpdateTime
           relations:
             project: .project.id | gsub(" "; "")
   - kind: repository-policy
     selector:
-      query: '.type.displayName=="Minimum number of reviewers"'
+      query: .type.displayName=="Minimum number of reviewers"
     port:
       entity:
         mappings:
@@ -48,7 +47,7 @@ resources:
             minimumApproverCount: .settings.minimumApproverCount
   - kind: repository-policy
     selector:
-      query: '.type.displayName=="Work item linking"'
+      query: .type.displayName=="Work item linking"
     port:
       entity:
         mappings:
@@ -69,18 +68,30 @@ resources:
             status: .status
             createdAt: .creationDate
             closedAt: .closedDate
-            link: (.url | split("/_apis/")[0]) + "/_git/" + .repository.name + "/pullrequest/" + (.pullRequestId | tostring)
             description: .description
             creator: .createdBy.displayName
             reviewers: '[.reviewers[].displayName]'
             sourceBranch: .sourceRefName | gsub("refs/heads/"; "")
             targetBranch: .targetRefName | gsub("refs/heads/"; "")
             leadTimeHours: (.creationDate as $createdAt | .status as $status | .closedDate as $closedAt | ($createdAt | sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime) as $createdTimestamp | ($closedAt | if . == null then null else sub("\\..*Z$"; "Z") | strptime("%Y-%m-%dT%H:%M:%SZ") | mktime end) as $closedTimestamp | if $status == "completed" and $closedTimestamp != null then (((($closedTimestamp - $createdTimestamp) / 3600) * 100 | floor) / 100) else null end)
+            link: (.url | split("/_apis/")[0]) + "/_git/" + .repository.name + "/pullrequest/" + (.pullRequestId | tostring)
           relations:
             repository: .repository.id
+            azure_devops_reviewers:
+              combinator: '"and"'
+              rules:
+                - operator: '"in"'
+                  property: '"email"'
+                  value: '[.reviewers[].uniqueName]'
+            azure_devops_creator:
+              combinator: '"and"'
+              rules:
+                - operator: '"="'
+                  property: '"email"'
+                  value: .createdBy.uniqueName
   - kind: build
     selector:
-      query: '.finishTime != null'
+      query: .finishTime != null
     port:
       entity:
         mappings:
@@ -106,7 +117,7 @@ resources:
     port:
       entity:
         mappings:
-          identifier: .__projectId + "/" + (.id | tostring) | gsub(" "; "")
+          identifier: .__projectId + "/" + (.id | tostring)
           title: .name
           blueprint: '"azureDevopsPipeline"'
           properties:
@@ -114,10 +125,10 @@ resources:
             revision: .revision
             folder: .folder
           relations:
-            repository: 'if .__repository then .__repository.id else null end'
+            repository: if .__repository then .__repository.id else null end
   - kind: pipeline-stage
     selector:
-      query: '.finishTime != null'
+      query: .finishTime != null
     port:
       entity:
         mappings:
@@ -135,7 +146,7 @@ resources:
             pipelineRun: .__project.id + "/" + (.__build.id | tostring) | gsub(" "; "")
   - kind: pipeline-run
     selector:
-      query: '.finishedDate != null'
+      query: .finishedDate != null
     port:
       entity:
         mappings:
@@ -149,7 +160,7 @@ resources:
             finishedDate: .finishedDate
             pipelineName: .pipeline.name
           relations:
-            pipeline: .__project.id + "/" + (.__pipeline.id | tostring) | gsub(" "; "")
+            pipeline: .__project.id + "/" + (.__pipeline.id | tostring)
   - kind: release
     selector:
       query: 'true'
@@ -168,7 +179,6 @@ resources:
             modifiedBy: .modifiedBy.uniqueName
             definitionName: .releaseDefinition.name
             link: ._links.web.href | gsub("_release?releaseId="; "")
-          relations: {}
   - kind: environment
     selector:
       query: 'true'
@@ -176,17 +186,15 @@ resources:
       entity:
         mappings:
           identifier: .project.id + "/" + (.id | tostring) | gsub(" "; "")
-          title: .name
+          title: .name | tostring
           blueprint: '"azureDevopsEnvironment"'
           properties:
             description: .description
             createdOn: .createdOn
             lastModifiedOn: .lastModifiedOn
-          relations: {}
   - kind: release-deployment
     selector:
-      # ADO returns .NET DateTime.MinValue ("0001-01-01T00:00:00") for unset dates
-      query: '.completedOn != null and .completedOn != "0001-01-01T00:00:00"'
+      query: .completedOn != null and .completedOn != "0001-01-01T00:00:00"
     port:
       entity:
         mappings:
@@ -197,22 +205,17 @@ resources:
             status: .deploymentStatus
             url: .release.webAccessUri
             reason: .reason
-            startedOn: >-
-              .startedOn | if . == "0001-01-01T00:00:00" then null else . end
+            startedOn: .startedOn | if . == "0001-01-01T00:00:00" then null else . end
             completedOn: .completedOn
             requestedBy: .requestedBy.displayName
             operationStatus: .operationStatus
             environment: .releaseEnvironment.name
           relations:
             release: .releaseDefinition.projectReference.id + "/" + (.release.id | tostring) | gsub(" "; "")
-            build: >-
-              ([.release.artifacts[]? | select(.type == "Build")] | first | .definitionReference) as $ref |
-              if $ref then
-                $ref.project.id + "/" + ($ref.version.id | tostring) | gsub(" "; "")
-              else null end
+            build: ([.release.artifacts[]? | select(.type == "Build")] | first | .definitionReference) as $ref | if $ref then $ref.project.id + "/" + ($ref.version.id | tostring) | gsub(" "; "") else null end
   - kind: pipeline-deployment
     selector:
-      query: '.finishTime != null'
+      query: .finishTime != null
     port:
       entity:
         mappings:

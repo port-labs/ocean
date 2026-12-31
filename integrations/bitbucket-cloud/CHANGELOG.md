@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.7.0 (2026-12-31)
+
+
+### Improvements
+
+- Aligned the default blueprints and mapping with the defaults Port creates when it sets up the integration, so new installations start with the same data model. Added the bitbucketUser blueprint, and removed the bitbucketProject blueprint and project kind from the defaults
+
+
 ## 0.6.66 (2026-12-30)
 
 

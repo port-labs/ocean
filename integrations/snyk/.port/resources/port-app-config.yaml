@@ -1,3 +1,6 @@
+deleteDependentEntities: true
+createMissingRelatedEntities: true
+enableMergeEntity: true
 resources:
   - kind: organization
     selector:
@@ -14,7 +17,7 @@ resources:
   - kind: project
     selector:
       query: 'true'
-      attachIssuesToProject: 'false'
+      attachIssuesToProject: false
     port:
       entity:
         mappings:
@@ -32,12 +35,12 @@ resources:
             criticalOpenVulnerabilities: .meta.latest_issue_counts.critical
             tags: .attributes.tags
             targetOrigin: .attributes.origin
+            snyk_product_type: ".attributes.type | if (. ==\"dockerfile\" or .==\"apk\" or .==\"linux\" or .==\"rpm\" or\t.==\"deb\") then \"Snyk Container\" elif((.|contains(\"config\")) or .==\"terraformplan\") then \"Snyk IaC\" elif .==\"sast\" then \"Snyk Code\" else \"Snyk Open Source\" end"
           relations:
-            snyk_target: '.relationships.target.data.id'
+            snyk_target: .relationships.target.data.id
   - kind: target
     selector:
       query: 'true'
-      attachProjectData: 'true'
     port:
       entity:
         mappings:
@@ -46,8 +49,10 @@ resources:
           blueprint: '"snykTarget"'
           properties:
             origin: .relationships.integration.data.attributes.integration_type
+            snyk_project_types: .__projects | map(.attributes.type) | unique
+            snyk_product_types: ".__projects | map(.attributes.type) | unique |\tmap(if(.==\"dockerfile\" or .==\"apk\" or .==\"linux\" or .==\"rpm\" or\t.==\"deb\") then \"Snyk Container\" elif((.|contains(\"config\")) or .==\"terraformplan\") then \"Snyk IaC\" elif.==\"sast\" then \"Snyk Code\" else \"Snyk Open Source\" end) | unique"
           relations:
-            snyk_organization: '.relationships.organization.data.id'
+            snyk_organization: .relationships.organization.data.id
   - kind: vulnerability
     selector:
       query: 'true'
@@ -58,13 +63,18 @@ resources:
           title: .attributes.title
           blueprint: '"snykVulnerability"'
           properties:
-            score: .attributes.risk.score.value
-            packageNames: '[.attributes.coordinates[].representations[].dependency?.package_name | select(. != null)]'
-            packageVersions: '[.attributes.coordinates[].representations[].dependency?.package_version | select(. != null)]'
+            score: .attributes.risk?.score?.value
+            packageNames: '[.attributes.coordinates[]?.representations[]?.dependency?.package_name | select(. != null)]'
+            packageVersions: '[.attributes.coordinates[]?.representations[]?.dependency?.package_version | select(. != null)]'
             severity: .attributes.effective_severity_level
             url: ("https://app.snyk.io/org/" + .__organization.slug + "/project/" + .relationships.scan_item.data.id + "#issue-" + .attributes.key | tostring)
+            nvd_url: (.attributes.problems[]? | select(.source == "NVD") | .url) // ""
             publicationTime: .attributes.created_at
             status: .attributes.status
             type: .attributes.type
+            is_ignored: .attributes.ignored
+            resolved_at: .attributes.resolution?.resolved_at
+            resolution_type: .attributes.resolution?.type
+            snyk_problem_id: .attributes.key
           relations:
             project: .relationships.scan_item.data.id
