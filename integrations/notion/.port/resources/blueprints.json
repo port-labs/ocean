@@ -1,0 +1,241 @@
+[
+  {
+    "identifier": "notionUser",
+    "title": "Notion User",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "title": "Type",
+          "enum": [
+            "person",
+            "bot"
+          ],
+          "enumColors": {
+            "person": "blue",
+            "bot": "lightGray"
+          }
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "title": "Email"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "format": "url",
+          "title": "Avatar URL"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "notionDatabase",
+    "title": "Notion Database",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "url",
+          "title": "URL"
+        },
+        "publicUrl": {
+          "type": "string",
+          "format": "url",
+          "title": "Public URL"
+        },
+        "description": {
+          "type": "string",
+          "format": "markdown",
+          "title": "Description"
+        },
+        "isInline": {
+          "type": "boolean",
+          "title": "Inline"
+        },
+        "dataSourceCount": {
+          "type": "number",
+          "title": "Data sources"
+        },
+        "createdTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created"
+        },
+        "lastEditedTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Last edited"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "notionDataSource",
+    "title": "Notion Data Source",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "url",
+          "title": "URL"
+        },
+        "description": {
+          "type": "string",
+          "format": "markdown",
+          "title": "Description"
+        },
+        "propertyNames": {
+          "type": "array",
+          "title": "Properties"
+        },
+        "propertiesSchema": {
+          "type": "object",
+          "title": "Property schema"
+        },
+        "statusOptions": {
+          "type": "array",
+          "title": "Status options"
+        },
+        "createdTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created"
+        },
+        "lastEditedTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Last edited"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "database": {
+        "title": "Database",
+        "target": "notionDatabase",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "notionPage",
+    "title": "Notion Page",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "url",
+          "title": "URL"
+        },
+        "publicUrl": {
+          "type": "string",
+          "format": "url",
+          "title": "Public URL"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status"
+        },
+        "properties": {
+          "type": "object",
+          "title": "Properties"
+        },
+        "createdTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created"
+        },
+        "lastEditedTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Last edited"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "dataSource": {
+        "title": "Data source",
+        "target": "notionDataSource",
+        "required": false,
+        "many": false
+      },
+      "parentPage": {
+        "title": "Parent page",
+        "target": "notionPage",
+        "required": false,
+        "many": false
+      },
+      "createdBy": {
+        "title": "Created by",
+        "target": "notionUser",
+        "required": false,
+        "many": false
+      },
+      "lastEditedBy": {
+        "title": "Last edited by",
+        "target": "notionUser",
+        "required": false,
+        "many": false
+      }
+    }
+  },
+  {
+    "identifier": "notionComment",
+    "title": "Notion Comment",
+    "icon": "Notion",
+    "schema": {
+      "properties": {
+        "text": {
+          "type": "string",
+          "format": "markdown",
+          "title": "Text"
+        },
+        "discussionId": {
+          "type": "string",
+          "title": "Discussion"
+        },
+        "blockId": {
+          "type": "string",
+          "title": "Block",
+          "description": "The block an inline comment is on. Empty for page-level comments."
+        },
+        "createdTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created"
+        },
+        "lastEditedTime": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Last edited"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "page": {
+        "title": "Page",
+        "target": "notionPage",
+        "required": false,
+        "many": false
+      },
+      "author": {
+        "title": "Author",
+        "target": "notionUser",
+        "required": false,
+        "many": false
+      }
+    }
+  }
+]

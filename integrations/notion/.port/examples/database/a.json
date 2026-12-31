@@ -1,0 +1,64 @@
+{
+  "object": "database",
+  "id": "44485cb5-3784-81a7-b947-f63aa8e11798",
+  "title": [
+    {
+      "type": "text",
+      "text": {
+        "content": "PRDs",
+        "link": null
+      },
+      "annotations": {
+        "bold": false,
+        "italic": false,
+        "strikethrough": false,
+        "underline": false,
+        "code": false,
+        "color": "default"
+      },
+      "plain_text": "PRDs",
+      "href": null
+    }
+  ],
+  "description": [
+    {
+      "type": "text",
+      "text": {
+        "content": "Product requirement docs. Factory agents write here; a PRD moves on once it's Approved.",
+        "link": null
+      },
+      "annotations": {
+        "bold": false,
+        "italic": false,
+        "strikethrough": false,
+        "underline": false,
+        "code": false,
+        "color": "default"
+      },
+      "plain_text": "Product requirement docs. Factory agents write here; a PRD moves on once it's Approved.",
+      "href": null
+    }
+  ],
+  "parent": {
+    "type": "page_id",
+    "page_id": "44485cb5-3784-801b-b6a6-e5de183f9448"
+  },
+  "is_inline": false,
+  "database_type": null,
+  "in_trash": false,
+  "is_locked": false,
+  "show_data_source_title": true,
+  "created_time": "2026-12-28T19:35:14.938+00:00",
+  "last_edited_time": "2026-12-28T19:35:16.408+00:00",
+  "data_sources": [
+    {
+      "id": "44485cb5-3784-81ae-8243-000bed3f5374",
+      "name": "PRDs"
+    }
+  ],
+  "icon": null,
+  "cover": null,
+  "url": "https://app.notion.com/p/44485cb5378481a7b947f63aa8e11798",
+  "public_url": null,
+  "archived": false
+}

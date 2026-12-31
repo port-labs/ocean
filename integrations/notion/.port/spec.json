@@ -1,0 +1,88 @@
+{
+  "title": "Notion",
+  "description": "Notion integration for Port Ocean",
+  "icon": "Notion",
+  "docs": "https://docs.port.io/context-lake/ingestion/ingest-data-into-port/native-integrations/available-integrations/tech-docs/notion/",
+  "formMappingEnabled": true,
+  "recommendedInstallationMethod": "Saas",
+  "features": [
+    {
+      "type": "exporter",
+      "section": "Documentation",
+      "resources": [
+        {
+          "kind": "user"
+        },
+        {
+          "kind": "database"
+        },
+        {
+          "kind": "data-source"
+        },
+        {
+          "kind": "page"
+        },
+        {
+          "kind": "comment"
+        }
+      ]
+    }
+  ],
+  "configurations": [
+    {
+      "name": "notionToken",
+      "required": true,
+      "type": "string",
+      "sensitive": true,
+      "description": "Internal integration secret (starts with <code>ntn_</code>). Create a connection at <a target=\"_blank\" href=\"https://www.notion.so/profile/integrations\">Notion integrations</a> with the Read content capability, plus Read comments for comments and Read user information for users, then share the pages and databases to sync with it."
+    },
+    {
+      "name": "notionWebhookVerificationToken",
+      "required": false,
+      "type": "string",
+      "sensitive": true,
+      "description": "The verification token of the connection's webhook subscription. Every live event must carry a valid <code>X-Notion-Signature</code> made with it. Notion sends it to the integration once, when you create the subscription, and the integration logs it so you can paste it into Notion's Verify dialog. On Port's hosted runtime the integration stores it as an organization secret and fills this setting itself; self-hosted, set it to the logged token. <a href=\"https://developers.notion.com/reference/webhooks\" target=\"_blank\">Notion webhooks</a>"
+    },
+    {
+      "name": "notionWorkspaceId",
+      "required": false,
+      "type": "string",
+      "description": "The Notion workspace this installation reads. Set automatically when you connect Notion through OAuth; live events from any other workspace are ignored."
+    },
+    {
+      "name": "notionBaseUrl",
+      "required": false,
+      "type": "url",
+      "default": "https://api.notion.com/v1",
+      "description": "Base URL of the Notion API. Change it only to route through a proxy."
+    }
+  ],
+  "saas": {
+    "enabled": true,
+    "liveEvents": {
+      "enabled": true
+    },
+    "incrementalSync": {
+      "enabled": true
+    },
+    "oauthConfiguration": {
+      "requiredSecrets": [
+        {
+          "name": "notionToken",
+          "value": ".oauthData.accessToken",
+          "description": "\"Access token for the Notion OAuth integration\""
+        },
+        {
+          "name": "notionWebhookVerificationToken",
+          "value": ".oauthData.webhookSecret",
+          "description": "\"Signs live events Port forwards from its Notion app to this installation\""
+        }
+      ],
+      "valuesOverride": {
+        "integrationSpec": {
+          "notionWorkspaceId": ".oauthData.profile.workspaceId"
+        }
+      }
+    }
+  }
+}
