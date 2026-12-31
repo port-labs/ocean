@@ -1,96 +1,5 @@
 [
   {
-    "identifier": "service",
-    "title": "Service",
-    "icon": "GitLab",
-    "schema": {
-      "properties": {
-        "readme": {
-          "title": "README",
-          "type": "string",
-          "format": "markdown",
-          "icon": "Book"
-        },
-        "codeowners": {
-          "title": "CODEOWNERS",
-          "type": "string",
-          "format": "markdown"
-        },
-        "url": {
-          "title": "URL",
-          "format": "url",
-          "type": "string",
-          "icon": "Link"
-        },
-        "language": {
-          "type": "string",
-          "title": "Language",
-          "icon": "Git"
-        },
-        "tier": {
-          "title": "Tier",
-          "type": "string",
-          "description": "How mission-critical the service is",
-          "enum": [
-            "Mission Critical",
-            "Customer Facing",
-            "Internal Service",
-            "Other"
-          ],
-          "enumColors": {
-            "Mission Critical": "turquoise",
-            "Customer Facing": "green",
-            "Internal Service": "darkGray",
-            "Other": "yellow"
-          },
-          "icon": "DefaultProperty"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
-  },
-  {
-    "identifier": "gitlabMember",
-    "title": "GitLab Member",
-    "icon": "GitLab",
-    "schema": {
-      "properties": {
-        "state": {
-          "type": "string",
-          "title": "State",
-          "description": "The state of the member's account"
-        },
-        "email": {
-          "type": "string",
-          "title": "Email",
-          "format": "email",
-          "description": "The member's email address"
-        },
-        "url": {
-          "type": "string",
-          "title": "URL",
-          "format": "url",
-          "description": "Link to the member's GitLab profile"
-        },
-        "locked": {
-          "type": "string",
-          "title": "Locked",
-          "icon": "GitLab",
-          "description": "Indicates if the GitLab member is locked."
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
-  },
-  {
     "identifier": "gitlabGroup",
     "title": "Group",
     "icon": "GitLab",
@@ -100,6 +9,7 @@
           "icon": "Lock",
           "title": "Visibility",
           "type": "string",
+          "description": "Visibility status of the group. (e.g public, internal etc. )",
           "enum": [
             "public",
             "internal",
@@ -115,22 +25,21 @@
           "title": "URL",
           "format": "url",
           "type": "string",
-          "icon": "Link"
+          "icon": "Link",
+          "description": "Link to the gitlab group"
         },
         "description": {
           "title": "Description",
           "type": "string",
-          "icon": "BlankPage"
+          "icon": "BlankPage",
+          "description": "A short description of the gitlab group"
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
       "gitlabMembers": {
-        "title": "Members",
+        "title": "Gitlab Members",
         "target": "gitlabMember",
         "required": false,
         "many": true
@@ -138,13 +47,50 @@
     }
   },
   {
-    "identifier": "gitlabMergeRequest",
-    "title": "Merge Request",
-    "icon": "GitVersion",
+    "identifier": "gitlabMember",
+    "title": "Member",
+    "icon": "GitLab",
     "schema": {
       "properties": {
-        "creator": {
-          "title": "Creator",
+        "email": {
+          "type": "string",
+          "title": "Email",
+          "description": "GitLab primary email address.",
+          "icon": "User",
+          "format": "user"
+        },
+        "url": {
+          "icon": "Link",
+          "type": "string",
+          "title": "Link",
+          "format": "url",
+          "description": "URL link to the GitLab member."
+        },
+        "state": {
+          "title": "State",
+          "type": "string",
+          "icon": "GitLab",
+          "description": "The current state of the GitLab member (e.g., active)."
+        },
+        "locked": {
+          "type": "string",
+          "title": "Locked",
+          "icon": "GitLab",
+          "description": "Indicates if the GitLab member is locked."
+        }
+      },
+      "required": []
+    },
+    "relations": {}
+  },
+  {
+    "identifier": "gitlabMergeRequest",
+    "title": "Merge Request",
+    "icon": "GitLab",
+    "schema": {
+      "properties": {
+        "author": {
+          "title": "Author",
           "type": "string"
         },
         "status": {
@@ -187,8 +133,8 @@
           "title": "Lead Time in hours",
           "type": "number"
         },
-        "reviewers": {
-          "title": "Reviewers",
+        "reviewerNames": {
+          "title": "Reviewer Names",
           "type": "array",
           "items": {
             "type": "string"
@@ -197,16 +143,91 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
+    "calculationProperties": {
+      "days_old": {
+        "title": "Days Old",
+        "icon": "DefaultProperty",
+        "calculation": "(now / 86400) - (.properties.createdAt | capture(\"(?<date>\\\\d{4}-\\\\d{2}-\\\\d{2})\") | .date | strptime(\"%Y-%m-%d\") | mktime / 86400) | floor",
+        "type": "number"
+      }
+    },
     "relations": {
-      "project": {
-        "title": "Service",
-        "target": "service",
+      "assignees_git_lab": {
+        "title": "Assignees (GitLab",
+        "target": "gitlabMember",
+        "required": false,
+        "many": true
+      },
+      "creator_git_lab": {
+        "title": "Creator (GitLab)",
+        "target": "gitlabMember",
+        "required": false,
+        "many": false
+      },
+      "reviewers_git_lab": {
+        "title": "Reviewers (GitLab)",
+        "target": "gitlabMember",
+        "required": false,
+        "many": true
+      },
+      "repository": {
+        "title": "Repository",
+        "target": "gitlabRepository",
         "required": false,
         "many": false
       }
     }
+  },
+  {
+    "identifier": "gitlabRepository",
+    "title": "GitLab Repository",
+    "icon": "GitLab",
+    "schema": {
+      "properties": {
+        "url": {
+          "title": "URL",
+          "type": "string",
+          "format": "url"
+        },
+        "readme": {
+          "title": "README",
+          "type": "string",
+          "format": "markdown"
+        },
+        "codeowners": {
+          "title": "CODEOWNERS",
+          "type": "string",
+          "format": "markdown"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "namespace": {
+          "title": "Namespace",
+          "type": "string"
+        },
+        "fullPath": {
+          "title": "Full Path",
+          "type": "string"
+        },
+        "defaultBranch": {
+          "title": "Default Branch",
+          "type": "string"
+        },
+        "last_activity": {
+          "type": "string",
+          "title": "Last Activity",
+          "icon": "Clock",
+          "format": "date-time"
+        }
+      },
+      "required": []
+    },
+    "relations": {}
   }
 ]

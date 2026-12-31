@@ -1,234 +1,379 @@
 [
-    {
-        "identifier": "githubOrganization",
-        "description": "This blueprint represents a service in our software catalog",
-        "title": "Organization",
-        "icon": "Github",
-        "schema": {
-            "properties": {
-                "login": {
-                    "type": "string",
-                    "title": "Organization Login",
-                    "description": "The GitHub organization login name"
-                },
-                "id": {
-                    "type": "number",
-                    "title": "Organization ID",
-                    "description": "GitHub organization ID"
-                },
-                "nodeId": {
-                    "type": "string",
-                    "title": "Node ID",
-                    "description": "GitHub GraphQL node ID"
-                },
-                "url": {
-                    "type": "string",
-                    "title": "API URL",
-                    "description": "GitHub API URL for the organization"
-                },
-                "reposUrl": {
-                    "type": "string",
-                    "title": "Repositories URL",
-                    "description": "URL to organization's repositories"
-                },
-                "eventsUrl": {
-                    "type": "string",
-                    "title": "Events URL",
-                    "description": "URL to organization's events"
-                },
-                "hooksUrl": {
-                    "type": "string",
-                    "title": "Webhooks URL",
-                    "description": "URL to organization's webhooks"
-                },
-                "issuesUrl": {
-                    "type": "string",
-                    "title": "Issues URL",
-                    "description": "URL to organization's issues"
-                },
-                "membersUrl": {
-                    "type": "string",
-                    "title": "Members URL",
-                    "description": "URL to organization's members"
-                },
-                "publicMembersUrl": {
-                    "type": "string",
-                    "title": "Public Members URL",
-                    "description": "URL to organization's public members"
-                },
-                "avatarUrl": {
-                    "type": "string",
-                    "title": "Avatar URL",
-                    "description": "Organization avatar image URL"
-                },
-                "description": {
-                    "type": "string",
-                    "title": "Description",
-                    "description": "Organization description"
-                }
-            },
-            "required": []
+  {
+    "identifier": "githubOrganization",
+    "title": "Organization",
+    "icon": "Github",
+    "description": "This blueprint represents a GitHub organization for the GitHub Ocean integration",
+    "schema": {
+      "properties": {
+        "login": {
+          "type": "string",
+          "title": "Organization Login",
+          "description": "The GitHub organization login name"
         },
-        "mirrorProperties": {},
-        "calculationProperties": {},
-        "aggregationProperties": {},
-        "relations": {}
+        "id": {
+          "type": "number",
+          "title": "Organization ID",
+          "description": "GitHub organization ID"
+        },
+        "nodeId": {
+          "type": "string",
+          "title": "Node ID",
+          "description": "GitHub GraphQL node ID"
+        },
+        "url": {
+          "type": "string",
+          "title": "API URL",
+          "description": "GitHub API URL for the organization"
+        },
+        "reposUrl": {
+          "type": "string",
+          "title": "Repositories URL",
+          "description": "URL to organization's repositories"
+        },
+        "eventsUrl": {
+          "type": "string",
+          "title": "Events URL",
+          "description": "URL to organization's events"
+        },
+        "hooksUrl": {
+          "type": "string",
+          "title": "Webhooks URL",
+          "description": "URL to organization's webhooks"
+        },
+        "issuesUrl": {
+          "type": "string",
+          "title": "Issues URL",
+          "description": "URL to organization's issues"
+        },
+        "membersUrl": {
+          "type": "string",
+          "title": "Members URL",
+          "description": "URL to organization's members"
+        },
+        "publicMembersUrl": {
+          "type": "string",
+          "title": "Public Members URL",
+          "description": "URL to organization's public members"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "title": "Avatar URL",
+          "description": "Organization avatar image URL"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "Organization description"
+        }
+      },
+      "required": []
     },
-    {
-        "identifier": "githubRepository",
+    "relations": {}
+  },
+  {
+    "identifier": "githubPullRequest",
+    "title": "Pull Request",
+    "icon": "Github",
+    "schema": {
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "string",
+          "enum": [
+            "merged",
+            "open",
+            "closed"
+          ],
+          "enumColors": {
+            "merged": "purple",
+            "open": "green",
+            "closed": "red"
+          }
+        },
+        "closedAt": {
+          "title": "Closed at",
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "title": "Updated at",
+          "type": "string",
+          "format": "date-time"
+        },
+        "mergedAt": {
+          "title": "Merged at",
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "title": "Created at",
+          "type": "string",
+          "format": "date-time"
+        },
+        "link": {
+          "format": "url",
+          "type": "string",
+          "title": "Link"
+        },
+        "prNumber": {
+          "type": "number",
+          "title": "PR number"
+        },
+        "leadTimeHours": {
+          "title": "Lead time in hours",
+          "type": "number"
+        },
+        "branch": {
+          "type": "string",
+          "title": "Branch"
+        },
+        "firstCommitAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "First Commit At"
+        },
+        "isDraft": {
+          "title": "Is Draft",
+          "type": "boolean",
+          "description": "Whether the PR is currently in draft state"
+        },
+        "reviewDecision": {
+          "type": "string",
+          "enum": [
+            "APPROVED",
+            "CHANGES_REQUESTED",
+            "REVIEW_REQUIRED"
+          ],
+          "enumColors": {
+            "APPROVED": "lightGray",
+            "CHANGES_REQUESTED": "lightGray",
+            "REVIEW_REQUIRED": "lightGray"
+          },
+          "title": "Review Decision",
+          "icon": "DefaultProperty"
+        },
+        "firstReviewAt": {
+          "title": "First Review At",
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the earliest review activity (any state) on the PR"
+        },
+        "approvedAt": {
+          "title": "Approved At",
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the most recent standing APPROVED review (excludes dismissed approvals)"
+        },
+        "readyForReviewAt": {
+          "title": "Ready For Review At",
+          "type": "string",
+          "format": "date-time",
+          "description": "When the PR left draft state. Falls back to createdAt for PRs never drafted. Approximate for PRs converted from draft after creation — see notes."
+        },
+        "codingTimeHours": {
+          "title": "Coding Time (Hours)",
+          "type": "number",
+          "description": "Hours from first commit to the PR being ready for review"
+        },
+        "timeToFirstReview": {
+          "type": "number",
+          "title": "Time to First Review (Hours)",
+          "description": "Hours from PR creation to first review activity",
+          "icon": "DefaultProperty"
+        },
+        "timeFromApprovalToMerge": {
+          "type": "number",
+          "title": "Time from Approval to Merge",
+          "description": "Hours from the most recent standing approval to merge",
+          "icon": "DefaultProperty"
+        }
+      }
+    },
+    "calculationProperties": {
+      "days_old": {
+        "title": "Days Old",
+        "icon": "DefaultProperty",
+        "calculation": "(now / 86400) - (.properties.createdAt | capture(\"(?<date>\\\\d{4}-\\\\d{2}-\\\\d{2})\") | .date | strptime(\"%Y-%m-%d\") | mktime / 86400) | floor",
+        "type": "number"
+      }
+    },
+    "relations": {
+      "repository": {
         "title": "Repository",
-        "icon": "Github",
-        "schema": {
-            "properties": {
-                "description": {
-                    "type": "string",
-                    "title": "Description"
-                },
-                "visibility": {
-                    "type": "string",
-                    "title": "Visibility",
-                    "enum": ["all", "public", "private"],
-                    "enumColors": {
-                        "all": "green",
-                        "public": "blue",
-                        "private": "red"
-                    }
-                },
-                "defaultBranch": {
-                    "type": "string",
-                    "title": "Default Branch"
-                },
-                "url": {
-                    "type": "string",
-                    "title": "URL",
-                    "format": "url"
-                },
-                "language": {
-                    "type": "string",
-                    "title": "Primary Language"
-                },
-                "readme": {
-                    "type": "string",
-                    "format": "markdown",
-                    "title": "Readme"
-                },
-                "codeowners": {
-                    "title": "CODEOWNERS",
-                    "type": "string",
-                    "format": "markdown"
-                }
-            },
-            "required": []
-        },
-        "mirrorProperties": {},
-        "calculationProperties": {},
-        "aggregationProperties": {},
-        "relations": {
-            "organization": {
-                "title": "Organization",
-                "target": "githubOrganization",
-                "required": false,
-                "many": false
-            }
-        }
-    },
-    {
-        "identifier": "githubPullRequest",
-        "title": "Pull Request",
-        "icon": "Github",
-        "schema": {
-            "properties": {
-                "creator": {
-                    "title": "Creator",
-                    "type": "string"
-                },
-                "assignees": {
-                    "title": "Assignees",
-                    "type": "array"
-                },
-                "reviewers": {
-                    "title": "Reviewers",
-                    "type": "array"
-                },
-                "status": {
-                    "title": "Status",
-                    "type": "string",
-                    "enum": ["merged", "open", "closed"],
-                    "enumColors": {
-                        "merged": "purple",
-                        "open": "green",
-                        "closed": "red"
-                    }
-                },
-                "reviewDecision": {
-                    "title": "Review Decision",
-                    "type": "string",
-                    "enum": ["approved", "changes_requested", "review_required"],
-                    "enumColors": {
-                        "approved": "green",
-                        "changes_requested": "red",
-                        "review_required": "yellow"
-                    }
-                },
-                "checksStatus": {
-                    "title": "Checks Status",
-                    "type": "string",
-                    "enum": ["success", "failure", "pending", "error", "expected"],
-                    "enumColors": {
-                        "success": "green",
-                        "failure": "red",
-                        "pending": "yellow",
-                        "error": "red",
-                        "expected": "blue"
-                    }
-                },
-                "closedAt": {
-                    "title": "Closed At",
-                    "type": "string",
-                    "format": "date-time"
-                },
-                "updatedAt": {
-                    "title": "Updated At",
-                    "type": "string",
-                    "format": "date-time"
-                },
-                "mergedAt": {
-                    "title": "Merged At",
-                    "type": "string",
-                    "format": "date-time"
-                },
-                "createdAt": {
-                    "title": "Created At",
-                    "type": "string",
-                    "format": "date-time"
-                },
-                "link": {
-                    "format": "url",
-                    "type": "string"
-                },
-                "leadTimeHours": {
-                    "title": "Lead Time in hours",
-                    "type": "number"
-                }
-            },
-            "required": []
-        },
-        "mirrorProperties": {},
-        "calculationProperties": {
-            "days_old": {
-                "title": "Days Old",
-                "icon": "DefaultProperty",
-                "calculation": "(now / 86400) - (.properties.createdAt | capture(\"(?<date>\\\\d{4}-\\\\d{2}-\\\\d{2})\") | .date | strptime(\"%Y-%m-%d\") | mktime / 86400) | floor",
-                "type": "number"
-            }
-        },
-        "relations": {
-            "repository": {
-                "title": "Repository",
-                "target": "githubRepository",
-                "required": false,
-                "many": false
-            }
-        }
+        "target": "githubRepository",
+        "required": false,
+        "many": false
+      },
+      "organization": {
+        "title": "Organization",
+        "target": "githubOrganization",
+        "required": false,
+        "many": false
+      },
+      "git_hub_assignees": {
+        "title": "GitHub Assignees",
+        "target": "githubUser",
+        "required": false,
+        "many": true
+      },
+      "git_hub_creator": {
+        "title": "GitHub Creator",
+        "target": "githubUser",
+        "required": false,
+        "many": false
+      },
+      "git_hub_reviewers": {
+        "title": "GitHub Reviewers",
+        "target": "githubUser",
+        "required": false,
+        "many": true
+      }
     }
+  },
+  {
+    "identifier": "githubRepository",
+    "title": "Repository",
+    "icon": "Github",
+    "ownership": {
+      "type": "Direct"
+    },
+    "schema": {
+      "properties": {
+        "readme": {
+          "title": "README",
+          "type": "string",
+          "format": "markdown"
+        },
+        "codeowners": {
+          "title": "CODEOWNERS",
+          "type": "string",
+          "format": "markdown"
+        },
+        "url": {
+          "icon": "DefaultProperty",
+          "title": "Repository URL",
+          "type": "string",
+          "format": "url"
+        },
+        "defaultBranch": {
+          "title": "Default branch",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "visibility": {
+          "title": "Visibility",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "last_contributor": {
+          "title": "Last contributor",
+          "icon": "TwoUsers",
+          "type": "string",
+          "format": "user"
+        },
+        "last_push": {
+          "icon": "GitPullRequest",
+          "title": "Last push",
+          "description": "Last commit to the main branch",
+          "type": "string",
+          "format": "date-time"
+        },
+        "require_code_owner_review": {
+          "title": "Require code owner review",
+          "type": "boolean",
+          "icon": "DefaultProperty",
+          "description": "Requires review from code owners before a pull request can be merged"
+        },
+        "require_approval_count": {
+          "title": "Require approvals",
+          "type": "number",
+          "icon": "DefaultProperty",
+          "description": "The number of approvals required before merging a pull request"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "organization": {
+        "title": "Organization",
+        "target": "githubOrganization",
+        "required": false,
+        "many": false
+      },
+      "githubTeams": {
+        "title": "GitHub Teams",
+        "target": "githubTeam",
+        "required": false,
+        "many": true
+      }
+    }
+  },
+  {
+    "identifier": "githubTeam",
+    "title": "GitHub Team",
+    "icon": "Github",
+    "schema": {
+      "properties": {
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "link": {
+          "title": "Link",
+          "icon": "Link",
+          "type": "string",
+          "format": "url"
+        },
+        "permission": {
+          "title": "Permission",
+          "type": "string"
+        },
+        "notification_setting": {
+          "title": "Notification Setting",
+          "type": "string"
+        }
+      }
+    },
+    "relations": {
+      "members": {
+        "title": "Members",
+        "target": "githubUser",
+        "required": false,
+        "many": true
+      }
+    }
+  },
+  {
+    "identifier": "githubUser",
+    "title": "Github User",
+    "icon": "Github",
+    "schema": {
+      "properties": {
+        "email": {
+          "title": "Email",
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "github_team": {
+        "title": "Github Team",
+        "target": "githubTeam",
+        "required": false,
+        "many": true
+      }
+    }
+  }
 ]

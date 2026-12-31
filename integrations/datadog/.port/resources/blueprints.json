@@ -1,105 +1,9 @@
 [
   {
-    "identifier": "datadogUser",
-    "description": "This blueprint represents a Datadog user account. Users can be assigned to teams, granted specific permissions, and can interact with various Datadog features based on their access levels.",
-    "title": "Datadog User",
+    "identifier": "datadogCloudResource",
+    "title": "Datadog Cloud Resource",
     "icon": "Datadog",
-    "schema": {
-      "properties": {
-        "email": {
-          "type": "string",
-          "format": "email",
-          "title": "Email",
-          "description": "The email address associated with the user account"
-        },
-        "handle": {
-          "type": "string",
-          "title": "Handle",
-          "description": "The unique handle identifier for the user within Datadog"
-        },
-        "status": {
-          "type": "string",
-          "title": "Status",
-          "description": "The current status of the user account (e.g., active, pending, disabled)"
-        },
-        "disabled": {
-          "type": "boolean",
-          "title": "Disabled",
-          "description": "Indicates whether the user account is currently disabled"
-        },
-        "verified": {
-          "type": "boolean",
-          "title": "Verified",
-          "description": "Indicates whether the user's email address has been verified"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Created At",
-          "description": "The timestamp when the user account was created"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {}
-  },
-  {
-    "identifier": "datadogTeam",
-    "description": "This blueprint represents a Datadog team",
-    "title": "Datadog Team",
-    "icon": "Datadog",
-    "schema": {
-      "properties": {
-        "description": {
-          "type": "string",
-          "title": "Description",
-          "description": "A description of the team's purpose and responsibilities"
-        },
-        "handle": {
-          "type": "string",
-          "title": "Handle",
-          "description": "The unique handle identifier for the team within Datadog"
-        },
-        "userCount": {
-          "type": "number",
-          "title": "User Count",
-          "description": "The total number of users that are members of this team"
-        },
-        "summary": {
-          "type": "string",
-          "title": "Summary",
-          "description": "A brief summary of the team's purpose or main responsibilities"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "title": "Created At",
-          "description": "The timestamp when the team was created"
-        }
-      },
-      "required": []
-    },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
-    "relations": {
-      "members": {
-        "target": "datadogUser",
-        "title": "Members",
-        "description": "Users who are members of this team",
-        "many": true,
-        "required": false
-      }
-    }
-  },
-  {
-    "identifier": "datadogHost",
-    "description": "This blueprint represents a datadog host",
-    "title": "Datadog Host",
-    "icon": "Datadog",
+    "description": "This blueprint represents a cloud resource in Datadog",
     "schema": {
       "properties": {
         "up": {
@@ -145,9 +49,6 @@
         "sources": {
           "title": "Sources",
           "type": "array",
-          "items": {
-            "type": "string"
-          },
           "description": "Source or cloud provider associated with your host."
         },
         "tags": {
@@ -158,15 +59,78 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
+    "relations": {}
+  },
+  {
+    "identifier": "datadogHost",
+    "title": "Datadog Host",
+    "icon": "Datadog",
+    "description": "This blueprint represents a datadog host",
+    "schema": {
+      "properties": {
+        "up": {
+          "type": "boolean",
+          "title": "Is Running?",
+          "description": "Is the host up?"
+        },
+        "host_name": {
+          "type": "string",
+          "title": "Host Name",
+          "description": "the name of the host"
+        },
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "the host description"
+        },
+        "platform": {
+          "type": "string",
+          "title": "Platform",
+          "description": "the host platform"
+        },
+        "machine": {
+          "type": "string",
+          "title": "Machine",
+          "description": "The CPU architecture of the host machine (e.g., amd64, x86, x64, arm, arm64)."
+        },
+        "cpu_cores": {
+          "type": "number",
+          "title": "CPU Cores",
+          "description": "the host CPU cores"
+        },
+        "agent_version": {
+          "type": "string",
+          "title": "Datadog Agent Version",
+          "description": "the Datadog agent version installed on the host"
+        },
+        "is_muted": {
+          "type": "boolean",
+          "title": "Is Host Muted?",
+          "description": "Indicates whether alerts for that specific host are temporarily suppressed."
+        },
+        "sources": {
+          "title": "Sources",
+          "type": "array",
+          "description": "Source or cloud provider associated with your host."
+        },
+        "tags": {
+          "title": "Tags",
+          "type": "object",
+          "description": "Tags associated with the host."
+        }
+      },
+      "required": []
+    },
     "relations": {}
   },
   {
     "identifier": "datadogMonitor",
-    "description": "This blueprint represents a datadog monitor",
     "title": "Datadog Monitor",
     "icon": "Datadog",
+    "description": "This blueprint represents a datadog monitor",
+    "ownership": {
+      "type": "Direct"
+    },
     "schema": {
       "properties": {
         "monitorType": {
@@ -175,9 +139,6 @@
         },
         "tags": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
           "title": "Tags"
         },
         "overallState": {
@@ -223,19 +184,38 @@
           "title": "Updated At",
           "type": "string",
           "format": "date-time"
+        },
+        "link": {
+          "type": "string",
+          "title": "Link",
+          "format": "url"
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "relations": {}
+    "relations": {
+      "owner_team_datadog": {
+        "title": "Owner Team (Datadog)",
+        "target": "datadogTeam",
+        "required": false,
+        "many": true
+      },
+      "service_datadog": {
+        "title": "Service (Datadog)",
+        "target": "datadogService",
+        "required": false,
+        "many": true
+      }
+    }
   },
   {
     "identifier": "datadogService",
-    "description": "This blueprint represents a Datadog service",
     "title": "Datadog Service",
     "icon": "Datadog",
+    "description": "This blueprint represents a Datadog service",
+    "ownership": {
+      "type": "Direct"
+    },
     "schema": {
       "properties": {
         "application": {
@@ -301,152 +281,184 @@
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
-      "team": {
+      "owner_team_datadog": {
+        "title": "Owner Team (Datadog)",
         "target": "datadogTeam",
-        "title": "Team",
-        "many": false,
-        "required": false
+        "required": false,
+        "many": false
       }
     }
   },
   {
     "identifier": "datadogSlo",
-    "description": "This blueprint represents a datadog SLO",
     "title": "Datadog SLO",
     "icon": "Datadog",
+    "description": "This blueprint represents a datadog SLO",
     "schema": {
       "properties": {
-        "tags": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "title": "Tags"
+        "createdAt": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
         },
-        "sloType": {
-          "title": "Type",
+        "createdBy": {
+          "title": "Creator",
           "type": "string"
         },
         "description": {
           "title": "Description",
           "type": "string"
         },
-        "warningThreshold": {
-          "icon": "DefaultProperty",
-          "title": "Warning Threshold",
-          "type": "number"
+        "link": {
+          "format": "url",
+          "title": "Link",
+          "type": "string"
+        },
+        "sloType": {
+          "title": "Type",
+          "type": "string"
+        },
+        "tags": {
+          "title": "Tags",
+          "type": "array"
         },
         "targetThreshold": {
           "icon": "DefaultProperty",
           "title": "Target Threshold",
           "type": "number"
         },
-        "createdAt": {
-          "title": "Created At",
-          "type": "string",
-          "format": "date-time"
-        },
         "updatedAt": {
+          "format": "date-time",
           "title": "Updated At",
-          "type": "string",
-          "format": "date-time"
-        },
-        "createdBy": {
-          "title": "Creator",
           "type": "string"
+        },
+        "warningThreshold": {
+          "icon": "DefaultProperty",
+          "title": "Warning Threshold",
+          "type": "number"
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "aggregationProperties": {},
     "relations": {
       "monitors": {
-        "title": "SLO Monitors",
         "description": "The monitors tracking this SLO",
-        "target": "datadogMonitor",
+        "many": true,
         "required": false,
-        "many": true
+        "target": "datadogMonitor",
+        "title": "SLO Monitors"
       },
-      "services": {
-        "title": "Services",
+      "owner_team_datadog": {
+        "many": true,
+        "required": false,
+        "target": "datadogTeam",
+        "title": "Owner Team (Datadog)"
+      },
+      "service_datadog": {
         "description": "The services tracked by this SLO",
+        "many": true,
+        "required": false,
         "target": "datadogService",
+        "title": "Service (Datadog)"
+      }
+    }
+  },
+  {
+    "identifier": "datadogTeam",
+    "title": "Datadog Team",
+    "icon": "Datadog",
+    "description": "This blueprint represents a Datadog team",
+    "schema": {
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description",
+          "description": "A description of the team's purpose and responsibilities"
+        },
+        "handle": {
+          "type": "string",
+          "title": "Handle",
+          "description": "The unique handle identifier for the team within Datadog"
+        },
+        "userCount": {
+          "type": "number",
+          "title": "User Count",
+          "description": "The total number of users that are members of this team"
+        },
+        "summary": {
+          "type": "string",
+          "title": "Summary",
+          "description": "A brief summary of the team's purpose or main responsibilities"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "The timestamp when the team was created"
+        }
+      },
+      "required": []
+    },
+    "relations": {
+      "members": {
+        "title": "Members",
+        "description": "Users who are members of this team",
+        "target": "datadogUser",
         "required": false,
         "many": true
       }
     }
   },
   {
-    "identifier": "datadogCloudResource",
-    "description": "This blueprint represents a cloud resource in Datadog",
-    "title": "Datadog Cloud Resource",
+    "identifier": "datadogUser",
+    "title": "Datadog User",
     "icon": "Datadog",
+    "description": "This blueprint represents a Datadog user account. Users can be assigned to teams, granted specific permissions, and can interact with various Datadog features based on their access levels.",
     "schema": {
       "properties": {
-        "up": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "title": "Email",
+          "description": "The email address associated with the user account"
+        },
+        "handle": {
+          "type": "string",
+          "title": "Handle",
+          "description": "The unique handle identifier for the user within Datadog"
+        },
+        "status": {
+          "type": "string",
+          "title": "Status",
+          "description": "The current status of the user account (e.g., active, pending, disabled)"
+        },
+        "disabled": {
           "type": "boolean",
-          "title": "Is Running?",
-          "description": "Is the host up?"
+          "title": "Disabled",
+          "description": "Indicates whether the user account is currently disabled"
         },
-        "host_name": {
-          "type": "string",
-          "title": "Host Name",
-          "description": "the name of the host"
-        },
-        "description": {
-          "type": "string",
-          "title": "Description",
-          "description": "the host description"
-        },
-        "platform": {
-          "type": "string",
-          "title": "Platform",
-          "description": "the host platform"
-        },
-        "machine": {
-          "type": "string",
-          "title": "Machine",
-          "description": "The CPU architecture of the host machine (e.g., amd64, x86, x64, arm, arm64)."
-        },
-        "cpu_cores": {
-          "type": "number",
-          "title": "CPU Cores",
-          "description": "the host CPU cores"
-        },
-        "agent_version": {
-          "type": "string",
-          "title": "Datadog Agent Version",
-          "description": "the Datadog agent version installed on the host"
-        },
-        "is_muted": {
+        "verified": {
           "type": "boolean",
-          "title": "Is Host Muted?",
-          "description": "Indicates whether alerts for that specific host are temporarily suppressed."
+          "title": "Verified",
+          "description": "Indicates whether the user's email address has been verified"
         },
-        "sources": {
-          "title": "Sources",
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Source or cloud provider associated with your host."
-        },
-        "tags": {
-          "title": "Tags",
-          "type": "object",
-          "description": "Tags associated with the host."
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At",
+          "description": "The timestamp when the user account was created"
         }
       },
       "required": []
     },
-    "mirrorProperties": {},
-    "calculationProperties": {},
-    "relations": {}
+    "relations": {
+      "team": {
+        "title": "Team",
+        "target": "datadogTeam",
+        "required": false,
+        "many": true
+      }
+    }
   }
 ]
