@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## 0.11.0 (2026-12-31)
+
+
+### Features
+
+- Added a trigger_copilot_agent action that sends a message to a Copilot Studio agent as the user who triggered the workflow (identity propagation)
+
+
 ## 0.10.20 (2026-12-30)
 
 
