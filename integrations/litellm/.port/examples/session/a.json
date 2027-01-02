@@ -1,0 +1,22 @@
+{
+  "session_id": "support-4821",
+  "agent_ids": [
+    "28bae9c6-f830-4ec5-b351-c4c27070c559"
+  ],
+  "status": "success",
+  "started_at": "2026-12-31T08:54:38.152000+00:00",
+  "updated_at": "2026-12-31T08:54:38.374000+00:00",
+  "request_count": 1,
+  "failed_request_count": 0,
+  "prompt_tokens": 2,
+  "completion_tokens": 8,
+  "spend": 0.0,
+  "messages": [
+    {
+      "sent_at": "2026-12-31T08:54:38.152000Z",
+      "prompt": "Hello",
+      "reply": "How can I help?",
+      "state": "completed"
+    }
+  ]
+}

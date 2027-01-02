@@ -8,3 +8,4 @@ class ObjectKind(StrEnum):
     MEMORY = "memory"
     MODEL_COST = "model-cost"
     AGENT_USAGE = "agent-usage"
+    SESSION = "session"

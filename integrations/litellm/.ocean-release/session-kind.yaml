@@ -1,0 +1,3 @@
+bump: minor
+changelog-type: feature
+changelog: Add a session kind that groups the A2A requests in LiteLLM spend logs by session id, related to their agents, for a configurable number of days (lookbackDays, default 30). Set includeContent to also sync the stored prompts and replies (off by default).
