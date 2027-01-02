@@ -54,7 +54,7 @@ class LitellmMemorySelector(Selector):
 
 
 class LitellmDailySpendSelector(Selector):
-    """The selector of the daily spend kinds, model-cost and agent-usage."""
+    """The lookback window of the kinds that read spend: model-cost, agent-usage, session."""
 
     lookback_days: int = Field(
         default=DEFAULT_LOOKBACK_DAYS,
@@ -65,5 +65,18 @@ class LitellmDailySpendSelector(Selector):
         description=(
             "How many UTC days to sync, counting today. Each resync rewrites "
             "these days, and records for older days are deleted."
+        ),
+    )
+
+
+class LitellmSessionSelector(LitellmDailySpendSelector):
+    include_content: bool = Field(
+        default=False,
+        alias="includeContent",
+        title="Include conversation content",
+        description=(
+            "Also sync the prompts and replies LiteLLM stored, with one API call per "
+            "request. They can hold sensitive content. When this is on, all of it "
+            "reaches Port even if the mapping leaves it out, so it is off by default."
         ),
     )

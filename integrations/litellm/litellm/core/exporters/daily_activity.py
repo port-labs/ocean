@@ -9,6 +9,12 @@ from litellm.helpers.exceptions import LitellmResponseError
 Activity = TypeVar("Activity", DailyActivityResponse, AgentActivityResponse)
 
 
+def failing_fields(error: ValidationError) -> str:
+    """Name the failing fields only: the values can hold key data."""
+    fields = sorted({".".join(map(str, e["loc"])) for e in error.errors()})
+    return ", ".join(fields[:5])
+
+
 def parse_daily_activity(
     payload: object, response_type: type[Activity], endpoint: str, breakdown: str
 ) -> Activity:
@@ -20,11 +26,9 @@ def parse_daily_activity(
     try:
         activity = response_type.model_validate(payload)
     except ValidationError as error:
-        # Name the failing fields only: the values can hold key data.
-        fields = sorted({".".join(map(str, e["loc"])) for e in error.errors()})
         raise LitellmResponseError(
             f"LiteLLM returned unexpected daily activity from {endpoint} at "
-            f"{', '.join(fields[:5])}. Check the proxy version."
+            f"{failing_fields(error)}. Check the proxy version."
         ) from None
     if activity.metadata.has_more:
         raise LitellmResponseError(

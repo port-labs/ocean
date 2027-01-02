@@ -9,6 +9,7 @@ from litellm.config.selectors import (
     LitellmDailySpendSelector,
     LitellmMcpServerSelector,
     LitellmMemorySelector,
+    LitellmSessionSelector,
     LitellmSkillSelector,
 )
 from litellm.kinds import ObjectKind
@@ -81,4 +82,14 @@ class LitellmAgentUsageResourceConfig(ResourceConfig):
     )
     selector: LitellmDailySpendSelector = Field(
         title="Selector", description="Which days of LiteLLM agent usage to sync"
+    )
+
+
+class LitellmSessionResourceConfig(ResourceConfig):
+    kind: Literal[ObjectKind.SESSION] = Field(
+        title="Session",
+        description="A2A requests to agents on the LiteLLM proxy, grouped by session id",
+    )
+    selector: LitellmSessionSelector = Field(
+        title="Selector", description="Which LiteLLM agent sessions to sync"
     )
