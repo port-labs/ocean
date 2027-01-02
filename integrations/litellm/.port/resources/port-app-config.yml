@@ -138,3 +138,28 @@ resources:
             # a query on the MCP server or skill ids the agent kind resolves
             # can give a different answer here.
             agent: if .agent_in_catalog then .agent_id else null end
+  - kind: session
+    selector:
+      query: 'true'
+      lookbackDays: 30
+      includeContent: false
+    port:
+      entity:
+        mappings:
+          # Callers can send any session id. Port rejects some characters, so
+          # they are encoded: replacing them would merge different sessions.
+          identifier: .session_id | @uri | gsub("%"; "=") | gsub("~"; "=7E")
+          title: .session_id
+          blueprint: '"litellmSession"'
+          properties:
+            status: .status
+            startedAt: .started_at
+            updatedAt: .updated_at
+            requests: .request_count
+            failedRequests: .failed_request_count
+            promptTokens: .prompt_tokens
+            completionTokens: .completion_tokens
+            spend: .spend
+            messages: .messages
+          relations:
+            agents: .agent_ids
